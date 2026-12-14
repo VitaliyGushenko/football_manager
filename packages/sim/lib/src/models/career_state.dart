@@ -1,0 +1,658 @@
+import '../transfer/transfer_models.dart';
+import 'fixture.dart';
+import 'formations.dart';
+import 'game_data.dart';
+
+String isoDate(DateTime date) {
+  final y = date.year.toString().padLeft(4, '0');
+  final m = date.month.toString().padLeft(2, '0');
+  final d = date.day.toString().padLeft(2, '0');
+  return '$y-$m-$d';
+}
+
+DateTime parseIsoDate(String value) {
+  final parsed = DateTime.tryParse(value);
+  if (parsed == null) return DateTime(2025, 7, 1);
+  return DateTime(parsed.year, parsed.month, parsed.day);
+}
+
+class FixtureResult {
+  const FixtureResult({required this.homeScore, required this.awayScore});
+
+  final int homeScore;
+  final int awayScore;
+
+  factory FixtureResult.fromJson(Map<String, dynamic> json) => FixtureResult(
+        homeScore: (json['home'] as num?)?.toInt() ?? 0,
+        awayScore: (json['away'] as num?)?.toInt() ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {'home': homeScore, 'away': awayScore};
+}
+
+/// Динамическое состояние игрока в карьере (оверлей над статическим датасетом).
+class PlayerState {
+  PlayerState({
+    required this.clubId,
+    required this.squadNumber,
+    required this.morale,
+    required this.fitness,
+    required this.form,
+    required this.injuryWeeks,
+    required this.suspensionMatches,
+    required this.contractUntil,
+    required this.weeklyWageEur,
+    required this.marketValueEur,
+    required this.yellowCards,
+    required this.goals,
+    required this.assists,
+    required this.appearances,
+    this.starts = 0,
+    this.promisedRole,
+    this.unfulfilledPromiseMatches = 0,
+    this.lastTalkDate,
+    this.loanParentClubId,
+    this.loanWageSharePct = 50,
+    this.loanEndDate,
+  });
+
+  String? clubId;
+  int? squadNumber;
+  double morale;
+  double fitness;
+  double form;
+  int injuryWeeks;
+  int suspensionMatches;
+  String contractUntil;
+  int weeklyWageEur;
+  int marketValueEur;
+  int yellowCards;
+  int goals;
+  int assists;
+  int appearances;
+  int starts;
+  String? promisedRole;
+  int unfulfilledPromiseMatches;
+  String? lastTalkDate;
+  String? loanParentClubId;
+  int loanWageSharePct;
+  String? loanEndDate;
+
+  bool get isAvailable => injuryWeeks <= 0 && suspensionMatches <= 0;
+
+  bool get isOnLoan => loanParentClubId != null;
+
+  void addMorale(double delta) {
+    morale = (morale + delta).clamp(15.0, 98.0).toDouble();
+  }
+
+  void addFitness(double delta) {
+    fitness = (fitness + delta).clamp(10.0, 100.0).toDouble();
+  }
+
+  void addForm(double delta) {
+    form = (form + delta).clamp(-1.0, 1.0).toDouble();
+  }
+
+  factory PlayerState.fromJson(Map<String, dynamic> json) => PlayerState(
+        clubId: json['clubId'] as String?,
+        squadNumber: (json['squadNumber'] as num?)?.toInt(),
+        morale: (json['morale'] as num?)?.toDouble() ?? 65,
+        fitness: (json['fitness'] as num?)?.toDouble() ?? 100,
+        form: (json['form'] as num?)?.toDouble() ?? 0,
+        injuryWeeks: (json['injuryWeeks'] as num?)?.toInt() ?? 0,
+        suspensionMatches: (json['suspensionMatches'] as num?)?.toInt() ?? 0,
+        contractUntil: json['contractUntil'] as String? ?? '2027-06-30',
+        weeklyWageEur: (json['weeklyWageEur'] as num?)?.toInt() ?? 0,
+        marketValueEur: (json['marketValueEur'] as num?)?.toInt() ?? 0,
+        yellowCards: (json['yellowCards'] as num?)?.toInt() ?? 0,
+        goals: (json['goals'] as num?)?.toInt() ?? 0,
+        assists: (json['assists'] as num?)?.toInt() ?? 0,
+        appearances: (json['appearances'] as num?)?.toInt() ?? 0,
+        starts: (json['starts'] as num?)?.toInt() ?? 0,
+        promisedRole: json['promisedRole'] as String?,
+        unfulfilledPromiseMatches: (json['unfulfilledPromiseMatches'] as num?)?.toInt() ?? 0,
+        lastTalkDate: json['lastTalkDate'] as String?,
+        loanParentClubId: json['loanParentClubId'] as String?,
+        loanWageSharePct: (json['loanWageSharePct'] as num?)?.toInt() ?? 50,
+        loanEndDate: json['loanEndDate'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'clubId': clubId,
+        'squadNumber': squadNumber,
+        'morale': morale,
+        'fitness': fitness,
+        'form': form,
+        'injuryWeeks': injuryWeeks,
+        'suspensionMatches': suspensionMatches,
+        'contractUntil': contractUntil,
+        'weeklyWageEur': weeklyWageEur,
+        'marketValueEur': marketValueEur,
+        'yellowCards': yellowCards,
+        'goals': goals,
+        'assists': assists,
+        'appearances': appearances,
+        'starts': starts,
+        'promisedRole': promisedRole,
+        'unfulfilledPromiseMatches': unfulfilledPromiseMatches,
+        'lastTalkDate': lastTalkDate,
+        'loanParentClubId': loanParentClubId,
+        'loanWageSharePct': loanWageSharePct,
+        'loanEndDate': loanEndDate,
+      };
+}
+
+class ClubState {
+  ClubState({
+    required this.transferBudgetEur,
+    required this.wageBudgetEurPerWeek,
+    required this.balanceEur,
+  });
+
+  int transferBudgetEur;
+  int wageBudgetEurPerWeek;
+  int balanceEur;
+
+  factory ClubState.fromJson(Map<String, dynamic> json) => ClubState(
+        transferBudgetEur: (json['transferBudgetEur'] as num?)?.toInt() ?? 0,
+        wageBudgetEurPerWeek: (json['wageBudgetEurPerWeek'] as num?)?.toInt() ?? 0,
+        balanceEur: (json['balanceEur'] as num?)?.toInt() ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'transferBudgetEur': transferBudgetEur,
+        'wageBudgetEurPerWeek': wageBudgetEurPerWeek,
+        'balanceEur': balanceEur,
+      };
+}
+
+class NewsItem {
+  NewsItem({
+    required this.id,
+    required this.date,
+    required this.category,
+    required this.title,
+    required this.body,
+    this.isRead = false,
+  });
+
+  final String id;
+  final String date;
+  final String category;
+  final String title;
+  final String body;
+  bool isRead;
+
+  factory NewsItem.fromJson(Map<String, dynamic> json) => NewsItem(
+        id: json['id'] as String? ?? 'news:0',
+        date: json['date'] as String? ?? '2025-07-01',
+        category: json['category'] as String? ?? 'news',
+        title: json['title'] as String? ?? '',
+        body: json['body'] as String? ?? '',
+        isRead: json['isRead'] as bool? ?? false,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'date': date,
+        'category': category,
+        'title': title,
+        'body': body,
+        'isRead': isRead,
+      };
+}
+
+class FinanceEntry {
+  const FinanceEntry({
+    required this.id,
+    required this.date,
+    required this.category,
+    required this.description,
+    required this.amountEur,
+  });
+
+  final String id;
+  final String date;
+  final String category;
+  final String description;
+  final int amountEur;
+
+  factory FinanceEntry.fromJson(Map<String, dynamic> json) => FinanceEntry(
+        id: json['id'] as String? ?? 'finance:0',
+        date: json['date'] as String? ?? '',
+        category: json['category'] as String? ?? 'other',
+        description: json['description'] as String? ?? '',
+        amountEur: (json['amountEur'] as num?)?.toInt() ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'date': date,
+        'category': category,
+        'description': description,
+        'amountEur': amountEur,
+      };
+}
+
+/// Сохранённый прогресс игрока после переходов сезонов (возраст, рейтинги, атрибуты).
+class PlayerDevelopment {
+  const PlayerDevelopment({
+    required this.age,
+    required this.overall,
+    required this.potential,
+    required this.attributes,
+    required this.goalkeeping,
+  });
+
+  final int age;
+  final int overall;
+  final int potential;
+  final Map<String, int> attributes;
+  final Map<String, int> goalkeeping;
+
+  factory PlayerDevelopment.fromJson(Map<String, dynamic> json) {
+    Map<String, int> intMap(dynamic raw) {
+      if (raw is! Map) return <String, int>{};
+      final result = <String, int>{};
+      raw.forEach((key, value) {
+        if (value is num) result[key.toString()] = value.toInt();
+      });
+      return result;
+    }
+
+    return PlayerDevelopment(
+      age: (json['age'] as num?)?.toInt() ?? 0,
+      overall: (json['overall'] as num?)?.toInt() ?? 0,
+      potential: (json['potential'] as num?)?.toInt() ?? 0,
+      attributes: intMap(json['attributes']),
+      goalkeeping: intMap(json['goalkeeping']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'age': age,
+        'overall': overall,
+        'potential': potential,
+        'attributes': attributes,
+        'goalkeeping': goalkeeping,
+      };
+}
+
+/// Полное сохраняемое состояние карьеры.
+class CareerState {
+  CareerState({
+    required this.coachName,
+    required this.coachNationality,
+    required this.coachAge,
+    required this.clubId,
+    required this.season,
+    required this.date,
+    required this.results,
+    required this.players,
+    required this.clubs,
+    required this.inbox,
+    required this.nextNewsId,
+    this.formation = '4-3-3',
+    this.mentality = 'balanced',
+    this.pressing = 1,
+    this.tempo = 1,
+    this.width = 1,
+    this.passingStyle = 1,
+    List<String>? lineup,
+    List<String>? bench,
+    List<String>? transferListed,
+    List<String>? loanListed,
+    List<TransferOffer>? incomingOffers,
+    List<TransferRecord>? transferHistory,
+    this.nextTransferId = 1,
+    Map<String, List<String>>? leagueClubs,
+    List<Fixture>? fixtures,
+    Map<String, PlayerDevelopment>? playerDevelopment,
+    List<FinanceEntry>? ledger,
+    this.nextFinanceId = 1,
+  })  : lineup = lineup ?? <String>[],
+        bench = bench ?? <String>[],
+        transferListed = transferListed ?? <String>[],
+        loanListed = loanListed ?? <String>[],
+        incomingOffers = incomingOffers ?? <TransferOffer>[],
+        transferHistory = transferHistory ?? <TransferRecord>[],
+        leagueClubs = leagueClubs ?? <String, List<String>>{},
+        fixtures = fixtures ?? <Fixture>[],
+        playerDevelopment = playerDevelopment ?? <String, PlayerDevelopment>{},
+        ledger = ledger ?? <FinanceEntry>[];
+
+  static const int schemaVersion = 4;
+
+  String coachName;
+  String coachNationality;
+  int coachAge;
+  String clubId;
+  String season;
+  DateTime date;
+  final Map<String, FixtureResult> results;
+  final Map<String, PlayerState> players;
+  final Map<String, ClubState> clubs;
+  final List<NewsItem> inbox;
+  int nextNewsId;
+
+  // Тактические настройки и выбранные составы (пустой lineup = автоподбор).
+  String formation;
+  String mentality;
+  int pressing;
+  int tempo;
+  int width;
+  int passingStyle;
+  List<String> lineup;
+  List<String> bench;
+
+  // Трансферы: списки пользователя, входящие предложения и история сделок.
+  final List<String> transferListed;
+  final List<String> loanListed;
+  final List<TransferOffer> incomingOffers;
+  final List<TransferRecord> transferHistory;
+  int nextTransferId;
+
+  // Сезоны 2+: составы лиг, сгенерированный календарь и прогресс игроков.
+  final Map<String, List<String>> leagueClubs;
+  final List<Fixture> fixtures;
+  final Map<String, PlayerDevelopment> playerDevelopment;
+
+  // Финансовый леджер пользовательского клуба.
+  final List<FinanceEntry> ledger;
+  int nextFinanceId;
+
+  /// Создаёт новую карьеру на 1 июля 2025 года.
+  factory CareerState.create({
+    required GameData data,
+    required String clubId,
+    required String coachName,
+    required String coachNationality,
+    required int coachAge,
+    DateTime? startDate,
+  }) {
+    final club = data.clubById(clubId);
+    if (club == null) {
+      throw ArgumentError.value(clubId, 'clubId', 'Клуб не найден в датасете');
+    }
+    final players = <String, PlayerState>{};
+    for (final player in data.allPlayers) {
+      players[player.id] = PlayerState(
+        clubId: player.clubId,
+        squadNumber: player.squadNumber,
+        morale: player.morale,
+        fitness: player.fitness,
+        form: player.form,
+        injuryWeeks: 0,
+        suspensionMatches: 0,
+        contractUntil: player.contractUntil,
+        weeklyWageEur: player.weeklyWageEur,
+        marketValueEur: player.marketValueEur,
+        yellowCards: 0,
+        goals: 0,
+        assists: 0,
+        appearances: 0,
+      );
+    }
+    final clubs = <String, ClubState>{
+      for (final c in data.clubs)
+        c.id: ClubState(
+          transferBudgetEur: c.transferBudgetEur,
+          wageBudgetEurPerWeek: c.wageBudgetEurPerWeek,
+          balanceEur: c.balanceEur,
+        ),
+    };
+    final start = startDate ?? DateTime(2025, 7, 1);
+    final state = CareerState(
+      coachName: coachName,
+      coachNationality: coachNationality,
+      coachAge: coachAge,
+      clubId: clubId,
+      season: '2025/26',
+      date: DateTime(start.year, start.month, start.day),
+      results: <String, FixtureResult>{},
+      players: players,
+      clubs: clubs,
+      inbox: <NewsItem>[],
+      nextNewsId: 1,
+      formation: formationSlots.containsKey(club.preferredFormation) ? club.preferredFormation : '4-3-3',
+      mentality: 'balanced',
+      pressing: 1,
+      tempo: 1,
+      width: 1,
+      passingStyle: 1,
+      lineup: <String>[],
+      bench: <String>[],
+      transferListed: <String>[],
+      loanListed: <String>[],
+      incomingOffers: <TransferOffer>[],
+      transferHistory: <TransferRecord>[],
+      nextTransferId: 1,
+      leagueClubs: {
+        for (final league in data.leagues) league.id: List<String>.of(league.clubIds),
+      },
+      fixtures: <Fixture>[],
+      playerDevelopment: <String, PlayerDevelopment>{},
+      ledger: <FinanceEntry>[],
+      nextFinanceId: 1,
+    );
+    state.addNews(
+      category: 'club',
+      title: 'Добро пожаловать в ${club.name}!',
+      body: 'Вы назначены главным тренером ${club.name}. '
+          'Сезон 2025/26 начинается 1 июля. Удачи на тренерском мостике!',
+    );
+    state.addLedgerEntry(
+      category: 'budget',
+      description: 'Бюджет клуба на сезон',
+      amountEur: clubs[clubId]?.balanceEur ?? club.balanceEur,
+    );
+    return state;
+  }
+
+  FinanceEntry addLedgerEntry({
+    required String category,
+    required String description,
+    required int amountEur,
+    DateTime? date,
+  }) {
+    final entry = FinanceEntry(
+      id: 'finance:${nextFinanceId++}',
+      date: isoDate(date ?? this.date),
+      category: category,
+      description: description,
+      amountEur: amountEur,
+    );
+    ledger.add(entry);
+    if (ledger.length > 200) {
+      ledger.removeRange(0, ledger.length - 200);
+    }
+    return entry;
+  }
+
+  /// Применяет сохранённые составы лиг, календарь и прогресс игроков
+  /// к клонированному датасету карьеры.
+  void applyToData(GameData data) {
+    for (final entry in leagueClubs.entries) {
+      final league = data.leagueById(entry.key);
+      if (league == null) continue;
+      league.clubIds
+        ..clear()
+        ..addAll(entry.value);
+      for (final clubId in entry.value) {
+        final club = data.clubById(clubId);
+        if (club != null) club.leagueId = entry.key;
+      }
+    }
+    if (fixtures.isNotEmpty) {
+      final grouped = <String, List<Fixture>>{};
+      for (final fixture in fixtures) {
+        grouped.putIfAbsent(fixture.leagueId, () => <Fixture>[]).add(fixture);
+      }
+      data.replaceFixtures(grouped);
+    }
+    for (final entry in playerDevelopment.entries) {
+      final player = data.playerById(entry.key);
+      if (player == null) continue;
+      final development = entry.value;
+      player.age = development.age;
+      player.overall = development.overall;
+      player.potential = development.potential;
+      player.attributes = Map<String, int>.of(development.attributes);
+      player.goalkeeping = Map<String, int>.of(development.goalkeeping);
+    }
+  }
+
+  String get isoDateValue => isoDate(date);
+
+  FixtureResult? resultFor(String fixtureId) => results[fixtureId];
+
+  PlayerState? playerState(String playerId) => players[playerId];
+
+  ClubState? clubState(String clubId) => clubs[clubId];
+
+  NewsItem addNews({
+    required String category,
+    required String title,
+    required String body,
+    DateTime? date,
+  }) {
+    final item = NewsItem(
+      id: 'news:${nextNewsId++}',
+      date: isoDate(date ?? this.date),
+      category: category,
+      title: title,
+      body: body,
+    );
+    inbox.insert(0, item);
+    if (inbox.length > 100) {
+      inbox.removeRange(100, inbox.length);
+    }
+    return item;
+  }
+
+  int get unreadNewsCount => inbox.where((item) => !item.isRead).length;
+
+  factory CareerState.fromJson(Map<String, dynamic> json) {
+    final coach = (json['coach'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final results = <String, FixtureResult>{};
+    (json['results'] as Map?)?.forEach((key, value) {
+      if (value is Map) {
+        results[key.toString()] = FixtureResult.fromJson(value.cast<String, dynamic>());
+      }
+    });
+    final players = <String, PlayerState>{};
+    (json['players'] as Map?)?.forEach((key, value) {
+      if (value is Map) {
+        players[key.toString()] = PlayerState.fromJson(value.cast<String, dynamic>());
+      }
+    });
+    final clubs = <String, ClubState>{};
+    (json['clubs'] as Map?)?.forEach((key, value) {
+      if (value is Map) {
+        clubs[key.toString()] = ClubState.fromJson(value.cast<String, dynamic>());
+      }
+    });
+    final inbox = <NewsItem>[];
+    for (final item in (json['inbox'] as List?) ?? const []) {
+      if (item is Map) {
+        inbox.add(NewsItem.fromJson(item.cast<String, dynamic>()));
+      }
+    }
+    return CareerState(
+      coachName: coach['name'] as String? ?? 'Тренер',
+      coachNationality: coach['nationality'] as String? ?? 'Россия',
+      coachAge: (coach['age'] as num?)?.toInt() ?? 35,
+      clubId: json['clubId'] as String? ?? '',
+      season: json['season'] as String? ?? '2025/26',
+      date: parseIsoDate(json['date'] as String? ?? '2025-07-01'),
+      results: results,
+      players: players,
+      clubs: clubs,
+      inbox: inbox,
+      nextNewsId: (json['nextNewsId'] as num?)?.toInt() ?? (inbox.length + 1),
+      formation: formationSlots.containsKey(json['formation']) ? json['formation'] as String : '4-3-3',
+      mentality: mentalityKeys.contains(json['mentality']) ? json['mentality'] as String : 'balanced',
+      pressing: ((json['pressing'] as num?)?.toInt() ?? 1).clamp(0, 2),
+      tempo: ((json['tempo'] as num?)?.toInt() ?? 1).clamp(0, 2),
+      width: ((json['width'] as num?)?.toInt() ?? 1).clamp(0, 2),
+      passingStyle: ((json['passingStyle'] as num?)?.toInt() ?? 1).clamp(0, 2),
+      lineup: ((json['lineup'] as List?) ?? const []).map((e) => e.toString()).toList(),
+      bench: ((json['bench'] as List?) ?? const []).map((e) => e.toString()).toList(),
+      transferListed: ((json['transferListed'] as List?) ?? const []).map((e) => e.toString()).toList(),
+      loanListed: ((json['loanListed'] as List?) ?? const []).map((e) => e.toString()).toList(),
+      incomingOffers: [
+        for (final item in (json['incomingOffers'] as List?) ?? const [])
+          if (item is Map) TransferOffer.fromJson(item.cast<String, dynamic>()),
+      ],
+      transferHistory: [
+        for (final item in (json['transferHistory'] as List?) ?? const [])
+          if (item is Map) TransferRecord.fromJson(item.cast<String, dynamic>()),
+      ],
+      nextTransferId: (json['nextTransferId'] as num?)?.toInt() ?? 1,
+      leagueClubs: {
+        for (final entry in ((json['leagueClubs'] as Map?) ?? const {}).entries)
+          entry.key.toString(): ((entry.value as List?) ?? const []).map((e) => e.toString()).toList(),
+      },
+      fixtures: [
+        for (final item in (json['fixtures'] as List?) ?? const [])
+          if (item is Map) Fixture.fromJson(item.cast<String, dynamic>()),
+      ],
+      playerDevelopment: {
+        for (final entry in ((json['playerDevelopment'] as Map?) ?? const {}).entries)
+          if (entry.value is Map)
+            entry.key.toString(): PlayerDevelopment.fromJson((entry.value as Map).cast<String, dynamic>()),
+      },
+      ledger: [
+        for (final item in (json['ledger'] as List?) ?? const [])
+          if (item is Map) FinanceEntry.fromJson(item.cast<String, dynamic>()),
+      ],
+      nextFinanceId: (json['nextFinanceId'] as num?)?.toInt() ?? 1,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'schemaVersion': schemaVersion,
+        'coach': {
+          'name': coachName,
+          'nationality': coachNationality,
+          'age': coachAge,
+        },
+        'clubId': clubId,
+        'season': season,
+        'date': isoDate(date),
+        'results': {
+          for (final entry in results.entries) entry.key: entry.value.toJson(),
+        },
+        'players': {
+          for (final entry in players.entries) entry.key: entry.value.toJson(),
+        },
+        'clubs': {
+          for (final entry in clubs.entries) entry.key: entry.value.toJson(),
+        },
+        'inbox': inbox.map((item) => item.toJson()).toList(growable: false),
+        'nextNewsId': nextNewsId,
+        'formation': formation,
+        'mentality': mentality,
+        'pressing': pressing,
+        'tempo': tempo,
+        'width': width,
+        'passingStyle': passingStyle,
+        'lineup': lineup,
+        'bench': bench,
+        'transferListed': transferListed,
+        'loanListed': loanListed,
+        'incomingOffers': incomingOffers.map((offer) => offer.toJson()).toList(growable: false),
+        'transferHistory': transferHistory.map((record) => record.toJson()).toList(growable: false),
+        'nextTransferId': nextTransferId,
+        'leagueClubs': {
+          for (final entry in leagueClubs.entries) entry.key: entry.value,
+        },
+        'fixtures': fixtures.map((fixture) => fixture.toJson()).toList(growable: false),
+        'playerDevelopment': {
+          for (final entry in playerDevelopment.entries) entry.key: entry.value.toJson(),
+        },
+        'ledger': ledger.map((entry) => entry.toJson()).toList(growable: false),
+        'nextFinanceId': nextFinanceId,
+      };
+}

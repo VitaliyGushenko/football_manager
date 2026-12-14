@@ -1,0 +1,63 @@
+class Fixture {
+  const Fixture({
+    required this.id,
+    required this.leagueId,
+    required this.season,
+    required this.round,
+    required this.roundLabel,
+    required this.date,
+    required this.time,
+    required this.homeClubId,
+    required this.awayClubId,
+    required this.status,
+    required this.homeScore,
+    required this.awayScore,
+  });
+
+  final String id;
+  final String leagueId;
+  final String season;
+  final int round;
+  final String roundLabel;
+  final String date;
+  final String? time;
+  final String homeClubId;
+  final String awayClubId;
+  final String status;
+  final int? homeScore;
+  final int? awayScore;
+
+  bool get isPlayed => status == 'played' && homeScore != null && awayScore != null;
+
+  factory Fixture.fromJson(Map<String, dynamic> json) {
+    return Fixture(
+      id: json['id'] as String,
+      leagueId: json['leagueId'] as String? ?? '',
+      season: json['season'] as String? ?? '',
+      round: (json['round'] as num?)?.toInt() ?? 0,
+      roundLabel: json['roundLabel'] as String? ?? '',
+      date: json['date'] as String? ?? '',
+      time: json['time'] as String?,
+      homeClubId: json['homeClubId'] as String? ?? '',
+      awayClubId: json['awayClubId'] as String? ?? '',
+      status: json['status'] as String? ?? 'scheduled',
+      homeScore: (json['homeScore'] as num?)?.toInt(),
+      awayScore: (json['awayScore'] as num?)?.toInt(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'leagueId': leagueId,
+        'season': season,
+        'round': round,
+        'roundLabel': roundLabel,
+        'date': date,
+        'time': time,
+        'homeClubId': homeClubId,
+        'awayClubId': awayClubId,
+        'status': status,
+        'homeScore': homeScore,
+        'awayScore': awayScore,
+      };
+}

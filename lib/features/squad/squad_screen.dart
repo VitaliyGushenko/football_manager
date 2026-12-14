@@ -1,0 +1,801 @@
+import 'package:footballmanager_sim/coach_career_sim.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/theme.dart';
+import '../common/format.dart';
+import '../common/widgets.dart';
+import '../start/coach_profile.dart';
+import 'player_actions_dialog.dart';
+
+class SquadScreen extends StatefulWidget {
+  const SquadScreen({
+    super.key,
+    required this.data,
+    required this.club,
+    required this.coach,
+    this.career,
+    this.onCareerChanged,
+  });
+
+  final GameData data;
+  final Club club;
+  final CoachProfile coach;
+  final CareerState? career;
+  final Future<void> Function()? onCareerChanged;
+
+  @override
+  State<SquadScreen> createState() => _SquadScreenState();
+}
+
+class _SquadScreenState extends State<SquadScreen> {
+  final TextEditingController _searchController = TextEditingController();
+
+  String? _selectedPlayerId;
+  String _positionFilter = 'ALL';
+  String _sort = 'overall';
+  String _search = '';
+
+  @override
+  void initState() {
+    super.initState();
+    final players = _filteredPlayers;
+    if (players.isNotEmpty) _selectedPlayerId = players.first.id;
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<Player> get _allPlayers {
+    final career = widget.career;
+    if (career == null) return widget.data.playersOfClub(widget.club.id);
+    final result = <Player>[];
+    for (final entry in career.players.entries) {
+      if (entry.value.clubId != widget.club.id) continue;
+      final player = widget.data.playerById(entry.key);
+      if (player != null) result.add(player);
+    }
+    return result;
+  }
+
+  Future<void> _openPlayerActions(Player player) async {
+    final career = widget.career;
+    if (career == null) return;
+    await showPlayerActionsDialog(
+      context,
+      data: widget.data,
+      career: career,
+      playerId: player.id,
+      onChanged: widget.onCareerChanged,
+    );
+    if (!mounted) return;
+    setState(() {
+      final availableIds = _allPlayers.map((p) => p.id).toSet();
+      if (_selectedPlayerId == null || !availableIds.contains(_selectedPlayerId)) {
+        final visible = _filteredPlayers;
+        _selectedPlayerId = visible.isNotEmpty ? visible.first.id : null;
+      }
+    });
+  }
+
+  List<Player> get _filteredPlayers {
+    var list = [..._allPlayers];
+    if (_positionFilter != 'ALL') {
+      list = list.where((p) => p.positionGroup == _positionFilter).toList();
+    }
+    final query = _search.trim().toLowerCase();
+    if (query.isNotEmpty) {
+      list = list
+          .where((p) =>
+              p.name.toLowerCase().contains(query) ||
+              p.shortName.toLowerCase().contains(query))
+          .toList();
+    }
+    list.sort((a, b) {
+      switch (_sort) {
+        case 'name':
+          return a.shortName.compareTo(b.shortName);
+        case 'age':
+          return a.age.compareTo(b.age);
+        case 'value':
+          return b.marketValueEur.compareTo(a.marketValueEur);
+        case 'wage':
+          return b.weeklyWageEur.compareTo(a.weeklyWageEur);
+        default:
+          return b.overall.compareTo(a.overall);
+      }
+    });
+    return list;
+  }
+
+  Player? get _selectedPlayer {
+    final id = _selectedPlayerId;
+    if (id == null) return null;
+    return widget.data.playerById(id);
+  }
+
+  PlayerState? _playerState(Player player) => widget.career?.playerState(player.id);
+
+  void _ensureSelection() {
+    final visible = _filteredPlayers;
+    if (visible.isEmpty) return;
+    if (_selectedPlayerId == null || !visible.any((p) => p.id == _selectedPlayerId)) {
+      _selectedPlayerId = visible.first.id;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = _selectedPlayer;
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          child: Column(
+            children: [
+              _buildHeader(context),
+              const SizedBox(height: 8),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(flex: 6, child: _buildSquadPanel(context)),
+                    const SizedBox(width: 10),
+                    Expanded(flex: 5, child: _buildPlayerPanel(context, selected)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    final club = widget.club;
+    final league = widget.data.leagueById(club.leagueId);
+    final primary = colorFromHex(club.colors.primary);
+    final secondary = colorFromHex(club.colors.secondary);
+    return Row(
+      children: [
+        IconButton(
+          onPressed: () => Navigator.of(context).maybePop(),
+          tooltip: 'Назад',
+          style: IconButton.styleFrom(
+            backgroundColor: AppColors.surfaceHigh,
+            side: const BorderSide(color: AppColors.border),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            minimumSize: const Size(38, 38),
+            maximumSize: const Size(38, 38),
+            padding: EdgeInsets.zero,
+          ),
+          icon: const Icon(Icons.arrow_back_rounded, size: 18),
+        ),
+        const SizedBox(width: 8),
+        ClubBadge(
+          asset: club.badgeAsset,
+          name: club.name,
+          primary: primary,
+          secondary: secondary,
+          size: 42,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 3,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                club.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, height: 1.05),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '${league?.name ?? ''} · Тренер: ${widget.coach.name}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          flex: 4,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            reverse: true,
+            child: Row(
+              children: [
+                MetricPill(
+                  label: 'Состав',
+                  value: '${club.squadOverall}',
+                  icon: Icons.groups_outlined,
+                  valueColor: ratingColor(club.squadOverall),
+                ),
+                const SizedBox(width: 6),
+                MetricPill(
+                  label: 'Трансферы',
+                  value: formatEuro(club.transferBudgetEur),
+                  icon: Icons.swap_horiz_rounded,
+                  valueColor: AppColors.accent,
+                ),
+                const SizedBox(width: 6),
+                MetricPill(
+                  label: 'Зарплаты',
+                  value: '${formatEuro(club.wageBudgetEurPerWeek)}/нед',
+                  icon: Icons.payments_outlined,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSquadPanel(BuildContext context) {
+    final players = _filteredPlayers;
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      child: Column(
+        children: [
+          SizedBox(
+            height: 30,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                _filterChip('ALL', 'Все'),
+                const SizedBox(width: 5),
+                _filterChip('GK', 'Вратари'),
+                const SizedBox(width: 5),
+                _filterChip('DEF', 'Защита'),
+                const SizedBox(width: 5),
+                _filterChip('MID', 'Полузащита'),
+                const SizedBox(width: 5),
+                _filterChip('FWD', 'Атака'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 34,
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (value) {
+                      setState(() {
+                        _search = value;
+                        _ensureSelection();
+                      });
+                    },
+                    style: const TextStyle(fontSize: 12.5),
+                    decoration: const InputDecoration(
+                      hintText: 'Поиск игрока',
+                      prefixIcon: Icon(Icons.search, size: 16, color: AppColors.textMuted),
+                      prefixIconConstraints: BoxConstraints(minWidth: 30, minHeight: 30),
+                      contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 138,
+                height: 34,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceHigh,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _sort,
+                    isDense: true,
+                    isExpanded: true,
+                    dropdownColor: AppColors.surfaceHigh,
+                    icon: const Icon(Icons.swap_vert, size: 15, color: AppColors.textMuted),
+                    style: const TextStyle(fontSize: 11.5, color: AppColors.text, fontWeight: FontWeight.w600),
+                    items: const [
+                      DropdownMenuItem(value: 'overall', child: Text('По рейтингу', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'name', child: Text('По имени', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'age', child: Text('По возрасту', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'value', child: Text('По стоимости', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'wage', child: Text('По зарплате', overflow: TextOverflow.ellipsis)),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setState(() {
+                        _sort = value;
+                        _ensureSelection();
+                      });
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              children: [
+                SizedBox(width: 20, child: _HeaderCell('#')),
+                SizedBox(width: 34, child: _HeaderCell('Поз')),
+                SizedBox(width: 14),
+                Expanded(child: _HeaderCell('Игрок')),
+                SizedBox(width: 24, child: _HeaderCell('Возр', center: true)),
+                SizedBox(width: 30, child: _HeaderCell('Рейт', center: true)),
+                SizedBox(width: 46, child: _HeaderCell('Стоим.', right: true)),
+                SizedBox(width: 52, child: _HeaderCell('З/п', right: true)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 2),
+          Expanded(
+            child: players.isEmpty
+                ? const Center(
+                    child: Text(
+                      'Нет игроков по фильтру',
+                      style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: EdgeInsets.zero,
+                    itemCount: players.length,
+                    itemBuilder: (context, index) {
+                      final player = players[index];
+                      return _PlayerRow(
+                        player: player,
+                        morale: _playerState(player)?.morale ?? player.morale,
+                        selected: player.id == _selectedPlayerId,
+                        onTap: () => setState(() => _selectedPlayerId = player.id),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _filterChip(String key, String label) {
+    final selected = _positionFilter == key;
+    return ChoiceChip(
+      selected: selected,
+      showCheckmark: false,
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+      selectedColor: AppColors.accent.withValues(alpha: 0.15),
+      backgroundColor: AppColors.surfaceHigh,
+      side: BorderSide(
+        color: selected ? AppColors.accent.withValues(alpha: 0.65) : AppColors.border,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+          color: selected ? AppColors.accent : AppColors.textMuted,
+        ),
+      ),
+      onSelected: (_) {
+        setState(() {
+          _positionFilter = key;
+          _ensureSelection();
+        });
+      },
+    );
+  }
+
+  Widget _buildPlayerPanel(BuildContext context, Player? player) {
+    if (player == null) {
+      return const Panel(
+        child: Center(
+          child: Text(
+            'Выберите игрока',
+            style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+          ),
+        ),
+      );
+    }
+
+    final club = widget.club;
+    final primary = colorFromHex(club.colors.primary);
+    final secondary = colorFromHex(club.colors.secondary);
+    final ps = _playerState(player);
+    final morale = ps?.morale ?? player.morale;
+    final fitness = ps?.fitness ?? player.fitness;
+    final form = ps?.form ?? player.form;
+    final marketValue = ps?.marketValueEur ?? player.marketValueEur;
+    final weeklyWage = ps?.weeklyWageEur ?? player.weeklyWageEur;
+    final contractUntil = ps?.contractUntil ?? player.contractUntil;
+    final squadNumber = ps?.squadNumber ?? player.squadNumber;
+    final groupTitles = <AttributeGroup, String>{
+      AttributeGroup.goalkeeping: 'Вратарские навыки',
+      AttributeGroup.technical: 'Техника',
+      AttributeGroup.mental: 'Ментальность',
+      AttributeGroup.physical: 'Физика',
+    };
+    final groups = <AttributeGroup>[
+      if (player.isGoalkeeper) AttributeGroup.goalkeeping,
+      AttributeGroup.technical,
+      AttributeGroup.mental,
+      AttributeGroup.physical,
+    ];
+
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                PlayerAvatar(
+                  seed: player.id,
+                  primary: primary,
+                  secondary: secondary,
+                  size: 78,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        player.shortName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, height: 1.05),
+                      ),
+                      if (player.name != player.shortName) ...[
+                        const SizedBox(height: 1),
+                        Text(
+                          player.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 10.5, color: AppColors.textDim),
+                        ),
+                      ],
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          FlagIcon(iso3: player.nationality.iso3, size: 17),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              '${player.nationality.nameRu} · ${ageText(player.age)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 7,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          RatingBadge(value: player.overall, size: 34),
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Потенциал', style: TextStyle(fontSize: 9, color: AppColors.textDim)),
+                              Text(
+                                '${player.potential}',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: ratingColor(player.potential),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (player.isGenerated)
+                            _Tag(text: 'Сгенерирован', color: AppColors.warning),
+                          if (ps?.loanParentClubId != null)
+                            _Tag(text: 'В аренде', color: AppColors.info),
+                          if (ps?.promisedRole == 'starter')
+                            const _Tag(text: 'Обещание: основа', color: AppColors.accent),
+                          if ((ps?.injuryWeeks ?? 0) > 0)
+                            const _Tag(text: 'Травма', color: AppColors.danger),
+                          if ((ps?.suspensionMatches ?? 0) > 0)
+                            const _Tag(text: 'Дисквал.', color: AppColors.danger),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                MetricPill(label: 'Позиция', value: positionLabel(player.primaryPosition)),
+                MetricPill(label: 'Стоимость', value: formatEuro(marketValue)),
+                MetricPill(label: 'Зарплата', value: formatWage(weeklyWage)),
+                MetricPill(label: 'Контракт', value: _contractYear(contractUntil)),
+                MetricPill(label: 'Рост', value: formatHeight(player.heightCm)),
+                MetricPill(label: 'Вес', value: '${player.weightKg} кг'),
+                MetricPill(label: 'Нога', value: formatFoot(player.preferredFoot)),
+                MetricPill(label: 'Номер', value: '${squadNumber ?? '—'}'),
+                MetricPill(label: 'Матчи', value: '${ps?.appearances ?? 0}'),
+                MetricPill(label: 'В основе', value: '${ps?.starts ?? 0}'),
+                MetricPill(label: 'Голы', value: '${ps?.goals ?? 0}'),
+                MetricPill(label: 'Ассисты', value: '${ps?.assists ?? 0}'),
+                MetricPill(label: 'ЖК', value: '${ps?.yellowCards ?? 0}'),
+                if ((ps?.injuryWeeks ?? 0) > 0)
+                  MetricPill(
+                    label: 'Травма',
+                    value: '${ps!.injuryWeeks} нед.',
+                    icon: Icons.medical_services_outlined,
+                    valueColor: AppColors.danger,
+                  ),
+                if ((ps?.suspensionMatches ?? 0) > 0)
+                  MetricPill(
+                    label: 'Дисквал.',
+                    value: '${ps!.suspensionMatches} матч(а)',
+                    icon: Icons.block_outlined,
+                    valueColor: AppColors.danger,
+                  ),
+              ],
+            ),
+            if (widget.career != null) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: SizedBox(
+                  height: 32,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _openPlayerActions(player),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      minimumSize: const Size(0, 32),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                    ),
+                    icon: const Icon(Icons.forum_outlined, size: 15, color: AppColors.accent),
+                    label: const Text('Действия'),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            StatusBar(
+              label: 'Мораль',
+              value: morale,
+              color: moraleColor(morale),
+              suffix: moraleText(morale),
+            ),
+            const SizedBox(height: 4),
+            StatusBar(
+              label: 'Физика',
+              value: fitness,
+              color: fitnessColor(fitness),
+              suffix: '${fitness.round()}%',
+            ),
+            const SizedBox(height: 4),
+            StatusBar(
+              label: 'Форма',
+              value: (form + 1) * 50,
+              color: formColor(form),
+              suffix: formText(form),
+            ),
+            const SizedBox(height: 10),
+            for (final group in groups) ...[
+              Builder(
+                builder: (context) {
+                  final defs = player.displayAttributes
+                      .where((def) => def.group == group)
+                      .toList(growable: false);
+                  if (defs.isEmpty) return const SizedBox.shrink();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SectionTitle(groupTitles[group]!),
+                      const SizedBox(height: 3),
+                      for (final def in defs)
+                        AttributeBar(
+                          label: def.label,
+                          value: player.attributeValue(def.key) ?? 0,
+                          highlight: group == AttributeGroup.goalkeeping,
+                        ),
+                      const SizedBox(height: 8),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _contractYear(String contractUntil) {
+    if (contractUntil.length >= 4) return contractUntil.substring(0, 4);
+    return contractUntil.isEmpty ? '—' : contractUntil;
+  }
+}
+
+class _HeaderCell extends StatelessWidget {
+  const _HeaderCell(this.text, {this.center = false, this.right = false});
+
+  final String text;
+  final bool center;
+  final bool right;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text.toUpperCase(),
+      textAlign: center ? TextAlign.center : (right ? TextAlign.right : TextAlign.left),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        fontSize: 9,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 0.6,
+        color: AppColors.textDim,
+      ),
+    );
+  }
+}
+
+class _PlayerRow extends StatelessWidget {
+  const _PlayerRow({
+    required this.player,
+    required this.morale,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Player player;
+  final double morale;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final posColor = positionColor(player.primaryPosition);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Material(
+        color: selected ? AppColors.accent.withValues(alpha: 0.10) : Colors.transparent,
+        borderRadius: BorderRadius.circular(9),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(9),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: selected ? AppColors.accent.withValues(alpha: 0.45) : Colors.transparent,
+              ),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 20,
+                  child: Text(
+                    '${player.squadNumber ?? '—'}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                SizedBox(
+                  width: 34,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: posColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      positionLabel(player.primaryPosition),
+                      style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: posColor),
+                    ),
+                  ),
+                ),
+                Container(
+                  width: 6,
+                  height: 6,
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: moraleColor(morale),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    player.shortName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      color: selected ? AppColors.accent : AppColors.text,
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 24,
+                  child: Text(
+                    '${player.age}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                  ),
+                ),
+                SizedBox(
+                  width: 30,
+                  child: Center(child: RatingBadge(value: player.overall, size: 26)),
+                ),
+                SizedBox(
+                  width: 46,
+                  child: Text(
+                    formatEuro(player.marketValueEur),
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                SizedBox(
+                  width: 52,
+                  child: Text(
+                    formatEuro(player.weeklyWageEur),
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Tag extends StatelessWidget {
+  const _Tag({required this.text, required this.color});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: color),
+      ),
+    );
+  }
+}

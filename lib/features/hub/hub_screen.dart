@@ -1,0 +1,1133 @@
+import 'package:footballmanager_sim/coach_career_sim.dart';
+import 'package:material_ui/material_ui.dart' hide TableRow;
+
+import '../../app/theme.dart';
+import '../../controllers/career_controller.dart';
+import '../../services/save/save_repository.dart';
+import '../common/format.dart';
+import '../common/widgets.dart';
+import '../finance/finance_screen.dart';
+import '../match/match_report_dialog.dart';
+import '../press/press_dialog.dart';
+import '../saves/save_slots_screen.dart';
+import '../squad/squad_screen.dart';
+import '../start/coach_profile.dart';
+import '../tactics/tactics_screen.dart';
+import '../transfers/transfers_screen.dart';
+
+class HubScreen extends StatefulWidget {
+  const HubScreen({
+    super.key,
+    required this.data,
+    required this.baseData,
+    required this.initialCareer,
+    required this.repository,
+  });
+
+  /// Клон датасета, принадлежащий этой карьере (изменяется трансферами и сезонами).
+  final GameData data;
+
+  /// Исходный датасет для клонирования при загрузке другого сохранения.
+  final GameData baseData;
+
+  final CareerState initialCareer;
+  final SaveRepository repository;
+
+  @override
+  State<HubScreen> createState() => _HubScreenState();
+}
+
+class _HubScreenState extends State<HubScreen> {
+  late final CareerController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = CareerController(
+      data: widget.data,
+      initialState: widget.initialCareer,
+      repository: widget.repository,
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _snack(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _showError() {
+    final error = _controller.error;
+    if (error != null) _snack(error);
+  }
+
+  Future<void> _showReport(MatchReport report) async {
+    await showMatchReportDialog(
+      context,
+      data: widget.data,
+      report: report,
+      userClubId: _controller.state.clubId,
+    );
+  }
+
+  Future<void> _runPress(PressConference conference) async {
+    await showPressConferenceDialog(
+      context,
+      career: _controller.state,
+      conference: conference,
+    );
+    if (!mounted) return;
+    await _controller.commitExternalChange();
+  }
+
+  Future<void> _onAdvanceToNextMatch() async {
+    final next = _controller.nextFixture;
+    if (next != null) {
+      await _runPress(PressConference.beforeMatch(widget.data, _controller.state, next));
+      if (!mounted) return;
+    }
+    final result = await _controller.advanceToNextMatch();
+    if (!mounted) return;
+    if (result == null) {
+      _showError();
+      return;
+    }
+    if (result.userMatch != null) {
+      await _showReport(result.userMatch!);
+      if (!mounted) return;
+      await _runPress(PressConference.afterMatch(widget.data, _controller.state, result.userMatch!));
+    } else if (result.seasonFinished) {
+      _snack('Сезон завершён. Итоговые таблицы готовы.');
+    }
+  }
+
+  Future<void> _onAdvanceDay() async {
+    final state = _controller.state;
+    final next = _controller.nextFixture;
+    final tomorrow = DateTime(state.date.year, state.date.month, state.date.day).add(const Duration(days: 1));
+    if (next != null && next.date == isoDate(tomorrow)) {
+      await _runPress(PressConference.beforeMatch(widget.data, state, next));
+      if (!mounted) return;
+    }
+    final summary = await _controller.advanceDay();
+    if (!mounted) return;
+    if (summary == null) {
+      _showError();
+      return;
+    }
+    if (summary.userMatch != null) {
+      await _showReport(summary.userMatch!);
+      if (!mounted) return;
+      await _runPress(PressConference.afterMatch(widget.data, _controller.state, summary.userMatch!));
+    }
+  }
+
+  Future<bool> _confirm(String title, String message) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        content: Text(message, style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Продолжить')),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  Future<void> _onFinishSeason() async {
+    final ok = await _confirm(
+      'Доиграть сезон?',
+      'Оставшиеся матчи всех лиг будут симулированы автоматически. Это может занять несколько секунд.',
+    );
+    if (!ok) return;
+    final result = await _controller.finishSeason();
+    if (!mounted) return;
+    if (result == null) {
+      _showError();
+      return;
+    }
+    _snack('Сезон завершён. Итоговые таблицы готовы.');
+  }
+
+  Future<void> _openSquad() async {
+    final club = _controller.club;
+    if (club == null) return;
+    final state = _controller.state;
+    final nationality = coachNationalityByName(state.coachNationality);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SquadScreen(
+          data: widget.data,
+          club: club,
+          coach: CoachProfile(
+            name: state.coachName,
+            nationalityName: nationality.nameRu,
+            nationalityIso3: nationality.iso3,
+            age: state.coachAge,
+          ),
+          career: state,
+          onCareerChanged: _controller.commitExternalChange,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await _controller.commitExternalChange();
+  }
+
+  Future<void> _openTactics() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => TacticsScreen(data: widget.data, career: _controller.state),
+      ),
+    );
+    if (!mounted) return;
+    if (changed == true) {
+      await _controller.commitExternalChange();
+      if (mounted) _snack('Тактика сохранена');
+    }
+  }
+
+  Future<void> _openTransfers() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TransfersScreen(
+          data: widget.data,
+          career: _controller.state,
+          onChanged: _controller.commitExternalChange,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await _controller.commitExternalChange();
+  }
+
+  Future<void> _openSaves() async {
+    final loaded = await Navigator.of(context).push<CareerState>(
+      MaterialPageRoute<CareerState>(
+        builder: (_) => SaveSlotsScreen(
+          repository: widget.repository,
+          mode: SaveSlotsMode.save,
+          currentState: _controller.state,
+        ),
+      ),
+    );
+    if (!mounted || loaded == null) return;
+    // Загружаем сохранение в свежий клон датасета и заменяем текущий экран карьеры.
+    final freshData = widget.baseData.cloneForCareer();
+    SeasonEngine.applyLoadedState(freshData, loaded);
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => HubScreen(
+          data: freshData,
+          baseData: widget.baseData,
+          initialCareer: loaded,
+          repository: widget.repository,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openFinance() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FinanceScreen(
+          data: widget.data,
+          career: _controller.state,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _onStartNextSeason() async {
+    final ok = await _confirm(
+      'Начать новый сезон?',
+      'Будут обновлены составы лиг, календарь, аренды, контракты, бюджеты и развитие игроков.',
+    );
+    if (!ok || !mounted) return;
+    final result = await _controller.startNextSeason();
+    if (!mounted) return;
+    if (result == null) {
+      _showError();
+      return;
+    }
+    if (!result.success) {
+      _snack(result.message);
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text('Сезон ${result.newSeason}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        content: Text(
+          result.message,
+          style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.35),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Продолжить'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openInbox() async {
+    _controller.markAllNewsRead();
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _InboxDialog(items: List<NewsItem>.of(_controller.state.inbox)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final state = _controller.state;
+        final club = _controller.club;
+        if (club == null) {
+          return const Scaffold(
+            body: Center(child: Text('Клуб не найден')),
+          );
+        }
+        return Scaffold(
+          body: SafeArea(
+            child: Stack(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                  child: Column(
+                    children: [
+                      _buildHeader(context, state, club),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(flex: 5, child: _buildOverview(context, state, club)),
+                            const SizedBox(width: 10),
+                            Expanded(flex: 6, child: _buildStandings(context, state, club)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_controller.busy)
+                  const Positioned.fill(
+                    child: AbsorbPointer(
+                      child: ColoredBox(
+                        color: Color(0x99000000),
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.accent),
+                              SizedBox(height: 10),
+                              Text('Симуляция…', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildHeader(BuildContext context, CareerState state, Club club) {
+    final league = widget.data.leagueById(club.leagueId);
+    final primary = colorFromHex(club.colors.primary);
+    final secondary = colorFromHex(club.colors.secondary);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 1150;
+        return Row(
+          children: [
+            IconButton(
+              onPressed: () => Navigator.of(context).maybePop(),
+              tooltip: 'Выйти в меню',
+              style: IconButton.styleFrom(
+                backgroundColor: AppColors.surfaceHigh,
+                side: const BorderSide(color: AppColors.border),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                minimumSize: const Size(38, 38),
+                maximumSize: const Size(38, 38),
+                padding: EdgeInsets.zero,
+              ),
+              icon: const Icon(Icons.arrow_back_rounded, size: 18),
+            ),
+            const SizedBox(width: 8),
+            ClubBadge(
+              asset: club.badgeAsset,
+              name: club.name,
+              primary: primary,
+              secondary: secondary,
+              size: 40,
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    club.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.05),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${league?.name ?? ''} · ${state.coachName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceHigh,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.calendar_today_rounded, size: 12, color: AppColors.teal),
+                  const SizedBox(width: 5),
+                  Text(
+                    compact ? formatShortDate(state.date) : formatDateLongRu(state.date),
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            _HeaderAction(
+              icon: Icons.swap_horiz_rounded,
+              label: 'Трансферы',
+              compact: compact,
+              onTap: _openTransfers,
+            ),
+            const SizedBox(width: 6),
+            _HeaderAction(
+              icon: Icons.dashboard_customize_outlined,
+              label: 'Тактика',
+              compact: compact,
+              onTap: _openTactics,
+            ),
+            const SizedBox(width: 6),
+            _HeaderAction(
+              icon: Icons.groups_2_outlined,
+              label: 'Состав',
+              compact: compact,
+              onTap: _openSquad,
+            ),
+            const SizedBox(width: 6),
+            _HeaderAction(
+              icon: Icons.account_balance_outlined,
+              label: 'Финансы',
+              compact: compact,
+              onTap: _openFinance,
+            ),
+            const SizedBox(width: 6),
+            _HeaderAction(
+              icon: Icons.save_outlined,
+              label: 'Сохранения',
+              compact: compact,
+              onTap: _openSaves,
+            ),
+            const SizedBox(width: 6),
+            _HeaderAction(
+              icon: Icons.mail_outline_rounded,
+              label: 'Инбокс',
+              compact: compact,
+              badge: state.unreadNewsCount,
+              onTap: _openInbox,
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildOverview(BuildContext context, CareerState state, Club club) {
+    final league = _controller.league;
+    final next = _controller.nextFixture;
+    final seasonFinished = _controller.seasonFinished;
+    final fixtures = league == null ? const <Fixture>[] : widget.data.fixturesOfLeague(league.id);
+    final played = fixtures.where((fixture) => state.results.containsKey(fixture.id)).length;
+    final topScorer = _topScorer(state, club.id);
+
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SectionTitle('Следующий матч', icon: Icons.event_rounded),
+            const SizedBox(height: 6),
+            if (next != null)
+              _NextMatchCard(data: widget.data, club: club, league: league, fixture: next)
+            else
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceHigh,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      seasonFinished ? 'Сезон завершён' : 'Матчей у клуба больше нет',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      seasonFinished
+                          ? 'Все матчи сезона ${state.season} симулированы. Нажмите «Начать новый сезон» — составы лиг, календарь, аренды и игроки будут обновлены.'
+                          : 'Нажмите «Доиграть сезон», чтобы завершить чемпионаты всех лиг.',
+                      style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 7,
+              runSpacing: 7,
+              children: [
+                if (!seasonFinished && next != null) ...[
+                  FilledButton.icon(
+                    onPressed: _controller.busy ? null : _onAdvanceToNextMatch,
+                    icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                    label: const Text('До матча'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _controller.busy ? null : _onAdvanceDay,
+                    icon: const Icon(Icons.skip_next_rounded, size: 16),
+                    label: const Text('+1 день'),
+                  ),
+                ],
+                if (!seasonFinished && next == null)
+                  FilledButton.icon(
+                    onPressed: _controller.busy ? null : _onFinishSeason,
+                    icon: const Icon(Icons.fast_forward_rounded, size: 17),
+                    label: const Text('Доиграть сезон'),
+                  ),
+                if (seasonFinished)
+                  FilledButton.icon(
+                    onPressed: _controller.busy ? null : _onStartNextSeason,
+                    icon: const Icon(Icons.emoji_events_outlined, size: 17),
+                    label: const Text('Начать новый сезон'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${league?.shortName ?? ''}: сыграно $played из ${fixtures.length} матчей',
+              style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+            ),
+            if (topScorer != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                'Лучший бомбардир: ${topScorer.$1} (${topScorer.$2})',
+                style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+              ),
+            ],
+            const SizedBox(height: 10),
+            SectionTitle(
+              'Последние новости',
+              icon: Icons.newspaper_rounded,
+              trailing: TextButton(
+                onPressed: _openInbox,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.accent,
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
+                  minimumSize: const Size(0, 28),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Все', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+              ),
+            ),
+            const SizedBox(height: 4),
+            if (state.inbox.isEmpty)
+              const Text('Новостей пока нет', style: TextStyle(fontSize: 11.5, color: AppColors.textMuted))
+            else
+              for (final item in state.inbox.take(3))
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: _openInbox,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          margin: const EdgeInsets.only(top: 5, right: 7),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: item.isRead ? AppColors.textDim : AppColors.accent,
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: item.isRead ? FontWeight.w500 : FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                formatDateRu(item.date),
+                                style: const TextStyle(fontSize: 10, color: AppColors.textDim),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  (String, int)? _topScorer(CareerState state, String clubId) {
+    String? name;
+    var goals = 0;
+    for (final entry in state.players.entries) {
+      if (entry.value.clubId != clubId) continue;
+      if (entry.value.goals > goals) {
+        goals = entry.value.goals;
+        name = widget.data.playerById(entry.key)?.shortName;
+      }
+    }
+    if (name == null || goals == 0) return null;
+    return (name, goals);
+  }
+
+  Widget _buildStandings(BuildContext context, CareerState state, Club club) {
+    final league = _controller.league;
+    final table = _controller.table;
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionTitle(
+            'Турнирная таблица · ${league?.shortName ?? ''}',
+            icon: Icons.leaderboard_outlined,
+          ),
+          const SizedBox(height: 5),
+          const _StandingsHeader(),
+          const SizedBox(height: 2),
+          Expanded(
+            child: table.isEmpty
+                ? const Center(
+                    child: Text('Таблица недоступна', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                  )
+                : ListView.builder(
+                    padding: EdgeInsets.zero,
+                    itemCount: table.length,
+                    itemBuilder: (context, index) {
+                      final row = table[index];
+                      final rowClub = widget.data.clubById(row.clubId);
+                      final position = index + 1;
+                      final topZone = league == null
+                          ? 4
+                          : (league.promotionSpots > 0 ? league.promotionSpots : 4);
+                      final inTopZone = position <= topZone;
+                      final inRelegationZone = league != null &&
+                          league.relegationSpots > 0 &&
+                          position > table.length - league.relegationSpots;
+                      return _StandingsRow(
+                        position: position,
+                        row: row,
+                        club: rowClub,
+                        isUserClub: row.clubId == club.id,
+                        inTopZone: inTopZone,
+                        inRelegationZone: inRelegationZone,
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeaderAction extends StatelessWidget {
+  const _HeaderAction({
+    required this.icon,
+    required this.label,
+    required this.compact,
+    required this.onTap,
+    this.badge = 0,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool compact;
+  final VoidCallback onTap;
+  final int badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = Material(
+      color: AppColors.surfaceHigh,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Container(
+          height: 36,
+          width: compact ? 36 : null,
+          padding: compact ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 17, color: AppColors.accent),
+              if (!compact) ...[
+                const SizedBox(width: 6),
+                Text(label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    return Tooltip(
+      message: label,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          content,
+          if (badge > 0)
+            Positioned(
+              right: -3,
+              top: -3,
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: AppColors.danger,
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  '$badge',
+                  style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w900, color: Colors.white, height: 1),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NextMatchCard extends StatelessWidget {
+  const _NextMatchCard({
+    required this.data,
+    required this.club,
+    required this.league,
+    required this.fixture,
+  });
+
+  final GameData data;
+  final Club club;
+  final League? league;
+  final Fixture fixture;
+
+  @override
+  Widget build(BuildContext context) {
+    final isHome = fixture.homeClubId == club.id;
+    final opponentId = isHome ? fixture.awayClubId : fixture.homeClubId;
+    final opponent = data.clubById(opponentId);
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceHigh,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          if (opponent != null)
+            ClubBadge(
+              asset: opponent.badgeAsset,
+              name: opponent.name,
+              primary: colorFromHex(opponent.colors.primary),
+              secondary: colorFromHex(opponent.colors.secondary),
+              size: 42,
+            ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: (isHome ? AppColors.accent : AppColors.info).withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        isHome ? 'ДОМА' : 'В ГОСТЯХ',
+                        style: TextStyle(
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.5,
+                          color: isHome ? AppColors.accent : AppColors.info,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Тур ${fixture.round}',
+                        style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  opponent?.name ?? opponentId,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${formatDateRu(fixture.date)}${fixture.time != null ? ' · ${fixture.time}' : ''} · ${league?.name ?? ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StandingsHeader extends StatelessWidget {
+  const _StandingsHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          SizedBox(width: 22, child: _Cell('#', center: true)),
+          Expanded(child: _Cell('Клуб')),
+          SizedBox(width: 22, child: _Cell('И', center: true)),
+          SizedBox(width: 20, child: _Cell('В', center: true)),
+          SizedBox(width: 20, child: _Cell('Н', center: true)),
+          SizedBox(width: 20, child: _Cell('П', center: true)),
+          SizedBox(width: 28, child: _Cell('РМ', center: true)),
+          SizedBox(width: 28, child: _Cell('О', center: true)),
+          SizedBox(width: 46, child: _Cell('Форма', center: true)),
+        ],
+      ),
+    );
+  }
+}
+
+class _Cell extends StatelessWidget {
+  const _Cell(this.text, {this.center = false});
+
+  final String text;
+  final bool center;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      textAlign: center ? TextAlign.center : TextAlign.left,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        fontSize: 9,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 0.5,
+        color: AppColors.textDim,
+      ),
+    );
+  }
+}
+
+class _StandingsRow extends StatelessWidget {
+  const _StandingsRow({
+    required this.position,
+    required this.row,
+    required this.club,
+    required this.isUserClub,
+    required this.inTopZone,
+    required this.inRelegationZone,
+  });
+
+  final int position;
+  final TableRow row;
+  final Club? club;
+  final bool isUserClub;
+  final bool inTopZone;
+  final bool inRelegationZone;
+
+  @override
+  Widget build(BuildContext context) {
+    final posColor = inRelegationZone
+        ? AppColors.danger
+        : (inTopZone ? AppColors.accent : AppColors.textMuted);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      decoration: BoxDecoration(
+        color: isUserClub ? AppColors.accent.withValues(alpha: 0.10) : Colors.transparent,
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(
+          color: isUserClub ? AppColors.accent.withValues(alpha: 0.35) : Colors.transparent,
+        ),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 22,
+            child: Text(
+              '$position',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: posColor),
+            ),
+          ),
+          Expanded(
+            child: Row(
+              children: [
+                if (club != null)
+                  ClubBadge(
+                    asset: club!.badgeAsset,
+                    name: club!.name,
+                    primary: colorFromHex(club!.colors.primary),
+                    secondary: colorFromHex(club!.colors.secondary),
+                    size: 16,
+                  ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    club?.shortName ?? row.clubId,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: isUserClub ? FontWeight.w800 : FontWeight.w600,
+                      color: isUserClub ? AppColors.accent : AppColors.text,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(width: 22, child: _NumberCell('${row.played}')),
+          SizedBox(width: 20, child: _NumberCell('${row.won}')),
+          SizedBox(width: 20, child: _NumberCell('${row.drawn}')),
+          SizedBox(width: 20, child: _NumberCell('${row.lost}')),
+          SizedBox(width: 28, child: _NumberCell(row.goalDifference > 0 ? '+${row.goalDifference}' : '${row.goalDifference}')),
+          SizedBox(
+            width: 28,
+            child: Text(
+              '${row.points}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: AppColors.text),
+            ),
+          ),
+          SizedBox(
+            width: 46,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (row.lastFive.isEmpty)
+                  const Text('—', style: TextStyle(fontSize: 10, color: AppColors.textDim))
+                else
+                  for (final result in row.lastFive)
+                    Container(
+                      width: 6.5,
+                      height: 6.5,
+                      margin: const EdgeInsets.symmetric(horizontal: 1),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: result == 'W'
+                            ? AppColors.accent
+                            : (result == 'D' ? AppColors.warning : AppColors.danger),
+                      ),
+                    ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NumberCell extends StatelessWidget {
+  const _NumberCell(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      textAlign: TextAlign.center,
+      style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+    );
+  }
+}
+
+class _InboxDialog extends StatelessWidget {
+  const _InboxDialog({required this.items});
+
+  final List<NewsItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.all(14),
+      backgroundColor: Colors.transparent,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640, maxHeight: 420),
+        child: Panel(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: SectionTitle('Инбокс', icon: Icons.mail_outline_rounded),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    tooltip: 'Закрыть',
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Expanded(
+                child: items.isEmpty
+                    ? const Center(
+                        child: Text('Новостей пока нет', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                      )
+                    : ListView.separated(
+                        padding: EdgeInsets.zero,
+                        itemCount: items.length,
+                        separatorBuilder: (_, index) => const Divider(height: 12, color: AppColors.border),
+                        itemBuilder: (context, index) {
+                          final item = items[index];
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surfaceHigher,
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                    child: Text(
+                                      _categoryLabel(item.category),
+                                      style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: AppColors.teal),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    formatDateRu(item.date),
+                                    style: const TextStyle(fontSize: 10, color: AppColors.textDim),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                item.title,
+                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                item.body,
+                                style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted, height: 1.3),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _categoryLabel(String category) {
+    switch (category) {
+      case 'match':
+        return 'МАТЧ';
+      case 'club':
+        return 'КЛУБ';
+      case 'squad':
+        return 'СОСТАВ';
+      case 'injury':
+        return 'ТРАВМА';
+      default:
+        return category.toUpperCase();
+    }
+  }
+}

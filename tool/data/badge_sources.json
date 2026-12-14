@@ -1,0 +1,722 @@
+{
+  "club:eng_chelsea": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "chelsea-fc",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/216d8a0fc20c029a9a9ad73a99dcba2a0cd57dd9-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_manchester_city": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "manchester-city",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/4cea82be1f28a52d3d470371d89417803ab999a4-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_arsenal": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "arsenal-fc",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/bd47ca20b58586b3f1691861edf4dfd655df520b-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_liverpool": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "liverpool-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/735455c696d234ba62418562f5a522e4279dfe40-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_aston_villa": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "aston-villa-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/e34ffce39bdc42ded3fa1c2d78acb95f6cad30e0-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_afc_bournemouth": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "afc-bournemouth",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/e4a5aed2f18783706a0c13a41c69306b937f245b-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_brentford": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "brentford-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/f6297812226203806fb862f452f7a1a1a1dd7807-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_brighton_and_hove_albion": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "brighton-hove-albion",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/322aa6e06a9648870db9225e7166147e9c5f3cdf-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_crystal_palace": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "crystal-palace-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/cfe15f3cf2dbb1c664dd1f900768ea42a05ca3e7-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_everton": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "everton-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/b90eb626f7197ff29c1c6e40ee456134d48beb4e-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_fulham_fc": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "fulham-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/52f47b5f9c55e19f674be5f0ef0bb8c217282ad2-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_manchester_united": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "manchester-united-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/0558672e1b1c87382f36a21d2834d2dbe6ccaf97-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_newcastle_united": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "newcastle-united-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/5b9e25eec79fd4a97ea04048d9471eeb4bd565b5-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_nottingham_forest": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "nottingham-forest-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/ed5d1ae0a977f21e82edae45bc46832e274d935e-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_tottenham_hotspur": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "tottenham-hotspur-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/68b0f04a9fca3cf6bbf1c5cce12f8fee35c62198-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_west_ham_united": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "west-ham-united-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/9c581b3413746e5a4cef94c21abf1f287b8b2fc9-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_wolverhampton_wanderers": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "wolverhampton-wanderers-fc",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/6b55b3dfeebe688549e0b540babaeefbcde470a9-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_leeds_united": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "leeds-united",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/4def74e4c3bd37a2bb48abdb36c93bf2bc371ed9-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_burnley": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "burnley-fc",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/4de1cddc77538ec3db55c2bd8a222cba0f6bf60e-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_sunderland": {
+    "pack": "premier_league",
+    "packPage": "https://fclogo.top/pack/25-26-Premier-League",
+    "slug": "sunderland-afc",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/f1258731b048bcff1988f188856c8f3108a252cd-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_birmingham_city": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "birmingham-city-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/0df6f130dd9cd6b27bb6c78167c58c2f49aaca5d-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_blackburn_rovers": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "blackburn-rovers-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/55e44842c29fe1627670c39fd8fe137a0c63b3f0-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_bristol_city": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "bristol-city-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/0be01e8690c3724362b524bc5fa86b76cd51a1d1-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_charlton_athletic": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "charlton-athletic-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/73f82679b5a1420ca9f01b85bf9ccdde00a86d22-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_coventry_city": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "coventry-city-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/5fe1402c0d6307409467d16ee36549da137c1dca-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_derby_county": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "derby-county-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/5ecae0cdc9f360a972a087cd6c0fc81ec725cac4-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_hull_city": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "hull-city-association-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/8b76a2e71c7d73a7835bcde9234cf889ad44156e-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_ipswich_town": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "ipswich-town-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/6fb575ca63234d1d267788e6e9d109550338fee4-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_leicester_city": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "leicester-city-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/72b961ef70749e178119cf1d81b9655b1f0870c7-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_middlesbrough": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "middlesbrough-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/b5e87a03456012a4c7be6fb4c436ee36b957da31-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_millwall_fc": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "millwall-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/4f20deb852d2c2f2bb1606a082dea1fab0312ab7-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_norwich_city": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "norwich-city-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/61614656ca66075d37d8f33e2fc5b32fd1c152c0-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_oxford_united": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "oxford-united-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/ca6e30e37c82d46b53f9574e70a8cf02a945dd97-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_preston_north_end": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "preston-north-end-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/495806f1a9d9ee0677b33218d0e5e306cb5a2184-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_queens_park_rangers": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "queens-park-rangers-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/6eb5460131927fac5aafd1658d42435cfdb95a85-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_sheffield_united": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "sheffield-united-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/f50d1dc2a98028f46bfd86b7a18d410e3d08684e-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_sheffield_wednesday": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "sheffield-wednesday-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/987757129008079a1d4ee1005d73f57b4b523da9-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_southampton": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "southampton-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/773d4c5a66ad3ffa535f6e698dfc0d5bcdc1faf5-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_stoke_city": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "stoke-city-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/7fa4ca5d7920aa0aa1ac799efa44bfc0e5cb88c0-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_swansea_city": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "swansea-city-association-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/81998930d4d3d2fc747dbeb653b5479d46646258-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_watford": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "watford-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/674f49f9584895b1ca41f7607b0d84415ee47128-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_west_bromwich_albion": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "west-bromwich-albion-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/13415047c73e3a8d111da647424cc7fb74d596a9-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_wrexham": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "wrexham-association-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/7c4780c33b73bd00e593f6b915173ae5ea9ececc-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:eng_portsmouth": {
+    "pack": "championship",
+    "packPage": "https://fclogo.top/pack/25-26-efl-championship",
+    "slug": "portsmouth-football-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/947d6508e62f469f216811325753875702a717c4-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_real_madrid": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "real-madrid-cf",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/f041f6709a3ddcf2441db3dea31d250d1f356521-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_atletico_madrid": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "atletico-madrid",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/a6135590ec39adc06ca1179b2bb09bd26157e4d5-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_athletic_club": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "athletic-club-bilbao",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/6d674df51c2a1d6949852da55f267a3abc941a35-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_deportivo_alaves": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "deportivo-alaves",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/f6d44bc5f953c4ea882798cc5da26f8e27799261-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_fc_barcelona": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "fc-barcelona",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/cbbb1e9f7e8c6e89ae2d7d03e993fb4e9a02aeb8-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_rc_celta": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "rc-celta-de-vigo",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/9ff31224bf45b0915a7aca1b4911dd1e23eb15cd-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_girona_fc": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "girona-futbol-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/ebbe28719a311377760ed7c56f797f85e4763c47-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_rcd_espanyol": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "rcd-espanyol",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/0ff34c90cdee74f7ed2489cf2a25381f3e4071f3-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_getafe_cf": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "getafe-club-de-futbol",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/c5629bb480dcc88e51a4ad551e196b00350f20aa-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_rcd_mallorca": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "real-club-deportivo-mallorca",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/756a6d647693044f5d3bf0346c7a9fa15cda1904-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_ca_osasuna": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "club-atletico-osasuna",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/efad782563585d45bf61deb4968dc0d6b24843fb-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_rayo_vallecano": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "rayo-vallecano-de-madrid",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/e7144893c769314937b59e186a8d3e55bc9eec68-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_real_betis_balompie": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "real-betis",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/04e13bcc117978c7534aa895618307671f665480-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_real_sociedad": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "real-sociedad-de-futbol",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/0390903ba7ed57831c80f3610f1692801a024de1-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_sevilla_fc": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "sevilla-futbol-club",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/919a6a02156083302f2581923e23ab6c9183e45f-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_valencia_cf": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "valencia-club-de-futbol",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/10d9879cb33199601ae956710417ecc090294231-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_villarreal_cf": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "villarreal-club-de-futbol",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/ff4cd3e106e0a9acef8ebfa922554d888609d61c-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_levante_ud": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "levante-ud",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/5779d9537532148793ca8dce38fe08d85b48beaf-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_elche_cf": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "elche-cf",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/99ea2f66b5ba6efa2a31811133fe11cf6408b963-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:esp_real_oviedo": {
+    "pack": "la_liga",
+    "packPage": "https://fclogo.top/pack/25-26-laliga-primera-division",
+    "slug": "real-oviedo",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/6420105d6eefcdf1a4d93957eb09bf031187dace-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_fc_bayern_munchen": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "fc-bayern-munchen",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/5c75114ca2bdde51e02147e53c25debc98760a04-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_borussia_dortmund": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "borussia-dortmund",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/2c800bcdac457132026a21f8a92abca7cba9e710-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_fc_augsburg": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "fc-augsburg",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/55860c4b242c024992f5b505965823348e87e484-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_bayer_04_leverkusen": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "bayer-04-leverkusen",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/f5e17a86cfb6fa60ef440e7f6d185343f8291292-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_vfb_stuttgart": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "vfb-stuttgart",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/9623bef85b5ea75a730acc8de46d8796ec73fa50-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_rb_leipzig": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "rb-leipzig",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/6f8cae5777813b1ed661414c027c470e4009fc45-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_eintracht_frankfurt": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "eintracht-frankfurt",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/7734f15a707b3468e3c6350d0abc72f5795abc2e-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_tsg_1899_hoffenheim": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "tsg-hoffenheim",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/ce0b0d3e978382bb330478b099da2bd72b64c556-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_1_fc_heidenheim_1846": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "fc-heidenheim",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/c4352082cb7a5e90e25eb6916e20f5c8b18806e9-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_sv_werder_bremen": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "sv-werder-bremen",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/db98cd483bc382fa24d3a474042922364a1a5225-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_sc_freiburg": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "sc-freiburg",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/27073bc3d046e4a6bdb03f2c94d8c632d328ca2b-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_vfl_wolfsburg": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "vfl-wolfsburg",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/96bbd4dd42d6296caf7b778f470d2b4cf4a16e61-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_1_fsv_mainz_05": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "fsv-mainz",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/f7525e7ad1866ffa226c4b9f07c5875e2f390d1e-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_borussia_monchengladbach": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "borussia-monchengladbach",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/09dd448d1bbdb478f6863cdf25ac89c8cb860bbb-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_1_fc_union_berlin": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "fc-union-berlin",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/9cd772e8d251369467c11574f494fd9ec1ed231c-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_fc_st_pauli": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "fc-st-pauli",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/1079460a7dc871a23a1f9ee7f059cdd625c8a8d6-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_1_fc_koln": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "fc-koln",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/8d535c9993a9468e5375ac3ee4a64e61b409b36b-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ger_hamburger_sv": {
+    "pack": "bundesliga",
+    "packPage": "https://fclogo.top/pack/25-26-bundesliga",
+    "slug": "hamburger-sv",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/9d9747e039c04ce84d5893f3451ece31ce0a4a50-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_paris_saint_germain": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "paris-saint-germain",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/6ce153d642a5053914f7c143a11a0c70c3c75e63-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_angers_sco": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "angers-sco",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/6ffbf9182269d5893de177913b9cb4d7b4209520-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_aj_auxerre": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "aj-auxerre",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/ac6099bf83a287b1fd29b1d913341b128404dba3-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_stade_brestois_29": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "stade-brestois-29",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/22ae300e080c0eb66e2eb4f3e9587ade3d5fbda9-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_le_havre_ac": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "le-havre-ac",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/fb25c09611d80d68b01596db3cdf9fb361e99cdf-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_rc_lens": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "racing-club-de-lens",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/0543a25293c3402b92a05e6f1b4b497ee86ca246-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_lille_osc": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "losc-lille",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/934981bfe3a3399cbc60979969453bca8154d689-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_olympique_lyonnais": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "olympique-lyonnais",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/ad56ee5196fec559cec8260e354a226ba8ff5b0c-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_olympique_de_marseille": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "olympique-de-marseille",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/a7ec607503b80a09a0eed29bde16046919666c01-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_as_monaco": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "as-monaco",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/806b3b084e0b3f5eb72c9982954a3492d2e130df-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_fc_nantes": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "football-club-de-nantes",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/7f1609fa52b7fa9d98aa03888856a04a88edd81f-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_ogc_nice": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "ogc-nice",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/87eb0ed869d8c336e6d82e5d3564dedb688fb487-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_stade_rennais_fc": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "stade-rennais",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/40fb774de8ae94c4979b68e6f9b3f71a64894543-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_rc_strasbourg_alsace": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "rc-strasbourg",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/e87e8f31e9f3065fd0338d98b60678bb156cadbf-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_toulouse_fc": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "toulouse-fc",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/e531875ec8336ed7fc7ac69efa7885baacf888f4-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_fc_lorient": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "fc-lorient",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/ada2899385de59fe14058d7224188e998411becd-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_paris_fc": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "paris-fc",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/f4bad25143a59cf40b9455a2378de63a650861b7-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:fra_fc_metz": {
+    "pack": "ligue_1",
+    "packPage": "https://fclogo.top/pack/25-26-ligue-1",
+    "slug": "fc-metz",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/407853cd8f099f993d11ac8d408ae5901c213838-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_juventus": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "juventus-fc",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/71521b8cd75c4c8e83bd584041b881200a5b896c-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_inter": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "fc-inter-milan",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/2bb458bf74aba6c789a42397efcb6691c1579650-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_atalanta": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "atalanta-bc",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/ba86a4c6323e84279c52a7d883806a3c6930c8f0-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_bologna": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "bologna-fc",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/91642206f9d3c9ef28995ab74b38cdc013ffcfb9-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_cagliari": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "cagliari-calcio",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/187fb9d9db6fb5b536e3b339cdaa986059a59809-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_como": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "como-1907",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/7dbaae17f5874eb36291956e4bc5a43119997912-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_fiorentina": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "acf-fiorentina",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/f56d49f6525be500ff8a26192fae7dda6924ce44-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_genoa": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "genoa-cfc",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/b9725d3409445aba15d6de8b1e7f7f74e7463e72-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_hellas_verona_fc": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "hellas-verona",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/b927b10d4484d39065ccc35947f48db3310dd5cc-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_lazio": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "ss-lazio",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/723a490df600a1f40540d68fc6b956cb4617e0fc-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_lecce": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "us-lecce",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/f2dc99d53f881cca7c003b6251554a58e106a9e3-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_ac_milan": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "ac-milan",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/211a060d2f3a2ddec55070a3a632f3a37afb5b1d-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_napoli": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "ssc-napoli",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/34010068d740b45640f270732a342150e22f803f-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_parma": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "parma-calcio-1913",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/0e9f108de9b0931e1a240fe91a2e1253922087da-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_roma": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "as-roma",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/ec47c1abd862ab9b3c83330c27b257c809a76a69-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_torino": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "torino-fc",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/bbef6a5b245f71af0bbcdad6eabba66373fc5a44-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_udinese": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "udinese-calcio",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/c87fd56f4de517ecab0f69cd48058b5a97f9b28a-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_sassuolo": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "us-sassuolo-calcio",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/46026acd043e1eaccb7fdcff65e2ad3ed36a1e1b-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_pisa": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "pisa-sc",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/48d3a6ab6d7060fa0e0b46f05f0af7e7a5c0f5c0-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ita_cremonese": {
+    "pack": "serie_a",
+    "packPage": "https://fclogo.top/pack/25-26-Serie-A",
+    "slug": "us-cremonese",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/1b342eafacc5e8fa5d1b8fc2734413a1ad79bf6e-800x800.png?w=256&fm=png&q=95"
+  }
+}

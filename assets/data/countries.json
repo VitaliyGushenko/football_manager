@@ -1,0 +1,24 @@
+{
+  "countries": {
+    "ENG": {
+      "nameRu": "Англия",
+      "flag": "GBR"
+    },
+    "ESP": {
+      "nameRu": "Испания",
+      "flag": "ESP"
+    },
+    "GER": {
+      "nameRu": "Германия",
+      "flag": "DEU"
+    },
+    "FRA": {
+      "nameRu": "Франция",
+      "flag": "FRA"
+    },
+    "ITA": {
+      "nameRu": "Италия",
+      "flag": "ITA"
+    }
+  }
+}

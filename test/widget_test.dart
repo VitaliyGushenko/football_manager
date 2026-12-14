@@ -1,0 +1,337 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:footballmanager/app/app.dart';
+import 'package:footballmanager/services/data/dataset_loader.dart';
+import 'package:footballmanager/services/save/save_repository.dart';
+import 'package:footballmanager_sim/coach_career_sim.dart';
+import 'package:material_ui/material_ui.dart';
+
+Map<String, dynamic> _readJson(String path) {
+  final file = File('${Directory.current.path}/$path');
+  return (jsonDecode(file.readAsStringSync()) as Map).cast<String, dynamic>();
+}
+
+GameData _loadDatasetFromFiles() {
+  final manifest = _readJson('assets/data/manifest.json');
+  final files = (manifest['files'] as Map).cast<String, dynamic>();
+  final playersFiles = <String, Map<String, dynamic>>{};
+  final fixturesFiles = <String, Map<String, dynamic>>{};
+  (files['players'] as Map).forEach((key, value) {
+    playersFiles[key.toString()] = _readJson(value.toString());
+  });
+  (files['fixtures'] as Map).forEach((key, value) {
+    fixturesFiles[key.toString()] = _readJson(value.toString());
+  });
+  return GameData.fromJson(
+    manifest: manifest,
+    leaguesJson: _readJson('assets/data/leagues.json'),
+    clubsJson: _readJson('assets/data/clubs.json'),
+    playersJsonByFile: playersFiles,
+    fixturesJsonByFile: fixturesFiles,
+    freeAgentsJson: files['freeAgents'] == null ? null : _readJson(files['freeAgents'] as String),
+  );
+}
+
+void main() {
+  testWidgets('DatasetLoader читает реальные ассеты приложения', (tester) async {
+    final data = await tester.runAsync(() => DatasetLoader.load());
+    expect(data, isNotNull);
+    expect(data!.leagues.length, 6);
+    expect(data.clubs.length, 120);
+    expect(data.playersOfClub('club:eng_arsenal').length, inInclusiveRange(25, 30));
+  });
+
+  testWidgets('новая карьера: выбор клуба → хаб → матч → состав', (tester) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final data = _loadDatasetFromFiles();
+    final tempDir = Directory.systemTemp.createTempSync('coach_career_test_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+    final repository = SaveRepository(directoryOverride: tempDir, data: data);
+    await tester.pumpWidget(CoachCareerApp(loader: () async => data, repository: repository));
+    await tester.pumpAndSettle();
+
+    // Экран выбора клуба загрузился с реальными данными.
+    expect(find.text('COACH CAREER'), findsWidgets);
+    expect(find.text('Начать карьеру'), findsNothing);
+
+    // Выбираем первый клуб АПЛ в списке (сортировка по репутации).
+    final clubRow = find.text('Manchester City');
+    expect(clubRow, findsWidgets);
+    await tester.tap(clubRow.first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Начать карьеру'), findsOneWidget);
+    expect(find.textContaining('ЛУЧШИЕ ИГРОКИ'), findsOneWidget);
+
+    // Создаём карьеру и попадаем в хаб.
+    await tester.tap(find.text('Начать карьеру'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Manchester City'), findsWidgets);
+    expect(find.textContaining('ТУРНИРНАЯ ТАБЛИЦА'), findsOneWidget);
+    expect(find.text('До матча'), findsOneWidget);
+    expect(find.textContaining('сыграно 0 из 380'), findsOneWidget);
+    expect(find.text('01.07.2025'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // До матча: пресс-конференция (2 вопроса), затем симуляция и отчёт.
+    await tester.tap(find.text('До матча'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Пресс-конференция'), findsOneWidget);
+    await tester.tap(find.text('Настраиваемся только на победу.'));
+    await tester.pumpAndSettle();
+    expect(find.text('Далее'), findsOneWidget);
+    await tester.tap(find.text('Далее'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Будем играть в свой футбол и идти вперёд.'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Готово'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Матч завершён'), findsOneWidget);
+    expect(find.text('СОБЫТИЯ'), findsOneWidget);
+    expect(find.text('СТАТИСТИКА'), findsOneWidget);
+    expect(find.text('Продолжить'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Продолжить'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Послематчевая пресс-конференция'), findsOneWidget);
+    await tester.tap(find.text('Пропустить'));
+    await tester.pumpAndSettle();
+
+    // После матча дата изменилась, а в таблице появились сыгранные матчи.
+    expect(find.text('01.07.2025'), findsNothing);
+    expect(find.textContaining('сыграно 0 из 380'), findsNothing);
+    expect(find.text('До матча'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Тактика: состав, установки, сохранение.
+    await tester.tap(find.byTooltip('Тактика'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('СТАРТОВЫЙ СОСТАВ'), findsOneWidget);
+    expect(find.textContaining('СКАМЕЙКА'), findsOneWidget);
+    await tester.tap(find.text('Установки'));
+    await tester.pumpAndSettle();
+    expect(find.text('МЕНТАЛЬНОСТЬ'), findsOneWidget);
+    expect(find.text('ПРЕССИНГ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Сохранить'));
+    await tester.pumpAndSettle();
+    expect(find.text('До матча'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Переходим в состав через шапку хаба (compact-режим — иконка с тултипом).
+    await tester.tap(find.byTooltip('Состав'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Manchester City'), findsWidgets);
+    expect(find.text('Rodri'), findsWidgets);
+    expect(find.text('E. Haaland'), findsWidgets);
+    expect(find.textContaining('Тренер:'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Разговор с игроком и продление контракта.
+    await tester.ensureVisible(find.text('Действия'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Действия'));
+    await tester.pumpAndSettle();
+    expect(find.text('РАЗГОВОР'), findsOneWidget);
+    expect(find.text('КОНТРАКТ'), findsOneWidget);
+    await tester.ensureVisible(find.text('Поддержать'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Поддержать'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.text('Обсудить продление'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Обсудить продление'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Продление контракта'), findsOneWidget);
+    await tester.ensureVisible(find.text('Предложить контракт'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Предложить контракт'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('согласен'), findsWidgets);
+    await tester.ensureVisible(find.text('Готово'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Готово'));
+    await tester.pumpAndSettle();
+    expect(find.text('РАЗГОВОР'), findsOneWidget);
+    await tester.tap(find.byTooltip('Закрыть'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    // Фильтр вратарей показывает вратарские атрибуты в карточке.
+    await tester.tap(find.text('Вратари'));
+    await tester.pumpAndSettle();
+    expect(find.text('Реакция'), findsOneWidget);
+    expect(find.text('ВРАТАРСКИЕ НАВЫКИ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Назад в хаб.
+    await tester.tap(find.byTooltip('Назад'));
+    await tester.pumpAndSettle();
+    expect(find.text('До матча'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Трансферы: рынок, подписание свободного агента, listing игрока и история.
+    await tester.tap(find.byTooltip('Трансферы'));
+    await tester.pumpAndSettle();
+    expect(find.text('Трансферы'), findsWidgets);
+    expect(find.text('Рынок'), findsOneWidget);
+    expect(find.text('Мои игроки'), findsOneWidget);
+    expect(find.text('Предложения'), findsOneWidget);
+    expect(find.text('История'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.text('Свободные'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Свободные'));
+    await tester.pumpAndSettle();
+    // Часть свободных агентов могла быть подписана ИИ за прошедшие дни,
+    // поэтому выбираем первого реально доступного свободного агента в списке.
+    expect(find.text('Свободный'), findsWidgets);
+    await tester.tap(find.text('Свободный').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Подписать'), findsOneWidget);
+    await tester.ensureVisible(find.text('Подписать'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Подписать'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Свободный агент ·'), findsOneWidget);
+    await tester.ensureVisible(find.text('Подписать контракт'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Подписать контракт'));
+    await tester.pumpAndSettle();
+    if (find.textContaining('игрок Manchester City').evaluate().isEmpty) {
+      // Игрок мог запросить повышенную зарплату из-за конкуренции — принимаем контрпредложение.
+      await tester.ensureVisible(find.text('Подписать контракт'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Подписать контракт'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.textContaining('игрок Manchester City'), findsWidgets);
+    await tester.ensureVisible(find.text('Готово'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Готово'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('История'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Свободный агент'), findsWidgets);
+    expect(find.text('Арсенал'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Мои игроки'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rodri').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Выставить на трансфер'), findsOneWidget);
+    await tester.ensureVisible(find.text('Выставить на трансфер'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Выставить на трансфер'));
+    await tester.pumpAndSettle();
+    expect(find.text('Снять с трансфера'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byTooltip('Назад'));
+    await tester.pumpAndSettle();
+    expect(find.text('До матча'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Финансы: бюджеты и леджер операций.
+    await tester.tap(find.byTooltip('Финансы'));
+    await tester.pumpAndSettle();
+    expect(find.text('Финансы'), findsWidgets);
+    expect(find.text('БЮДЖЕТЫ'), findsOneWidget);
+    expect(find.textContaining('ЛЕДЖЕР ОПЕРАЦИЙ'), findsOneWidget);
+    expect(find.textContaining('БАЛАНС КЛУБА'), findsOneWidget);
+    expect(find.textContaining('ТРАНСФЕРНЫЙ БЮДЖЕТ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Назад'));
+    await tester.pumpAndSettle();
+    expect(find.text('До матча'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('экран выбора клуба: диалог «О программе и обновления»', (tester) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final data = _loadDatasetFromFiles();
+    final tempDir = Directory.systemTemp.createTempSync('coach_career_about_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+    final repository = SaveRepository(directoryOverride: tempDir, data: data);
+    await tester.pumpWidget(CoachCareerApp(loader: () async => data, repository: repository));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byTooltip('О программе и обновления'));
+    await tester.pumpAndSettle();
+    expect(find.text('Coach Career'), findsOneWidget);
+    expect(find.textContaining('датасет'), findsWidgets);
+    expect(find.text('Проверить обновления'), findsOneWidget);
+    expect(find.text('GitHub Releases'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byTooltip('Закрыть'));
+    await tester.pumpAndSettle();
+    expect(find.text('Проверить обновления'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('SaveRepository: слоты, загрузка и удаление', () async {
+    final data = _loadDatasetFromFiles();
+    final tempDir = Directory.systemTemp.createTempSync('coach_career_saves_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+    final repository = SaveRepository(directoryOverride: tempDir, data: data);
+    final state = CareerState.create(
+      data: data,
+      clubId: 'club:eng_arsenal',
+      coachName: 'Арсен Венгер',
+      coachNationality: 'Франция',
+      coachAge: 45,
+    );
+
+    await repository.autosave(state);
+    expect(await repository.hasAutosave(), isTrue);
+    await repository.save(1, state);
+    await repository.save(2, state);
+
+    final slots = await repository.listSlots();
+    expect(slots, hasLength(4));
+    expect(slots[0]?.isAutosave, isTrue);
+    expect(slots[0]?.clubName, 'Arsenal');
+    expect(slots[0]?.coachName, 'Арсен Венгер');
+    expect(slots[1]?.slot, 1);
+    expect(slots[2]?.slot, 2);
+    expect(slots[3], isNull);
+
+    final loaded = await repository.load(1);
+    expect(loaded, isNotNull);
+    expect(loaded!.clubId, 'club:eng_arsenal');
+    expect(loaded.coachName, 'Арсен Венгер');
+    expect(loaded.players.length, state.players.length);
+
+    await repository.delete(1);
+    expect(await repository.load(1), isNull);
+    expect((await repository.listSlots())[1], isNull);
+  });
+}

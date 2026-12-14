@@ -1,0 +1,10 @@
+name: footballmanager_sim
+description: Чистое Dart-ядро Coach Career без зависимостей от Flutter.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dev_dependencies:
+  test: ^1.25.0

@@ -1,0 +1,154 @@
+# Сборка, подпись и релиз Coach Career
+
+Приложение распространяется только через **GitHub Releases** (`VitaliyGushenko/football_manager`):
+APK + `update.json` + `checksums.txt`. Google Play не используется.
+
+## 1. Ключ подписи
+
+Ключ создаётся один раз и **не коммитится** в репозиторий (`*.jks` и `android/key.properties`
+уже в `.gitignore`). Храните резервную копию ключа и паролей: без него новые APK не установятся
+поверх старых.
+
+```bash
+keytool -genkeypair -v \
+  -keystore android/app/football_manager.jks \
+  -keyalg RSA -keysize 2048 -validity 10000 \
+  -alias football_manager
+```
+
+Для локальной подписи создайте `android/key.properties`:
+
+```properties
+storePassword=ПАРОЛЬ_ХРАНИЛИЩА
+keyPassword=ПАРОЛЬ_КЛЮЧА
+keyAlias=football_manager
+storeFile=football_manager.jks
+```
+
+`storeFile` указывается относительно `android/app/`. Если файла `key.properties` нет,
+`flutter build apk --release` соберёт APK с debug-подписью (только для локальной проверки:
+такой APK не обновится поверх релизного).
+
+## 2. Секреты GitHub Actions
+
+В настройках репозитория → **Settings → Secrets and variables → Actions** добавьте:
+
+| Секрет | Значение |
+|---|---|
+| `KEYSTORE_BASE64` | `android/app/football_manager.jks`, закодированный в base64 **в одну строку** |
+| `KEYSTORE_PASSWORD` | пароль хранилища ключей |
+| `KEY_PASSWORD` | пароль ключа |
+| `KEY_ALIAS` | `football_manager` |
+
+Linux/macOS:
+
+```bash
+base64 -w0 android/app/football_manager.jks
+```
+
+PowerShell:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes('android/app/football_manager.jks'))
+```
+
+Секрет `GITHUB_TOKEN` выдаётся Actions автоматически (`permissions: contents: write` уже
+прописан в workflow).
+
+## 3. Версия и запуск релиза
+
+Схема версии: `X.Y.Z`, `versionCode = X * 10000 + Y * 100 + Z` (например, `0.2.0 → 200`).
+Для локальных сборок версию также держат в `pubspec.yaml` (`version: 0.2.0+200`).
+
+Workflow `.github/workflows/android-release.yml` запускается двумя способами:
+
+1. **Тег** — версия берётся из имени тега:
+
+   ```bash
+   git tag game-v0.2.0
+   git push origin game-v0.2.0
+   ```
+
+2. **Вручную** — Actions → **Android release** → **Run workflow**: указать версию `0.2.0`,
+   признак prerelease (бета-канал) и текст изменений.
+
+Что делает workflow:
+
+1. ставит Java 17 и Flutter 3.50.1 (Dart 3.14);
+2. декодирует keystore из секрета и создаёт `android/key.properties`;
+3. запускает `dart analyze`/`dart test` в `packages/sim`, `flutter analyze lib test` и `flutter test`;
+4. подключает зеркала Maven (`tool/ci/mirrors.gradle`) и собирает release APK с `--obfuscate`
+   и `--split-debug-info=build/symbols` (до трёх попыток при сбоях сети);
+5. готовит ассеты релиза: `coach-career-<версия>.apk`, `update.json` (скрипт
+   `tool/make_update_manifest.py`), `checksums.txt`, текст заметок;
+6. публикует GitHub Release с тегом `game-v<версия>`; при prerelease релиз помечается как
+   предварительный (бета-канал);
+7. прикладывает символы обфускации артефактом `symbols-<версия>`.
+
+## 4. Формат `update.json`
+
+```json
+{
+  "versionCode": 200,
+  "versionName": "0.2.0",
+  "channel": "stable",
+  "apkAsset": "coach-career-0.2.0.apk",
+  "apkUrl": "https://github.com/VitaliyGushenko/football_manager/releases/download/game-v0.2.0/coach-career-0.2.0.apk",
+  "sha256": "…",
+  "sizeBytes": 55400000,
+  "minSupportedVersionCode": 100,
+  "force": false,
+  "rolloutPercent": 100,
+  "changelog": "Что изменилось…",
+  "publishedAt": "2026-12-14T00:00:00Z"
+}
+```
+
+- `channel: "beta"` (или prerelease-тег) — обновление не предлагается стабильным пользователям.
+- `minSupportedVersionCode` выше текущего `versionCode` или `force: true` делает обновление
+  обязательным (кнопка «Позже» скрывается).
+- `sha256` и `sizeBytes` проверяются после загрузки APK; при несовпадении файл удаляется.
+
+## 5. Как работает обновление в приложении
+
+На стартовом экране нажмите иконку **«О программе и обновления»** (рядом с кнопкой случайного
+клуба) → **«Проверить обновления»**.
+
+`UpdateService` (`lib/services/update/`):
+
+1. получает текущую версию через MethodChannel `coachcareer/updater` (`getVersion`);
+2. запрашивает `https://api.github.com/repos/VitaliyGushenko/football_manager/releases`
+   (при ошибке — резервная лента `releases.atom`), ищет релизы с тегом `game-v*` и читает
+   `update.json` из ассетов;
+3. сравнивает `versionCode` и показывает changelog;
+4. скачивает APK в `cacheDir/updates`, сообщает прогресс, проверяет размер и SHA-256;
+5. при необходимости открывает системный экран «Установка неизвестных приложений» для Coach Career
+   (`REQUEST_INSTALL_PACKAGES`), затем передаёт APK установщику через `ApkProvider`
+   (`content://com.vitaliygushenko.footballmanager.updates/<файл>` с одноразовым разрешением).
+
+Фоновая автопроверка при запуске не выполняется — обновления проверяются вручную из диалога.
+Кэш проверок (`checkInterval` — 6 часов) используется только при вызовах `check()` без `force`.
+
+## 6. Локальная проверка перед релизом
+
+```bash
+# ядро
+cd packages/sim && dart analyze && dart test
+
+# приложение
+flutter analyze lib test
+flutter test
+flutter build apk --release   # build/app/outputs/flutter-apk/app-release.apk
+```
+
+Проверьте `tool/data/validate_dataset.py` (0 ошибок) и, при необходимости, баланс сезона:
+`cd packages/sim && dart run tool/season_report.dart`.
+
+## 7. Чек-лист релиза
+
+- [ ] тесты ядра и приложения зелёные;
+- [ ] версия в `pubspec.yaml` обновлена (для локальной сборки);
+- [ ] ключ `football_manager.jks` и секреты GitHub на месте;
+- [ ] тег `game-vX.Y.Z` отправлен или workflow запущен вручную;
+- [ ] в GitHub Release лежат APK, `update.json`, `checksums.txt`;
+- [ ] установка APK на устройство и обновление поверх предыдущей версии проверены.

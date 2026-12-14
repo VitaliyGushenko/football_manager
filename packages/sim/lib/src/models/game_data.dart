@@ -1,0 +1,198 @@
+import 'club.dart';
+import 'fixture.dart';
+import 'league.dart';
+import 'player.dart';
+
+/// Загруженный датасет игры: лиги, клубы, игроки и календарь.
+class GameData {
+  GameData({
+    required this.datasetVersion,
+    required this.season,
+    required this.leagues,
+    required this.clubs,
+    required Map<String, List<Player>> playersByLeague,
+    required Map<String, List<Fixture>> fixturesByLeague,
+    List<Player> freeAgents = const [],
+  })  : playersByLeague = Map.unmodifiable(playersByLeague),
+        fixturesByLeague = {
+          for (final entry in fixturesByLeague.entries) entry.key: List<Fixture>.of(entry.value),
+        },
+        freeAgents = List.unmodifiable(freeAgents) {
+    for (final league in leagues) {
+      _leaguesById[league.id] = league;
+    }
+    for (final club in clubs) {
+      _clubsById[club.id] = club;
+    }
+    for (final player in this.freeAgents) {
+      _playersById[player.id] = player;
+    }
+    for (final entry in playersByLeague.entries) {
+      for (final player in entry.value) {
+        _playersById[player.id] = player;
+        final clubId = player.clubId;
+        if (clubId != null) {
+          _playersByClub.putIfAbsent(clubId, () => <Player>[]).add(player);
+        }
+      }
+    }
+    _indexFixtures();
+  }
+
+  final String datasetVersion;
+  final String season;
+  final List<League> leagues;
+  final List<Club> clubs;
+  final Map<String, List<Player>> playersByLeague;
+  final Map<String, List<Fixture>> fixturesByLeague;
+  final List<Player> freeAgents;
+
+  /// Глубокая копия датасета для отдельной карьеры: игроки, клубы и лиги
+  /// можно изменять (прогресс, переходы, повышение/понижение), не затрагивая базу.
+  GameData cloneForCareer() {
+    final clonedPlayersByLeague = <String, List<Player>>{
+      for (final entry in playersByLeague.entries)
+        entry.key: entry.value.map((p) => p.copy()).toList(growable: false),
+    };
+    final clonedFreeAgents = freeAgents.map((p) => p.copy()).toList(growable: false);
+    final clonedLeagues = leagues.map((l) => l.copy()).toList(growable: false);
+    final clonedClubs = clubs.map((c) => c.copy()).toList(growable: false);
+    final clonedFixtures = <String, List<Fixture>>{
+      for (final entry in fixturesByLeague.entries) entry.key: List<Fixture>.of(entry.value),
+    };
+    return GameData(
+      datasetVersion: datasetVersion,
+      season: season,
+      leagues: clonedLeagues,
+      clubs: clonedClubs,
+      playersByLeague: clonedPlayersByLeague,
+      fixturesByLeague: clonedFixtures,
+      freeAgents: clonedFreeAgents,
+    );
+  }
+
+  /// Заменяет календарь текущей карьеры (используется для сезонов 2+).
+  void replaceFixtures(Map<String, List<Fixture>> newFixtures) {
+    fixturesByLeague
+      ..clear()
+      ..addAll({
+        for (final entry in newFixtures.entries) entry.key: List<Fixture>.of(entry.value),
+      });
+    _indexFixtures();
+  }
+
+  void _indexFixtures() {
+    _fixturesByLeagueId.clear();
+    _fixturesByClub.clear();
+    for (final entry in fixturesByLeague.entries) {
+      for (final fixture in entry.value) {
+        _fixturesByLeagueId.putIfAbsent(fixture.leagueId, () => <Fixture>[]).add(fixture);
+        _fixturesByClub.putIfAbsent(fixture.homeClubId, () => <Fixture>[]).add(fixture);
+        _fixturesByClub.putIfAbsent(fixture.awayClubId, () => <Fixture>[]).add(fixture);
+      }
+    }
+  }
+
+  /// Все игроки: участники лиг + свободные агенты.
+  List<Player> get allPlayers => [
+        for (final list in playersByLeague.values) ...list,
+        ...freeAgents,
+      ];
+
+  final Map<String, League> _leaguesById = {};
+  final Map<String, Club> _clubsById = {};
+  final Map<String, Player> _playersById = {};
+  final Map<String, List<Player>> _playersByClub = {};
+  final Map<String, List<Fixture>> _fixturesByLeagueId = {};
+  final Map<String, List<Fixture>> _fixturesByClub = {};
+
+  static GameData fromJson({
+    required Map<String, dynamic> manifest,
+    required Map<String, dynamic> leaguesJson,
+    required Map<String, dynamic> clubsJson,
+    required Map<String, Map<String, dynamic>> playersJsonByFile,
+    required Map<String, Map<String, dynamic>> fixturesJsonByFile,
+    Map<String, dynamic>? freeAgentsJson,
+  }) {
+    final leagues = ((leaguesJson['leagues'] as List?) ?? const [])
+        .map((e) => League.fromJson((e as Map).cast<String, dynamic>()))
+        .toList(growable: false);
+    final clubs = ((clubsJson['clubs'] as List?) ?? const [])
+        .map((e) => Club.fromJson((e as Map).cast<String, dynamic>()))
+        .toList(growable: false);
+
+    final playersByLeague = <String, List<Player>>{};
+    for (final entry in playersJsonByFile.entries) {
+      final leagueId = entry.value['leagueId'] as String? ?? entry.key;
+      final players = ((entry.value['players'] as List?) ?? const [])
+          .map((e) => Player.fromJson((e as Map).cast<String, dynamic>()))
+          .toList(growable: false);
+      playersByLeague[leagueId] = players;
+    }
+
+    final fixturesByLeague = <String, List<Fixture>>{};
+    for (final entry in fixturesJsonByFile.entries) {
+      final leagueId = entry.value['leagueId'] as String? ?? entry.key;
+      final fixtures = ((entry.value['fixtures'] as List?) ?? const [])
+          .map((e) => Fixture.fromJson((e as Map).cast<String, dynamic>()))
+          .toList(growable: false);
+      fixturesByLeague[leagueId] = fixtures;
+    }
+
+    final freeAgents = ((freeAgentsJson?['players'] as List?) ?? const [])
+        .map((e) => Player.fromJson((e as Map).cast<String, dynamic>()))
+        .toList(growable: false);
+
+    return GameData(
+      datasetVersion: manifest['datasetVersion'] as String? ?? 'unknown',
+      season: manifest['season'] as String? ?? '',
+      leagues: leagues,
+      clubs: clubs,
+      playersByLeague: playersByLeague,
+      fixturesByLeague: fixturesByLeague,
+      freeAgents: freeAgents,
+    );
+  }
+
+  League? leagueById(String id) => _leaguesById[id];
+  Club? clubById(String id) => _clubsById[id];
+  Player? playerById(String id) => _playersById[id];
+
+  List<Club> clubsOfLeague(String leagueId) {
+    final league = _leaguesById[leagueId];
+    if (league == null) return const [];
+    return [
+      for (final id in league.clubIds)
+        if (_clubsById[id] != null) _clubsById[id]!,
+    ];
+  }
+
+  List<Player> playersOfClub(String clubId) =>
+      List.unmodifiable(_playersByClub[clubId] ?? const <Player>[]);
+
+  List<Player> playersOfLeague(String leagueId) =>
+      List.unmodifiable(playersByLeague[leagueId] ?? const <Player>[]);
+
+  List<Fixture> fixturesOfLeague(String leagueId) =>
+      List.unmodifiable(_fixturesByLeagueId[leagueId] ?? const <Fixture>[]);
+
+  List<Fixture> fixturesOfClub(String clubId) =>
+      List.unmodifiable(_fixturesByClub[clubId] ?? const <Fixture>[]);
+
+  /// Ближайший матч клуба начиная с даты [from] (включительно).
+  Fixture? nextFixture(String clubId, DateTime from) {
+    final date = _dateOnly(from);
+    Fixture? best;
+    for (final fixture in _fixturesByClub[clubId] ?? const <Fixture>[]) {
+      if (fixture.isPlayed) continue;
+      final fixtureDate = DateTime.tryParse(fixture.date);
+      if (fixtureDate == null || fixtureDate.isBefore(date)) continue;
+      if (best == null || fixtureDate.isBefore(DateTime.parse(best.date))) {
+        best = fixture;
+      }
+    }
+    return best;
+  }
+
+  static DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+}

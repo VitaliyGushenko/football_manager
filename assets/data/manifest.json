@@ -1,0 +1,40 @@
+{
+  "datasetVersion": "2025.26.2",
+  "generatedAt": "2026-12-14T18:54:03Z",
+  "season": "2025/26",
+  "sources": {
+    "players": "Kaggle rovnez/fc-26-fifa-26-player-data (CC BY 4.0), snapshot 2025-09-19",
+    "fixtures": "openfootball/football.json 2025-26 (CC0)",
+    "badges": "football-logos.cc / FCLOGO 2025/26 packs (club trademarks)"
+  },
+  "counts": {
+    "leagues": 6,
+    "clubs": 120,
+    "players": 3384,
+    "realPlayers": 3317,
+    "generatedPlayers": 67,
+    "fixtures": 2304,
+    "freeAgents": 89
+  },
+  "files": {
+    "leagues": "assets/data/leagues.json",
+    "clubs": "assets/data/clubs.json",
+    "players": {
+      "premier_league": "assets/data/players/premier_league.json",
+      "championship": "assets/data/players/championship.json",
+      "la_liga": "assets/data/players/la_liga.json",
+      "bundesliga": "assets/data/players/bundesliga.json",
+      "ligue_1": "assets/data/players/ligue_1.json",
+      "serie_a": "assets/data/players/serie_a.json"
+    },
+    "fixtures": {
+      "premier_league": "assets/data/fixtures/premier_league.json",
+      "championship": "assets/data/fixtures/championship.json",
+      "la_liga": "assets/data/fixtures/la_liga.json",
+      "bundesliga": "assets/data/fixtures/bundesliga.json",
+      "ligue_1": "assets/data/fixtures/ligue_1.json",
+      "serie_a": "assets/data/fixtures/serie_a.json"
+    },
+    "freeAgents": "assets/data/free_agents.json"
+  }
+}
