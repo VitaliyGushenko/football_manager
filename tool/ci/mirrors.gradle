@@ -1,5 +1,7 @@
 // Gradle init script для CI: Maven Central периодически отдаёт 429
-// общим IP GitHub Actions. Зеркала подключаются до официальных репозиториев.
+// общим IP GitHub Actions. Зеркала подключаются до официальных репозиториев
+// как для плагинов, так и для обычных зависимостей (включая встроенную
+// сборку Flutter Gradle plugin, у которой свой dependencyResolutionManagement).
 beforeSettings { settings ->
     settings.pluginManagement.repositories {
         maven { url = uri('https://maven.aliyun.com/repository/gradle-plugin') }
@@ -7,5 +9,13 @@ beforeSettings { settings ->
         maven { url = uri('https://maven.aliyun.com/repository/public') }
         google()
         gradlePluginPortal()
+        mavenCentral()
+    }
+    settings.dependencyResolutionManagement.repositories {
+        maven { url = uri('https://maven.aliyun.com/repository/google') }
+        maven { url = uri('https://maven.aliyun.com/repository/public') }
+        maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }
+        google()
+        mavenCentral()
     }
 }

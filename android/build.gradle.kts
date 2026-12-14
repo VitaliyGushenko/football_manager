@@ -1,5 +1,9 @@
 allprojects {
     repositories {
+        // Зеркала против 429 от Maven Central на общих IP CI.
+        maven { url = uri("https://maven.aliyun.com/repository/google") }
+        maven { url = uri("https://maven.aliyun.com/repository/public") }
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
         google()
         mavenCentral()
     }
