@@ -62,15 +62,22 @@ PowerShell:
 
 Workflow `.github/workflows/android-release.yml` запускается двумя способами:
 
-1. **Тег** — версия берётся из имени тега:
+1. **Тег** — версия берётся из имени тега, а текст изменений — из сообщения тега
+   (для лёгкого тега — тема коммита). Удобнее использовать аннотированный тег:
 
    ```bash
-   git tag game-v0.2.0
-   git push origin game-v0.2.0
+   git tag -a game-v0.2.1 -m "Что нового в версии 0.2.1"
+   git push origin game-v0.2.1
    ```
 
 2. **Вручную** — Actions → **Android release** → **Run workflow**: указать версию `0.2.0`,
    признак prerelease (бета-канал) и текст изменений.
+
+> Если сборка упала на шаге `Build release APK` из-за `429 Too Many Requests` от Maven Central,
+> проверьте, что подключены зеркала: `tool/ci/mirrors.gradle` (CI) и репозитории в
+> `android/build.gradle.kts` / `android/settings.gradle.kts`. Репозиторий движка Flutter
+> (`storage.googleapis.com/download.flutter.io`) должен идти в списке первым, иначе запрос
+> `io.flutter:*` дойдёт до Maven Central и оборвётся с 429.
 
 Что делает workflow:
 
