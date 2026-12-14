@@ -1,5 +1,9 @@
 allprojects {
     repositories {
+        // Артефакты движка Flutter (io.flutter:*) лежат только здесь.
+        // Репозиторий Flutter-плагина добавляется в конец списка, поэтому при
+        // 429 от Maven Central до него дело не доходит — ставим его первым.
+        maven { url = uri("https://storage.googleapis.com/download.flutter.io") }
         // Зеркала против 429 от Maven Central на общих IP CI.
         maven { url = uri("https://maven.aliyun.com/repository/google") }
         maven { url = uri("https://maven.aliyun.com/repository/public") }
