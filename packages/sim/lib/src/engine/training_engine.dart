@@ -163,18 +163,24 @@ class TrainingEngine {
       }
 
       if (ps.injuryWeeks <= 0) {
+        final individualRaw = state.individualPrograms[player.id];
+        final individualFocus = individualRaw != null && isValidFocus(individualRaw) ? individualRaw : null;
+        final playerFocus = individualFocus ?? focusKey;
         final share = playingTimeShare(ps, clubMatches);
+        // Игроки до 19 лет дополнительно набираются опыта в молодёжной команде.
+        final effectiveShare = player.age <= 19 ? max(share, 0.5) : share;
         final averageRating = ps.ratingCount > 0 ? ps.ratingSum / ps.ratingCount : 6.5;
         final ratingFactor = (1 + (averageRating - 6.5) * 0.10).clamp(0.8, 1.3).toDouble();
         final apps = max(1, ps.appearances);
         final contributionsPerMatch = (ps.goals + 0.6 * ps.assists) / apps;
         final statsFactor = (1 + min(0.3, contributionsPerMatch * positionStatsWeight(player.positionGroup))).toDouble();
-        final timeFactor = (0.45 + share).clamp(0.45, 1.45).toDouble();
+        final timeFactor = (0.45 + effectiveShare).clamp(0.45, 1.45).toDouble();
 
         final ageFactor = ageGrowthFactor(player.age);
         final gap = max(0, player.potential - player.overall);
         final gapFactor = gap <= 0 ? 0.45 : 1 + min(gap, 12) * 0.04;
-        final focusFactor = _focusFactor(focusKey, player);
+        // Индивидуальная программа заменяет командный фокус и даёт небольшой бонус.
+        final focusFactor = _focusFactor(playerFocus, player) * (individualFocus != null ? 1.12 : 1.0);
         final points = 1.15 *
             ageFactor *
             gapFactor *
@@ -189,7 +195,7 @@ class TrainingEngine {
         while (ps.trainingProgress >= 10 && guard < 3) {
           guard++;
           ps.trainingProgress -= 10;
-          final improved = improveAttribute(player, focusKey, rng);
+          final improved = improveAttribute(player, playerFocus, rng);
           if (!improved) {
             ps.trainingProgress = min(ps.trainingProgress, 9.5);
             break;

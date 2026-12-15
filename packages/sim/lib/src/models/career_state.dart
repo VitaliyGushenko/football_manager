@@ -396,9 +396,11 @@ class CareerState {
     this.coachReputation = 50,
     List<JobOffer>? jobOffers,
     List<Player>? newPlayers,
+    Map<String, String>? individualPrograms,
   })  : lineup = lineup ?? <String>[],
         jobOffers = jobOffers ?? <JobOffer>[],
         newPlayers = newPlayers ?? <Player>[],
+        individualPrograms = individualPrograms ?? <String, String>{},
         bench = bench ?? <String>[],
         transferListed = transferListed ?? <String>[],
         loanListed = loanListed ?? <String>[],
@@ -409,7 +411,7 @@ class CareerState {
         playerDevelopment = playerDevelopment ?? <String, PlayerDevelopment>{},
         ledger = ledger ?? <FinanceEntry>[];
 
-  static const int schemaVersion = 9;
+  static const int schemaVersion = 10;
 
   /// Индивидуальный сид карьеры: от него зависят исходы матчей, жеребьёвки,
   /// трансферы и развитие игроков. Разные карьеры дают разные результаты.
@@ -476,6 +478,9 @@ class CareerState {
 
   /// Актуальные предложения возглавить другие клубы.
   final List<JobOffer> jobOffers;
+
+  /// Индивидуальные тренировочные программы игроков: playerId → ключ фокуса.
+  final Map<String, String> individualPrograms;
 
   /// Создаёт новую карьеру на 1 июля 2025 года.
   factory CareerState.create({
@@ -816,6 +821,10 @@ class CareerState {
         for (final item in (json['jobOffers'] as List?) ?? const [])
           if (item is Map) JobOffer.fromJson(item.cast<String, dynamic>()),
       ],
+      individualPrograms: {
+        for (final entry in ((json['individualPrograms'] as Map?) ?? const {}).entries)
+          if (entry.value is String) entry.key.toString(): entry.value as String,
+      },
       newPlayers: [
         for (final item in (json['newPlayers'] as List?) ?? const [])
           if (item is Map) Player.fromJson(item.cast<String, dynamic>()),
@@ -877,6 +886,7 @@ class CareerState {
         'careerSeed': careerSeed,
         'coachReputation': coachReputation,
         'jobOffers': jobOffers.map((offer) => offer.toJson()).toList(growable: false),
+        'individualPrograms': individualPrograms,
         'newPlayers': newPlayers.map((player) => player.toJson()).toList(growable: false),
       };
 }

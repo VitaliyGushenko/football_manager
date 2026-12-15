@@ -98,6 +98,15 @@ void main() {
     await tester.tap(find.text('Готово'));
     await tester.pumpAndSettle();
 
+    // Командная установка перед матчем.
+    expect(find.text('Установка на матч'), findsOneWidget);
+    final preTalkOption = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('team-talk-'),
+    );
+    expect(preTalkOption, findsWidgets);
+    await tester.tap(preTalkOption.first);
+    await tester.pumpAndSettle();
+
     // Живой текстовый матч: таймер доводит первый тайм до перерыва.
     expect(find.textContaining('КОММЕНТАРИЙ'), findsOneWidget);
     await tester.pump(const Duration(seconds: 10));
@@ -146,6 +155,14 @@ void main() {
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('Продолжить'));
+    await tester.pumpAndSettle();
+    // Разговор с командой после матча.
+    expect(find.text('Разговор после матча'), findsOneWidget);
+    final postTalkOption = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('team-talk-'),
+    );
+    expect(postTalkOption, findsWidgets);
+    await tester.tap(postTalkOption.first);
     await tester.pumpAndSettle();
     expect(find.textContaining('Послематчевая пресс-конференция'), findsOneWidget);
     await tester.tap(find.text('Пропустить'));
@@ -331,7 +348,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('До матча'), findsOneWidget);
 
-    // Тренировки: выбор фокуса и сохранение.
+    // Тренировки: выбор фокуса, индивидуальные программы, академия и скауты.
     await tester.tap(find.byTooltip('Тренировки'));
     await tester.pumpAndSettle();
     expect(find.text('ФОКУС ТРЕНИРОВОК'), findsOneWidget);
@@ -340,6 +357,32 @@ void main() {
     await tester.ensureVisible(find.text('Атака'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Атака'));
+    await tester.pumpAndSettle();
+
+    // Академия: индивидуальная программа для молодого игрока.
+    await tester.tap(find.text('Академия'));
+    await tester.pumpAndSettle();
+    expect(find.text('АКАДЕМИЯ И МОЛОДЁЖЬ'), findsOneWidget);
+    expect(find.textContaining('МОЛОДЁЖЬ ·'), findsOneWidget);
+    final academyPlayer = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('training-player-'),
+    );
+    expect(academyPlayer, findsWidgets);
+    await tester.tap(academyPlayer.first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Индивидуальная программа ·'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('program-attack')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Индивидуально: Атака'), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    // Скауты: отчёт с целями под потребности клуба.
+    await tester.tap(find.text('Скауты'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ОТЧЁТ СКАУТОВ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Тренировки').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Сохранить'));
     await tester.pumpAndSettle();

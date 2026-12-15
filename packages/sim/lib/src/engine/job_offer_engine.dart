@@ -101,6 +101,7 @@ class JobOfferEngine {
     state.incomingOffers.clear();
     state.trainingFocus = 'balanced';
     state.trainingIntensity = 1;
+    state.individualPrograms.clear();
     state.boardConfidence = 60;
     BoardEngine.assignObjective(data, state);
 

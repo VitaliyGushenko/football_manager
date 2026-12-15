@@ -8,6 +8,7 @@ import '../transfer/transfer_engine.dart';
 import 'board_engine.dart';
 import 'cup_engine.dart';
 import 'league_table.dart';
+import 'media_engine.dart';
 import 'player_stats_engine.dart';
 import 'progression_engine.dart';
 
@@ -172,6 +173,7 @@ class CareerEngine {
     if (date.weekday == DateTime.monday) {
       ProgressionEngine.weekly(data, state, date);
       BoardEngine.weeklyReview(data, state, date);
+      MediaEngine.weekly(data, state, date);
     }
   }
 

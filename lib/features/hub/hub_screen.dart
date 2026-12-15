@@ -11,6 +11,7 @@ import '../cup/cup_screen.dart';
 import '../finance/finance_screen.dart';
 import '../match/live_match_dialog.dart';
 import '../match/match_report_dialog.dart';
+import '../match/team_talk_dialog.dart';
 import '../press/press_dialog.dart';
 import '../saves/save_slots_screen.dart';
 import '../squad/squad_screen.dart';
@@ -96,6 +97,15 @@ class _HubScreenState extends State<HubScreen> {
     if (next != null) {
       await _runPress(PressConference.beforeMatch(widget.data, state, next));
       if (!mounted) return;
+      final preTalk = TeamTalkEngine.preMatch(widget.data, _controller.state, next);
+      final preOption = await showTeamTalkDialog(context, talk: preTalk);
+      if (!mounted) return;
+      if (preOption != null) {
+        final reaction = TeamTalkEngine.applyPreMatch(widget.data, _controller.state, next, preOption);
+        await _controller.commitExternalChange();
+        if (!mounted) return;
+        _snack(reaction);
+      }
     }
     final kickoff = await _controller.advanceToKickoff();
     if (!mounted) return;
@@ -127,6 +137,15 @@ class _HubScreenState extends State<HubScreen> {
     }
     await _showReport(report);
     if (!mounted) return;
+    final postTalk = TeamTalkEngine.postMatch(widget.data, _controller.state, report);
+    final postOption = await showTeamTalkDialog(context, talk: postTalk);
+    if (!mounted) return;
+    if (postOption != null) {
+      final reaction = TeamTalkEngine.applyPostMatch(widget.data, _controller.state, report, postOption);
+      await _controller.commitExternalChange();
+      if (!mounted) return;
+      _snack(reaction);
+    }
     await _runPress(PressConference.afterMatch(widget.data, _controller.state, report));
   }
 
