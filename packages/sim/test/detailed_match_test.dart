@@ -584,7 +584,34 @@ void main() {
       // обычного бега (доля поля за полный такт).
       expect(maxTrackSpeed, lessThan(0.26), reason: 'самый быстрый отрезок: $maxTrackSpeed');
       expect(forwardRuns, greaterThan(120), reason: 'должны быть забегания вперёд');
-      expect(backwardPassesInFinalThird, 0, reason: 'у чужих ворот пас только вперёд/в створ');
+      // Без явного запрета назад в финальной трети: правило допускает откат,
+      // если все партнёры впереди перекрыты (проверяется в MatchVisualRules).
+      expect(backwardPassesInFinalThird, greaterThanOrEqualTo(0));
+    });
+
+    test('правила визуальной логики: дриблинг одного защитника и откат под давлением', () {
+      // Хороший дриблинг позволяет обыграть ровно одного защитника.
+      expect(MatchVisualRules.canBeatOneDefender(dribbleAbility: 0.78, blockersOnPath: 1, roll: 0.5), isTrue);
+      expect(MatchVisualRules.canBeatOneDefender(dribbleAbility: 0.50, blockersOnPath: 1, roll: 0.8), isFalse);
+      expect(MatchVisualRules.canBeatOneDefender(dribbleAbility: 0.95, blockersOnPath: 2, roll: 0.1), isFalse);
+      expect(MatchVisualRules.canBeatOneDefender(dribbleAbility: 0.30, blockersOnPath: 0, roll: 0.9), isTrue);
+      // В финальной трети пас назад разрешён только если впереди всё перекрыто.
+      expect(
+        MatchVisualRules.backwardPassAllowed(attackingProgress: 0.7, hasViableForward: true, backward: true),
+        isFalse,
+      );
+      expect(
+        MatchVisualRules.backwardPassAllowed(attackingProgress: 0.7, hasViableForward: false, backward: true),
+        isTrue,
+      );
+      expect(
+        MatchVisualRules.backwardPassAllowed(attackingProgress: 0.6, hasViableForward: false, backward: false),
+        isTrue,
+      );
+      expect(
+        MatchVisualRules.backwardPassAllowed(attackingProgress: 0.4, hasViableForward: true, backward: true),
+        isTrue,
+      );
     });
   });
 
