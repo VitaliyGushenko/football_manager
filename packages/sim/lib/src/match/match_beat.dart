@@ -164,6 +164,7 @@ class MatchBeat {
     required this.events,
     required this.homeScore,
     required this.awayScore,
+    this.playerTracks = const {},
   });
 
   final int index;
@@ -181,6 +182,12 @@ class MatchBeat {
   /// Позиции всех игроков на поле в начале и конце такта (id → точка в координатах показа).
   final Map<String, PitchPoint> startAnchors;
   final Map<String, PitchPoint> endAnchors;
+
+  /// Индивидуальные траектории ключевых игроков такта (например, бьющего,
+  /// который прибегает к мячу раньше, чем тот долетит до ворот). Координаты —
+  /// в системе показа; если игрока нет в map, используется линейный путь
+  /// startAnchors → endAnchors с лёгкой дугой.
+  final Map<String, List<BallKeyframe>> playerTracks;
   final List<BeatEvent> events;
   final int homeScore;
   final int awayScore;

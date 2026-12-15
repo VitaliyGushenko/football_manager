@@ -363,6 +363,69 @@ void main() {
     });
   });
 
+  group('Связность матча', () {
+    test('позиции игроков и мяча непрерывны между тактами, игроки двигаются не одним блоком', () {
+      final session = MatchSession(data: data, state: newCareer(), fixture: leagueFixture());
+      MatchBeat? previous;
+      var anchorContinuityChecks = 0;
+      var ballContinuityChecks = 0;
+      var movingBeats = 0;
+      var variedBeats = 0;
+      var guard = 0;
+      while (session.phase != MatchPhase.finished && guard++ < 1000) {
+        final beat = session.nextBeat();
+        if (previous != null) {
+          // Старт каждого такта совпадает с финишем предыдущего для всех общих игроков.
+          for (final entry in beat.startAnchors.entries) {
+            final prevEnd = previous.endAnchors[entry.key];
+            if (prevEnd == null) continue;
+            expect((entry.value.x - prevEnd.x).abs(), lessThan(1e-6),
+                reason: 'игрок ${entry.key} прыгнул по x на такте ${beat.index}');
+            expect((entry.value.y - prevEnd.y).abs(), lessThan(1e-6),
+                reason: 'игрок ${entry.key} прыгнул по y на такте ${beat.index}');
+            anchorContinuityChecks++;
+          }
+          // Мяч продолжает движение с точки окончания прошлого такта, кроме
+          // стандартного возобновления с центра после гола/начала тайма.
+          final isKickoff = beat.events.any((e) => e.type == BeatEventType.kickoff);
+          if (!isKickoff && previous.ballPath.isNotEmpty && beat.ballPath.isNotEmpty) {
+            final last = previous.ballPath.last;
+            final first = beat.ballPath.first;
+            expect((first.x - last.x).abs() + (first.y - last.y).abs(), lessThan(0.05),
+                reason: 'мяч прыгнул на такте ${beat.index}');
+            ballContinuityChecks++;
+          }
+        }
+        // Проверяем, что за такт игроки смещаются по-разному, а не одним блоком.
+        if (beat.startAnchors.isNotEmpty && beat.endAnchors.isNotEmpty) {
+          final dxs = <double>[];
+          final dys = <double>[];
+          for (final entry in beat.endAnchors.entries) {
+            final start = beat.startAnchors[entry.key];
+            if (start == null) continue;
+            final dx = entry.value.x - start.x;
+            final dy = entry.value.y - start.y;
+            if (dx * dx + dy * dy > 0.0004) {
+              dxs.add(dx);
+              dys.add(dy);
+            }
+          }
+          if (dxs.length >= 6) {
+            movingBeats++;
+            final spreadX = dxs.reduce((a, b) => a > b ? a : b) - dxs.reduce((a, b) => a < b ? a : b);
+            final spreadY = dys.reduce((a, b) => a > b ? a : b) - dys.reduce((a, b) => a < b ? a : b);
+            if (spreadX > 0.025 || spreadY > 0.025) variedBeats++;
+          }
+        }
+        previous = beat;
+      }
+      expect(anchorContinuityChecks, greaterThan(2000));
+      expect(ballContinuityChecks, greaterThan(100));
+      expect(movingBeats, greaterThan(100));
+      expect(variedBeats / movingBeats, greaterThan(0.7));
+    });
+  });
+
   group('Калибровка детального движка', () {
     test('серия матчей даёт правдоподобные средние и согласуется с ожидаемой моделью', () {
       // Берём первые домашние матчи Арсенала в разных турах (разные соперники и сиды).

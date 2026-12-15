@@ -220,15 +220,69 @@ class LivePitchPainter extends CustomPainter {
   static Map<String, Offset> anchorsAt(MatchBeat beat, double progress) {
     final t = progress.clamp(0.0, 1.0);
     final result = <String, Offset>{};
+    final bulge = math.sin(math.pi * t);
     for (final entry in beat.endAnchors.entries) {
+      final track = beat.playerTracks[entry.key];
+      if (track != null && track.length >= 2) {
+        // Индивидуальная траектория ключевого игрока: прибежал к мячу раньше
+        // и остаётся в точке удара/приёма, пока мяч летит дальше.
+        if (t <= track.first.offset) {
+          result[entry.key] = Offset(track.first.x, track.first.y);
+          continue;
+        }
+        var placed = false;
+        for (var i = 1; i < track.length; i++) {
+          final previous = track[i - 1];
+          final next = track[i];
+          if (t <= next.offset) {
+            final span = next.offset - previous.offset;
+            final local = span <= 1e-9 ? 1.0 : ((t - previous.offset) / span).clamp(0.0, 1.0);
+            result[entry.key] = Offset(
+              previous.x + (next.x - previous.x) * local,
+              previous.y + (next.y - previous.y) * local,
+            );
+            placed = true;
+            break;
+          }
+        }
+        if (!placed) {
+          result[entry.key] = Offset(track.last.x, track.last.y);
+        }
+        continue;
+      }
       final start = beat.startAnchors[entry.key] ?? entry.value;
       final end = entry.value;
+      final dx = end.x - start.x;
+      final dy = end.y - start.y;
+      final length = math.sqrt(dx * dx + dy * dy);
+      if (length < 0.004) {
+        result[entry.key] = Offset(
+          start.x + dx * t,
+          start.y + dy * t,
+        );
+        continue;
+      }
+      // Лёгкая дуга поперёк направления бега: игроки не скользят по идеально
+      // прямым и не движутся одним блоком. В начале и конце дуги совпадают
+      // со стартом и финишем, поэтому стык тактов остаётся непрерывным.
+      final side = _runBend(entry.key, beat.index);
+      final arc = math.min(0.032, length * 0.20) * side;
+      final ox = -dy / length * arc;
+      final oy = dx / length * arc;
       result[entry.key] = Offset(
-        start.x + (end.x - start.x) * t,
-        start.y + (end.y - start.y) * t,
+        start.x + dx * t + ox * bulge,
+        start.y + dy * t + oy * bulge,
       );
     }
     return result;
+  }
+
+  static double _runBend(String playerId, int beatIndex) {
+    var hash = (beatIndex * 131 + playerId.length * 17) & 0x7fffffff;
+    for (final unit in playerId.codeUnits) {
+      hash = (hash * 33 + unit) & 0x7fffffff;
+    }
+    return hash.isEven ? 1.0 : -1.0;
   }
 
   static Offset? ballAt(MatchBeat beat, double progress) {
