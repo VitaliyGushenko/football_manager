@@ -528,6 +528,64 @@ void main() {
       // Никто не пробегает за один такт полполя: движение ограничено по скорости.
       expect(maxDisplacement, lessThan(0.24));
     });
+
+    test('скорость игроков сопоставима, есть забегания и нет пасов назад у чужих ворот', () {
+      final session = MatchSession(data: data, state: newCareer(), fixture: leagueFixture());
+      var maxTrackSpeed = 0.0;
+      var forwardRuns = 0;
+      var backwardPassesInFinalThird = 0;
+      var beats = 0;
+      while (session.phase != MatchPhase.finished && beats < 260) {
+        final beat = session.nextBeat();
+        beats++;
+        for (final entry in beat.playerTracks.entries) {
+          final keys = entry.value;
+          for (var i = 1; i < keys.length; i++) {
+            final a = keys[i - 1];
+            final b = keys[i];
+            final dt = b.offset - a.offset;
+            if (dt <= 1e-4) continue;
+            final d = math.sqrt(math.pow(b.x - a.x, 2) + math.pow(b.y - a.y, 2)).toDouble();
+            final speed = d / dt;
+            if (speed > maxTrackSpeed) maxTrackSpeed = speed;
+          }
+        }
+        final attackSign = beat.homePossession == session.userIsHome ? 1.0 : -1.0;
+        // Забегания вперёд без мяча: игроки смещаются в атаку на разных дистанциях.
+        for (final entry in beat.endAnchors.entries) {
+          final start = beat.startAnchors[entry.key];
+          if (start == null) continue;
+          final forward = attackSign * (entry.value.x - start.x);
+          if (forward > 0.035) forwardRuns++;
+        }
+        // Пас назад в финальной трети не делаем (исключаем отскоки после удара,
+        // потери и фолы — там мяч может двигаться назад естественно).
+        final hasShotEvent = beat.events.any((e) =>
+            e.type == BeatEventType.shot ||
+            e.type == BeatEventType.goal ||
+            e.type == BeatEventType.save ||
+            e.type == BeatEventType.miss ||
+            e.type == BeatEventType.block);
+        final turnoverOrFoul = beat.events.any((e) =>
+            e.type == BeatEventType.turnover || e.type == BeatEventType.foul);
+        if (!hasShotEvent && !turnoverOrFoul) {
+          for (var i = 1; i < beat.ballPath.length; i++) {
+            final a = beat.ballPath[i - 1];
+            final b = beat.ballPath[i];
+            final progress = attackSign > 0 ? a.x : 1 - a.x;
+            final forward = attackSign * (b.x - a.x);
+            if (progress > 0.60 && forward < -0.012 && (b.x - a.x).abs() > 0.01) {
+              backwardPassesInFinalThird++;
+            }
+          }
+        }
+      }
+      // Никаких «сверхзвуковых» рывков за долю такта: скорость не выше
+      // обычного бега (доля поля за полный такт).
+      expect(maxTrackSpeed, lessThan(0.26), reason: 'самый быстрый отрезок: $maxTrackSpeed');
+      expect(forwardRuns, greaterThan(120), reason: 'должны быть забегания вперёд');
+      expect(backwardPassesInFinalThird, 0, reason: 'у чужих ворот пас только вперёд/в створ');
+    });
   });
 
   group('Калибровка детального движка', () {
