@@ -373,9 +373,12 @@ void main() {
       var movingBeats = 0;
       var variedBeats = 0;
       var multiActorBeats = 0;
+      var linkUpBeats = 0;
       var ballNearPlayerChecks = 0;
       var ballNearPlayerOk = 0;
       var maxDisplacement = 0.0;
+      var turnChecks = 0;
+      var turnOk = 0;
       var guard = 0;
       while (session.phase != MatchPhase.finished && guard++ < 1000) {
         final beat = session.nextBeat();
@@ -390,6 +393,74 @@ void main() {
           if (nearest <= 0.075) ballNearPlayerOk++;
         }
         if (beat.playerTracks.length >= 2) multiActorBeats++;
+        if (beat.playerTracks.length >= 4) linkUpBeats++;
+        // Резкая смена направления полёта мяча допустима только у игрока
+        // (приём/отбор/удар) или у штанги/ворот, но не в пустоте.
+        if (beat.ballPath.length >= 3) {
+          var prevDx = 0.0;
+          var prevDy = 0.0;
+          var prevLen = 0.0;
+          var hasPrev = false;
+          for (var i = 1; i < beat.ballPath.length; i++) {
+            final a = beat.ballPath[i - 1];
+            final b = beat.ballPath[i];
+            final dx = b.x - a.x;
+            final dy = b.y - a.y;
+            final len = math.sqrt(dx * dx + dy * dy);
+            if (len < 1e-4) continue;
+            if (hasPrev) {
+              final dot = (prevDx * dx + prevDy * dy) / (prevLen * len);
+              if (dot < 0.75) {
+                turnChecks++;
+                var nearPlayer = false;
+                for (final track in beat.playerTracks.values) {
+                  // Позиция игрока на этом кадре траектории.
+                  if (track.isEmpty) continue;
+                  double px;
+                  double py;
+                  if (b.offset <= track.first.offset) {
+                    px = track.first.x;
+                    py = track.first.y;
+                  } else if (b.offset >= track.last.offset) {
+                    px = track.last.x;
+                    py = track.last.y;
+                  } else {
+                    px = track.last.x;
+                    py = track.last.y;
+                    for (var k = 1; k < track.length; k++) {
+                      if (b.offset <= track[k].offset) {
+                        final p = track[k - 1];
+                        final n = track[k];
+                        final span = n.offset - p.offset;
+                        final t = span <= 1e-9 ? 1.0 : ((b.offset - p.offset) / span).clamp(0.0, 1.0);
+                        px = p.x + (n.x - p.x) * t;
+                        py = p.y + (n.y - p.y) * t;
+                        break;
+                      }
+                    }
+                  }
+                  if (math.sqrt(math.pow(px - b.x, 2) + math.pow(py - b.y, 2)) <= 0.09) {
+                    nearPlayer = true;
+                    break;
+                  }
+                }
+                if (!nearPlayer) {
+                  for (final pos in [...beat.startAnchors.values, ...beat.endAnchors.values]) {
+                    if (math.sqrt(math.pow(pos.x - b.x, 2) + math.pow(pos.y - b.y, 2)) <= 0.09) {
+                      nearPlayer = true;
+                      break;
+                    }
+                  }
+                }
+                if (nearPlayer || b.x <= 0.05 || b.x >= 0.95) turnOk++;
+              }
+            }
+            prevDx = dx;
+            prevDy = dy;
+            prevLen = len;
+            hasPrev = true;
+          }
+        }
         for (final entry in beat.endAnchors.entries) {
           final start = beat.startAnchors[entry.key];
           if (start == null) continue;
@@ -450,6 +521,10 @@ void main() {
       expect(ballNearPlayerOk / ballNearPlayerChecks, greaterThan(0.9));
       // В большинстве эпизодов участвуют несколько игроков (пас/приём/отбор).
       expect(multiActorBeats, greaterThan(40));
+      expect(linkUpBeats, greaterThan(80));
+      // Мяч не меняет направление полёта в пустоте: только у игрока или у ворот.
+      expect(turnChecks, greaterThan(50));
+      expect(turnOk / turnChecks, greaterThan(0.95));
       // Никто не пробегает за один такт полполя: движение ограничено по скорости.
       expect(maxDisplacement, lessThan(0.24));
     });

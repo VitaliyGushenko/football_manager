@@ -628,7 +628,9 @@ class MatchSession {
       events.add(BeatEvent(
         offset: 0.01,
         type: BeatEventType.kickoff,
-        text: fromHalfTime ? 'Второй тайм начался!' : 'Свисток! Матч начался.',
+        text: fromHalfTime
+            ? 'Второй тайм начался!'
+            : (_beatIndex == 0 ? 'Свисток! Матч начался.' : 'Мяч с центра поля — игра продолжается.'),
         important: true,
       ));
     }
@@ -652,15 +654,461 @@ class MatchSession {
     var nextPossessionHome = homePossesses;
     var forceKickoffNext = false;
 
-    void track(String playerId, List<BallKeyframe> intermediates, PitchPoint end) {
-      final start = startDisplay[playerId];
-      if (start == null) return;
-      endOverrides[playerId] = end;
-      displayTracks[playerId] = [
-        BallKeyframe(0.0, start.x, start.y),
-        ...intermediates.where((k) => k.offset > 0.0 && k.offset < 1.0),
-        BallKeyframe(1.0, end.x, end.y),
-      ];
+    // -----------------------------------------------------------------------
+    // Визуальная хореография такта. Все решения ниже детерминированы и не
+    // тратят случайность, чтобы статистика и исходы матча не менялись.
+    // -----------------------------------------------------------------------
+    final attackSign = attackTeam.isUser ? 1.0 : -1.0;
+    final posNow = <String, PitchPoint>{...startDisplay};
+    final trackMap = <String, List<BallKeyframe>>{};
+    final travel = <String, double>{};
+    final touched = <String>{carrier.player.id};
+    final ballKeys = <BallKeyframe>[BallKeyframe(0.0, carrierStart.x, carrierStart.y)];
+    var current = carrier;
+    var cursor = 0.0;
+    var passCount = 0;
+    var longPassCount = 0;
+    var lastPasser = carrier;
+    var lastReceiver = carrier;
+    _TeamPlayer? lossTackler;
+    _TeamPlayer? lossVictim;
+    var lossIntercepted = false;
+
+    double dist(PitchPoint a, PitchPoint b) {
+      final dx = a.x - b.x;
+      final dy = a.y - b.y;
+      return sqrt(dx * dx + dy * dy);
+    }
+
+    double stableNoise(String salt) {
+      var h = (_beatIndex * 131 + salt.length * 17) & 0x7fffffff;
+      for (final unit in salt.codeUnits) {
+        h = (h * 33 + unit) & 0x7fffffff;
+      }
+      return (h % 1000) / 1000.0;
+    }
+
+    void putTrack(String id, double t, PitchPoint p) {
+      final keys = trackMap.putIfAbsent(id, () {
+        final s = startDisplay[id]!;
+        return <BallKeyframe>[BallKeyframe(0.0, s.x, s.y)];
+      });
+      final clamped = t.clamp(0.0, 1.0).toDouble();
+      if (clamped <= keys.last.offset + 1e-6) {
+        keys[keys.length - 1] = BallKeyframe(keys.last.offset, p.x, p.y);
+      } else {
+        keys.add(BallKeyframe(clamped, p.x, p.y));
+      }
+      posNow[id] = p;
+    }
+
+    void addBall(double t, PitchPoint p) {
+      final clamped = t.clamp(0.0, 1.0).toDouble();
+      if (clamped <= ballKeys.last.offset + 1e-6) {
+        if ((clamped - ballKeys.last.offset).abs() <= 1e-6 && ballKeys.length > 1) {
+          ballKeys[ballKeys.length - 1] = BallKeyframe(ballKeys.last.offset, p.x, p.y);
+        }
+        return;
+      }
+      ballKeys.add(BallKeyframe(clamped, p.x, p.y));
+    }
+
+    PitchPoint defPos(String id) => posNow[id] ?? startDisplay[id]!;
+
+    double travelLeft(_TeamPlayer p) {
+      final cap = p.slot == 'GK' ? 0.10 : 0.17;
+      return cap - (travel[p.player.id] ?? 0.0);
+    }
+
+    PitchPoint moveActor(_TeamPlayer p, double startT, double endT, PitchPoint desired, double maxStep) {
+      final id = p.player.id;
+      final cur = posNow[id] ?? startDisplay[id]!;
+      final sT = startT.clamp(0.0, 0.98).toDouble();
+      final eT = endT.clamp(sT + 0.001, 1.0).toDouble();
+      putTrack(id, sT, cur);
+      final left = travelLeft(p);
+      PitchPoint moved;
+      if (left <= 1e-4) {
+        moved = cur;
+      } else {
+        moved = _stepToward(cur, desired, min(maxStep, left));
+        travel[id] = (travel[id] ?? 0.0) + dist(cur, moved);
+      }
+      putTrack(id, eT, moved);
+      return moved;
+    }
+
+    _TeamPlayer? nearestDefenderTo(PitchPoint point, {bool includeGk = false}) {
+      _TeamPlayer? best;
+      var bestD = double.infinity;
+      for (final p in defendTeam.activePlayers) {
+        if (!includeGk && p.slot == 'GK') continue;
+        final d = dist(defPos(p.player.id), point);
+        if (d < bestD) {
+          bestD = d;
+          best = p;
+        }
+      }
+      return best;
+    }
+
+    double pointSegmentDist(PitchPoint p, PitchPoint a, PitchPoint b) {
+      final abx = b.x - a.x;
+      final aby = b.y - a.y;
+      final len2 = abx * abx + aby * aby;
+      if (len2 < 1e-12) return dist(p, a);
+      final t = (((p.x - a.x) * abx + (p.y - a.y) * aby) / len2).clamp(0.0, 1.0).toDouble();
+      return dist(p, PitchPoint(a.x + abx * t, a.y + aby * t));
+    }
+
+    _TeamPlayer? nearestDefenderToSegment(PitchPoint a, PitchPoint b) {
+      _TeamPlayer? best;
+      var bestD = double.infinity;
+      for (final p in defendTeam.activePlayers) {
+        if (p.slot == 'GK') continue;
+        final d = pointSegmentDist(defPos(p.player.id), a, b);
+        if (d < bestD) {
+          bestD = d;
+          best = p;
+        }
+      }
+      return best;
+    }
+
+    _TeamPlayer? nearestAttackerTo(PitchPoint point, Set<String> exclude) {
+      _TeamPlayer? best;
+      var bestD = double.infinity;
+      for (final p in attackTeam.activePlayers) {
+        if (p.slot == 'GK' || exclude.contains(p.player.id)) continue;
+        final d = dist(posNow[p.player.id] ?? startDisplay[p.player.id]!, point);
+        if (d < bestD) {
+          bestD = d;
+          best = p;
+        }
+      }
+      return best;
+    }
+
+    bool hasSpaceAhead(PitchPoint origin, PitchPoint target) {
+      var dx = target.x - origin.x;
+      var dy = target.y - origin.y;
+      final len = sqrt(dx * dx + dy * dy);
+      if (len < 1e-6) {
+        dx = attackSign;
+        dy = 0;
+      } else {
+        dx /= len;
+        dy /= len;
+      }
+      final ahead = PitchPoint(origin.x + dx * 0.11, origin.y + dy * 0.11);
+      for (final p in defendTeam.activePlayers) {
+        if (p.slot == 'GK') continue;
+        final dp = defPos(p.player.id);
+        final rel = (dp.x - origin.x) * dx + (dp.y - origin.y) * dy;
+        if (rel < -0.02) continue;
+        if (pointSegmentDist(dp, origin, ahead) < 0.055) return false;
+      }
+      return true;
+    }
+
+    PitchPoint aimTarget(PitchPoint fromP, PitchPoint desired) {
+      final ahead = attackSign * (desired.x - fromP.x);
+      if (ahead < 0.06) {
+        return PitchPoint(
+          _clamp(fromP.x + attackSign * 0.22, 0.06, 0.94),
+          _clamp((fromP.y + desired.y) / 2, 0.12, 0.88),
+        );
+      }
+      return desired;
+    }
+
+    _TeamPlayer? chooseReceiver({
+      required _TeamPlayer from,
+      required PitchPoint target,
+      required bool allowLong,
+      Set<String> exclude = const {},
+    }) {
+      final fromP = posNow[from.player.id] ?? startDisplay[from.player.id]!;
+      final aim = aimTarget(fromP, target);
+      _TeamPlayer? best;
+      var bestCost = double.infinity;
+      for (final p in attackTeam.activePlayers) {
+        final id = p.player.id;
+        if (id == from.player.id || p.slot == 'GK' || touched.contains(id) || exclude.contains(id)) continue;
+        final rP = posNow[id] ?? startDisplay[id]!;
+        final d = dist(fromP, rP);
+        if (d < 0.045) continue;
+        if (d > 0.72) continue;
+        var lane = double.infinity;
+        var openness = double.infinity;
+        for (final dp in defendTeam.activePlayers) {
+          if (dp.slot == 'GK') continue;
+          final dpos = defPos(dp.player.id);
+          final ld = pointSegmentDist(dpos, fromP, rP);
+          if (ld < lane) lane = ld;
+          final od = dist(dpos, rP);
+          if (od < openness) openness = od;
+        }
+        final forward = attackSign * (rP.x - fromP.x);
+        final targetGain = dist(fromP, aim) - dist(rP, aim);
+        final shortPass = d <= 0.25;
+        var cost = 0.0;
+        cost += dist(rP, aim) * 0.95;
+        cost += d * (shortPass ? 0.30 : 0.22);
+        cost -= min(max(targetGain, 0.0), 0.35) * 0.60;
+        if (forward >= 0.0) {
+          cost -= min(forward, 0.35) * 0.45;
+        } else {
+          cost += -forward * 1.50;
+        }
+        cost += (0.035 - lane).clamp(0.0, 0.20).toDouble() * 4.0;
+        cost += (0.060 - openness).clamp(0.0, 0.20).toDouble() * 2.5;
+        if (!shortPass) cost += allowLong ? 0.05 : 0.12;
+        if (const {'ST', 'LW', 'RW', 'AM'}.contains(p.slot)) cost -= 0.025;
+        if (forward < -0.03 && const {'CB', 'LB', 'RB'}.contains(p.slot)) cost += 0.15;
+        cost += stableNoise('recv:$id:$passCount') * 0.12 - 0.06;
+        if (cost < bestCost) {
+          bestCost = cost;
+          best = p;
+        }
+      }
+      return best;
+    }
+
+    PitchPoint supportTargetFor(PitchPoint fromP, PitchPoint target) {
+      var ux = target.x - fromP.x;
+      var uy = target.y - fromP.y;
+      final len = sqrt(ux * ux + uy * uy);
+      if (len < 1e-6) {
+        ux = attackSign;
+        uy = 0;
+      } else {
+        ux /= len;
+        uy /= len;
+      }
+      final near = nearestDefenderTo(fromP);
+      if (near != null) {
+        final dp = defPos(near.player.id);
+        final dx = fromP.x - dp.x;
+        final dy = fromP.y - dp.y;
+        final dl = sqrt(dx * dx + dy * dy);
+        if (dl > 1e-6 && dl < 0.18) {
+          ux += dx / dl * 0.8;
+          uy += dy / dl * 0.8;
+          final nl = sqrt(ux * ux + uy * uy);
+          if (nl > 1e-6) {
+            ux /= nl;
+            uy /= nl;
+          }
+        }
+      }
+      return PitchPoint(
+        _clamp(fromP.x + ux * 0.05, 0.03, 0.97),
+        _clamp(fromP.y + uy * 0.05, 0.03, 0.97),
+      );
+    }
+
+    _TeamPlayer? doPass({
+      _TeamPlayer? receiver,
+      required PitchPoint target,
+      bool allowLong = false,
+      double recvStep = 0.06,
+      PitchPoint? forcedReception,
+      double? forcedDuration,
+      Set<String> exclude = const {},
+    }) {
+      final from = current;
+      final fromId = from.player.id;
+      final fromP = posNow[fromId] ?? startDisplay[fromId]!;
+      var to = receiver;
+      if (to == null) {
+        to = chooseReceiver(from: from, target: target, allowLong: allowLong, exclude: exclude);
+        to ??= chooseReceiver(from: from, target: target, allowLong: true, exclude: exclude);
+      }
+      if (to == null) return null;
+      final toId = to.player.id;
+      final rStart = posNow[toId] ?? startDisplay[toId]!;
+      final d = dist(fromP, rStart);
+      final aim = aimTarget(fromP, target);
+      final desiredRecv = forcedReception ??
+          (d > 0.25 ? _stepToward(rStart, aim, recvStep) : _stepToward(rStart, fromP, min(0.035, recvStep)));
+      final duration = forcedDuration ?? (d > 0.25 ? 0.17 : 0.13);
+      final tStart = cursor;
+      final tEnd = min(0.90, tStart + duration);
+      if (tEnd <= tStart + 0.025) return null;
+      putTrack(fromId, tStart, fromP);
+      addBall(tStart, fromP);
+      final recvEnd = moveActor(to, tStart, tEnd, desiredRecv, recvStep);
+      addBall(tEnd, recvEnd);
+      final supportStart = min(0.92, tEnd + 0.015);
+      final supportEnd = min(0.95, supportStart + 0.10);
+      if (supportEnd > supportStart + 0.01) {
+        final supportTarget = supportTargetFor(fromP, target);
+        moveActor(from, supportStart, supportEnd, supportTarget, 0.042);
+      }
+      touched.add(toId);
+      lastPasser = from;
+      lastReceiver = to;
+      passCount++;
+      if (d > 0.25) longPassCount++;
+      current = to;
+      cursor = tEnd + 0.02;
+      return to;
+    }
+
+    void doDribble(PitchPoint target, {double duration = 0.11, double maxStep = 0.075}) {
+      final p = current;
+      final id = p.player.id;
+      final fromP = posNow[id] ?? startDisplay[id]!;
+      var desired = target;
+      final near = nearestDefenderTo(fromP);
+      if (near != null) {
+        final dp = defPos(near.player.id);
+        final tx = target.x - fromP.x;
+        final ty = target.y - fromP.y;
+        final tl = sqrt(tx * tx + ty * ty);
+        final ddx = dp.x - fromP.x;
+        final ddy = dp.y - fromP.y;
+        final dl = sqrt(ddx * ddx + ddy * ddy);
+        if (tl > 1e-6 && dl > 1e-6) {
+          final ux = tx / tl;
+          final uy = ty / tl;
+          final ahead = (ddx * ux + ddy * uy) / dl;
+          if (dl < 0.14 && ahead > 0.1) {
+            final cross = ux * ddy - uy * ddx;
+            final side = cross >= 0 ? -1.0 : 1.0;
+            desired = PitchPoint(
+              _clamp(fromP.x + ux * 0.075 - uy * side * 0.05, 0.03, 0.97),
+              _clamp(fromP.y + uy * 0.075 + ux * side * 0.05, 0.03, 0.97),
+            );
+          }
+        }
+      }
+      final tStart = cursor;
+      final tEnd = min(0.90, tStart + duration);
+      if (tEnd <= tStart + 0.02) return;
+      putTrack(id, tStart, fromP);
+      addBall(tStart, fromP);
+      final moved = moveActor(p, tStart, tEnd, desired, maxStep);
+      addBall(tEnd, moved);
+      cursor = tEnd + 0.01;
+    }
+
+    void loseBall({required bool allowInterception}) {
+      final c = current;
+      final cP = posNow[c.player.id]!;
+      final near = nearestDefenderTo(cP);
+      if (near != null && dist(defPos(near.player.id), cP) <= 0.12) {
+        final tackler = near;
+        final tTackle = min(0.90, cursor + 0.14);
+        addBall(cursor, cP);
+        putTrack(c.player.id, cursor, cP);
+        final lungeStart = max(cursor + 0.01, tTackle - 0.12);
+        final tacklerEnd = moveActor(tackler, lungeStart, tTackle, cP, 0.115);
+        addBall(max(cursor + 0.01, tTackle - 0.06), cP);
+        addBall(tTackle, tacklerEnd);
+        putTrack(c.player.id, tTackle, cP);
+        lossTackler = tackler;
+        lossVictim = c;
+        lossIntercepted = false;
+        endpointDisplay = tacklerEnd;
+        nextCarrier = tackler;
+        nextPossessionHome = !homePossesses;
+        current = tackler;
+        cursor = tTackle;
+        return;
+      }
+      if (allowInterception) {
+        _TeamPlayer? bestReceiver;
+        _TeamPlayer? bestDefender;
+        var bestCost = double.infinity;
+        for (final r in attackTeam.activePlayers) {
+          final rid = r.player.id;
+          if (rid == c.player.id || r.slot == 'GK' || touched.contains(rid)) continue;
+          final rP = posNow[rid] ?? startDisplay[rid]!;
+          final d = dist(cP, rP);
+          if (d < 0.06 || d > 0.44) continue;
+          final intended = _stepToward(rP, cP, 0.03);
+          final frac = 0.58 + 0.12 * stableNoise('int:$rid');
+          final lanePoint = PitchPoint(cP.x + (intended.x - cP.x) * frac, cP.y + (intended.y - cP.y) * frac);
+          for (final dp in defendTeam.activePlayers) {
+            if (dp.slot == 'GK') continue;
+            final dpos = defPos(dp.player.id);
+            final reach = dist(dpos, lanePoint);
+            var cost = reach;
+            if (reach > 0.09) cost += (reach - 0.09) * 2.5;
+            if (d > 0.30) cost += 0.04;
+            if (const {'CB', 'LB', 'RB', 'DM'}.contains(dp.slot)) cost -= 0.01;
+            cost += stableNoise('intd:${dp.player.id}:$rid') * 0.03;
+            if (cost < bestCost) {
+              bestCost = cost;
+              bestReceiver = r;
+              bestDefender = dp;
+            }
+          }
+        }
+        if (bestReceiver != null && bestDefender != null) {
+          final r = bestReceiver;
+          final dp = bestDefender;
+          final rid = r.player.id;
+          final rP = posNow[rid] ?? startDisplay[rid]!;
+          final intended = _stepToward(rP, cP, 0.03);
+          final frac = 0.58 + 0.12 * stableNoise('int:$rid');
+          final lanePoint = PitchPoint(cP.x + (intended.x - cP.x) * frac, cP.y + (intended.y - cP.y) * frac);
+          final tInt = min(0.90, cursor + 0.16);
+          addBall(cursor, cP);
+          putTrack(c.player.id, cursor, cP);
+          moveActor(r, cursor, tInt, intended, 0.035);
+          final defStart = max(cursor + 0.01, tInt - 0.12);
+          final defEnd = moveActor(dp, defStart, tInt, lanePoint, 0.085);
+          addBall(tInt, defEnd);
+          lossTackler = dp;
+          lossVictim = c;
+          lossIntercepted = true;
+          endpointDisplay = defEnd;
+          nextCarrier = dp;
+          nextPossessionHome = !homePossesses;
+          current = dp;
+          cursor = tInt;
+          return;
+        }
+      }
+      final tackler = near ?? defendTeam.activePlayers.first;
+      final tTackle = min(0.90, cursor + 0.14);
+      addBall(cursor, cP);
+      putTrack(c.player.id, cursor, cP);
+      final lungeStart = max(cursor + 0.01, tTackle - 0.12);
+      final tacklerEnd = moveActor(tackler, lungeStart, tTackle, cP, 0.115);
+      addBall(tTackle, tacklerEnd);
+      putTrack(c.player.id, tTackle, cP);
+      lossTackler = tackler;
+      lossVictim = c;
+      lossIntercepted = false;
+      endpointDisplay = tacklerEnd;
+      nextCarrier = tackler;
+      nextPossessionHome = !homePossesses;
+      current = tackler;
+      cursor = tTackle;
+    }
+
+    void carryWithBall(_TeamPlayer p, {required double dirSign, double until = 0.95}) {
+      final id = p.player.id;
+      final p0 = posNow[id] ?? startDisplay[id]!;
+      final tStart = min(0.90, cursor + 0.015);
+      final tEnd = min(1.0, until);
+      if (tEnd <= tStart + 0.05 || travelLeft(p) < 0.02) return;
+      final target = PitchPoint(
+        _clamp(p0.x + dirSign * 0.085, 0.04, 0.96),
+        _clamp(p0.y + (stableNoise('carry:$id') - 0.5) * 0.05, 0.05, 0.95),
+      );
+      putTrack(id, tStart, p0);
+      addBall(tStart, p0);
+      final moved = moveActor(p, tStart, tEnd, target, 0.055);
+      addBall(tEnd, moved);
+      endpointDisplay = moved;
+      nextCarrier = p;
+      current = p;
+      cursor = tEnd;
     }
 
     PitchZone pickZone(Map<String, double> weights, {required bool Function(PitchZone) where}) {
@@ -721,8 +1169,15 @@ class MatchSession {
           randomAssist;
       final keeper = _pickGoalkeeper(defendTeam);
       final shooterStart = startDisplay[shooter.player.id] ?? sampledTargetDisplay;
-      final shooterEnd = _stepToward(shooterStart, sampledTargetDisplay, 0.14);
-      final carrierSupportEnd = _stepToward(carrierStart, shooterEnd, 0.035);
+      final shotSpotOwn = PitchPoint(
+        _clamp(max(sampledTargetOwn.x, 0.68), 0.66, 0.90),
+        _clamp(sampledTargetOwn.y, 0.16, 0.84),
+      );
+      final shotSpotDisplay = _toDisplay(ownerHome: homePossesses, point: shotSpotOwn);
+      final shooterDesired = _stepToward(shooterStart, shotSpotDisplay, 0.11);
+      final goalCenterDisplay = _toDisplay(ownerHome: homePossesses, point: const PitchPoint(0.98, 0.5));
+      final probableBlocker =
+          nearestDefenderToSegment(shooterDesired, goalCenterDisplay) ?? keeper;
       final zoneShots = attackRates.zoneShots[shotZone.id] ?? 0;
       final zoneXg = attackRates.zoneXg[shotZone.id] ?? 0;
       shotXg = zoneShots > 0.01 ? _clamp(zoneXg / zoneShots, 0.02, 0.55) : _clamp(attackRates.xgPerShot, 0.02, 0.55);
@@ -732,7 +1187,9 @@ class MatchSession {
       eventsExtra.add(BeatEvent(
         offset: 0.22,
         type: BeatEventType.entry,
-        text: '${carrier.player.shortName} (${attackTeam.club.shortName}) находит ${shooter.player.shortName} ${_channelPrepositional(shotZone.channel)} — атака выходит в финальную треть.',
+        text: carrier.player.id == shooter.player.id
+            ? '${carrier.player.shortName} (${attackTeam.club.shortName}) врывается ${_channelPrepositional(shotZone.channel)} в финальную треть и готовится бить.'
+            : '${carrier.player.shortName} (${attackTeam.club.shortName}) находит ${shooter.player.shortName} ${_channelPrepositional(shotZone.channel)} — атака выходит в финальную треть.',
         clubId: attackTeam.club.id,
         playerId: carrier.player.id,
         playerName: carrier.player.shortName,
@@ -802,9 +1259,8 @@ class MatchSession {
         outcome = _BeatOutcome.shotBlocked;
         primaryKind = BeatKind.shot;
         goalMouthOwn = PitchPoint(0.95, 0.38 + _rng.nextDouble() * 0.24);
-        final randomBlocker = _pickPlayer(defendTeam, shotZone, _ActionRole.defender);
-        final impactDisplay = _toDisplay(ownerHome: homePossesses, point: goalMouthOwn);
-        final blocker = _nearestOutfieldDisplay(defendTeam, startDisplay, impactDisplay) ?? randomBlocker;
+        _pickPlayer(defendTeam, shotZone, _ActionRole.defender);
+        final blocker = probableBlocker;
         eventsExtra.add(BeatEvent(
           offset: 0.86,
           type: BeatEventType.block,
@@ -825,13 +1281,15 @@ class MatchSession {
       } else {
         outcome = _BeatOutcome.shotMissed;
         primaryKind = BeatKind.shot;
-        goalMouthOwn = PitchPoint(0.975, _rng.nextBool() ? 0.30 : 0.70);
+        final highMiss = _rng.nextBool();
+        goalMouthOwn = PitchPoint(0.975, highMiss ? 0.30 : 0.70);
+        final frame = _rng.nextBool();
         eventsExtra.add(BeatEvent(
           offset: 0.86,
           type: BeatEventType.miss,
-          text: _rng.nextBool()
-              ? '${shooter.player.shortName} бьёт ${_zonePhrase(shotZone)} — мяч проходит выше ворот!'
-              : '${shooter.player.shortName} бьёт ${_zonePhrase(shotZone)} — рядом со штангой!',
+          text: frame
+              ? '${shooter.player.shortName} бьёт ${_zonePhrase(shotZone)} — мяч попадает в перекладину!'
+              : '${shooter.player.shortName} бьёт ${_zonePhrase(shotZone)} — мяч попадает в штангу!',
           clubId: attackTeam.club.id,
           playerId: shooter.player.id,
           playerName: shooter.player.shortName,
@@ -843,74 +1301,146 @@ class MatchSession {
         _homeOrAway(homePossesses).shotsOnTarget++;
       }
 
-      final pathBend = (_rng.nextDouble() - 0.5) * 0.10;
+      final goalMouthDisplay = _toDisplay(ownerHome: homePossesses, point: goalMouthOwn);
+      // Прежний расчёт изгиба тратил одну выборку RNG — сохраняем поток.
+      _rng.nextDouble();
       nextPossessionHome = _nextHomeForOutcome(homePossesses, outcome);
       forceKickoffNext = outcome == _BeatOutcome.goal;
-      final goalMouthDisplay = _toDisplay(ownerHome: homePossesses, point: goalMouthOwn);
+
+      // Визуальная последовательность до удара: пас/проход и передача бьющему.
+      var strikePos = shooterStart;
+      if (carrier.player.id == shooter.player.id) {
+        if (carrier.slot != 'GK' && travelLeft(carrier) > 0.03) {
+          doDribble(shotSpotDisplay, duration: 0.11, maxStep: 0.09);
+        } else {
+          putTrack(carrier.player.id, 0.0, carrierStart);
+        }
+        strikePos = posNow[shooter.player.id] ?? carrierStart;
+      } else {
+        final cP = posNow[current.player.id]!;
+        final canDribble = current.slot != 'GK' && travelLeft(current) > 0.035;
+        final space = hasSpaceAhead(cP, shotSpotDisplay);
+        if (canDribble && space && (_beatIndex + passCount) % 2 == 0) {
+          doDribble(shotSpotDisplay, duration: 0.11, maxStep: 0.08);
+        } else {
+          final prelim = doPass(
+            target: shotSpotDisplay,
+            allowLong: false,
+            recvStep: 0.055,
+            exclude: {shooter.player.id},
+          );
+          if (prelim == null && canDribble) {
+            doDribble(shotSpotDisplay, duration: 0.11, maxStep: 0.08);
+          }
+        }
+        if (current.player.id == shooter.player.id) {
+          strikePos = posNow[shooter.player.id]!;
+        } else {
+          final fromP = posNow[current.player.id]!;
+          final shooterP = posNow[shooter.player.id] ?? shooterStart;
+          final dPass = dist(fromP, shooterP);
+          final passDur = _clamp(0.14 + dPass * 0.08, 0.15, 0.21);
+          final arrived = min(0.90, cursor + passDur);
+          final actualDur = max(0.06, arrived - cursor);
+          if (actualDur > 0.08) {
+            doPass(
+              receiver: shooter,
+              target: shotSpotDisplay,
+              allowLong: true,
+              recvStep: 0.11,
+              forcedReception: shooterDesired,
+              forcedDuration: actualDur,
+            );
+          }
+          strikePos = posNow[shooter.player.id] ?? shooterDesired;
+        }
+      }
+      final tShot = _clamp(max(cursor + 0.06, 0.58), 0.58, 0.70);
+      final touchStart = min(cursor, tShot - 0.04);
+      if (tShot - 0.03 > touchStart + 0.03) {
+        final touchTarget = _stepToward(strikePos, goalMouthDisplay, 0.035);
+        putTrack(shooter.player.id, touchStart, strikePos);
+        addBall(touchStart, strikePos);
+        final touchedPos = moveActor(shooter, touchStart, tShot - 0.03, touchTarget, 0.035);
+        addBall(tShot - 0.03, touchedPos);
+        strikePos = touchedPos;
+      }
+      putTrack(shooter.player.id, tShot, strikePos);
+      addBall(tShot, strikePos);
 
       if (outcome == _BeatOutcome.goal) {
-        ballPathDisplay = [
-          ..._arcKeyframes(carrierStart, shooterEnd, 0.0, 0.42, pathBend * 0.7),
-          ..._arcKeyframes(shooterEnd, goalMouthDisplay, 0.42, 1.0, pathBend * 0.3).skip(1),
-        ];
-        track(shooter.player.id, [BallKeyframe(0.42, shooterEnd.x, shooterEnd.y)], shooterEnd);
-        track(carrier.player.id, [BallKeyframe(0.36, carrierSupportEnd.x, carrierSupportEnd.y)], carrierSupportEnd);
+        final keeperStart = posNow[keeper.player.id] ?? startDisplay[keeper.player.id]!;
+        final keeperReaction = _stepToward(keeperStart, goalMouthDisplay, 0.04);
+        moveActor(keeper, tShot, 0.86, keeperReaction, 0.04);
+        addBall(0.86, goalMouthDisplay);
+        addBall(1.0, goalMouthDisplay);
+        putTrack(shooter.player.id, 0.86, strikePos);
         endpointDisplay = goalMouthDisplay;
         nextCarrier = null;
-      } else {
-        final impactDisplay = _stepToward(goalMouthDisplay, shooterEnd, 0.035);
-        final savePath = _arcKeyframes(shooterEnd, impactDisplay, 0.42, 0.80, pathBend * 0.25);
+      } else if (outcome == _BeatOutcome.shotSaved) {
+        const saveT = 0.86;
+        final keeperStart = posNow[keeper.player.id] ?? startDisplay[keeper.player.id]!;
+        final keeperDesired = _stepToward(keeperStart, goalMouthDisplay, 0.09);
+        final keeperEnd = moveActor(keeper, tShot, saveT, keeperDesired, 0.09);
+        addBall(saveT, keeperEnd);
         if (nextPossessionHome == homePossesses) {
-          final retainer = _nearestOutfieldDisplay(
-                attackTeam,
-                startDisplay,
-                impactDisplay,
-                exclude: {carrier.player.id},
-              ) ??
-              shooter;
-          final retainerStart = startDisplay[retainer.player.id] ?? impactDisplay;
-          final retainerEnd = retainer.player.id == shooter.player.id
-              ? shooterEnd
-              : _stepToward(retainerStart, impactDisplay, 0.09);
-          ballPathDisplay = [
-            ..._arcKeyframes(carrierStart, shooterEnd, 0.0, 0.42, pathBend * 0.7),
-            ...savePath.skip(1),
-            ..._arcKeyframes(impactDisplay, retainerEnd, 0.80, 1.0, pathBend * 0.35).skip(1),
-          ];
-          if (retainer.player.id == shooter.player.id) {
-            track(shooter.player.id, [
-              BallKeyframe(0.42, shooterEnd.x, shooterEnd.y),
-              BallKeyframe(0.80, shooterEnd.x, shooterEnd.y),
-            ], retainerEnd);
-          } else {
-            track(shooter.player.id, [
-              BallKeyframe(0.42, shooterEnd.x, shooterEnd.y),
-              BallKeyframe(0.88, shooterEnd.x, shooterEnd.y),
-            ], shooterEnd);
-            track(retainer.player.id, [BallKeyframe(0.84, retainerEnd.x, retainerEnd.y)], retainerEnd);
-          }
-          track(carrier.player.id, [BallKeyframe(0.36, carrierSupportEnd.x, carrierSupportEnd.y)], carrierSupportEnd);
-          endpointDisplay = retainerEnd;
+          final retainer = nearestAttackerTo(keeperEnd, {shooter.player.id, carrier.player.id}) ?? shooter;
+          final rStart = posNow[retainer.player.id] ?? startDisplay[retainer.player.id]!;
+          final tReb = 0.96;
+          final rEnd = moveActor(retainer, saveT, tReb, _stepToward(rStart, keeperEnd, 0.075), 0.075);
+          addBall(tReb, rEnd);
+          endpointDisplay = rEnd;
           nextCarrier = retainer;
         } else {
-          // После сейва/промаха/блока мяч достаётся ближайшему защитнику
-          // (вратарь не становится полевым распасовщиком следующего такта).
-          final defender = _nearestOutfieldDisplay(defendTeam, startDisplay, impactDisplay) ?? keeper;
-          final defenderStart = startDisplay[defender.player.id] ?? impactDisplay;
-          final defenderEnd = _stepToward(defenderStart, impactDisplay, 0.075);
-          ballPathDisplay = [
-            ..._arcKeyframes(carrierStart, shooterEnd, 0.0, 0.42, pathBend * 0.7),
-            ...savePath.skip(1),
-            ..._arcKeyframes(impactDisplay, defenderEnd, 0.80, 1.0, pathBend * 0.25).skip(1),
-          ];
-          track(shooter.player.id, [
-            BallKeyframe(0.42, shooterEnd.x, shooterEnd.y),
-            BallKeyframe(0.88, shooterEnd.x, shooterEnd.y),
-          ], shooterEnd);
-          track(defender.player.id, [BallKeyframe(0.88, defenderEnd.x, defenderEnd.y)], defenderEnd);
-          track(carrier.player.id, [BallKeyframe(0.36, carrierSupportEnd.x, carrierSupportEnd.y)], carrierSupportEnd);
-          endpointDisplay = defenderEnd;
-          nextCarrier = defender;
+          addBall(1.0, keeperEnd);
+          endpointDisplay = keeperEnd;
+          nextCarrier = keeper;
+        }
+      } else if (outcome == _BeatOutcome.shotBlocked) {
+        const blockT = 0.84;
+        final blocker = probableBlocker;
+        final linePoint = PitchPoint(
+          strikePos.x + (goalMouthDisplay.x - strikePos.x) * 0.42,
+          strikePos.y + (goalMouthDisplay.y - strikePos.y) * 0.42,
+        );
+        final bEnd = moveActor(blocker, tShot, blockT, linePoint, 0.075);
+        addBall(blockT, bEnd);
+        if (nextPossessionHome == homePossesses) {
+          final retainer = nearestAttackerTo(bEnd, {shooter.player.id, carrier.player.id}) ?? assist;
+          final rStart = posNow[retainer.player.id] ?? startDisplay[retainer.player.id]!;
+          final tReb = 0.96;
+          final rEnd = moveActor(retainer, blockT, tReb, _stepToward(rStart, bEnd, 0.07), 0.07);
+          addBall(tReb, rEnd);
+          endpointDisplay = rEnd;
+          nextCarrier = retainer;
+        } else {
+          endpointDisplay = bEnd;
+          nextCarrier = blocker;
+          cursor = blockT;
+          carryWithBall(blocker, dirSign: -attackSign, until: 0.97);
+        }
+      } else {
+        // Промах: мяч попадает в штангу/перекладину и отскакивает.
+        const postT = 0.84;
+        final postOwn = PitchPoint(goalMouthOwn.x, goalMouthOwn.y < 0.5 ? 0.405 : 0.595);
+        final postDisplay = _toDisplay(ownerHome: homePossesses, point: postOwn);
+        addBall(postT, postDisplay);
+        if (nextPossessionHome == homePossesses) {
+          final retainer = nearestAttackerTo(postDisplay, {shooter.player.id, carrier.player.id}) ?? shooter;
+          final rStart = posNow[retainer.player.id] ?? startDisplay[retainer.player.id]!;
+          final tReb = 0.96;
+          final rEnd = moveActor(retainer, postT, tReb, _stepToward(rStart, postDisplay, 0.075), 0.075);
+          addBall(tReb, rEnd);
+          endpointDisplay = rEnd;
+          nextCarrier = retainer;
+        } else {
+          final kStart = posNow[keeper.player.id] ?? startDisplay[keeper.player.id]!;
+          final tCollect = 0.96;
+          final kEnd = moveActor(keeper, postT, tCollect, _stepToward(kStart, postDisplay, 0.085), 0.085);
+          addBall(tCollect, kEnd);
+          addBall(1.0, kEnd);
+          endpointDisplay = kEnd;
+          nextCarrier = keeper;
         }
       }
     } else if (wantEntry) {
@@ -931,50 +1461,117 @@ class MatchSession {
           ) ??
           randomReceiver;
       final receiverStart = startDisplay[receiver.player.id] ?? sampledTargetDisplay;
-      final receiverEnd = _stepToward(receiverStart, sampledTargetDisplay, 0.12);
-      final carrierSupportEnd = _stepToward(carrierStart, receiverEnd, 0.03);
-      final passArc = _arcKeyframes(carrierStart, receiverEnd, 0.0, 0.55, 0.03);
+      final receiverDesired = _stepToward(receiverStart, sampledTargetDisplay, 0.12);
+      final foulChance = _clamp(defendRates.fouls / max(1.0, defendRates.expectedPossessions), 0.0, 0.45);
+      final isFoul = _rng.nextDouble() < foulChance;
 
+      // Хореография выхода в финальную треть: короткий розыгрыш и пас на ход.
+      if (carrier.player.id == receiver.player.id) {
+        if (carrier.slot != 'GK' && travelLeft(current) > 0.03) {
+          doDribble(sampledTargetDisplay, duration: 0.12, maxStep: 0.09);
+        }
+      } else {
+        final cP = posNow[current.player.id]!;
+        final canDribble = current.slot != 'GK' && travelLeft(current) > 0.035;
+        final space = hasSpaceAhead(cP, sampledTargetDisplay);
+        if (canDribble && space && stableNoise('entryprep:${current.player.id}') > 0.5) {
+          doDribble(sampledTargetDisplay, duration: 0.11, maxStep: 0.075);
+        } else {
+          final prep = doPass(
+            target: sampledTargetDisplay,
+            allowLong: false,
+            recvStep: 0.05,
+            exclude: {receiver.player.id},
+          );
+          if (prep == null && canDribble) {
+            doDribble(sampledTargetDisplay, duration: 0.11, maxStep: 0.075);
+          }
+        }
+        if (current.player.id != receiver.player.id) {
+          final fromP = posNow[current.player.id]!;
+          final rP = posNow[receiver.player.id] ?? receiverStart;
+          final dPass = dist(fromP, rP);
+          final passDur = _clamp(0.14 + dPass * 0.08, 0.15, 0.20);
+          final arrived = min(0.90, cursor + passDur);
+          final actualDur = max(0.06, arrived - cursor);
+          if (actualDur > 0.08) {
+            doPass(
+              receiver: receiver,
+              target: sampledTargetDisplay,
+              allowLong: true,
+              recvStep: 0.12,
+              forcedReception: receiverDesired,
+              forcedDuration: actualDur,
+            );
+          }
+        }
+      }
+      final boxTargetOwn = PitchPoint(
+        _clamp(max(0.80, sampledTargetOwn.x + 0.04), 0.80, 0.92),
+        _clamp(sampledTargetOwn.y, 0.18, 0.82),
+      );
+      final boxTargetDisplay = _toDisplay(ownerHome: homePossesses, point: boxTargetOwn);
+      if (cursor < 0.52 && current.slot != 'GK' && travelLeft(current) > 0.025) {
+        final cP = posNow[current.player.id]!;
+        if (hasSpaceAhead(cP, boxTargetDisplay) && travelLeft(current) > 0.045 && cursor < 0.42) {
+          doDribble(boxTargetDisplay, duration: 0.11, maxStep: 0.08);
+        } else {
+          final extra = doPass(target: boxTargetDisplay, allowLong: false, recvStep: 0.045);
+          if (extra == null && travelLeft(current) > 0.03) {
+            doDribble(boxTargetDisplay, duration: 0.10, maxStep: 0.07);
+          }
+        }
+      }
+      final entryPasser = passCount > 0 ? lastPasser : carrier;
+      final entryReceiver = passCount > 0 ? lastReceiver : current;
       eventsExtra.add(BeatEvent(
         offset: 0.28,
         type: BeatEventType.entry,
-        text: '${carrier.player.shortName} (${attackTeam.club.shortName}) выводит ${receiver.player.shortName} ${_channelPrepositional(zone.channel)} в финальную треть.',
+        text: entryPasser.player.id == entryReceiver.player.id
+            ? '${entryReceiver.player.shortName} (${attackTeam.club.shortName}) врывается ${_channelPrepositional(zone.channel)} в финальную треть.'
+            : '${entryPasser.player.shortName} (${attackTeam.club.shortName}) выводит ${entryReceiver.player.shortName} ${_channelPrepositional(zone.channel)} в финальную треть.',
         clubId: attackTeam.club.id,
-        playerId: carrier.player.id,
-        playerName: carrier.player.shortName,
+        playerId: entryPasser.player.id,
+        playerName: entryPasser.player.shortName,
       ));
-      final foulChance = _clamp(defendRates.fouls / max(1.0, defendRates.expectedPossessions), 0.0, 0.45);
-      if (_rng.nextDouble() < foulChance) {
+
+      final victim = current;
+      final victimP = posNow[victim.player.id]!;
+      if (isFoul) {
         outcome = _BeatOutcome.foul;
-        final defender = _nearestOutfieldDisplay(defendTeam, startDisplay, receiverEnd) ?? randomTackler;
+        final tFoul = min(0.88, max(cursor + 0.08, 0.70));
+        addBall(cursor, victimP);
+        putTrack(victim.player.id, cursor, victimP);
+        final fouler = nearestDefenderTo(victimP) ?? randomTackler;
+        final contact = _stepToward(defPos(fouler.player.id), victimP, 0.13);
+        moveActor(fouler, max(cursor + 0.01, tFoul - 0.12), tFoul, contact, 0.13);
+        putTrack(victim.player.id, tFoul, victimP);
+        addBall(tFoul, victimP);
         _handleFoul(
           beatHomePossession: homePossesses,
           attackTeam: attackTeam,
           defendTeam: defendTeam,
-          carrier: receiver,
-          tackler: defender,
-          zone: zone,
+          carrier: victim,
+          tackler: fouler,
+          zone: zoneForPoint(_toDisplay(ownerHome: homePossesses, point: victimP)),
           defendRates: defendRates,
           events: eventsExtra,
         );
-        ballPathDisplay = [
-          ...passArc,
-          BallKeyframe(1.0, receiverEnd.x, receiverEnd.y),
-        ];
-        track(carrier.player.id, [BallKeyframe(0.36, carrierSupportEnd.x, carrierSupportEnd.y)], carrierSupportEnd);
-        track(receiver.player.id, [BallKeyframe(0.55, receiverEnd.x, receiverEnd.y), BallKeyframe(1.0, receiverEnd.x, receiverEnd.y)], receiverEnd);
-        endpointDisplay = receiverEnd;
+        endpointDisplay = victimP;
         nextPossessionHome = homePossesses;
-        nextCarrier = receiver;
+        nextCarrier = victim;
       } else {
         outcome = _BeatOutcome.entryTurnover;
-        final tackler = _nearestOutfieldDisplay(defendTeam, startDisplay, receiverEnd) ?? randomTackler;
-        final tacklerStart = startDisplay[tackler.player.id] ?? receiverEnd;
-        final tacklerEnd = _stepToward(tacklerStart, receiverEnd, 0.09);
+        loseBall(allowInterception: true);
+        final tLoss = cursor;
+        final tackler = lossTackler!;
+        final lostVictim = lossVictim!;
         eventsExtra.add(BeatEvent(
-          offset: 0.82,
+          offset: tLoss.clamp(0.0, 0.99).toDouble(),
           type: BeatEventType.turnover,
-          text: '${tackler.player.shortName} (${defendTeam.club.shortName}) успевает отобрать мяч у ${receiver.player.shortName}.',
+          text: lossIntercepted
+              ? '${tackler.player.shortName} (${defendTeam.club.shortName}) перехватывает передачу ${lostVictim.player.shortName} (${attackTeam.club.shortName}).'
+              : '${tackler.player.shortName} (${defendTeam.club.shortName}) успевает отобрать мяч у ${lostVictim.player.shortName}.',
           clubId: defendTeam.club.id,
           playerId: tackler.player.id,
           playerName: tackler.player.shortName,
@@ -983,20 +1580,10 @@ class MatchSession {
           beatHomePossession: homePossesses,
           team: attackTeam,
           opponent: defendTeam,
-          victim: receiver,
+          victim: lostVictim,
           events: eventsExtra,
         );
-        ballPathDisplay = [
-          ...passArc,
-          ..._arcKeyframes(receiverEnd, tacklerEnd, 0.55, 0.88, 0.02).skip(1),
-          BallKeyframe(1.0, tacklerEnd.x, tacklerEnd.y),
-        ];
-        track(carrier.player.id, [BallKeyframe(0.36, carrierSupportEnd.x, carrierSupportEnd.y)], carrierSupportEnd);
-        track(receiver.player.id, [BallKeyframe(0.55, receiverEnd.x, receiverEnd.y), BallKeyframe(1.0, receiverEnd.x, receiverEnd.y)], receiverEnd);
-        track(tackler.player.id, [BallKeyframe(0.88, tacklerEnd.x, tacklerEnd.y)], tacklerEnd);
-        endpointDisplay = tacklerEnd;
-        nextPossessionHome = !homePossesses;
-        nextCarrier = tackler;
+        carryWithBall(tackler, dirSign: -attackSign, until: 0.95);
       }
       // Прежний _buildOwnBallPath тратил одну выборку RNG на изгиб — сохраняем поток.
       _rng.nextDouble();
@@ -1011,124 +1598,170 @@ class MatchSession {
         _clamp(capped.x + (_rng.nextDouble() - 0.5) * 0.06, 0.08, 0.64),
         _clamp(capped.y + (_rng.nextDouble() - 0.5) * 0.10, 0.08, 0.92),
       );
-      final sampledTargetDisplay = _toDisplay(ownerHome: homePossesses, point: sampledTargetOwn);
       final randomTackler = _pickPlayer(defendTeam, zoneForPoint(sampledTargetOwn), _ActionRole.defender);
       final foulChance = _clamp(defendRates.fouls / max(1.0, defendRates.expectedPossessions), 0.0, 0.45);
-      if (_rng.nextDouble() < foulChance) {
+      final isFoul = _rng.nextDouble() < foulChance;
+      if (!isFoul) {
+        // Прежний выбор получателя сохраняем только для потока RNG.
+        _pickPlayer(attackTeam, zoneForPoint(sampledTargetOwn), _ActionRole.receiver, excludeId: carrier.player.id);
+      }
+
+      final startOwn = _toDisplay(ownerHome: homePossesses, point: carrierStart);
+      final targetOwn = PitchPoint(
+        _clamp(max(zone.center.x + 0.10, startOwn.x + 0.16), 0.20, 0.88),
+        _clamp(zone.center.y * 0.5 + startOwn.y * 0.5, 0.12, 0.88),
+      );
+      final progressionTarget = _toDisplay(ownerHome: homePossesses, point: targetOwn);
+      final targetActions = 3 + (stableNoise('bp:${current.player.id}') > 0.45 ? 1 : 0);
+      var steps = 0;
+      var passesInSequence = 0;
+      while (steps < targetActions && cursor < 0.56) {
+        final cP = posNow[current.player.id]!;
+        final currentOwnX = _toDisplay(ownerHome: homePossesses, point: cP).x;
+        if (currentOwnX > 0.70 && passesInSequence >= 2 && steps >= 2) break;
+        final canDribble = current.slot != 'GK' && travelLeft(current) > 0.035;
+        final space = hasSpaceAhead(cP, progressionTarget);
+        final canPass = attackTeam.activePlayers.any(
+          (p) => p.player.id != current.player.id && p.slot != 'GK' && !touched.contains(p.player.id),
+        );
+        final wantDribble = canDribble &&
+            space &&
+            steps > 0 &&
+            (passesInSequence >= 2 || stableNoise('dr:$steps:${current.player.id}') > 0.55);
+        if (wantDribble) {
+          doDribble(progressionTarget, duration: 0.10, maxStep: 0.075);
+        } else if (canPass) {
+          final long = steps == 0 &&
+              stableNoise('bl:${current.player.id}') < 0.35 &&
+              dist(cP, progressionTarget) > 0.20;
+          final r = doPass(target: progressionTarget, allowLong: long, recvStep: 0.055);
+          if (r == null) {
+            if (canDribble) {
+              doDribble(progressionTarget, duration: 0.10, maxStep: 0.075);
+            } else {
+              break;
+            }
+          } else {
+            passesInSequence++;
+          }
+        } else if (canDribble) {
+          doDribble(progressionTarget, duration: 0.10, maxStep: 0.075);
+        } else {
+          break;
+        }
+        steps++;
+      }
+      if (!isFoul) {
+        eventsExtra.add(BeatEvent(
+          offset: 0.18,
+          type: BeatEventType.commentary,
+          text: passCount >= 2
+              ? (longPassCount > 0
+                  ? '${carrier.player.shortName} (${attackTeam.club.shortName}) комбинирует короткими и длинными передачами, продвигая атаку.'
+                  : '${carrier.player.shortName} (${attackTeam.club.shortName}) разыгрывает мяч короткими передачами и продвигается вперёд.')
+              : '${carrier.player.shortName} (${attackTeam.club.shortName}) ведёт мяч вперёд.',
+          clubId: attackTeam.club.id,
+          playerId: carrier.player.id,
+          playerName: carrier.player.shortName,
+        ));
+      }
+      final victim = current;
+      final victimP = posNow[victim.player.id]!;
+      if (isFoul) {
         outcome = _BeatOutcome.foul;
-        final carrierEnd = _stepToward(carrierStart, sampledTargetDisplay, 0.10);
-        final defender = _nearestOutfieldDisplay(defendTeam, startDisplay, carrierEnd) ?? randomTackler;
+        final tFoul = min(0.88, max(cursor + 0.08, 0.70));
+        addBall(cursor, victimP);
+        putTrack(victim.player.id, cursor, victimP);
+        final fouler = nearestDefenderTo(victimP) ?? randomTackler;
+        final contact = _stepToward(defPos(fouler.player.id), victimP, 0.13);
+        moveActor(fouler, max(cursor + 0.01, tFoul - 0.12), tFoul, contact, 0.13);
+        putTrack(victim.player.id, tFoul, victimP);
+        addBall(tFoul, victimP);
         _handleFoul(
           beatHomePossession: homePossesses,
           attackTeam: attackTeam,
           defendTeam: defendTeam,
-          carrier: carrier,
-          tackler: defender,
-          zone: zoneForPoint(_toDisplay(ownerHome: homePossesses, point: carrierEnd)),
+          carrier: victim,
+          tackler: fouler,
+          zone: zoneForPoint(_toDisplay(ownerHome: homePossesses, point: victimP)),
           defendRates: defendRates,
           events: eventsExtra,
         );
-        ballPathDisplay = _arcKeyframes(carrierStart, carrierEnd, 0.0, 0.88, 0.025);
-        ballPathDisplay.add(BallKeyframe(1.0, carrierEnd.x, carrierEnd.y));
-        track(carrier.player.id, [BallKeyframe(0.88, carrierEnd.x, carrierEnd.y)], carrierEnd);
-        endpointDisplay = carrierEnd;
+        endpointDisplay = victimP;
         nextPossessionHome = homePossesses;
-        nextCarrier = carrier;
+        nextCarrier = victim;
       } else {
         outcome = _BeatOutcome.turnover;
-        // Прежний выбор получателя сохраняем только для потока RNG.
-        _pickPlayer(attackTeam, zoneForPoint(sampledTargetOwn), _ActionRole.receiver, excludeId: carrier.player.id);
-        final setup = _stepToward(carrierStart, sampledTargetDisplay, 0.16);
-        final support = _selectSupport(
-          attackTeam,
-          carrier,
-          setup,
-          startDisplay,
-          allowShortFromGoalkeeper: carrier.slot == 'GK',
+        loseBall(allowInterception: true);
+        final tLoss = cursor;
+        final tackler = lossTackler!;
+        final lostVictim = lossVictim!;
+        eventsExtra.add(BeatEvent(
+          offset: tLoss.clamp(0.0, 0.99).toDouble(),
+          type: BeatEventType.turnover,
+          text: lossIntercepted
+              ? '${tackler.player.shortName} (${defendTeam.club.shortName}) перехватывает передачу ${lostVictim.player.shortName} (${attackTeam.club.shortName}).'
+              : '${tackler.player.shortName} (${defendTeam.club.shortName}) отбирает мяч у ${lostVictim.player.shortName}.',
+          clubId: defendTeam.club.id,
+          playerId: tackler.player.id,
+          playerName: tackler.player.shortName,
+        ));
+        _maybeInjure(
+          beatHomePossession: homePossesses,
+          team: attackTeam,
+          opponent: defendTeam,
+          victim: lostVictim,
+          events: eventsExtra,
         );
-        if (support != null) {
-          final carrierSupportEnd = _stepToward(carrierStart, sampledTargetDisplay, 0.04);
-          final receiverEnd = _stepToward(startDisplay[support.player.id]!, sampledTargetDisplay, 0.11);
-          final carryEnd = _stepToward(receiverEnd, sampledTargetDisplay, 0.07);
-          final tackler = _nearestOutfieldDisplay(defendTeam, startDisplay, carryEnd) ?? randomTackler;
-          final tacklerEnd = _stepToward(startDisplay[tackler.player.id] ?? carryEnd, carryEnd, 0.08);
-          eventsExtra.add(BeatEvent(
-            offset: 0.25,
-            type: BeatEventType.commentary,
-            text: '${carrier.player.shortName} (${attackTeam.club.shortName}) отдаёт пас на ${support.player.shortName} и открывается под продолжение атаки.',
-            clubId: attackTeam.club.id,
-            playerId: carrier.player.id,
-            playerName: carrier.player.shortName,
-          ));
-          eventsExtra.add(BeatEvent(
-            offset: 0.78,
-            type: BeatEventType.turnover,
-            text: '${tackler.player.shortName} (${defendTeam.club.shortName}) отбирает мяч у ${support.player.shortName}.',
-            clubId: defendTeam.club.id,
-            playerId: tackler.player.id,
-            playerName: tackler.player.shortName,
-          ));
-          _maybeInjure(
-            beatHomePossession: homePossesses,
-            team: attackTeam,
-            opponent: defendTeam,
-            victim: support,
-            events: eventsExtra,
-          );
-          ballPathDisplay = [
-            ..._arcKeyframes(carrierStart, receiverEnd, 0.0, 0.36, 0.028),
-            ..._arcKeyframes(receiverEnd, carryEnd, 0.36, 0.72, 0.018).skip(1),
-            ..._arcKeyframes(carryEnd, tacklerEnd, 0.72, 0.92, 0.015).skip(1),
-            BallKeyframe(1.0, tacklerEnd.x, tacklerEnd.y),
-          ];
-          track(carrier.player.id, [BallKeyframe(0.30, carrierStart.x, carrierStart.y), BallKeyframe(0.80, carrierSupportEnd.x, carrierSupportEnd.y)], carrierSupportEnd);
-          track(support.player.id, [BallKeyframe(0.36, receiverEnd.x, receiverEnd.y), BallKeyframe(0.72, carryEnd.x, carryEnd.y)], carryEnd);
-          track(tackler.player.id, [BallKeyframe(0.92, tacklerEnd.x, tacklerEnd.y)], tacklerEnd);
-          endpointDisplay = tacklerEnd;
-          nextPossessionHome = !homePossesses;
-          nextCarrier = tackler;
-        } else {
-          final carrierEnd = _stepToward(carrierStart, sampledTargetDisplay, 0.11);
-          final tackler = _nearestOutfieldDisplay(defendTeam, startDisplay, carrierEnd) ?? randomTackler;
-          final tacklerEnd = _stepToward(startDisplay[tackler.player.id] ?? carrierEnd, carrierEnd, 0.08);
-          eventsExtra.add(BeatEvent(
-            offset: 0.25,
-            type: BeatEventType.commentary,
-            text: '${carrier.player.shortName} (${attackTeam.club.shortName}) ведёт мяч ${_channelPrepositional(zoneForPoint(sampledTargetOwn).channel)}.',
-            clubId: attackTeam.club.id,
-            playerId: carrier.player.id,
-            playerName: carrier.player.shortName,
-          ));
-          eventsExtra.add(BeatEvent(
-            offset: 0.78,
-            type: BeatEventType.turnover,
-            text: '${tackler.player.shortName} (${defendTeam.club.shortName}) отбирает мяч у ${carrier.player.shortName}.',
-            clubId: defendTeam.club.id,
-            playerId: tackler.player.id,
-            playerName: tackler.player.shortName,
-          ));
-          _maybeInjure(
-            beatHomePossession: homePossesses,
-            team: attackTeam,
-            opponent: defendTeam,
-            victim: carrier,
-            events: eventsExtra,
-          );
-          ballPathDisplay = [
-            ..._arcKeyframes(carrierStart, carrierEnd, 0.0, 0.82, 0.03),
-            ..._arcKeyframes(carrierEnd, tacklerEnd, 0.82, 0.95, 0.012).skip(1),
-            BallKeyframe(1.0, tacklerEnd.x, tacklerEnd.y),
-          ];
-          track(carrier.player.id, [BallKeyframe(0.82, carrierEnd.x, carrierEnd.y)], carrierEnd);
-          track(tackler.player.id, [BallKeyframe(0.95, tacklerEnd.x, tacklerEnd.y)], tacklerEnd);
-          endpointDisplay = tacklerEnd;
-          nextPossessionHome = !homePossesses;
-          nextCarrier = tackler;
-        }
+        carryWithBall(tackler, dirSign: -attackSign, until: 0.95);
       }
       // Прежний _buildOwnBallPath тратил одну выборку RNG на изгиб — сохраняем поток.
       _rng.nextDouble();
     }
+
+    // Финализация траекторий: у актёров дорожки заканчиваются ровно там, где
+    // оказался мяч; у остальных игроков конечные позиции считаются ниже.
+    if (nextCarrier != null) {
+      final id = nextCarrier!.player.id;
+      if (!trackMap.containsKey(id)) {
+        final s = startDisplay[id]!;
+        trackMap[id] = [
+          BallKeyframe(0.0, s.x, s.y),
+          BallKeyframe(1.0, endpointDisplay.x, endpointDisplay.y),
+        ];
+        posNow[id] = endpointDisplay;
+      } else {
+        putTrack(id, 1.0, endpointDisplay);
+      }
+    }
+    for (final entry in trackMap.entries) {
+      final id = entry.key;
+      final keys = entry.value;
+      if (keys.isEmpty) {
+        final s = startDisplay[id]!;
+        keys.add(BallKeyframe(0.0, s.x, s.y));
+      }
+      if (keys.first.offset > 1e-6) {
+        final s = startDisplay[id]!;
+        keys.insert(0, BallKeyframe(0.0, s.x, s.y));
+      }
+      final endPos = posNow[id] ?? endpointDisplay;
+      if (keys.last.offset < 0.999) {
+        keys.add(BallKeyframe(1.0, endPos.x, endPos.y));
+      } else {
+        keys[keys.length - 1] = BallKeyframe(1.0, endPos.x, endPos.y);
+      }
+      endOverrides[id] = endPos;
+      displayTracks[id] = keys;
+    }
+    if (ballKeys.last.offset < 0.999) {
+      final last = ballKeys.last;
+      ballKeys.add(BallKeyframe(1.0, last.x, last.y));
+    } else {
+      final last = ballKeys.last;
+      ballKeys[ballKeys.length - 1] = BallKeyframe(1.0, last.x, last.y);
+    }
+    ballPathDisplay = ballKeys;
 
     // Длительность такта в игровых секундах.
     final remaining = max(1, halfEnd - _clock);
@@ -1204,8 +1837,11 @@ class MatchSession {
     _forceKickoff = forceKickoffNext;
     _nextStartPoint = _nextStartAfter(forceKickoffNext, nextPossessionHome, endpointDisplay);
     _nextPossessionHome = nextPossessionHome;
-    if (nextCarrier != null && nextCarrier.active && (startDisplay[nextCarrier.player.id] != null)) {
-      _visualCarrierId = nextCarrier.player.id;
+    final nextCarrierFinal = nextCarrier;
+    if (nextCarrierFinal != null &&
+        nextCarrierFinal.active &&
+        (startDisplay[nextCarrierFinal.player.id] != null)) {
+      _visualCarrierId = nextCarrierFinal.player.id;
       _visualCarrierHome = nextPossessionHome;
     } else {
       _visualCarrierId = null;
@@ -1275,28 +1911,6 @@ class MatchSession {
     return PitchPoint(from.x + dx * k, from.y + dy * k);
   }
 
-  /// Дуга из ключевых точек (начало, середина с изгибом, конец) с долями времени.
-  static List<BallKeyframe> _arcKeyframes(
-    PitchPoint from,
-    PitchPoint to,
-    double startOffset,
-    double endOffset,
-    double arcHeight,
-  ) {
-    final dx = to.x - from.x;
-    final dy = to.y - from.y;
-    final length = sqrt(dx * dx + dy * dy);
-    final nx = length < 1e-9 ? 0.0 : -dy / length;
-    final ny = length < 1e-9 ? 0.0 : dx / length;
-    final midX = _clamp((from.x + to.x) / 2 + nx * arcHeight, 0.02, 0.995);
-    final midY = _clamp((from.y + to.y) / 2 + ny * arcHeight, 0.03, 0.97);
-    return [
-      BallKeyframe(startOffset, from.x, from.y),
-      BallKeyframe((startOffset + endOffset) / 2, midX, midY),
-      BallKeyframe(endOffset, to.x, to.y),
-    ];
-  }
-
   /// Выбор полевого игрока атаки под передачу/удар: ближе к целевой точке и с
   /// бонусом для атакующих позиций.
   _TeamPlayer? _selectAttacker(
@@ -1340,62 +1954,6 @@ class MatchSession {
       if (attacker != null) return attacker;
     }
     return pick(false);
-  }
-
-  /// Ближайший полевой игрок команды к точке (в координатах показа).
-  _TeamPlayer? _nearestOutfieldDisplay(
-    _TeamState team,
-    Map<String, PitchPoint> startDisplay,
-    PitchPoint target, {
-    Set<String> exclude = const {},
-  }) {
-    _TeamPlayer? best;
-    var bestDistance = double.infinity;
-    for (final p in team.activePlayers) {
-      if (p.slot == 'GK' || exclude.contains(p.player.id)) continue;
-      final pos = startDisplay[p.player.id];
-      if (pos == null) continue;
-      final dx = pos.x - target.x;
-      final dy = pos.y - target.y;
-      final distance = dx * dx + dy * dy;
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = p;
-      }
-    }
-    return best;
-  }
-
-  /// Партнёр для короткого паса рядом с носителем мяча.
-  _TeamPlayer? _selectSupport(
-    _TeamState team,
-    _TeamPlayer carrier,
-    PitchPoint supportPointDisplay,
-    Map<String, PitchPoint> startDisplay, {
-    bool allowShortFromGoalkeeper = false,
-  }) {
-    final carrierStart = startDisplay[carrier.player.id];
-    if (carrierStart == null) return null;
-    _TeamPlayer? best;
-    var bestScore = double.infinity;
-    for (final p in team.activePlayers) {
-      if (p.player.id == carrier.player.id || p.slot == 'GK') continue;
-      final pos = startDisplay[p.player.id];
-      if (pos == null) continue;
-      final cdx = pos.x - carrierStart.x;
-      final cdy = pos.y - carrierStart.y;
-      final fromCarrier = sqrt(cdx * cdx + cdy * cdy);
-      final minDistance = allowShortFromGoalkeeper ? 0.03 : 0.045;
-      if (fromCarrier < minDistance || fromCarrier > 0.30) continue;
-      final dx = pos.x - supportPointDisplay.x;
-      final dy = pos.y - supportPointDisplay.y;
-      final score = sqrt(dx * dx + dy * dy) + 0.35 * fromCarrier;
-      if (score < bestScore) {
-        bestScore = score;
-        best = p;
-      }
-    }
-    return best;
   }
 
   AssistantContext _buildAssistantContext() {
@@ -1935,6 +2493,8 @@ class MatchSession {
 
       if (inPossession) {
         // Подключения вперёд по мере продвижения мяча.
+        final push = _clamp((ball.x - 0.38) * 0.22, 0.0, 0.08);
+        x += push;
         if (const {'LB', 'RB'}.contains(p.slot)) {
           x += 0.035 * _clamp(ball.x - 0.35, 0.0, 0.5);
         } else if (const {'LW', 'RW', 'LM', 'RM'}.contains(p.slot)) {
@@ -1942,11 +2502,55 @@ class MatchSession {
         } else if (const {'ST', 'AM'}.contains(p.slot)) {
           x += 0.025 * near;
         }
+        final n1 = _stablePlayerNoise(p.player.id, 1);
+        final n2 = _stablePlayerNoise(p.player.id, 2);
+        if (const {'ST', 'LW', 'RW', 'AM'}.contains(p.slot)) {
+          // Форварды открываются в свободные зоны: кто-то идёт в глубину, кто-то шире.
+          x += (n1 - 0.5) * 0.05 + _clamp(ball.x - 0.55, 0.0, 0.35) * 0.10;
+          if (p.slot == 'LW' || p.slot == 'RW') {
+            final side = base.y < 0.5 ? -1.0 : 1.0;
+            y += side * 0.02 + (n2 - 0.5) * 0.03;
+          } else {
+            y += (ball.y - 0.5) * 0.05 + (n2 - 0.5) * 0.04;
+          }
+        } else if (const {'CM', 'LM', 'RM', 'DM'}.contains(p.slot)) {
+          // Полузащита предлагает себя в коридоре мяча, но не одним блоком.
+          x += (ball.x - 0.5) * 0.07 + (n1 - 0.5) * 0.035;
+          y += (ball.y - y) * (0.18 + 0.10 * near) + (n2 - 0.5) * 0.02;
+        } else {
+          y += (ball.y - y) * 0.05;
+        }
       } else {
+        final danger = _clamp((0.58 - ball.x) / 0.48, 0.0, 1.0);
+        if (danger > 0.0) {
+          // Компактный блок у своих ворот: линии сжимаются к мячу.
+          final lineShift = switch (p.slot) {
+            'ST' || 'LW' || 'RW' || 'AM' => 0.30,
+            'CM' || 'LM' || 'RM' || 'DM' => 0.38,
+            _ => 0.42,
+          };
+          final drop = 1.0 - lineShift * danger;
+          final roleGap = const {'CB', 'LB', 'RB'}.contains(p.slot)
+              ? 0.03
+              : (const {'DM', 'CM', 'LM', 'RM'}.contains(p.slot) ? 0.12 : 0.26);
+          x = min(x * drop, max(0.06, ball.x + roleGap * (1.0 - danger * 0.4)));
+          y += (ball.y - y) * (0.18 * danger + 0.05);
+          // Ближайшие к мячу игроки выдвигаются на мяч, остальные держат блок.
+          final dxb = x - ball.x;
+          final dyb = y - ball.y;
+          final dToBall = sqrt(dxb * dxb + dyb * dyb);
+          if (dToBall < 0.16) {
+            final approach = (0.16 - dToBall) / 0.16 * 0.06;
+            x += (ball.x - x).clamp(-approach, approach).toDouble();
+            y += (ball.y - y).clamp(-approach, approach).toDouble();
+          }
+        }
         // Защитники и опорник опускаются глубже, когда мяч у их ворот.
         if (const {'CB', 'LB', 'RB', 'DM'}.contains(p.slot)) {
           x -= 0.025 * _clamp(0.45 - ball.x, 0.0, 0.4);
         }
+        final n = _stablePlayerNoise(p.player.id, 4);
+        y += (n - 0.5) * 0.025;
       }
 
       if (p.player.id == carrierId) {
@@ -1958,6 +2562,14 @@ class MatchSession {
       result[p.player.id] = PitchPoint(_clamp(x, 0.06, 0.95), _clamp(y, 0.04, 0.96));
     }
     return result;
+  }
+
+  static double _stablePlayerNoise(String playerId, int salt) {
+    var h = (playerId.length * 131 + salt * 977) & 0x7fffffff;
+    for (final unit in playerId.codeUnits) {
+      h = (h * 33 + unit + salt * 17) & 0x7fffffff;
+    }
+    return (h % 1000) / 1000.0;
   }
 
   /// Перевод точки из атакующих координат команды в координаты показа
