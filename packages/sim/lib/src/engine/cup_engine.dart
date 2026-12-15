@@ -1,0 +1,177 @@
+import 'dart:math';
+
+import '../models/career_state.dart';
+import '../models/cup_competition.dart';
+import '../models/fixture.dart';
+import '../models/game_data.dart';
+import '../models/hash.dart';
+import 'board_engine.dart';
+
+/// Национальные кубки: результаты, серия пенальти, сетка и новости.
+class CupEngine {
+  const CupEngine._();
+
+  static CupCompetition? competitionForFixture(Fixture fixture) => cupCompetitionById(fixture.leagueId);
+
+  static CupCompetition? cupForClub(GameData data, String clubId) {
+    final club = data.clubById(clubId);
+    if (club == null) return null;
+    return cupCompetitionForLeague(club.leagueId);
+  }
+
+  static String? winnerOf(Fixture fixture, FixtureResult result) {
+    if (result.homeScore > result.awayScore) return fixture.homeClubId;
+    if (result.awayScore > result.homeScore) return fixture.awayClubId;
+    final sh = result.shootoutHome;
+    final sa = result.shootoutAway;
+    if (sh == null || sa == null || sh == sa) return null;
+    return sh > sa ? fixture.homeClubId : fixture.awayClubId;
+  }
+
+  /// Записывает результат кубкового матча: при ничьей определяет серию пенальти,
+  /// добавляет новости и призовые за победу в финале.
+  static FixtureResult recordResult(
+    GameData data,
+    CareerState state,
+    Fixture fixture,
+    int homeScore,
+    int awayScore,
+  ) {
+    final cup = competitionForFixture(fixture);
+    if (cup == null) return FixtureResult(homeScore: homeScore, awayScore: awayScore);
+
+    FixtureResult result;
+    if (homeScore != awayScore) {
+      result = FixtureResult(homeScore: homeScore, awayScore: awayScore);
+    } else {
+      final rng = Random(stableHash('cup_pen|${fixture.id}|${state.season}'));
+      final homeWins = rng.nextBool();
+      final winnerScore = 3 + rng.nextInt(3);
+      final loserScore = max(0, winnerScore - 1 - rng.nextInt(2));
+      result = FixtureResult(
+        homeScore: homeScore,
+        awayScore: awayScore,
+        shootoutHome: homeWins ? winnerScore : loserScore,
+        shootoutAway: homeWins ? loserScore : winnerScore,
+      );
+    }
+    final winnerId = winnerOf(fixture, result);
+    if (winnerId == null) return result;
+
+    final homeName = data.clubById(fixture.homeClubId)?.name ?? fixture.homeClubId;
+    final awayName = data.clubById(fixture.awayClubId)?.name ?? fixture.awayClubId;
+    final winnerName = data.clubById(winnerId)?.name ?? winnerId;
+    final penaltyNote = result.decidedOnPenalties
+        ? ' По пенальти: ${result.shootoutHome}:${result.shootoutAway}.'
+        : '';
+    final scoreLine = '$homeName $homeScore:$awayScore $awayName.$penaltyNote';
+    final userInvolved = fixture.homeClubId == state.clubId || fixture.awayClubId == state.clubId;
+    final isFinal = fixture.roundLabel == 'Финал';
+
+    if (isFinal) {
+      final userWon = winnerId == state.clubId;
+      final body = '$scoreLine Обладатель кубка — $winnerName.'
+          '${userWon ? ' Клуб получает призовые €2,50 млн.' : ''}';
+      state.addNews(
+        category: 'cup',
+        title: '${cup.name}: обладатель кубка — $winnerName',
+        body: body,
+        date: parseIsoDate(fixture.date),
+      );
+      if (userWon) {
+        final clubState = state.clubState(state.clubId);
+        if (clubState != null) {
+          clubState.balanceEur += 2500000;
+          clubState.transferBudgetEur += 1000000;
+        }
+        state.addLedgerEntry(
+          category: 'prize',
+          description: 'Победа в ${cup.shortName}',
+          amountEur: 2500000,
+          date: parseIsoDate(fixture.date),
+        );
+        BoardEngine.adjustConfidence(state, 6);
+      }
+    } else if (userInvolved) {
+      final userName = data.clubById(state.clubId)?.name ?? state.clubId;
+      final userWon = winnerId == state.clubId;
+      state.addNews(
+        category: 'cup',
+        title: userWon
+            ? '${cup.shortName}: $userName проходит дальше'
+            : '${cup.shortName}: $userName выбывает',
+        body: scoreLine,
+        date: parseIsoDate(fixture.date),
+      );
+    }
+    return result;
+  }
+
+  /// После сыгранного раунда создаёт следующий раунд кубка (если он нужен).
+  static void ensureNextRounds(GameData data, CareerState state) {
+    final leagueClubs = <String, List<String>>{
+      for (final league in data.leagues) league.id: List<String>.of(league.clubIds),
+    };
+    final reputation = <String, int>{
+      for (final club in data.clubs) club.id: club.reputation,
+    };
+
+    for (final cup in cupCompetitions) {
+      final seasonFixtures = data
+          .fixturesOfLeague(cup.id)
+          .where((fixture) => fixture.season == state.season)
+          .toList(growable: false);
+      if (seasonFixtures.isEmpty) continue;
+      final maxRound = seasonFixtures.map((fixture) => fixture.round).reduce(max);
+      final current = seasonFixtures.where((fixture) => fixture.round == maxRound).toList()
+        ..sort((a, b) => a.id.compareTo(b.id));
+      if (current.any((fixture) => !state.results.containsKey(fixture.id))) continue;
+      if (current.length <= 1) continue; // финал уже сыгран
+
+      final winners = <String>[];
+      for (final fixture in current) {
+        final winner = winnerOf(fixture, state.results[fixture.id]!);
+        if (winner != null) winners.add(winner);
+      }
+      final clubs = CupBracket.participatingClubs(
+        cup: cup,
+        leagueClubs: leagueClubs,
+        reputation: reputation,
+      );
+      final participants = <String>[];
+      final wasPreliminary = current.first.roundLabel == 'Предварительный раунд';
+      if (wasPreliminary) {
+        final played = <String>{};
+        for (final fixture in current) {
+          played.add(fixture.homeClubId);
+          played.add(fixture.awayClubId);
+        }
+        final byes = clubs.where((id) => !played.contains(id)).toList();
+        participants
+          ..addAll(winners)
+          ..addAll(byes);
+      } else {
+        participants.addAll(winners);
+      }
+
+      final blocked = <String>{};
+      for (final leagueId in cup.leagueIds) {
+        for (final fixture in data.fixturesOfLeague(leagueId)) {
+          if (fixture.season == state.season) blocked.add(fixture.date);
+        }
+      }
+      final next = CupBracket.nextRoundFixtures(
+        cup: cup,
+        participants: participants,
+        round: maxRound + 1,
+        clubCount: clubs.length,
+        season: state.season,
+        reputation: reputation,
+        blockedDates: blocked,
+      );
+      if (next.isEmpty) continue;
+      state.fixtures.addAll(next);
+      data.appendFixtures(cup.id, next);
+    }
+  }
+}

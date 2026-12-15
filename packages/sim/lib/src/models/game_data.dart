@@ -81,6 +81,28 @@ class GameData {
     _indexFixtures();
   }
 
+  /// Заменяет только указанные лиги/кубки, не трогая остальные календари.
+  /// Нужно для сохранений сезона 1, где в `CareerState.fixtures` лежат только кубки.
+  void mergeFixtures(Map<String, List<Fixture>> newFixtures) {
+    for (final entry in newFixtures.entries) {
+      fixturesByLeague[entry.key] = List<Fixture>.of(entry.value);
+    }
+    _indexFixtures();
+  }
+
+  /// Добавляет матчи в существующий турнир (например, следующий раунд кубка).
+  void appendFixtures(String leagueId, List<Fixture> fixtures) {
+    if (fixtures.isEmpty) return;
+    final list = fixturesByLeague.putIfAbsent(leagueId, () => <Fixture>[]);
+    list.addAll(fixtures);
+    list.sort((a, b) {
+      final byDate = a.date.compareTo(b.date);
+      if (byDate != 0) return byDate;
+      return a.id.compareTo(b.id);
+    });
+    _indexFixtures();
+  }
+
   void _indexFixtures() {
     _fixturesByLeagueId.clear();
     _fixturesByClub.clear();

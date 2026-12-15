@@ -1,4 +1,6 @@
 import '../transfer/transfer_models.dart';
+import 'board_objective.dart';
+import 'cup_competition.dart';
 import 'fixture.dart';
 import 'formations.dart';
 import 'game_data.dart';
@@ -17,17 +19,35 @@ DateTime parseIsoDate(String value) {
 }
 
 class FixtureResult {
-  const FixtureResult({required this.homeScore, required this.awayScore});
+  const FixtureResult({
+    required this.homeScore,
+    required this.awayScore,
+    this.shootoutHome,
+    this.shootoutAway,
+  });
 
   final int homeScore;
   final int awayScore;
 
+  /// Серия пенальти в кубковых матчах (null — победитель определён в основное время).
+  final int? shootoutHome;
+  final int? shootoutAway;
+
+  bool get decidedOnPenalties => shootoutHome != null && shootoutAway != null;
+
   factory FixtureResult.fromJson(Map<String, dynamic> json) => FixtureResult(
         homeScore: (json['home'] as num?)?.toInt() ?? 0,
         awayScore: (json['away'] as num?)?.toInt() ?? 0,
+        shootoutHome: (json['shootoutHome'] as num?)?.toInt(),
+        shootoutAway: (json['shootoutAway'] as num?)?.toInt(),
       );
 
-  Map<String, dynamic> toJson() => {'home': homeScore, 'away': awayScore};
+  Map<String, dynamic> toJson() => {
+        'home': homeScore,
+        'away': awayScore,
+        if (shootoutHome != null) 'shootoutHome': shootoutHome,
+        if (shootoutAway != null) 'shootoutAway': shootoutAway,
+      };
 }
 
 /// Динамическое состояние игрока в карьере (оверлей над статическим датасетом).
@@ -54,6 +74,8 @@ class PlayerState {
     this.loanParentClubId,
     this.loanWageSharePct = 50,
     this.loanEndDate,
+    this.trainingProgress = 0,
+    this.trainingAttributeGains = 0,
   });
 
   String? clubId;
@@ -77,6 +99,12 @@ class PlayerState {
   String? loanParentClubId;
   int loanWageSharePct;
   String? loanEndDate;
+
+  /// Накопленный прогресс тренировок (0..10): при заполнении улучшается атрибут.
+  double trainingProgress;
+
+  /// Сколько приростов атрибутов накоплено с последнего повышения overall.
+  int trainingAttributeGains;
 
   bool get isAvailable => injuryWeeks <= 0 && suspensionMatches <= 0;
 
@@ -116,6 +144,8 @@ class PlayerState {
         loanParentClubId: json['loanParentClubId'] as String?,
         loanWageSharePct: (json['loanWageSharePct'] as num?)?.toInt() ?? 50,
         loanEndDate: json['loanEndDate'] as String?,
+        trainingProgress: (json['trainingProgress'] as num?)?.toDouble() ?? 0,
+        trainingAttributeGains: (json['trainingAttributeGains'] as num?)?.toInt() ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
@@ -140,6 +170,8 @@ class PlayerState {
         'loanParentClubId': loanParentClubId,
         'loanWageSharePct': loanWageSharePct,
         'loanEndDate': loanEndDate,
+        'trainingProgress': trainingProgress,
+        'trainingAttributeGains': trainingAttributeGains,
       };
 }
 
@@ -311,6 +343,14 @@ class CareerState {
     Map<String, PlayerDevelopment>? playerDevelopment,
     List<FinanceEntry>? ledger,
     this.nextFinanceId = 1,
+    this.trainingFocus = 'balanced',
+    this.trainingIntensity = 1,
+    this.boardConfidence = 65,
+    this.objectiveType = 'topHalf',
+    this.objectiveText = '',
+    this.objectiveTarget = 10,
+    this.careerOver = false,
+    this.careerOverReason = '',
   })  : lineup = lineup ?? <String>[],
         bench = bench ?? <String>[],
         transferListed = transferListed ?? <String>[],
@@ -322,7 +362,7 @@ class CareerState {
         playerDevelopment = playerDevelopment ?? <String, PlayerDevelopment>{},
         ledger = ledger ?? <FinanceEntry>[];
 
-  static const int schemaVersion = 4;
+  static const int schemaVersion = 5;
 
   String coachName;
   String coachNationality;
@@ -361,6 +401,18 @@ class CareerState {
   // Финансовый леджер пользовательского клуба.
   final List<FinanceEntry> ledger;
   int nextFinanceId;
+
+  // Тренировки: выбранный фокус и интенсивность.
+  String trainingFocus;
+  int trainingIntensity;
+
+  // Совет директоров: доверие, цель сезона и статус карьеры.
+  int boardConfidence;
+  String objectiveType;
+  String objectiveText;
+  int objectiveTarget;
+  bool careerOver;
+  String careerOverReason;
 
   /// Создаёт новую карьеру на 1 июля 2025 года.
   factory CareerState.create({
@@ -436,18 +488,79 @@ class CareerState {
       ledger: <FinanceEntry>[],
       nextFinanceId: 1,
     );
+    state.addLedgerEntry(
+      category: 'budget',
+      description: 'Бюджет клуба на сезон',
+      amountEur: clubs[clubId]?.balanceEur ?? club.balanceEur,
+    );
+
+    // Цель совета директоров на первый сезон.
+    final objective = BoardObjectiveRules.objectiveFor(data, club.leagueId, club.id);
+    state.objectiveType = objective.type;
+    state.objectiveText = objective.text;
+    state.objectiveTarget = objective.target;
+    state.addNews(
+      category: 'board',
+      title: 'Совет директоров: цель на сезон',
+      body: 'Цель сезона 2025/26 — ${objective.text.toLowerCase()}. '
+          'Итоговое место должно быть не ниже ${objective.target}-го. '
+          'Доверие совета директоров: ${state.boardConfidence}%.',
+    );
+    // Приветствие добавляется последним, чтобы быть первой новостью в инбоксе.
     state.addNews(
       category: 'club',
       title: 'Добро пожаловать в ${club.name}!',
       body: 'Вы назначены главным тренером ${club.name}. '
           'Сезон 2025/26 начинается 1 июля. Удачи на тренерском мостике!',
     );
-    state.addLedgerEntry(
-      category: 'budget',
-      description: 'Бюджет клуба на сезон',
-      amountEur: clubs[clubId]?.balanceEur ?? club.balanceEur,
-    );
+
+    // Национальные кубки: стартовые раунды сезона 2025/26.
+    final cupFixtures = generateCupSeasonFixtures(data, state.season);
+    state.fixtures
+      ..clear()
+      ..addAll(cupFixtures);
+    if (cupFixtures.isNotEmpty) {
+      final grouped = <String, List<Fixture>>{};
+      for (final fixture in cupFixtures) {
+        grouped.putIfAbsent(fixture.leagueId, () => <Fixture>[]).add(fixture);
+      }
+      data.mergeFixtures(grouped);
+    }
     return state;
+  }
+
+  /// Стартовые раунды всех национальных кубков для указанного сезона.
+  /// [leagueFixtures] — календарь лиг этого сезона (для выбора дат без накладок);
+  /// по умолчанию берётся текущий календарь датасета.
+  static List<Fixture> generateCupSeasonFixtures(
+    GameData data,
+    String season, {
+    Map<String, List<Fixture>>? leagueFixtures,
+  }) {
+    final source = leagueFixtures ?? data.fixturesByLeague;
+    final leagueClubs = <String, List<String>>{
+      for (final league in data.leagues) league.id: List<String>.of(league.clubIds),
+    };
+    final reputation = <String, int>{
+      for (final club in data.clubs) club.id: club.reputation,
+    };
+    final result = <Fixture>[];
+    for (final cup in cupCompetitions) {
+      final blocked = <String>{};
+      for (final leagueId in cup.leagueIds) {
+        for (final fixture in source[leagueId] ?? const <Fixture>[]) {
+          if (fixture.season == season) blocked.add(fixture.date);
+        }
+      }
+      result.addAll(CupBracket.initialFixtures(
+        cup: cup,
+        leagueClubs: leagueClubs,
+        reputation: reputation,
+        season: season,
+        blockedDates: blocked,
+      ));
+    }
+    return result;
   }
 
   FinanceEntry addLedgerEntry({
@@ -489,7 +602,9 @@ class CareerState {
       for (final fixture in fixtures) {
         grouped.putIfAbsent(fixture.leagueId, () => <Fixture>[]).add(fixture);
       }
-      data.replaceFixtures(grouped);
+      // В сезоне 1 в fixtures лежат только кубки — лиги из датасета не трогаем;
+      // в сезонах 2+ там весь календарь (лиги + кубки) и он заменяется целиком.
+      data.mergeFixtures(grouped);
     }
     for (final entry in playerDevelopment.entries) {
       final player = data.playerById(entry.key);
@@ -608,6 +723,14 @@ class CareerState {
           if (item is Map) FinanceEntry.fromJson(item.cast<String, dynamic>()),
       ],
       nextFinanceId: (json['nextFinanceId'] as num?)?.toInt() ?? 1,
+      trainingFocus: json['trainingFocus'] is String ? json['trainingFocus'] as String : 'balanced',
+      trainingIntensity: ((json['trainingIntensity'] as num?)?.toInt() ?? 1).clamp(0, 2),
+      boardConfidence: ((json['boardConfidence'] as num?)?.toInt() ?? 65).clamp(0, 100),
+      objectiveType: json['objectiveType'] as String? ?? 'topHalf',
+      objectiveText: json['objectiveText'] as String? ?? '',
+      objectiveTarget: (json['objectiveTarget'] as num?)?.toInt() ?? 10,
+      careerOver: json['careerOver'] == true,
+      careerOverReason: json['careerOverReason'] as String? ?? '',
     );
   }
 
@@ -654,5 +777,13 @@ class CareerState {
         },
         'ledger': ledger.map((entry) => entry.toJson()).toList(growable: false),
         'nextFinanceId': nextFinanceId,
+        'trainingFocus': trainingFocus,
+        'trainingIntensity': trainingIntensity,
+        'boardConfidence': boardConfidence,
+        'objectiveType': objectiveType,
+        'objectiveText': objectiveText,
+        'objectiveTarget': objectiveTarget,
+        'careerOver': careerOver,
+        'careerOverReason': careerOverReason,
       };
 }

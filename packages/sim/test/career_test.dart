@@ -68,9 +68,12 @@ void main() {
     expect(state.players.values.where((p) => p.clubId == null).length, data.freeAgents.length);
     expect(state.clubs.length, 120);
     expect(state.players.values.where((p) => p.clubId == arsenalId).length, inInclusiveRange(25, 30));
-    expect(state.inbox, hasLength(1));
+    expect(state.inbox, hasLength(2));
     expect(state.inbox.first.category, 'club');
     expect(state.inbox.first.title, contains('Arsenal'));
+    expect(state.inbox[1].category, 'board');
+    expect(state.objectiveText, isNotEmpty);
+    expect(state.boardConfidence, 65);
   });
 
   test('CareerState переживает SaveCodec encode/decode', () {
@@ -201,7 +204,8 @@ void main() {
     sw.stop();
 
     expect(result.seasonFinished, isTrue);
-    expect(state.results.length, 2304);
+    // 2 304 матча лиг + 115 матчей пяти национальных кубков (43 + 19 + 17 + 17 + 19).
+    expect(state.results.length, 2419);
     expect(state.inbox.length, lessThanOrEqualTo(100));
     expect(sw.elapsed, lessThan(const Duration(seconds: 30)), reason: 'симуляция сезона слишком медленная: ${sw.elapsed}');
 

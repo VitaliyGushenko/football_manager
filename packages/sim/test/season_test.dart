@@ -137,7 +137,8 @@ void main() {
     expect(state.transferListed, isEmpty);
     expect(state.loanListed, isEmpty);
     expect(state.incomingOffers, isEmpty);
-    expect(state.fixtures, hasLength(2304));
+    // 2 304 матча лиг + 24 стартовых матча кубков (12 + 4 + 2 + 2 + 4).
+    expect(state.fixtures, hasLength(2328));
     expect(state.playerDevelopment.length, data.allPlayers.length);
 
     // Повышение/понижение.
@@ -163,12 +164,25 @@ void main() {
     expect(premierFixtures.every((f) => f.date.startsWith('2026-') || f.date.startsWith('2027-')), isTrue);
     expect(premierFixtures.first.date.compareTo('2026-08-01'), greaterThanOrEqualTo(0));
     for (final clubId in newPremier.clubIds) {
-      expect(data.fixturesOfClub(clubId).where((f) => f.season == '2026/27').length, 38, reason: clubId);
+      expect(
+        data.fixturesOfClub(clubId).where((f) => f.leagueId == premierId && f.season == '2026/27').length,
+        38,
+        reason: clubId,
+      );
     }
     expect(data.fixturesOfLeague(championshipId), hasLength(552));
     for (final clubId in newChampionship.clubIds) {
-      expect(data.fixturesOfClub(clubId).where((f) => f.season == '2026/27').length, 46, reason: clubId);
+      expect(
+        data.fixturesOfClub(clubId).where((f) => f.leagueId == championshipId && f.season == '2026/27').length,
+        46,
+        reason: clubId,
+      );
     }
+    // Кубки нового сезона перегенерированы: только стартовые раунды (12 + 4 + 2 + 2 + 4).
+    final newCups = state.fixtures.where((f) => f.season == '2026/27' && isCupId(f.leagueId)).toList();
+    expect(newCups, hasLength(24));
+    expect(newCups.every((f) => f.round == 1), isTrue);
+    expect(data.fixturesOfLeague('cup:eng_fa').where((f) => f.season == '2026/27'), hasLength(12));
     expect(CareerEngine.isSeasonFinished(data, state), isFalse);
 
     // Аренда вернулась.

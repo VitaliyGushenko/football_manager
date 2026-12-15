@@ -1,9 +1,13 @@
 import 'dart:math';
 
 import '../models/career_state.dart';
+import '../models/club.dart';
 import '../models/fixture.dart';
 import '../models/game_data.dart';
+import '../models/hash.dart';
 import '../models/player.dart';
+
+part 'live_match.dart';
 
 enum MatchEventType { goal, yellowCard, redCard, injury, substitution, halftime, fulltime }
 
@@ -111,15 +115,6 @@ class MatchReport {
   final String? motmPlayerId;
   final String? motmPlayerName;
   final bool detailed;
-}
-
-int stableHash(String input) {
-  var hash = 0x811c9dc5;
-  for (final unit in input.codeUnits) {
-    hash ^= unit;
-    hash = (hash * 0x01000193) & 0x7fffffff;
-  }
-  return hash;
 }
 
 class _LineupPlayer {
@@ -636,7 +631,16 @@ class MatchEngine {
     }
   }
 
-  static _TeamStrength _teamStrength(_Lineup lineup, CareerState state, {bool applyTactics = false}) {
+  static _TeamStrength _teamStrength(
+    _Lineup lineup,
+    CareerState state, {
+    bool applyTactics = false,
+    String? mentality,
+    int? pressing,
+    int? tempo,
+    int? width,
+    int? passingStyle,
+  }) {
     double avgOverall() {
       final total = lineup.players.fold<double>(0, (sum, p) => sum + p.player.overall);
       return total / max(1, lineup.players.length);
@@ -655,10 +659,15 @@ class MatchEngine {
     final goalkeeper = roleAverage('GK', _goalkeeperRating);
 
     if (applyTactics) {
+      final effectiveMentality = mentality ?? state.mentality;
+      final effectivePressing = pressing ?? state.pressing;
+      final effectiveTempo = tempo ?? state.tempo;
+      final effectiveWidth = width ?? state.width;
+      final effectivePassing = passingStyle ?? state.passingStyle;
       var attackMod = 0.0;
       var midMod = 0.0;
       var defMod = 0.0;
-      switch (state.mentality) {
+      switch (effectiveMentality) {
         case 'defensive':
           attackMod -= 4;
           defMod += 4;
@@ -678,7 +687,7 @@ class MatchEngine {
         default:
           break;
       }
-      switch (state.pressing) {
+      switch (effectivePressing) {
         case 0:
           midMod -= 1.5;
           defMod += 1;
@@ -690,7 +699,7 @@ class MatchEngine {
         default:
           break;
       }
-      switch (state.tempo) {
+      switch (effectiveTempo) {
         case 0:
           attackMod -= 1.5;
           defMod += 1.5;
@@ -702,7 +711,7 @@ class MatchEngine {
         default:
           break;
       }
-      switch (state.width) {
+      switch (effectiveWidth) {
         case 0:
           midMod += 1.5;
           attackMod -= 1;
@@ -714,7 +723,7 @@ class MatchEngine {
         default:
           break;
       }
-      switch (state.passingStyle) {
+      switch (effectivePassing) {
         case 0:
           midMod += 1.5;
           attackMod -= 1;

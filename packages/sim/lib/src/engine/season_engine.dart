@@ -1,14 +1,16 @@
 import 'dart:math';
 
-import '../match/match_engine.dart' show stableHash;
 import '../models/career_state.dart';
 import '../models/fixture.dart';
 import '../models/game_data.dart';
+import '../models/hash.dart';
 import '../models/league.dart';
 import '../models/player.dart';
 import '../transfer/transfer_engine.dart';
+import 'board_engine.dart';
 import 'career_engine.dart';
 import 'league_table.dart';
+import 'value_estimator.dart';
 
 class SeasonTransitionResult {
   const SeasonTransitionResult({
@@ -18,6 +20,9 @@ class SeasonTransitionResult {
     this.promoted = const [],
     this.relegated = const [],
     this.userFinalPosition,
+    this.dismissed = false,
+    this.objectiveMet,
+    this.boardVerdict,
   });
 
   final bool success;
@@ -26,6 +31,11 @@ class SeasonTransitionResult {
   final List<String> promoted;
   final List<String> relegated;
   final int? userFinalPosition;
+
+  /// Совет директоров уволил тренера по итогам сезона — карьера завершена.
+  final bool dismissed;
+  final bool? objectiveMet;
+  final String? boardVerdict;
 }
 
 /// Переход между сезонами: повышение/понижение, призовые, возврат аренд,
@@ -37,9 +47,22 @@ class SeasonEngine {
   /// к свежему клону датасета (вызывается после загрузки сохранения).
   static void applyLoadedState(GameData data, CareerState state) {
     state.applyToData(data);
+    // Старые сохранения (v1–v4) не содержали цель совета директоров.
+    if (state.objectiveText.isEmpty) {
+      BoardEngine.assignObjective(data, state);
+    }
   }
 
   static SeasonTransitionResult startNextSeason(GameData data, CareerState state) {
+    if (state.careerOver) {
+      return SeasonTransitionResult(
+        success: false,
+        dismissed: true,
+        message: state.careerOverReason.isNotEmpty
+            ? state.careerOverReason
+            : 'Карьера завершена: совет директоров расторг контракт.',
+      );
+    }
     if (!CareerEngine.isSeasonFinished(data, state)) {
       return const SeasonTransitionResult(
         success: false,
@@ -62,6 +85,33 @@ class SeasonEngine {
     if (userLeague != null && tables[userLeague] != null) {
       final index = tables[userLeague]!.indexWhere((row) => row.clubId == state.clubId);
       if (index >= 0) userFinalPosition = index + 1;
+    }
+
+    // 1b. Оценка совета директоров: цель сезона, доверие и возможное увольнение.
+    BoardSeasonEvaluation? boardEvaluation;
+    if (userLeague != null && userFinalPosition != null) {
+      boardEvaluation = BoardEngine.evaluateSeason(
+        data,
+        state,
+        leagueId: userLeague,
+        finalPosition: userFinalPosition,
+      );
+      state.addNews(
+        category: 'board',
+        title: 'Совет директоров: итоги сезона',
+        body: boardEvaluation.verdict,
+        date: newDate,
+      );
+      if (boardEvaluation.dismissed) {
+        return SeasonTransitionResult(
+          success: false,
+          dismissed: true,
+          message: boardEvaluation.verdict,
+          userFinalPosition: userFinalPosition,
+          objectiveMet: boardEvaluation.objectiveMet,
+          boardVerdict: boardEvaluation.verdict,
+        );
+      }
     }
 
     // 2. Повышение/понижение АПЛ ↔ Чемпионшип (3 вверх / 3 вниз).
@@ -134,6 +184,19 @@ class SeasonEngine {
           amountEur: prize,
           date: newDate,
         );
+        if (boardEvaluation != null && boardEvaluation.objectiveMet) {
+          final bonus = (clubState.transferBudgetEur * 0.1).round();
+          if (bonus > 0) {
+            clubState.transferBudgetEur += bonus;
+            clubState.balanceEur += bonus;
+            state.addLedgerEntry(
+              category: 'budget',
+              description: 'Бонус совета за выполнение цели сезона',
+              amountEur: bonus,
+              date: newDate,
+            );
+          }
+        }
       }
     }
     for (final club in data.clubs) {
@@ -282,18 +345,24 @@ class SeasonEngine {
       ps.promisedRole = null;
       ps.unfulfilledPromiseMatches = 0;
       ps.lastTalkDate = null;
+      ps.trainingProgress = 0;
+      ps.trainingAttributeGains = 0;
       ps.morale = (ps.morale * 0.65 + 65 * 0.35).clamp(35.0, 92.0).toDouble();
-      ps.marketValueEur = _estimateValue(player.overall, player.potential, player.age);
+      ps.marketValueEur = estimateMarketValue(player.overall, player.potential, player.age);
       if (ps.clubId == null) {
-        ps.weeklyWageEur = _estimateWage(player.overall, player.age);
+        ps.weeklyWageEur = estimateWeeklyWage(player.overall, player.age);
       }
     }
 
-    // 7. Новый календарь для сезонов 2+ (круговой метод).
+    // 7. Новый календарь для сезонов 2+ (круговой метод) и стартовые раунды кубков.
     final newFixturesByLeague = <String, List<Fixture>>{};
     for (final league in data.leagues) {
       final clubs = newLeagueClubs[league.id] ?? league.clubIds;
       newFixturesByLeague[league.id] = _generateFixtures(league, clubs, newSeason, endYear);
+    }
+    final cupFixtures = CareerState.generateCupSeasonFixtures(data, newSeason, leagueFixtures: newFixturesByLeague);
+    for (final fixture in cupFixtures) {
+      newFixturesByLeague.putIfAbsent(fixture.leagueId, () => <Fixture>[]).add(fixture);
     }
     state.fixtures
       ..clear()
@@ -317,12 +386,27 @@ class SeasonEngine {
       date: newDate,
     );
 
+    // Новые цели совета директоров с учётом изменившихся составов лиг.
+    BoardEngine.assignObjective(data, state);
+    state.addNews(
+      category: 'board',
+      title: 'Совет директоров: цель на сезон $newSeason',
+      body: 'Цель сезона — ${state.objectiveText.toLowerCase()} (не ниже ${state.objectiveTarget}-го места). '
+          'Доверие совета директоров: ${state.boardConfidence}%.',
+      date: newDate,
+    );
+
     final buffer = StringBuffer('Сезон $newSeason начался. '
         'Ваше итоговое место в прошлом сезоне: ${userFinalPosition ?? '—'}.');
+    if (boardEvaluation != null) {
+      buffer.write('\n${boardEvaluation.verdict}');
+    }
     if (promotedNames.isNotEmpty) {
       buffer.write('\nВ АПЛ вышли: ${promotedNames.join(', ')}.');
       buffer.write('\nВ Чемпионшип опустились: ${relegatedNames.join(', ')}.');
     }
+    buffer.write('\nЦель нового сезона: ${state.objectiveText.toLowerCase()} '
+        '(не ниже ${state.objectiveTarget}-го места).');
     return SeasonTransitionResult(
       success: true,
       message: buffer.toString(),
@@ -330,6 +414,8 @@ class SeasonEngine {
       promoted: promotedNames,
       relegated: relegatedNames,
       userFinalPosition: userFinalPosition,
+      objectiveMet: boardEvaluation?.objectiveMet,
+      boardVerdict: boardEvaluation?.verdict,
     );
   }
 
@@ -415,43 +501,6 @@ class SeasonEngine {
     }
     final rounded = (base * overallFactor * ageFactor / 500).round() * 500;
     return max(1000, rounded);
-  }
-
-  static int _estimateValue(int overall, int potential, int age) {
-    final base = 200000 * pow(2, (overall - 50) / 4.5);
-    final potentialFactor = 1 + max(0, potential - overall) * 0.03;
-    final double ageFactor;
-    if (age <= 21) {
-      ageFactor = 1.25;
-    } else if (age <= 24) {
-      ageFactor = 1.15;
-    } else if (age <= 28) {
-      ageFactor = 1.0;
-    } else if (age <= 30) {
-      ageFactor = 0.78;
-    } else if (age <= 32) {
-      ageFactor = 0.55;
-    } else if (age <= 34) {
-      ageFactor = 0.32;
-    } else {
-      ageFactor = 0.12;
-    }
-    final value = base * potentialFactor * ageFactor;
-    final step = value >= 10000000 ? 100000 : (value >= 1000000 ? 10000 : 5000);
-    final rounded = (value / step).round() * step;
-    return max(50000, min(250000000, rounded));
-  }
-
-  static int _estimateWage(int overall, int age) {
-    var base = pow(max(overall - 40, 1), 2) * 30;
-    if (age <= 21) {
-      base *= 0.65;
-    } else if (age <= 24) {
-      base *= 0.85;
-    } else if (age >= 33) {
-      base *= 0.75;
-    }
-    return max(1000, min(350000, (base / 500).round() * 500));
   }
 
   static void _adjustAttributes(

@@ -96,7 +96,48 @@ void main() {
     await tester.tap(find.text('Готово'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Матч завершён'), findsOneWidget);
+    // Живой текстовый матч: таймер доводит первый тайм до перерыва.
+    expect(find.textContaining('КОММЕНТАРИЙ'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(find.text('ПЕРЕРЫВ'), findsOneWidget);
+    expect(find.text('Начать второй тайм'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // В перерыве меняем ментальность и делаем замену.
+    await tester.ensureVisible(find.text('Атакующая'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Атакующая'));
+    await tester.pumpAndSettle();
+    final outChip = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('half-out-'),
+    );
+    expect(outChip, findsWidgets);
+    await tester.ensureVisible(outChip.first);
+    await tester.pumpAndSettle();
+    await tester.tap(outChip.first);
+    await tester.pumpAndSettle();
+    final inChip = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('half-in-'),
+    );
+    expect(inChip, findsWidgets);
+    await tester.ensureVisible(inChip.first);
+    await tester.pumpAndSettle();
+    await tester.tap(inChip.first);
+    await tester.pumpAndSettle();
+    expect(find.text('ЗАМЕНЫ · ОСТАЛОСЬ 4'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Начать второй тайм'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Матч завершён'), findsOneWidget);
+    expect(find.text('Продолжить'), findsOneWidget);
+    await tester.tap(find.text('Продолжить'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Матч завершён'), findsWidgets);
     expect(find.text('СОБЫТИЯ'), findsOneWidget);
     expect(find.text('СТАТИСТИКА'), findsOneWidget);
     expect(find.text('Продолжить'), findsOneWidget);
@@ -262,6 +303,43 @@ void main() {
     await tester.tap(find.byTooltip('Назад'));
     await tester.pumpAndSettle();
     expect(find.text('До матча'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Совет директоров: цель сезона, доверие и финансы.
+    await tester.tap(find.byTooltip('Совет'));
+    await tester.pumpAndSettle();
+    expect(find.text('ЦЕЛЬ СЕЗОНА'), findsOneWidget);
+    expect(find.textContaining('ДОВЕРИЕ СОВЕТА'), findsOneWidget);
+    expect(find.textContaining('ФИНАНСЫ И ДОВЕРИЕ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Назад'));
+    await tester.pumpAndSettle();
+    expect(find.text('До матча'), findsOneWidget);
+
+    // Кубок: путь к финалу и сетка турнира.
+    await tester.tap(find.byTooltip('Кубок'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ПУТЬ К ФИНАЛУ'), findsOneWidget);
+    expect(find.textContaining('СЕТКА КУБКА'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Назад'));
+    await tester.pumpAndSettle();
+    expect(find.text('До матча'), findsOneWidget);
+
+    // Тренировки: выбор фокуса и сохранение.
+    await tester.tap(find.byTooltip('Тренировки'));
+    await tester.pumpAndSettle();
+    expect(find.text('ФОКУС ТРЕНИРОВОК'), findsOneWidget);
+    expect(find.text('ИНТЕНСИВНОСТЬ'), findsOneWidget);
+    expect(find.textContaining('ПРОГРЕСС ИГРОКОВ'), findsOneWidget);
+    await tester.ensureVisible(find.text('Атака'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Атака'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Сохранить'));
+    await tester.pumpAndSettle();
+    expect(find.text('До матча'), findsOneWidget);
+    expect(find.text('Тренировки сохранены'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

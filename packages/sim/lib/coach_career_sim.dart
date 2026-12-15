@@ -1,17 +1,24 @@
 library;
 
 export 'src/contract/player_talks.dart';
+export 'src/engine/board_engine.dart';
 export 'src/engine/career_engine.dart';
+export 'src/engine/cup_engine.dart';
 export 'src/engine/league_table.dart';
 export 'src/engine/season_engine.dart';
+export 'src/engine/training_engine.dart';
+export 'src/engine/value_estimator.dart';
 export 'src/match/match_engine.dart';
 export 'src/press/press_conference.dart';
 export 'src/models/attribute_defs.dart';
+export 'src/models/board_objective.dart';
 export 'src/models/career_state.dart';
 export 'src/models/club.dart';
+export 'src/models/cup_competition.dart';
 export 'src/models/fixture.dart';
 export 'src/models/formations.dart';
 export 'src/models/game_data.dart';
+export 'src/models/hash.dart';
 export 'src/models/league.dart';
 export 'src/models/nationality.dart';
 export 'src/models/player.dart';

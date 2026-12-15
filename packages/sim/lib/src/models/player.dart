@@ -47,7 +47,7 @@ class Player {
   int potential;
   Map<String, int> attributes;
   Map<String, int> goalkeeping;
-  final int marketValueEur;
+  int marketValueEur;
   final int weeklyWageEur;
   final String contractUntil;
   final double morale;

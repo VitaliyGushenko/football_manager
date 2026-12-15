@@ -1,0 +1,616 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:footballmanager_sim/coach_career_sim.dart';
+import 'package:test/test.dart';
+
+Directory _projectRoot() {
+  var dir = Directory.current;
+  for (var i = 0; i < 6; i++) {
+    if (File('${dir.path}/assets/data/manifest.json').existsSync()) return dir;
+    dir = dir.parent;
+  }
+  throw StateError('Не найден корень проекта');
+}
+
+Map<String, dynamic> _readJson(Directory root, String path) =>
+    (jsonDecode(File('${root.path}/$path').readAsStringSync()) as Map).cast<String, dynamic>();
+
+GameData _loadData(Directory root) {
+  final manifest = _readJson(root, 'assets/data/manifest.json');
+  final files = (manifest['files'] as Map).cast<String, dynamic>();
+  final playersFiles = <String, Map<String, dynamic>>{};
+  final fixturesFiles = <String, Map<String, dynamic>>{};
+  (files['players'] as Map).forEach((key, value) {
+    playersFiles[key.toString()] = _readJson(root, value.toString());
+  });
+  (files['fixtures'] as Map).forEach((key, value) {
+    fixturesFiles[key.toString()] = _readJson(root, value.toString());
+  });
+  return GameData.fromJson(
+    manifest: manifest,
+    leaguesJson: _readJson(root, 'assets/data/leagues.json'),
+    clubsJson: _readJson(root, 'assets/data/clubs.json'),
+    playersJsonByFile: playersFiles,
+    fixturesJsonByFile: fixturesFiles,
+    freeAgentsJson: _readJson(root, files['freeAgents'] as String),
+  );
+}
+
+MatchReport _fakeReport({
+  required String fixtureId,
+  required String homeId,
+  required String awayId,
+  required int homeScore,
+  required int awayScore,
+}) {
+  return MatchReport(
+    fixtureId: fixtureId,
+    homeClubId: homeId,
+    awayClubId: awayId,
+    homeClubName: 'Хозяева',
+    awayClubName: 'Гости',
+    homeScore: homeScore,
+    awayScore: awayScore,
+    events: const [],
+    stats: const MatchStats(
+      homePossession: 50,
+      awayPossession: 50,
+      homeShots: 10,
+      awayShots: 10,
+      homeShotsOnTarget: 4,
+      awayShotsOnTarget: 4,
+      homeCorners: 5,
+      awayCorners: 5,
+      homeFouls: 10,
+      awayFouls: 10,
+      homeYellowCards: 0,
+      awayYellowCards: 0,
+      homeRedCards: 0,
+      awayRedCards: 0,
+      homeInjuries: 0,
+      awayInjuries: 0,
+      homeXg: 1.0,
+      awayXg: 1.0,
+    ),
+    ratings: const {},
+    homeLineup: const [],
+    awayLineup: const [],
+    motmPlayerId: null,
+    motmPlayerName: null,
+    detailed: false,
+  );
+}
+
+void main() {
+  late Directory root;
+  late GameData baseData;
+  const arsenalId = 'club:eng_arsenal';
+  const cityId = 'club:eng_manchester_city';
+  const premierId = 'league:eng_premier';
+
+  setUpAll(() {
+    root = _projectRoot();
+    baseData = _loadData(root);
+  });
+
+  CareerState newCareer(GameData data, {String clubId = arsenalId}) => CareerState.create(
+        data: data,
+        clubId: clubId,
+        coachName: 'Тестовый тренер',
+        coachNationality: 'Россия',
+        coachAge: 35,
+      );
+
+  test('живой матч: первый тайм, замены и тактика в перерыве, второй тайм и отчёт', () {
+    final data = baseData.cloneForCareer();
+    final state = newCareer(data);
+    final fixture = data.fixturesOfClub(arsenalId).firstWhere((f) => f.leagueId == premierId);
+
+    final match = LiveMatch(data: data, state: state, fixture: fixture);
+    expect(match.firstHalfPlayed, isFalse);
+    match.playFirstHalf();
+    expect(match.firstHalfPlayed, isTrue);
+    expect(match.finished, isFalse);
+    expect(match.report, isNull);
+
+    final halfEvents = match.events;
+    expect(halfEvents, isNotEmpty);
+    expect(halfEvents.last.type, MatchEventType.halftime);
+    expect(halfEvents.every((e) => e.minute <= 45), isTrue);
+    final firstHalfGoals = halfEvents.where((e) => e.type == MatchEventType.goal).length;
+    expect(firstHalfGoals, match.homeScore + match.awayScore);
+
+    final onPitch = match.userOnPitch;
+    expect(onPitch.length, inInclusiveRange(10, 11));
+    final outPlayer = onPitch.firstWhere((p) => p.positionGroup != 'GK');
+    final bench = match.userBenchAvailable;
+    expect(bench, isNotEmpty);
+    final inPlayer = bench.first;
+    final subsBefore = match.userSubsMade;
+
+    // Неверная замена (игрок не на поле) игнорируется.
+    match.applyHalfTimeChanges(HalfTimeChanges(
+      substitutions: [PlayerSwap(outPlayerId: inPlayer.id, inPlayerId: outPlayer.id)],
+    ));
+    expect(match.userSubsMade, subsBefore);
+
+    match.applyHalfTimeChanges(HalfTimeChanges(
+      mentality: 'attacking',
+      pressing: 2,
+      tempo: 2,
+      substitutions: [PlayerSwap(outPlayerId: outPlayer.id, inPlayerId: inPlayer.id)],
+    ));
+    expect(match.userSubsMade, subsBefore + 1);
+    expect(match.userOnPitch.any((p) => p.id == inPlayer.id), isTrue);
+    expect(match.userOnPitch.any((p) => p.id == outPlayer.id), isFalse);
+    expect(
+      match.events.where((e) => e.type == MatchEventType.substitution && e.playerInId == inPlayer.id),
+      isNotEmpty,
+    );
+    expect(match.halfTimeChanges?.mentality, 'attacking');
+
+    final report = match.playSecondHalf();
+    expect(match.finished, isTrue);
+    expect(match.report, same(report));
+    expect(report.homeScore, match.homeScore);
+    expect(report.awayScore, match.awayScore);
+    expect(report.events.last.type, MatchEventType.fulltime);
+    expect(report.events.where((e) => e.type == MatchEventType.goal).length, report.homeScore + report.awayScore);
+    expect(report.events.where((e) => e.type == MatchEventType.halftime).length, 1);
+    for (var i = 1; i < report.events.length; i++) {
+      expect(report.events[i].minute, greaterThanOrEqualTo(report.events[i - 1].minute));
+    }
+    expect(report.ratings.length, greaterThanOrEqualTo(22));
+    expect(report.ratings, contains(report.motmPlayerId));
+    expect(report.detailed, isTrue);
+    expect(report.homeLineup, hasLength(11));
+    expect(report.awayLineup, hasLength(11));
+    expect(report.stats.homePossession + report.stats.awayPossession, 100);
+
+    // Детерминированность: два одинаковых живых матча без вмешательства совпадают.
+    final a = LiveMatch(data: data, state: state, fixture: fixture).skipToEnd();
+    final b = LiveMatch(data: data, state: state, fixture: fixture).skipToEnd();
+    expect(a.homeScore, b.homeScore);
+    expect(a.awayScore, b.awayScore);
+    expect(a.events.length, b.events.length);
+  });
+
+  test('живой матч: advanceToKickoff оставляет матч пользователя, completePendingUserMatch завершает день', () {
+    final data = baseData.cloneForCareer();
+    final state = newCareer(data);
+
+    final kickoff = CareerEngine.advanceToKickoff(data, state);
+    expect(kickoff.userMatch, isNull);
+    final fixture = CareerEngine.nextUserFixture(data, state)!;
+    expect(isoDate(state.date), fixture.date);
+    expect(state.results.containsKey(fixture.id), isFalse);
+
+    // Матчи других клубов в этот день уже сыграны.
+    final others = CareerEngine.fixturesOnDate(data, state.date).where((f) => f.id != fixture.id);
+    expect(others.every((f) => state.results.containsKey(f.id)), isTrue);
+
+    // Повторный вызов в день матча идемпотентен.
+    final again = CareerEngine.advanceToKickoff(data, state);
+    expect(again.daysAdvanced, 0);
+    expect(isoDate(state.date), fixture.date);
+
+    final before = LeagueTable.compute(data, state, premierId).firstWhere((r) => r.clubId == arsenalId).played;
+    final report = LiveMatch(data: data, state: state, fixture: fixture).skipToEnd();
+    expect(report.fixtureId, fixture.id);
+    final completed = CareerEngine.completePendingUserMatch(data, state, report);
+    expect(completed, same(report));
+    expect(state.results.containsKey(fixture.id), isTrue);
+
+    final after = LeagueTable.compute(data, state, premierId).firstWhere((r) => r.clubId == arsenalId).played;
+    expect(after, before + 1);
+    final starters = report.homeClubId == arsenalId ? report.homeLineup : report.awayLineup;
+    for (final id in starters) {
+      final ps = state.players[id]!;
+      expect(ps.appearances, 1);
+      expect(ps.fitness, lessThan(100));
+    }
+    expect(state.inbox.any((item) => item.category == 'match'), isTrue);
+    final next = CareerEngine.nextUserFixture(data, state)!;
+    expect(next.id, isNot(fixture.id));
+    expect(next.date.compareTo(fixture.date), greaterThanOrEqualTo(0));
+    expect(CareerEngine.completePendingUserMatch(data, state, report), isNull);
+  });
+
+  test('совет директоров: цели по силе клуба, реакция на матчи и недельный обзор', () {
+    final data = baseData.cloneForCareer();
+
+    final city = newCareer(data, clubId: cityId);
+    expect(city.objectiveType, 'title');
+    expect(city.objectiveTarget, 1);
+    expect(city.objectiveText, 'Выиграть чемпионат');
+    expect(city.boardConfidence, 65);
+
+    final burnley = newCareer(data, clubId: 'club:eng_burnley');
+    expect(burnley.objectiveType, 'avoidRelegation');
+    expect(burnley.objectiveTarget, 17);
+
+    final leicester = newCareer(data, clubId: 'club:eng_leicester_city');
+    expect(leicester.objectiveType, 'promotion');
+    expect(leicester.objectiveTarget, 3);
+
+    final birmingham = newCareer(data, clubId: 'club:eng_birmingham_city');
+    expect(birmingham.objectiveType, 'topHalf');
+    expect(birmingham.objectiveTarget, 12);
+
+    // Реакция на результаты матчей.
+    city.boardConfidence = 65;
+    BoardEngine.onUserMatch(
+      city,
+      _fakeReport(fixtureId: 'f1', homeId: cityId, awayId: arsenalId, homeScore: 1, awayScore: 0),
+    );
+    expect(city.boardConfidence, 67);
+    BoardEngine.onUserMatch(
+      city,
+      _fakeReport(fixtureId: 'f2', homeId: arsenalId, awayId: cityId, homeScore: 0, awayScore: 3),
+    );
+    expect(city.boardConfidence, 70);
+    BoardEngine.onUserMatch(
+      city,
+      _fakeReport(fixtureId: 'f3', homeId: cityId, awayId: arsenalId, homeScore: 1, awayScore: 1),
+    );
+    expect(city.boardConfidence, 70);
+    BoardEngine.onUserMatch(
+      city,
+      _fakeReport(fixtureId: 'f4', homeId: cityId, awayId: arsenalId, homeScore: 0, awayScore: 3),
+    );
+    expect(city.boardConfidence, 67);
+
+    // Недельный обзор: лидер таблицы получает плюс к доверию, кризис — минус.
+    city.boardConfidence = 50;
+    final leagueFixtures = data.fixturesOfClub(cityId).where((f) => f.leagueId == premierId).toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
+    for (final fixture in leagueFixtures.take(3)) {
+      city.results[fixture.id] = fixture.homeClubId == cityId
+          ? const FixtureResult(homeScore: 3, awayScore: 0)
+          : const FixtureResult(homeScore: 0, awayScore: 3);
+    }
+    BoardEngine.weeklyReview(data, city, DateTime(2025, 9, 1));
+    expect(city.boardConfidence, greaterThan(50));
+
+    city.boardConfidence = 50;
+    city.results.clear();
+    for (final fixture in leagueFixtures.take(3)) {
+      city.results[fixture.id] = fixture.homeClubId == cityId
+          ? const FixtureResult(homeScore: 0, awayScore: 3)
+          : const FixtureResult(homeScore: 3, awayScore: 0);
+    }
+    BoardEngine.weeklyReview(data, city, DateTime(2025, 9, 1));
+    expect(city.boardConfidence, lessThan(50));
+
+    // Меньше трёх матчей — обзор не меняет доверие.
+    city.boardConfidence = 60;
+    city.results.clear();
+    BoardEngine.weeklyReview(data, city, DateTime(2025, 9, 1));
+    expect(city.boardConfidence, 60);
+  });
+
+  test('совет директоров: провальный сезон — увольнение, успешный — выполнение цели', () {
+    // Провал: Манчестер Сити проигрывает все матчи чемпионата.
+    final failData = baseData.cloneForCareer();
+    final failState = newCareer(failData, clubId: cityId);
+    for (final fixture in failData.fixturesOfClub(cityId).where((f) => f.leagueId == premierId)) {
+      failState.results[fixture.id] = fixture.homeClubId == cityId
+          ? const FixtureResult(homeScore: 0, awayScore: 1)
+          : const FixtureResult(homeScore: 1, awayScore: 0);
+    }
+    final failSeason = CareerEngine.advanceToEndOfSeason(failData, failState);
+    expect(failSeason.seasonFinished, isTrue);
+    final failTable = LeagueTable.compute(failData, failState, premierId);
+    expect(failTable.last.clubId, cityId);
+
+    final verdict = SeasonEngine.startNextSeason(failData, failState);
+    expect(verdict.success, isFalse);
+    expect(verdict.dismissed, isTrue);
+    expect(verdict.newSeason, isNull);
+    expect(verdict.userFinalPosition, 20);
+    expect(verdict.objectiveMet, isFalse);
+    expect(verdict.message, contains('не выполнена'));
+    expect(failState.careerOver, isTrue);
+    expect(failState.careerOverReason, isNotEmpty);
+    expect(failState.season, '2025/26');
+    expect(failState.inbox.first.category, 'board');
+    expect(failState.inbox.first.title, contains('итоги сезона'));
+
+    // Повторный вызов не запускает новый сезон.
+    final second = SeasonEngine.startNextSeason(failData, failState);
+    expect(second.success, isFalse);
+    expect(second.dismissed, isTrue);
+    expect(failState.season, '2025/26');
+
+    // Успех: Бернли выигрывает все матчи чемпионата и выполняет цель.
+    final okData = baseData.cloneForCareer();
+    final okState = newCareer(okData, clubId: 'club:eng_burnley');
+    expect(okState.objectiveType, 'avoidRelegation');
+    for (final fixture in okData.fixturesOfClub('club:eng_burnley').where((f) => f.leagueId == premierId)) {
+      okState.results[fixture.id] = fixture.homeClubId == 'club:eng_burnley'
+          ? const FixtureResult(homeScore: 2, awayScore: 0)
+          : const FixtureResult(homeScore: 0, awayScore: 2);
+    }
+    final okSeason = CareerEngine.advanceToEndOfSeason(okData, okState);
+    expect(okSeason.seasonFinished, isTrue);
+    final okTable = LeagueTable.compute(okData, okState, premierId);
+    expect(okTable.first.clubId, 'club:eng_burnley');
+    final ledgerBefore = okState.ledger.length;
+
+    final transition = SeasonEngine.startNextSeason(okData, okState);
+    expect(transition.success, isTrue, reason: transition.message);
+    expect(transition.dismissed, isFalse);
+    expect(transition.objectiveMet, isTrue);
+    expect(transition.boardVerdict, isNotNull);
+    expect(transition.newSeason, '2026/27');
+    expect(okState.careerOver, isFalse);
+    expect(okState.season, '2026/27');
+    expect(okState.objectiveText, isNotEmpty);
+    expect(okState.boardConfidence, greaterThan(65));
+    expect(
+      okState.ledger.sublist(ledgerBefore).any((e) => e.description.contains('Бонус совета')),
+      isTrue,
+    );
+    expect(okState.inbox.any((n) => n.category == 'board' && n.title.contains('цель на сезон 2026/27')), isTrue);
+  });
+
+  test('кубки: стартовая сетка, пенальти, доигрывание сезона и чемпионы', () {
+    final data = baseData.cloneForCareer();
+    final state = newCareer(data);
+
+    expect(CupEngine.cupForClub(data, arsenalId)!.id, 'cup:eng_fa');
+    final laLigaClub = data.clubsOfLeague('league:esp_la_liga').first.id;
+    expect(CupEngine.cupForClub(data, laLigaClub)!.id, 'cup:esp_copa');
+
+    final initialCups = state.fixtures.where((f) => isCupId(f.leagueId)).toList();
+    expect(initialCups, hasLength(24));
+    expect(initialCups.every((f) => f.round == 1 && f.roundLabel == 'Предварительный раунд'), isTrue);
+    expect(initialCups.every((f) => f.season == '2025/26'), isTrue);
+    expect(initialCups.every((f) => f.leagueId.startsWith('cup:')), isTrue);
+    for (final cup in cupCompetitions) {
+      expect(data.fixturesOfLeague(cup.id).where((f) => f.season == '2025/26'), isNotEmpty, reason: cup.id);
+    }
+
+    // Следующий раунд достраивается после завершения предыдущего.
+    final firstRound = data.fixturesOfLeague('cup:eng_fa').where((f) => f.season == '2025/26').toList();
+    for (final fixture in firstRound) {
+      final report = MatchEngine.simulate(data: data, state: state, fixture: fixture);
+      state.results[fixture.id] = CupEngine.recordResult(data, state, fixture, report.homeScore, report.awayScore);
+    }
+    CupEngine.ensureNextRounds(data, state);
+    final round2 = data.fixturesOfLeague('cup:eng_fa').where((f) => f.round == 2).toList();
+    expect(round2, hasLength(16));
+    expect(round2.every((f) => f.roundLabel == '1/16 финала' && f.season == '2025/26'), isTrue);
+    final r2Clubs = <String>{for (final f in round2) ...[f.homeClubId, f.awayClubId]};
+    expect(r2Clubs, hasLength(32));
+    final winners = firstRound.map((f) => CupEngine.winnerOf(f, state.results[f.id]!)).toSet();
+    expect(winners, hasLength(12));
+    expect(r2Clubs.containsAll(winners), isTrue);
+    expect(state.fixtures.where((f) => f.leagueId == 'cup:eng_fa' && f.round == 2), hasLength(16));
+
+    // Серия пенальти в ничейном кубковом матче.
+    final shootoutFixture = round2.first;
+    final shootout = CupEngine.recordResult(data, state, shootoutFixture, 1, 1);
+    expect(shootout.decidedOnPenalties, isTrue);
+    expect(shootout.shootoutHome, isNot(shootout.shootoutAway));
+    expect(CupEngine.winnerOf(shootoutFixture, shootout), isNotNull);
+    final regular = CupEngine.recordResult(data, state, round2[1], 2, 0);
+    expect(regular.decidedOnPenalties, isFalse);
+    expect(CupEngine.winnerOf(round2[1], regular), round2[1].homeClubId);
+
+    // Полный сезон: все кубки доиграны, у каждого есть обладатель.
+    final fullData = baseData.cloneForCareer();
+    final fullState = newCareer(fullData);
+    final finished = CareerEngine.advanceToEndOfSeason(fullData, fullState);
+    expect(finished.seasonFinished, isTrue);
+    const expectedMatches = {
+      'cup:eng_fa': 43,
+      'cup:esp_copa': 19,
+      'cup:ger_pokal': 17,
+      'cup:fra_coupe': 17,
+      'cup:ita_coppa': 19,
+    };
+    var penalties = 0;
+    for (final entry in expectedMatches.entries) {
+      final fixtures = fullData.fixturesOfLeague(entry.key);
+      expect(fixtures, hasLength(entry.value), reason: entry.key);
+      expect(fixtures.every((f) => fullState.results.containsKey(f.id)), isTrue, reason: entry.key);
+      final finals = fixtures.where((f) => f.roundLabel == 'Финал').toList();
+      expect(finals, hasLength(1), reason: entry.key);
+      final finalFixture = finals.single;
+      final finalResult = fullState.results[finalFixture.id]!;
+      final champion = CupEngine.winnerOf(finalFixture, finalResult);
+      expect(champion, isNotNull, reason: entry.key);
+      expect({finalFixture.homeClubId, finalFixture.awayClubId}, contains(champion));
+      for (final fixture in fixtures) {
+        final result = fullState.results[fixture.id]!;
+        expect(CupEngine.winnerOf(fixture, result), isNotNull, reason: fixture.id);
+        if (result.homeScore == result.awayScore) {
+          expect(result.decidedOnPenalties, isTrue, reason: fixture.id);
+          penalties++;
+        }
+      }
+    }
+    expect(penalties, greaterThan(0));
+    expect(fullState.results, hasLength(2304 + 115));
+
+    // Кубковые матчи не накладываются на матчи лиг тех же клубов.
+    for (final league in fullData.leagues) {
+      final leagueDatesByClub = <String, Set<String>>{};
+      for (final fixture in fullData.fixturesOfLeague(league.id)) {
+        leagueDatesByClub.putIfAbsent(fixture.homeClubId, () => <String>{}).add(fixture.date);
+        leagueDatesByClub.putIfAbsent(fixture.awayClubId, () => <String>{}).add(fixture.date);
+      }
+      for (final cup in cupCompetitions) {
+        for (final fixture in fullData.fixturesOfLeague(cup.id)) {
+          if (fixture.season != fullState.season) continue;
+          expect(leagueDatesByClub[fixture.homeClubId]?.contains(fixture.date) ?? false, isFalse,
+              reason: '${fixture.id}: ${fixture.homeClubId} ${fixture.date}');
+          expect(leagueDatesByClub[fixture.awayClubId]?.contains(fixture.date) ?? false, isFalse,
+              reason: '${fixture.id}: ${fixture.awayClubId} ${fixture.date}');
+        }
+      }
+    }
+
+    // Победа пользователя в финале: призовые, леджер и доверие совета.
+    final prizeData = baseData.cloneForCareer();
+    final prizeState = newCareer(prizeData);
+    final balanceBefore = prizeState.clubState(arsenalId)!.balanceEur;
+    final confidenceBefore = prizeState.boardConfidence;
+    final finalFixture = Fixture(
+      id: 'fixture:cup_eng_fa_test_final',
+      leagueId: 'cup:eng_fa',
+      season: prizeState.season,
+      round: 6,
+      roundLabel: 'Финал',
+      date: '2026-05-10',
+      time: '20:00',
+      homeClubId: arsenalId,
+      awayClubId: 'club:eng_chelsea',
+      status: 'scheduled',
+      homeScore: null,
+      awayScore: null,
+    );
+    final prizeResult = CupEngine.recordResult(prizeData, prizeState, finalFixture, 2, 0);
+    expect(CupEngine.winnerOf(finalFixture, prizeResult), arsenalId);
+    expect(prizeState.clubState(arsenalId)!.balanceEur, balanceBefore + 2500000);
+    expect(prizeState.boardConfidence, confidenceBefore + 6);
+    expect(
+      prizeState.ledger.any((e) => e.category == 'prize' && e.description.contains('Кубок Англии') && e.amountEur == 2500000),
+      isTrue,
+    );
+    expect(prizeState.inbox.first.category, 'cup');
+    expect(prizeState.inbox.first.title, contains('обладатель кубка'));
+  });
+
+  test('кубки: сохранение/загрузка посреди сезона и продолжение до конца', () {
+    final data = baseData.cloneForCareer();
+    final state = newCareer(data);
+    for (var i = 0; i < 85; i++) {
+      CareerEngine.advanceOneDay(data, state);
+    }
+    expect(isoDate(state.date), '2025-09-24');
+    expect(state.results.keys.where((id) => id.contains('cup_')).length, greaterThan(0));
+    expect(data.fixturesOfLeague('cup:eng_fa').where((f) => f.round == 2), hasLength(16));
+    final cupIdsBefore = {for (final f in data.fixturesOfLeague('cup:eng_fa')) f.id};
+
+    final encoded = SaveCodec.encode(state);
+    final loaded = SaveCodec.decode(encoded);
+    expect(loaded.trainingFocus, state.trainingFocus);
+    expect(loaded.boardConfidence, state.boardConfidence);
+    expect(loaded.results.keys.toSet(), state.results.keys.toSet());
+
+    final freshData = baseData.cloneForCareer();
+    SeasonEngine.applyLoadedState(freshData, loaded);
+    expect({for (final f in freshData.fixturesOfLeague('cup:eng_fa')) f.id}, cupIdsBefore);
+    expect(freshData.fixturesOfLeague(premierId), hasLength(380));
+    expect(loaded.results[data.fixturesOfLeague('cup:eng_fa').first.id], isNotNull);
+
+    final finished = CareerEngine.advanceToEndOfSeason(freshData, loaded);
+    expect(finished.seasonFinished, isTrue);
+    expect(freshData.fixturesOfLeague('cup:eng_fa'), hasLength(43));
+    final finalFixture = freshData.fixturesOfLeague('cup:eng_fa').firstWhere((f) => f.roundLabel == 'Финал');
+    expect(CupEngine.winnerOf(finalFixture, loaded.results[finalFixture.id]!), isNotNull);
+  });
+
+  test('тренировки: недельный прогресс, интенсивность, травмы и сохранение', () {
+    final data = baseData.cloneForCareer();
+    final state = newCareer(data);
+    expect(TrainingEngine.focuses, hasLength(7));
+    expect(state.trainingFocus, 'balanced');
+    expect(state.trainingIntensity, 1);
+
+    state.trainingFocus = 'attack';
+    state.trainingIntensity = 2;
+    final squad = data.playersOfClub(arsenalId);
+    final prospect = squad.firstWhere((p) => p.positionGroup != 'GK' && p.age <= 21 && p.potential - p.overall >= 5);
+    final attrsBefore = <String, int>{...prospect.attributes};
+    final fitnessBefore = state.players[prospect.id]!.fitness;
+    final overallBefore = prospect.overall;
+    final valueBefore = state.players[prospect.id]!.marketValueEur;
+
+    var attributesImproved = 0;
+    var overallImproved = 0;
+    for (var week = 0; week < 20; week++) {
+      final report = TrainingEngine.weeklyUpdate(data, state, DateTime(2025, 7, 7).add(Duration(days: 7 * week)));
+      attributesImproved += report.attributesImproved;
+      overallImproved += report.overallImproved;
+    }
+    expect(attributesImproved, greaterThan(10));
+    expect(overallImproved, greaterThan(0));
+    expect(state.players[prospect.id]!.fitness, lessThan(fitnessBefore));
+    expect(prospect.overall, lessThanOrEqualTo(prospect.potential));
+    final attrsAfter = prospect.attributes.values.fold<int>(0, (sum, v) => sum + v);
+    final attrsBeforeSum = attrsBefore.values.fold<int>(0, (sum, v) => sum + v);
+    expect(attrsAfter, greaterThan(attrsBeforeSum));
+    final development = state.playerDevelopment[prospect.id]!;
+    expect(development.overall, prospect.overall);
+    expect(development.age, prospect.age);
+    expect(development.attributes, prospect.attributes);
+    expect(state.players[prospect.id]!.trainingProgress, inInclusiveRange(0, 10));
+    if (prospect.overall > overallBefore) {
+      final expectedValue = estimateMarketValue(prospect.overall, prospect.potential, prospect.age);
+      expect(state.players[prospect.id]!.marketValueEur, expectedValue);
+      expect(prospect.marketValueEur, expectedValue);
+    } else {
+      expect(state.players[prospect.id]!.marketValueEur, valueBefore);
+    }
+
+    // Сохранение/загрузка прогресса тренировок.
+    final loaded = SaveCodec.decode(SaveCodec.encode(state));
+    expect(loaded.trainingFocus, 'attack');
+    expect(loaded.trainingIntensity, 2);
+    expect(loaded.players[prospect.id]!.trainingProgress, state.players[prospect.id]!.trainingProgress);
+    final freshData = baseData.cloneForCareer();
+    SeasonEngine.applyLoadedState(freshData, loaded);
+    final restored = freshData.playerById(prospect.id)!;
+    expect(restored.overall, prospect.overall);
+    expect(restored.attributes, prospect.attributes);
+
+    // Лёгкий режим и восстановление: физика растёт, травмированные не тренируются.
+    final data2 = baseData.cloneForCareer();
+    final state2 = newCareer(data2);
+    for (final entry in state2.players.entries) {
+      if (entry.value.clubId == arsenalId) entry.value.fitness = 60;
+    }
+    final injured = data2.playersOfClub(arsenalId).firstWhere((p) => p.positionGroup != 'GK');
+    final injuredPs = state2.players[injured.id]!;
+    injuredPs.injuryWeeks = 2;
+    injuredPs.trainingProgress = 9.5;
+    final injuredAttrs = <String, int>{...injured.attributes};
+    state2.trainingFocus = 'recovery';
+    state2.trainingIntensity = 0;
+    final recoveryReport = TrainingEngine.weeklyUpdate(data2, state2, DateTime(2025, 7, 7));
+    expect(recoveryReport.attributesImproved, 0);
+    expect(injuredPs.trainingProgress, 9.5);
+    expect(injured.attributes, injuredAttrs);
+    expect(injuredPs.fitness, greaterThan(60));
+    expect(
+      state2.players.values.where((ps) => ps.clubId == arsenalId).every((ps) => ps.fitness > 60),
+      isTrue,
+    );
+  });
+
+  test('тренировки: автообновление по понедельникам в CareerEngine', () {
+    final data = baseData.cloneForCareer();
+    final state = newCareer(data);
+    for (var i = 0; i < 6; i++) {
+      CareerEngine.advanceOneDay(data, state);
+    }
+    expect(isoDate(state.date), '2025-07-07');
+    expect(state.date.weekday, DateTime.monday);
+    final squadStates = state.players.values.where((ps) => ps.clubId == arsenalId).toList();
+    expect(squadStates.any((ps) => ps.trainingProgress > 0), isTrue);
+    expect(state.boardConfidence, 65);
+
+    // Следующий понедельник: прогресс продолжает накапливаться.
+    final maxBefore = squadStates.map((ps) => ps.trainingProgress).reduce((a, b) => a > b ? a : b);
+    for (var i = 0; i < 7; i++) {
+      CareerEngine.advanceOneDay(data, state);
+    }
+    expect(isoDate(state.date), '2025-07-14');
+    final totalProgress = squadStates.fold<double>(0, (sum, ps) => sum + ps.trainingProgress);
+    expect(totalProgress, greaterThan(maxBefore));
+  });
+}

@@ -91,12 +91,60 @@ class CareerController extends ChangeNotifier {
     }
   }
 
+  /// Продвигает дни до дня матча пользователя, не симулируя его матч
+  /// (для живого текстового матча с перерывом).
+  Future<AdvanceResult?> advanceToKickoff() async {
+    if (_busy) return null;
+    _setBusy(true);
+    try {
+      final result = CareerEngine.advanceToKickoff(data, _state);
+      _lastMatchReport = null;
+      _error = null;
+      await _autosave();
+      return result;
+    } catch (error) {
+      _error = 'Ошибка продвижения к матчу: $error';
+      return null;
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  /// Применяет результат живого матча, тактические изменения из перерыва и завершает день.
+  Future<MatchReport?> completeLiveMatch(MatchReport report, {HalfTimeChanges? halfTime}) async {
+    if (_busy) return null;
+    _setBusy(true);
+    try {
+      final applied = CareerEngine.completePendingUserMatch(data, _state, report);
+      if (applied == null) {
+        _error = 'Матч уже завершён или не найден.';
+        return null;
+      }
+      if (halfTime != null && halfTime.hasTacticalChanges) {
+        if (halfTime.mentality != null) _state.mentality = halfTime.mentality!;
+        if (halfTime.pressing != null) _state.pressing = halfTime.pressing!.clamp(0, 2);
+        if (halfTime.tempo != null) _state.tempo = halfTime.tempo!.clamp(0, 2);
+        if (halfTime.width != null) _state.width = halfTime.width!.clamp(0, 2);
+        if (halfTime.passingStyle != null) _state.passingStyle = halfTime.passingStyle!.clamp(0, 2);
+      }
+      _lastMatchReport = applied;
+      _error = null;
+      await _autosave();
+      return applied;
+    } catch (error) {
+      _error = 'Ошибка завершения матча: $error';
+      return null;
+    } finally {
+      _setBusy(false);
+    }
+  }
+
   Future<SeasonTransitionResult?> startNextSeason() async {
     if (_busy) return null;
     _setBusy(true);
     try {
       final result = SeasonEngine.startNextSeason(data, _state);
-      if (result.success) {
+      if (result.success || result.dismissed) {
         _lastMatchReport = null;
         _error = null;
         await _autosave();

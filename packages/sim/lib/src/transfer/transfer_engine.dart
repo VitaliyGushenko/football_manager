@@ -1,10 +1,10 @@
 import 'dart:math';
 
 import '../contract/player_talks.dart' show PlayerTalks, formatEuroShort;
-import '../match/match_engine.dart' show stableHash;
 import '../models/career_state.dart';
 import '../models/club.dart';
 import '../models/game_data.dart';
+import '../models/hash.dart';
 import '../models/player.dart';
 import 'transfer_calendar.dart';
 import 'transfer_models.dart';
