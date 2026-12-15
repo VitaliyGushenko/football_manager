@@ -66,7 +66,9 @@ jobs:
             VERSION="${GITHUB_REF_NAME#game-v}"
             PRERELEASE="false"
             # Для аннотированного тега берём его сообщение, для лёгкого —
-            # тему коммита (git tag --format='%(contents)' возвращает её же).
+            # тему коммита. Явно подтягиваем объект тега: checkout на пуше тега
+            # может не содержать аннотированный tag-объект.
+            git fetch --force --tags origin "+refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME" >/dev/null 2>&1 || true
             CHANGELOG="$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")"
             if [ -z "$CHANGELOG" ]; then
               CHANGELOG="$(git log -1 --pretty=%s)"
