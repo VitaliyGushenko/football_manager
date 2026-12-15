@@ -243,6 +243,19 @@ void main() {
     final arsenalMatches = data.fixturesOfClub(arsenalId).where((f) => state.results.containsKey(f.id)).length;
     expect(state.clubState(arsenalId)!.matchesPlayed, arsenalMatches);
 
+    // У клубов ИИ есть ротация состава, карточки и дисквалификации.
+    var aiClubsWithRotation = 0;
+    for (final club in data.clubs) {
+      if (club.id == arsenalId) continue;
+      final starters = data.playersOfClub(club.id).where((p) => state.players[p.id]!.starts > 0).length;
+      if (starters > 11) aiClubsWithRotation++;
+    }
+    expect(aiClubsWithRotation, greaterThanOrEqualTo(80), reason: 'Клубы ИИ должны ротировать состав');
+    final aiRedCards = state.players.values
+        .where((ps) => ps.clubId != null && ps.clubId != arsenalId && ps.redCards > 0)
+        .length;
+    expect(aiRedCards, greaterThan(0), reason: 'Красные карточки должны учитываться у игроков ИИ');
+
     for (final league in data.leagues) {
       final fixtures = data.fixturesOfLeague(league.id);
       final table = LeagueTable.compute(data, state, league.id);

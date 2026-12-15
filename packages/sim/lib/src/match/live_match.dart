@@ -52,14 +52,6 @@ class _LiveTeam {
   int redCards = 0;
   int injuries = 0;
   double lambdaTotal = 0;
-
-  _LineupPlayer? nextBenchCandidate() {
-    for (final candidate in bench) {
-      if (usedIn.contains(candidate.player.id)) continue;
-      return candidate;
-    }
-    return null;
-  }
 }
 
 /// Живой матч: два тайма с паузой в перерыве, где тренер может изменить
@@ -413,7 +405,7 @@ class LiveMatch {
 
   void _makeSub(_LiveTeam team, _LineupPlayer out, int minute) {
     if (team.subsMade >= 5) return;
-    final incoming = team.nextBenchCandidate();
+    final incoming = MatchEngine._pickIncoming(team.bench, team.usedIn, out.role);
     if (incoming == null) return;
     team.usedIn.add(incoming.player.id);
     team.subsMade++;

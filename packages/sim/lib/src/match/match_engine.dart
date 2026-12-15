@@ -299,12 +299,7 @@ class MatchEngine {
 
       void makeSub(_LineupPlayer out, int minute) {
         if (subsMade >= 5) return;
-        _LineupPlayer? incoming;
-        for (final candidate in bench) {
-          if (usedIn.contains(candidate.player.id)) continue;
-          incoming = candidate;
-          break;
-        }
+        final incoming = MatchEngine._pickIncoming(bench, usedIn, out.role);
         if (incoming == null) return;
         usedOut.add(out.player.id);
         usedIn.add(incoming.player.id);
@@ -540,13 +535,17 @@ class MatchEngine {
 
     final available = roster.where((p) => state.players[p.id]?.isAvailable ?? true).toList();
     final pool = available.length >= 11 ? available : roster;
+    // Клубы ИИ выбирают состав с учётом свежести, формы и морали, а не только overall.
+    if (!useUserSelection) {
+      pool.sort((a, b) => _comparePlayers(a, b, state, byScore: true));
+    }
     final counts = _formationCounts(formation);
     final picked = <Player>[];
     final pickedIds = <String>{};
 
     void pickRole(String role, int count) {
       final candidates = pool.where((p) => p.positionGroup == role && !pickedIds.contains(p.id)).toList()
-        ..sort((a, b) => b.overall.compareTo(a.overall));
+        ..sort((a, b) => _comparePlayers(a, b, state, byScore: !useUserSelection));
       for (final player in candidates) {
         if (picked.where((p) => p.positionGroup == role).length >= count) break;
         picked.add(player);
@@ -604,14 +603,76 @@ class MatchEngine {
 
     final available = rosterById.values
         .where((p) => !lineupIds.contains(p.id) && !added.contains(p.id) && (state.players[p.id]?.isAvailable ?? true))
-        .toList()
-      ..sort((a, b) => b.overall.compareTo(a.overall));
+        .toList();
+    if (useUserSelection) {
+      available.sort((a, b) => b.overall.compareTo(a.overall));
+      for (final player in available) {
+        if (result.length >= 7) break;
+        result.add(_LineupPlayer(player, player.positionGroup));
+        added.add(player.id);
+      }
+      return result;
+    }
+
+    available.sort((a, b) => _comparePlayers(a, b, state, byScore: true));
+    // Запасной вратарь.
     for (final player in available) {
       if (result.length >= 7) break;
-      result.add(_LineupPlayer(player, player.positionGroup));
-      added.add(player.id);
+      if (player.positionGroup == 'GK') {
+        result.add(_LineupPlayer(player, player.positionGroup));
+        added.add(player.id);
+        break;
+      }
+    }
+    // Сначала набираем скамейку по позициям (не более трёх в группе), затем — лучших по оценке.
+    for (var pass = 0; pass < 2; pass++) {
+      for (final player in available) {
+        if (result.length >= 7) break;
+        if (added.contains(player.id)) continue;
+        final group = player.positionGroup;
+        if (pass == 0 && group != 'GK' && result.where((item) => item.player.positionGroup == group).length >= 3) {
+          continue;
+        }
+        result.add(_LineupPlayer(player, group));
+        added.add(player.id);
+      }
     }
     return result;
+  }
+
+  /// Оценка игрока для выбора состава ИИ: overall с поправкой на свежесть, форму и мораль.
+  static double _aiSelectionScore(Player player, PlayerState? ps) {
+    var score = player.overall.toDouble();
+    if (ps != null) {
+      final fitness = ps.fitness;
+      if (fitness < 95) score -= (95 - fitness) * 0.55;
+      score += ps.form.clamp(-1.0, 1.0) * 1.5;
+      score += (ps.morale - 65).clamp(-35.0, 35.0) * 0.04;
+    }
+    return score;
+  }
+
+  static int _comparePlayers(Player a, Player b, CareerState state, {required bool byScore}) {
+    if (!byScore) return b.overall.compareTo(a.overall);
+    final scoreA = _aiSelectionScore(a, state.players[a.id]);
+    final scoreB = _aiSelectionScore(b, state.players[b.id]);
+    final diff = scoreB.compareTo(scoreA);
+    if (diff != 0) return diff;
+    return b.overall.compareTo(a.overall);
+  }
+
+  /// Выбор выходящего на замену: сначала игрок той же позиционной группы,
+  /// затем лучший доступный не вратарь.
+  static _LineupPlayer? _pickIncoming(List<_LineupPlayer> bench, Set<String> usedIn, String outRole) {
+    _LineupPlayer? nonGoalkeeper;
+    _LineupPlayer? fallback;
+    for (final candidate in bench) {
+      if (usedIn.contains(candidate.player.id)) continue;
+      fallback ??= candidate;
+      if (candidate.role == outRole) return candidate;
+      if (outRole != 'GK' && candidate.role != 'GK') nonGoalkeeper ??= candidate;
+    }
+    return nonGoalkeeper ?? fallback;
   }
 
   static Map<String, int> _formationCounts(String formation) {

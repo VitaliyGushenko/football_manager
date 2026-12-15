@@ -4,7 +4,6 @@ import '../match/match_engine.dart';
 import '../models/career_state.dart';
 import '../models/fixture.dart';
 import '../models/game_data.dart';
-import '../models/hash.dart';
 import '../transfer/transfer_engine.dart';
 import 'board_engine.dart';
 import 'cup_engine.dart';
@@ -99,18 +98,29 @@ class CareerEngine {
           if (entry.value.clubId == state.clubId) entry.key: entry.value,
       };
 
+  /// Начало игрового дня: восстановление физики всех игроков и заживление травм.
+  static void _startOfDay(CareerState state) {
+    for (final ps in state.players.values) {
+      if (ps.clubId == null) continue;
+      ps.addFitness(3.0);
+      if (ps.injuryWeeks > 0) ps.injuryWeeks -= 1;
+    }
+  }
+
   /// Продвигает карьеру на один день и симулирует все матчи этого дня.
   static DaySummary advanceOneDay(GameData data, CareerState state) {
     final nextDate = DateTime(state.date.year, state.date.month, state.date.day).add(const Duration(days: 1));
+    _startOfDay(state);
     final fixtures = fixturesOnDate(data, nextDate);
     final news = <NewsItem>[];
     MatchReport? userMatch;
     var played = 0;
 
-    final userPlayers = _userPlayers(state);
-    final injuredBefore = userPlayers.entries.where((e) => e.value.injuryWeeks > 0).map((e) => e.key).toSet();
-    final suspendedBefore = userPlayers.entries.where((e) => e.value.suspensionMatches > 0).map((e) => e.key).toSet();
-    final availableBefore = userPlayers.entries.where((e) => e.value.isAvailable).map((e) => e.key).toSet();
+    final availableBefore = _userPlayers(state)
+        .entries
+        .where((e) => e.value.isAvailable)
+        .map((e) => e.key)
+        .toSet();
 
     for (final fixture in fixtures) {
       if (state.results.containsKey(fixture.id)) continue;
@@ -122,7 +132,7 @@ class CareerEngine {
         detailed: isUserMatch,
       );
       state.results[fixture.id] = recordResult(data, state, fixture, report.homeScore, report.awayScore);
-      PlayerStatsEngine.applyMatch(data, state, report);
+      PlayerStatsEngine.applyMatch(data, state, report, news: news, date: nextDate);
       played++;
       if (isUserMatch) {
         userMatch = report;
@@ -131,15 +141,7 @@ class CareerEngine {
     }
 
     state.date = nextDate;
-    _finishDay(
-      data,
-      state,
-      nextDate,
-      userMatch: userMatch,
-      userPlayers: userPlayers,
-      injuredBefore: injuredBefore,
-      suspendedBefore: suspendedBefore,
-    );
+    _finishDay(data, state, nextDate);
 
     return DaySummary(
       date: nextDate,
@@ -149,53 +151,14 @@ class CareerEngine {
     );
   }
 
-  /// Завершение дня: финансы, восстановление, дисквалификации, трансферы,
-  /// следующее раунды кубков, недельные тренировки и обзор совета директоров.
-  static void _finishDay(
-    GameData data,
-    CareerState state,
-    DateTime date, {
-    required MatchReport? userMatch,
-    required Map<String, PlayerState> userPlayers,
-    required Set<String> injuredBefore,
-    required Set<String> suspendedBefore,
-  }) {
+  /// Завершение дня: финансы, трансферы, следующее раунды кубков,
+  /// недельные тренировки и обзор совета директоров.
+  static void _finishDay(GameData data, CareerState state, DateTime date) {
     // Ежемесячные доходы и зарплаты пользовательского клуба, а также
     // ежемесячная оценка развития игроков всех остальных лиг.
     if (date.day == 1) {
       _applyMonthlyFinances(data, state, date);
       ProgressionEngine.monthly(data, state, date);
-    }
-
-    if (userMatch != null) {
-      final isHome = userMatch.homeClubId == state.clubId;
-      final userPlayedIds = <String>{};
-      userPlayedIds.addAll(isHome ? userMatch.homeLineup : userMatch.awayLineup);
-      for (final event in userMatch.events) {
-        if (event.type == MatchEventType.substitution && event.clubId == state.clubId && event.playerInId != null) {
-          userPlayedIds.add(event.playerInId!);
-        }
-      }
-      for (final entry in userPlayers.entries) {
-        if (userPlayedIds.contains(entry.key)) continue;
-        entry.value.addFitness(2);
-      }
-    } else {
-      for (final entry in userPlayers.entries) {
-        if (entry.value.fitness < 100) entry.value.addFitness(3);
-      }
-    }
-
-    for (final id in injuredBefore) {
-      final ps = state.players[id];
-      if (ps != null && ps.injuryWeeks > 0) ps.injuryWeeks -= 1;
-    }
-
-    if (userMatch != null) {
-      for (final id in suspendedBefore) {
-        final ps = state.players[id];
-        if (ps != null && ps.suspensionMatches > 0) ps.suspensionMatches -= 1;
-      }
     }
 
     // Трансферное окно: предложения по игрокам пользователя и сделки клубов ИИ.
@@ -268,8 +231,10 @@ class CareerEngine {
         continue;
       }
 
-      // День матча пользователя: симулируем остальные матчи дня, а все матчи
-      // его клуба (включая возможный второй матч в тот же день) оставляем на LiveMatch.
+      // День матча пользователя: начинаем день (восстановление и заживление
+      // травм), симулируем остальные матчи дня, а все матчи его клуба
+      // (включая возможный второй матч в тот же день) оставляем на LiveMatch.
+      _startOfDay(state);
       final fixtures = fixturesOnDate(data, nextDate);
       var played = 0;
       for (final other in fixtures) {
@@ -307,13 +272,14 @@ class CareerEngine {
     final date = parseIsoDate(fixture.date);
     if (date.isAfter(state.date)) state.date = date;
     final news = <NewsItem>[];
-    final userPlayers = _userPlayers(state);
-    final injuredBefore = userPlayers.entries.where((e) => e.value.injuryWeeks > 0).map((e) => e.key).toSet();
-    final suspendedBefore = userPlayers.entries.where((e) => e.value.suspensionMatches > 0).map((e) => e.key).toSet();
-    final availableBefore = userPlayers.entries.where((e) => e.value.isAvailable).map((e) => e.key).toSet();
+    final availableBefore = _userPlayers(state)
+        .entries
+        .where((e) => e.value.isAvailable)
+        .map((e) => e.key)
+        .toSet();
 
     state.results[fixture.id] = recordResult(data, state, fixture, report.homeScore, report.awayScore);
-    PlayerStatsEngine.applyMatch(data, state, report);
+    PlayerStatsEngine.applyMatch(data, state, report, news: news, date: date);
     _applyUserMatchEffects(data, state, report, news, date, availableBefore);
 
     // Если у клуба в этот же день есть ещё один матч, завершение дня выполним после него.
@@ -321,15 +287,7 @@ class CareerEngine {
     if (anotherToday) {
       CupEngine.ensureNextRounds(data, state);
     } else {
-      _finishDay(
-        data,
-        state,
-        date,
-        userMatch: report,
-        userPlayers: userPlayers,
-        injuredBefore: injuredBefore,
-        suspendedBefore: suspendedBefore,
-      );
+      _finishDay(data, state, date);
     }
     return report;
   }
@@ -388,97 +346,11 @@ class CareerEngine {
     final opponentGoals = isHome ? report.awayScore : report.homeScore;
     final opponentName = isHome ? report.awayClubName : report.homeClubName;
     final userLineup = (isHome ? report.homeLineup : report.awayLineup).toSet();
-    final resultBonus = userGoals > opponentGoals ? 3.0 : (userGoals == opponentGoals ? 0.0 : -3.0);
-    final rng = Random(stableHash('effects|${report.fixtureId}|${state.season}'));
 
+    // Статистика, усталость, травмы, дисквалификации, мораль и форма всех
+    // игроков уже применены в PlayerStatsEngine.applyMatch. Здесь — только
+    // специфика пользователя: совет директоров, обещания и новости.
     BoardEngine.onUserMatch(state, report);
-
-    for (final id in userLineup) {
-      final ps = state.players[id];
-      if (ps == null) continue;
-      // Статистика (матчи, старты, минуты, голы, ассисты, рейтинг) уже учтена
-      // в PlayerStatsEngine.applyMatch; здесь — физика, мораль и форма.
-      ps.addFitness(-(8 + rng.nextInt(8)).toDouble());
-      final rating = report.ratings[id] ?? 6.3;
-      ps.addMorale(resultBonus + (rating - 6.5) * 1.5);
-      ps.addForm((rating - 6.5) / 10 + (userGoals > opponentGoals ? 0.05 : (userGoals < opponentGoals ? -0.05 : 0)));
-    }
-
-    for (final event in report.events) {
-      if (event.clubId != userClubId) continue;
-      final pid = event.playerId;
-      if (pid != null) {
-        final ps = state.players[pid];
-        switch (event.type) {
-          case MatchEventType.goal:
-            if (ps != null) {
-              ps.addMorale(2);
-              ps.addForm(0.08);
-            }
-            break;
-          case MatchEventType.yellowCard:
-            if (ps != null) {
-              if (ps.yellowCards >= 5) {
-                ps.yellowCards = 0;
-                ps.suspensionMatches += 1;
-                news.add(state.addNews(
-                  category: 'squad',
-                  title: 'Дисквалификация: ${event.playerName ?? 'игрок'}',
-                  body: 'Пять жёлтых карточек — пропуск следующего матча.',
-                  date: date,
-                ));
-              }
-            }
-            break;
-          case MatchEventType.redCard:
-            if (ps != null) {
-              ps.suspensionMatches += 2;
-              ps.addMorale(-5);
-              news.add(state.addNews(
-                category: 'squad',
-                title: 'Красная карточка: ${event.playerName ?? 'игрок'}',
-                body: 'Игрок дисквалифицирован на 2 матча.',
-                date: date,
-              ));
-            }
-            break;
-          case MatchEventType.injury:
-            if (ps != null) {
-              final weeks = event.weeks ?? 1;
-              ps.injuryWeeks = max(ps.injuryWeeks, weeks);
-              ps.addMorale(-4);
-              news.add(state.addNews(
-                category: 'injury',
-                title: 'Травма: ${event.playerName ?? 'игрок'}',
-                body: 'Игрок выбыл на $weeks нед.',
-                date: date,
-              ));
-            }
-            break;
-          case MatchEventType.substitution:
-            final inId = event.playerInId;
-            if (inId != null) {
-              final inPs = state.players[inId];
-              if (inPs != null) {
-                inPs.addFitness(-(3 + rng.nextInt(4)).toDouble());
-                inPs.addMorale(0.5);
-                inPs.addForm(0.02);
-              }
-            }
-            break;
-          default:
-            break;
-        }
-      }
-      final assistId = event.assistPlayerId;
-      if (assistId != null) {
-        final assistPs = state.players[assistId];
-        if (assistPs != null) {
-          assistPs.addMorale(1);
-          assistPs.addForm(0.04);
-        }
-      }
-    }
 
     // Обещания по игровому времени: три матча вне старта при доступности — мораль падает.
     for (final entry in state.players.entries) {

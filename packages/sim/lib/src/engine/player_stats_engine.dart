@@ -5,34 +5,60 @@ import '../models/career_state.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
 
-/// Учёт статистики всех игроков (обеих команд) по итогам каждого матча:
-/// выходы, старты, минуты, голы, ассисты, карточки и оценочный рейтинг.
+/// Послематчевые последствия для игроков обеих команд (пользователя и ИИ):
+/// статистика (выходы, старты, минуты, голы, ассисты, карточки, рейтинг),
+/// усталость, травмы, дисквалификации, мораль и форма.
 class PlayerStatsEngine {
   const PlayerStatsEngine._();
 
-  static void applyMatch(GameData data, CareerState state, MatchReport report) {
+  static void applyMatch(
+    GameData data,
+    CareerState state,
+    MatchReport report, {
+    List<NewsItem>? news,
+    DateTime? date,
+  }) {
     final homeState = state.clubState(report.homeClubId);
     if (homeState != null) homeState.matchesPlayed += 1;
     final awayState = state.clubState(report.awayClubId);
     if (awayState != null) awayState.matchesPlayed += 1;
 
+    // Дисквалифицированные до этого матча игроки пропускают его и сокращают
+    // срок на один матч. Удаления и горчичники этого матча — уже после снимка.
+    final suspendedBefore = <String, List<String>>{};
+    for (final entry in state.players.entries) {
+      final ps = entry.value;
+      if (ps.clubId != null && ps.suspensionMatches > 0) {
+        suspendedBefore.putIfAbsent(ps.clubId!, () => <String>[]).add(entry.key);
+      }
+    }
+
+    final rng = Random(stableHash('match_effects|${report.fixtureId}|${state.season}'));
     _applyTeam(
       data: data,
       state: state,
       report: report,
+      rng: rng,
+      news: news,
+      date: date,
       clubId: report.homeClubId,
       lineup: report.homeLineup,
       goalsFor: report.homeScore,
       goalsAgainst: report.awayScore,
+      suspendedBefore: suspendedBefore[report.homeClubId] ?? const <String>[],
     );
     _applyTeam(
       data: data,
       state: state,
       report: report,
+      rng: rng,
+      news: news,
+      date: date,
       clubId: report.awayClubId,
       lineup: report.awayLineup,
       goalsFor: report.awayScore,
       goalsAgainst: report.homeScore,
+      suspendedBefore: suspendedBefore[report.awayClubId] ?? const <String>[],
     );
   }
 
@@ -40,16 +66,19 @@ class PlayerStatsEngine {
     required GameData data,
     required CareerState state,
     required MatchReport report,
+    required Random rng,
+    required List<NewsItem>? news,
+    required DateTime? date,
     required String clubId,
     required List<String> lineup,
     required int goalsFor,
     required int goalsAgainst,
+    required List<String> suspendedBefore,
   }) {
     final goals = <String, int>{};
     final assists = <String, int>{};
     final yellow = <String, int>{};
     final red = <String, int>{};
-
     for (final event in report.events) {
       if (event.clubId != clubId) continue;
       if (event.type == MatchEventType.goal) {
@@ -99,42 +128,122 @@ class PlayerStatsEngine {
       ...yellow.keys,
       ...red.keys,
     };
-    for (final playerId in participants) {
-      final ps = state.players[playerId];
-      if (ps == null) continue;
-      final played = appeared.contains(playerId);
-      final mins = (minutes[playerId] ?? 0).clamp(0, 90);
-      if (played) {
-        ps.appearances += 1;
-        ps.starts += started.contains(playerId) ? 1 : 0;
-        ps.minutesPlayed += mins;
-      }
-      final g = goals[playerId] ?? 0;
-      final a = assists[playerId] ?? 0;
-      final y = yellow[playerId] ?? 0;
-      final r = red[playerId] ?? 0;
-      ps.goals += g;
-      ps.assists += a;
-      ps.yellowCards += y;
-      ps.redCards += r;
 
-      final rating = report.ratings[playerId] ??
+    final ratings = <String, double>{};
+    for (final playerId in participants) {
+      ratings[playerId] = report.ratings[playerId] ??
           _estimateRating(
             data: data,
             state: state,
             report: report,
             playerId: playerId,
             started: started.contains(playerId),
-            minutes: mins,
-            goals: g,
-            assists: a,
-            yellow: y,
-            red: r,
+            minutes: (minutes[playerId] ?? 0).clamp(0, 90),
+            goals: goals[playerId] ?? 0,
+            assists: assists[playerId] ?? 0,
+            yellow: yellow[playerId] ?? 0,
+            red: red[playerId] ?? 0,
             goalsFor: goalsFor,
             goalsAgainst: goalsAgainst,
           );
+    }
+
+    final isUserClub = clubId == state.clubId;
+    final resultBonus = goalsFor > goalsAgainst ? 3.0 : (goalsFor == goalsAgainst ? 0.0 : -3.0);
+    for (final playerId in participants) {
+      final ps = state.players[playerId];
+      if (ps == null) continue;
+      final rating = ratings[playerId]!;
+      final played = appeared.contains(playerId);
+      if (played) {
+        final mins = (minutes[playerId] ?? 0).clamp(0, 90);
+        ps.appearances += 1;
+        ps.starts += started.contains(playerId) ? 1 : 0;
+        ps.minutesPlayed += mins;
+        // Усталость: тем больше, чем больше минут сыграно.
+        final drain = 2.0 + mins * (0.14 + rng.nextDouble() * 0.06);
+        ps.addFitness(-drain);
+        ps.addMorale(resultBonus + (rating - 6.5) * 1.5);
+        ps.addForm((rating - 6.5) / 10 + (goalsFor > goalsAgainst ? 0.05 : (goalsFor < goalsAgainst ? -0.05 : 0.0)));
+      }
       ps.ratingSum += rating;
       ps.ratingCount += 1;
+    }
+
+    for (final event in report.events) {
+      if (event.clubId != clubId) continue;
+      final pid = event.playerId;
+      if (pid != null) {
+        final ps = state.players[pid];
+        if (ps != null) {
+          switch (event.type) {
+            case MatchEventType.goal:
+              ps.goals += 1;
+              ps.addMorale(2);
+              ps.addForm(0.08);
+              break;
+            case MatchEventType.yellowCard:
+              ps.yellowCards += 1;
+              while (ps.yellowCards >= 5) {
+                ps.yellowCards -= 5;
+                ps.suspensionMatches += 1;
+                if (isUserClub && news != null) {
+                  news.add(state.addNews(
+                    category: 'squad',
+                    title: 'Дисквалификация: ${event.playerName ?? 'игрок'}',
+                    body: 'Пять жёлтых карточек — пропуск следующего матча.',
+                    date: date,
+                  ));
+                }
+              }
+              break;
+            case MatchEventType.redCard:
+              ps.redCards += 1;
+              ps.suspensionMatches += 2;
+              ps.addMorale(-5);
+              if (isUserClub && news != null) {
+                news.add(state.addNews(
+                  category: 'squad',
+                  title: 'Красная карточка: ${event.playerName ?? 'игрок'}',
+                  body: 'Игрок дисквалифицирован на 2 матча.',
+                  date: date,
+                ));
+              }
+              break;
+            case MatchEventType.injury:
+              final weeks = event.weeks ?? 1;
+              ps.injuryWeeks = max(ps.injuryWeeks, weeks);
+              ps.addMorale(-4);
+              if (isUserClub && news != null) {
+                news.add(state.addNews(
+                  category: 'injury',
+                  title: 'Травма: ${event.playerName ?? 'игрок'}',
+                  body: 'Игрок выбыл на $weeks нед.',
+                  date: date,
+                ));
+              }
+              break;
+            default:
+              break;
+          }
+        }
+      }
+      if (event.type == MatchEventType.goal) {
+        final assistId = event.assistPlayerId;
+        if (assistId != null) {
+          final assistPs = state.players[assistId];
+          if (assistPs != null) {
+            assistPs.assists += 1;
+            assistPs.addMorale(1);
+            assistPs.addForm(0.04);
+          }
+        }
+      }
+    }
+
+    for (final playerId in suspendedBefore) {
+      final ps = state.players[playerId];
+      if (ps != null && ps.suspensionMatches > 0) ps.suspensionMatches -= 1;
     }
   }
 
