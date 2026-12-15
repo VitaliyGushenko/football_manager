@@ -107,51 +107,70 @@ void main() {
     await tester.tap(preTalkOption.first);
     await tester.pumpAndSettle();
 
-    // Живой текстовый матч: таймер доводит первый тайм до перерыва.
+    // Живой 2D-матч: появляется поле, комментарий и управление.
     expect(find.textContaining('КОММЕНТАРИЙ'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 10));
+    expect(find.text('Тактика'), findsOneWidget);
+    expect(find.text('Пропустить тайм'), findsOneWidget);
+
+    // Пропускаем первый тайм: матч встаёт на перерыв.
+    await tester.tap(find.text('Пропустить тайм'));
+    await tester.pump();
     await tester.pumpAndSettle();
     expect(find.text('ПЕРЕРЫВ'), findsOneWidget);
     expect(find.text('Начать второй тайм'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // В перерыве меняем ментальность и делаем замену.
-    await tester.ensureVisible(find.text('Атакующая'));
+    // В перерыве меняем ментальность через диалог тактики.
+    await tester.tap(find.text('Тактика'));
     await tester.pumpAndSettle();
+    expect(find.text('Тактика на матч'), findsOneWidget);
     await tester.tap(find.text('Атакующая'));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('apply-tactics')));
+    await tester.pumpAndSettle();
+
+    // Делаем замену через диалог замены.
+    await tester.tap(find.text('Замена'));
     await tester.pumpAndSettle();
     final outChip = find.byWidgetPredicate(
       (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('half-out-'),
     );
     expect(outChip, findsWidgets);
-    await tester.ensureVisible(outChip.first);
-    await tester.pumpAndSettle();
     await tester.tap(outChip.first);
-    await tester.pumpAndSettle();
+    await tester.pump();
     final inChip = find.byWidgetPredicate(
       (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('half-in-'),
     );
     expect(inChip, findsWidgets);
-    await tester.ensureVisible(inChip.first);
-    await tester.pumpAndSettle();
     await tester.tap(inChip.first);
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('confirm-substitution')));
     await tester.pumpAndSettle();
-    expect(find.text('ЗАМЕНЫ · ОСТАЛОСЬ 4'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Начать второй тайм'));
+    // Второй тайм начинается, затем проматываем его до финального свистка.
+    await tester.tap(find.byKey(const ValueKey('start-second-half')));
     await tester.pump();
-    await tester.pump(const Duration(seconds: 10));
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.tap(find.text('Пропустить тайм'));
+    await tester.pump();
     await tester.pumpAndSettle();
-    expect(find.text('Матч завершён'), findsOneWidget);
+    expect(find.text('Матч завершён'), findsWidgets);
     expect(find.text('Продолжить'), findsOneWidget);
-    await tester.tap(find.text('Продолжить'));
+    await tester.tap(find.byKey(const ValueKey('live-continue')));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Матч завершён'), findsWidgets);
     expect(find.text('СОБЫТИЯ'), findsOneWidget);
     expect(find.text('СТАТИСТИКА'), findsOneWidget);
     expect(find.text('Продолжить'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Вкладка «Разбор матча» показывает таймлайн изменений и выводы.
+    await tester.tap(find.byKey(const ValueKey('report-tab-review')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('РАЗБОР МАТЧА'), findsOneWidget);
+    expect(find.textContaining('ВЫВОДЫ'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('Продолжить'));

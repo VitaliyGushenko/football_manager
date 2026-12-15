@@ -17,7 +17,7 @@ Future<void> showMatchReportDialog(
   );
 }
 
-class _MatchReportDialog extends StatelessWidget {
+class _MatchReportDialog extends StatefulWidget {
   const _MatchReportDialog({required this.data, required this.report, required this.userClubId});
 
   final GameData data;
@@ -25,10 +25,21 @@ class _MatchReportDialog extends StatelessWidget {
   final String userClubId;
 
   @override
+  State<_MatchReportDialog> createState() => _MatchReportDialogState();
+}
+
+class _MatchReportDialogState extends State<_MatchReportDialog> {
+  int _tab = 0; // 0 — отчёт, 1 — разбор матча
+
+  @override
   Widget build(BuildContext context) {
+    final data = widget.data;
+    final report = widget.report;
+    final userClubId = widget.userClubId;
     final home = data.clubById(report.homeClubId);
     final away = data.clubById(report.awayClubId);
     final stats = report.stats;
+    final review = report.review;
     final userIsHome = report.homeClubId == userClubId;
     final userLineup = userIsHome ? report.homeLineup : report.awayLineup;
     final rated = userLineup
@@ -118,9 +129,22 @@ class _MatchReportDialog extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
               ),
-              const SizedBox(height: 8),
+              if (review != null) ...[
+                const SizedBox(height: 5),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _reportTab('Отчёт', 0, const ValueKey('report-tab-main')),
+                    const SizedBox(width: 6),
+                    _reportTab('Разбор матча', 1, const ValueKey('report-tab-review')),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 6),
               Expanded(
-                child: Row(
+                child: review != null && _tab == 1
+                    ? _buildReviewBody(review)
+                    : Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Expanded(
@@ -192,6 +216,203 @@ class _MatchReportDialog extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _reportTab(String label, int index, Key key) {
+    final selected = _tab == index;
+    return InkWell(
+      key: key,
+      onTap: () => setState(() => _tab = index),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 24,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: selected ? AppColors.accent.withValues(alpha: 0.6) : AppColors.border),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 9.8,
+            fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
+            color: selected ? AppColors.accent : AppColors.textMuted,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReviewBody(MatchReview review) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          flex: 5,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionTitle('Разбор матча', icon: Icons.insights_rounded),
+              const SizedBox(height: 3),
+              Expanded(
+                child: review.timeline.isEmpty
+                    ? const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(10),
+                          child: Text(
+                            'Тактических изменений и вердиктов помощника не было — матч прошёл по исходному плану.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
+                          ),
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: EdgeInsets.zero,
+                        itemCount: review.timeline.length,
+                        itemBuilder: (context, index) => _ReviewRow(entry: review.timeline[index]),
+                      ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          flex: 4,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionTitle('Выводы', icon: Icons.fact_check_outlined),
+              const SizedBox(height: 3),
+              Expanded(
+                child: ListView.builder(
+                  padding: EdgeInsets.zero,
+                  itemCount: review.findings.length,
+                  itemBuilder: (context, index) => Container(
+                    margin: const EdgeInsets.only(bottom: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceHigh,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Text(
+                      review.findings[index],
+                      style: const TextStyle(fontSize: 9.8, height: 1.28, color: AppColors.text),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ReviewRow extends StatelessWidget {
+  const _ReviewRow({required this.entry});
+
+  final ReviewTimelineEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    late final IconData icon;
+    late final Color color;
+    switch (entry.kind) {
+      case ReviewEntryKind.change:
+        icon = Icons.tune_rounded;
+        color = AppColors.accent;
+        break;
+      case ReviewEntryKind.assistantAction:
+        icon = Icons.auto_awesome_rounded;
+        color = AppColors.teal;
+        break;
+      case ReviewEntryKind.opponentChange:
+        icon = Icons.swap_horiz_rounded;
+        color = AppColors.warning;
+        break;
+      case ReviewEntryKind.verdict:
+        switch (entry.verdict) {
+          case AssistantVerdict.worked:
+            icon = Icons.check_circle_rounded;
+            color = AppColors.accent;
+            break;
+          case AssistantVerdict.partial:
+            icon = Icons.timelapse_rounded;
+            color = AppColors.warning;
+            break;
+          case AssistantVerdict.noEffect:
+            icon = Icons.cancel_rounded;
+            color = AppColors.warning;
+            break;
+          case AssistantVerdict.worse:
+            icon = Icons.trending_down_rounded;
+            color = AppColors.danger;
+            break;
+          case AssistantVerdict.reset:
+          case null:
+            icon = Icons.restart_alt_rounded;
+            color = AppColors.textMuted;
+            break;
+        }
+        break;
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.fromLTRB(6, 4, 7, 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.24)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 28,
+            child: Text(
+              '${entry.minute}\'',
+              style: const TextStyle(fontSize: 8.6, fontWeight: FontWeight.w800, color: AppColors.textMuted, height: 1.3),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(icon, size: 12, color: color),
+          ),
+          const SizedBox(width: 5),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  entry.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 9.8,
+                    fontWeight: FontWeight.w800,
+                    color: color == AppColors.textMuted ? AppColors.text : color,
+                    height: 1.15,
+                  ),
+                ),
+                if (entry.detail != null && entry.detail!.isNotEmpty) ...[
+                  const SizedBox(height: 1),
+                  Text(
+                    entry.detail!,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 8.8, color: AppColors.textMuted, height: 1.2),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

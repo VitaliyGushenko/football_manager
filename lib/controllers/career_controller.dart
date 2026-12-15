@@ -110,8 +110,10 @@ class CareerController extends ChangeNotifier {
     }
   }
 
-  /// Применяет результат живого матча, тактические изменения из перерыва и завершает день.
-  Future<MatchReport?> completeLiveMatch(MatchReport report, {HalfTimeChanges? halfTime}) async {
+  /// Применяет результат живого матча и завершает день.
+  ///
+  /// [savePlan] — итоговая тактика матча, если игрок выбрал «Сделать основной».
+  Future<MatchReport?> completeLiveMatch(MatchReport report, {TacticalPlan? savePlan}) async {
     if (_busy) return null;
     _setBusy(true);
     try {
@@ -120,12 +122,8 @@ class CareerController extends ChangeNotifier {
         _error = 'Матч уже завершён или не найден.';
         return null;
       }
-      if (halfTime != null && halfTime.hasTacticalChanges) {
-        if (halfTime.mentality != null) _state.mentality = halfTime.mentality!;
-        if (halfTime.pressing != null) _state.pressing = halfTime.pressing!.clamp(0, 2);
-        if (halfTime.tempo != null) _state.tempo = halfTime.tempo!.clamp(0, 2);
-        if (halfTime.width != null) _state.width = halfTime.width!.clamp(0, 2);
-        if (halfTime.passingStyle != null) _state.passingStyle = halfTime.passingStyle!.clamp(0, 2);
+      if (savePlan != null) {
+        _state.applyTacticalPlan(savePlan);
       }
       _lastMatchReport = applied;
       _error = null;

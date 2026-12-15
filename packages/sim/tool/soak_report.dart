@@ -140,7 +140,7 @@ void main(List<String> args) {
       final cs = state.clubState(clubId)!;
       final avgAttr = attrCount == 0 ? 0 : attrSum / attrCount;
       print(
-        '  ${state.season}: ${position}-е (цель <=${state.objectiveTarget}, ${position <= state.objectiveTarget ? "выполнена" : "нет"}), '
+        '  ${state.season}: $position-е (цель <=${state.objectiveTarget}, ${position <= state.objectiveTarget ? "выполнена" : "нет"}), '
         'доверие ${state.boardConfidence}%, чемпион $champion ($championPts очк), '
         'состав ${_roster(data, state, clubId).length}, '
         'топ-11 ${_top11Avg(data, state, clubId).toStringAsFixed(1)}, возраст ${(ageSum / players).toStringAsFixed(1)}, '

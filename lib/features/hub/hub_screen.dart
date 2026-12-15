@@ -9,9 +9,10 @@ import '../common/format.dart';
 import '../common/widgets.dart';
 import '../cup/cup_screen.dart';
 import '../finance/finance_screen.dart';
-import '../match/live_match_dialog.dart';
+import '../match/live_match_screen.dart';
 import '../match/match_report_dialog.dart';
 import '../match/team_talk_dialog.dart';
+import '../pre_match/pre_match_analysis_screen.dart';
 import '../press/press_dialog.dart';
 import '../saves/save_slots_screen.dart';
 import '../squad/squad_screen.dart';
@@ -44,6 +45,10 @@ class HubScreen extends StatefulWidget {
 
 class _HubScreenState extends State<HubScreen> {
   late final CareerController _controller;
+
+  /// План на ближайший матч, изменённый в предматчевом анализе, но ещё не
+  /// сохранённый как основная тактика. Сбрасывается после матча или смены тактики.
+  TacticalPlan? _matchPlanOverride;
 
   @override
   void initState() {
@@ -122,19 +127,27 @@ class _HubScreenState extends State<HubScreen> {
       _snack('Матчей у клуба больше нет.');
       return;
     }
-    final outcome = await showLiveMatchDialog(
+    // Убираем всплывающие сообщения хаба, чтобы они не перекрывали поле и
+    // кнопки управления в новом матче.
+    ScaffoldMessenger.of(context).clearSnackBars();
+    final outcome = await showLiveMatchScreen(
       context,
       data: widget.data,
       career: _controller.state,
       fixture: fixture,
+      userPlan: _matchPlanOverride,
     );
     if (!mounted || outcome == null) return;
-    final report = await _controller.completeLiveMatch(outcome.report, halfTime: outcome.halfTime);
+    final report = await _controller.completeLiveMatch(
+      outcome.report,
+      savePlan: outcome.saveTactics ? outcome.finalPlan : null,
+    );
     if (!mounted) return;
     if (report == null) {
       _showError();
       return;
     }
+    _matchPlanOverride = null;
     await _showReport(report);
     if (!mounted) return;
     final postTalk = TeamTalkEngine.postMatch(widget.data, _controller.state, report);
@@ -247,8 +260,29 @@ class _HubScreenState extends State<HubScreen> {
     );
     if (!mounted) return;
     if (changed == true) {
+      _matchPlanOverride = null;
       await _controller.commitExternalChange();
       if (mounted) _snack('Тактика сохранена');
+    }
+  }
+
+  Future<void> _openPreMatchAnalysis() async {
+    final next = _controller.nextFixture;
+    if (next == null) return;
+    final result = await showPreMatchAnalysisScreen(
+      context,
+      data: widget.data,
+      career: _controller.state,
+      fixture: next,
+    );
+    if (!mounted || result == null) return;
+    if (result.matchPlan != null) {
+      _matchPlanOverride = result.matchPlan;
+      if (mounted) setState(() {});
+    }
+    if (result.careerChanged) {
+      await _controller.commitExternalChange();
+      if (mounted) setState(() {});
     }
   }
 
@@ -952,6 +986,12 @@ class _HubScreenState extends State<HubScreen> {
                     icon: const Icon(Icons.skip_next_rounded, size: 16),
                     label: const Text('+1 день'),
                   ),
+                  OutlinedButton.icon(
+                    key: const ValueKey('open-prematch-analysis'),
+                    onPressed: _controller.busy ? null : _openPreMatchAnalysis,
+                    icon: const Icon(Icons.insights_rounded, size: 16),
+                    label: const Text('Анализ соперника'),
+                  ),
                 ],
                 if (!seasonFinished && next == null)
                   FilledButton.icon(
@@ -973,6 +1013,13 @@ class _HubScreenState extends State<HubScreen> {
                   ),
               ],
             ),
+            if (_matchPlanOverride != null) ...[
+              const SizedBox(height: 6),
+              const Text(
+                'План на ближайший матч изменён в анализе — он применится при старте матча.',
+                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.accent),
+              ),
+            ],
             const SizedBox(height: 8),
             Text(
               '${league?.shortName ?? ''}: сыграно $played из ${fixtures.length} матчей',

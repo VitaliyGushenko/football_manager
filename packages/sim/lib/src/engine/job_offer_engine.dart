@@ -69,7 +69,7 @@ class JobOfferEngine {
     for (var i = 0; i < picked.length; i++) {
       final club = picked[i];
       offers.add(JobOffer(
-        id: 'job:${seasonCode}:${club.id}:$i',
+        id: 'job:$seasonCode:${club.id}:$i',
         clubId: club.id,
         season: state.season,
         message: afterDismissal

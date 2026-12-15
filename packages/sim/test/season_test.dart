@@ -207,9 +207,15 @@ void main() {
     expect(returned.loanParentClubId, isNull);
     expect(returned.loanEndDate, isNull);
 
-    // Истёкший контракт пользователя стал свободным агентом.
-    expect(state.players[expiring.id]!.clubId, isNull);
-    expect(state.players[expiring.id]!.squadNumber, isNull);
+    // Истёкший контракт пользователя не продлён «Арсеналом»: игрок либо остался
+    // свободным агентом, либо сразу подписан другим клубом (ИИ добирает заявку).
+    final expiredPs = state.players[expiring.id]!;
+    expect(expiredPs.clubId, isNot(arsenalId));
+    if (expiredPs.clubId == null) {
+      expect(expiredPs.squadNumber, isNull);
+    } else {
+      expect(expiredPs.squadNumber, isNotNull);
+    }
 
     // Взросление и прогресс.
     expect(data.playerById(mbappeId)!.age, mbappeAgeBefore + 1);

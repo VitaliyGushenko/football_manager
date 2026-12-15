@@ -103,59 +103,74 @@ void main() {
         careerSeed: 1,
       );
 
-  test('живой матч: первый тайм, замены и тактика в перерыве, второй тайм и отчёт', () {
+  test('живой матч: первый тайм, замены и тактика по ходу, второй тайм и отчёт', () {
     final data = baseData.cloneForCareer();
     final state = newCareer(data);
     final fixture = data.fixturesOfClub(arsenalId).firstWhere((f) => f.leagueId == premierId);
 
-    final match = LiveMatch(data: data, state: state, fixture: fixture);
-    expect(match.firstHalfPlayed, isFalse);
-    match.playFirstHalf();
-    expect(match.firstHalfPlayed, isTrue);
-    expect(match.finished, isFalse);
-    expect(match.report, isNull);
+    final session = MatchSession(data: data, state: state, fixture: fixture);
+    expect(session.phase, MatchPhase.firstHalf);
+    expect(session.report, isNull);
 
-    final halfEvents = match.events;
+    final firstBeats = <MatchBeat>[];
+    while (session.phase != MatchPhase.halfTime) {
+      firstBeats.add(session.nextBeat());
+    }
+    expect(firstBeats.last.kind, BeatKind.halftime);
+    expect(session.phase, MatchPhase.halfTime);
+    expect(session.report, isNull);
+    expect(firstBeats.every((b) => b.kind == BeatKind.halftime || b.endSecond <= firstBeats.last.startSecond), isTrue);
+
+    final halfEvents = session.reportEvents;
     expect(halfEvents, isNotEmpty);
-    expect(halfEvents.last.type, MatchEventType.halftime);
     expect(halfEvents.every((e) => e.minute <= 45), isTrue);
-    final firstHalfGoals = halfEvents.where((e) => e.type == MatchEventType.goal).length;
-    expect(firstHalfGoals, match.homeScore + match.awayScore);
+    final firstHalfGoals = firstBeats.expand((b) => b.events).where((e) => e.type == BeatEventType.goal).length;
+    expect(firstHalfGoals, session.homeScore + session.awayScore);
 
-    final onPitch = match.userOnPitch;
+    final snapshot = session.snapshot;
+    final onPitch = session.userIsHome ? snapshot.homePlayers : snapshot.awayPlayers;
+    final bench = session.userIsHome ? snapshot.homeBench : snapshot.awayBench;
     expect(onPitch.length, inInclusiveRange(10, 11));
-    final outPlayer = onPitch.firstWhere((p) => p.positionGroup != 'GK');
-    final bench = match.userBenchAvailable;
+    final outPlayer = onPitch.firstWhere((p) => p.slot != 'GK');
     expect(bench, isNotEmpty);
     final inPlayer = bench.first;
-    final subsBefore = match.userSubsMade;
+    final subsBefore = snapshot.userSubsRemaining;
 
     // Неверная замена (игрок не на поле) игнорируется.
-    match.applyHalfTimeChanges(HalfTimeChanges(
-      substitutions: [PlayerSwap(outPlayerId: inPlayer.id, inPlayerId: outPlayer.id)],
-    ));
-    expect(match.userSubsMade, subsBefore);
+    session.queueOrders(CoachOrders(substitutions: [
+      MatchSubstitution(outPlayerId: inPlayer.playerId, inPlayerId: outPlayer.playerId),
+    ]));
+    final secondHalfFirst = session.nextBeat();
+    expect(secondHalfFirst.events, isNotEmpty);
+    expect(session.snapshot.userSubsRemaining, subsBefore);
 
-    match.applyHalfTimeChanges(HalfTimeChanges(
+    // Верная замена и смена установок по ходу второго тайма.
+    session.queueOrders(CoachOrders(
       mentality: 'attacking',
       pressing: 2,
       tempo: 2,
-      substitutions: [PlayerSwap(outPlayerId: outPlayer.id, inPlayerId: inPlayer.id)],
+      substitutions: [MatchSubstitution(outPlayerId: outPlayer.playerId, inPlayerId: inPlayer.playerId)],
     ));
-    expect(match.userSubsMade, subsBefore + 1);
-    expect(match.userOnPitch.any((p) => p.id == inPlayer.id), isTrue);
-    expect(match.userOnPitch.any((p) => p.id == outPlayer.id), isFalse);
+    final changedBeat = session.nextBeat();
+    final after = session.snapshot;
+    expect(after.userSubsRemaining, subsBefore - 1);
+    final afterPlayers = session.userIsHome ? after.homePlayers : after.awayPlayers;
+    expect(afterPlayers.any((p) => p.playerId == inPlayer.playerId), isTrue);
+    expect(afterPlayers.any((p) => p.playerId == outPlayer.playerId), isFalse);
     expect(
-      match.events.where((e) => e.type == MatchEventType.substitution && e.playerInId == inPlayer.id),
+      changedBeat.events.where((e) => e.type == BeatEventType.substitution && e.playerInId == inPlayer.playerId),
       isNotEmpty,
     );
-    expect(match.halfTimeChanges?.mentality, 'attacking');
+    expect(after.userMentality, 'attacking');
+    expect(after.userPressing, 2);
+    expect(after.userTempo, 2);
 
-    final report = match.playSecondHalf();
-    expect(match.finished, isTrue);
-    expect(match.report, same(report));
-    expect(report.homeScore, match.homeScore);
-    expect(report.awayScore, match.awayScore);
+    while (session.phase != MatchPhase.finished) {
+      session.nextBeat();
+    }
+    final report = session.report!;
+    expect(report.homeScore, session.homeScore);
+    expect(report.awayScore, session.awayScore);
     expect(report.events.last.type, MatchEventType.fulltime);
     expect(report.events.where((e) => e.type == MatchEventType.goal).length, report.homeScore + report.awayScore);
     expect(report.events.where((e) => e.type == MatchEventType.halftime).length, 1);
@@ -168,10 +183,11 @@ void main() {
     expect(report.homeLineup, hasLength(11));
     expect(report.awayLineup, hasLength(11));
     expect(report.stats.homePossession + report.stats.awayPossession, 100);
+    expect(report.review, isNotNull);
 
     // Детерминированность: два одинаковых живых матча без вмешательства совпадают.
-    final a = LiveMatch(data: data, state: state, fixture: fixture).skipToEnd();
-    final b = LiveMatch(data: data, state: state, fixture: fixture).skipToEnd();
+    final a = MatchSession(data: data, state: state, fixture: fixture).simulateToEnd();
+    final b = MatchSession(data: data, state: state, fixture: fixture).simulateToEnd();
     expect(a.homeScore, b.homeScore);
     expect(a.awayScore, b.awayScore);
     expect(a.events.length, b.events.length);
@@ -197,7 +213,7 @@ void main() {
     expect(isoDate(state.date), fixture.date);
 
     final before = LeagueTable.compute(data, state, premierId).firstWhere((r) => r.clubId == arsenalId).played;
-    final report = LiveMatch(data: data, state: state, fixture: fixture).skipToEnd();
+    final report = MatchSession(data: data, state: state, fixture: fixture).simulateToEnd();
     expect(report.fixtureId, fixture.id);
     final completed = CareerEngine.completePendingUserMatch(data, state, report);
     expect(completed, same(report));

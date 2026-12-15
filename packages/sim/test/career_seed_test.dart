@@ -94,7 +94,7 @@ void main() {
       final data = baseData.cloneForCareer();
       final state = newCareer(data, careerSeed: seed);
       final fixture = data.fixturesOfClub(arsenalId).firstWhere((f) => f.leagueId == premierId);
-      final report = LiveMatch(data: data, state: state, fixture: fixture).skipToEnd();
+      final report = MatchSession(data: data, state: state, fixture: fixture).simulateToEnd();
       signatures.add(_reportSignature(report));
     }
     expect(signatures.length, greaterThanOrEqualTo(5));

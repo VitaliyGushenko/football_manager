@@ -1,13 +1,15 @@
 import 'dart:math';
 
 import '../models/career_state.dart';
-import '../models/club.dart';
 import '../models/fixture.dart';
+import '../models/formations.dart';
 import '../models/game_data.dart';
+import '../analysis/match_review.dart';
 import '../models/hash.dart';
 import '../models/player.dart';
-
-part 'live_match.dart';
+import '../tactics/opponent_plan.dart';
+import '../tactics/tactical_model.dart';
+import '../tactics/tactical_resolver.dart';
 
 enum MatchEventType { goal, yellowCard, redCard, injury, substitution, halftime, fulltime }
 
@@ -98,6 +100,7 @@ class MatchReport {
     required this.motmPlayerId,
     required this.motmPlayerName,
     required this.detailed,
+    this.review,
   });
 
   final String fixtureId;
@@ -115,6 +118,9 @@ class MatchReport {
   final String? motmPlayerId;
   final String? motmPlayerName;
   final bool detailed;
+
+  /// Послематчевый разбор для живых матчей (таймлайн изменений и вердиктов).
+  final MatchReview? review;
 }
 
 class _LineupPlayer {
@@ -131,22 +137,6 @@ class _Lineup {
 
   List<_LineupPlayer> byRole(String role) =>
       players.where((item) => item.role == role).toList(growable: false);
-}
-
-class _TeamStrength {
-  const _TeamStrength({
-    required this.attack,
-    required this.midfield,
-    required this.defense,
-    required this.goalkeeper,
-    required this.overall,
-  });
-
-  final double attack;
-  final double midfield;
-  final double defense;
-  final double goalkeeper;
-  final double overall;
 }
 
 class MatchEngine {
@@ -167,30 +157,40 @@ class MatchEngine {
     final rng = Random(stableHash('${fixture.id}|${state.season}|${state.careerSeed}'));
     final homeIsUser = homeClub.id == state.clubId;
     final awayIsUser = awayClub.id == state.clubId;
-    final homeFormation = homeIsUser ? state.formation : homeClub.preferredFormation;
-    final awayFormation = awayIsUser ? state.formation : awayClub.preferredFormation;
-    final homeLineup = _pickLineup(data, state, homeClub.id, homeFormation, useUserSelection: homeIsUser);
-    final awayLineup = _pickLineup(data, state, awayClub.id, awayFormation, useUserSelection: awayIsUser);
-    final homeBench = _pickBench(
-      data,
-      state,
-      homeClub.id,
-      homeLineup.players.map((p) => p.player.id).toSet(),
+
+    // Фоновый движок использует ту же тактическую модель, что и живой матч:
+    // составы, роли, указания и установки влияют на ожидаемые голы и статистику.
+    final homeResolved = ResolvedTacticalPlan.resolve(
+      data: data,
+      state: state,
+      clubId: homeClub.id,
+      plan: homeIsUser ? state.tacticalPlan : OpponentPlanBuilder.forClub(homeClub),
       useUserSelection: homeIsUser,
     );
-    final awayBench = _pickBench(
-      data,
-      state,
-      awayClub.id,
-      awayLineup.players.map((p) => p.player.id).toSet(),
+    final awayResolved = ResolvedTacticalPlan.resolve(
+      data: data,
+      state: state,
+      clubId: awayClub.id,
+      plan: awayIsUser ? state.tacticalPlan : OpponentPlanBuilder.forClub(awayClub),
       useUserSelection: awayIsUser,
     );
-    final homeStrength = _teamStrength(homeLineup, state, applyTactics: homeIsUser);
-    final awayStrength = _teamStrength(awayLineup, state, applyTactics: awayIsUser);
+    final expected = TacticalModel.expected(home: homeResolved, away: awayResolved);
 
-    final diff = (homeStrength.overall + 1.6) - awayStrength.overall;
-    final homeLambda = (1.40 * exp(diff * 0.045)).clamp(0.35, 3.8).toDouble();
-    final awayLambda = (1.15 * exp(-diff * 0.045)).clamp(0.25, 3.2).toDouble();
+    _Lineup toLineup(ResolvedTacticalPlan plan) => _Lineup([
+          for (final slot in plan.slots) _LineupPlayer(slot.player, slotGroup(slot.slot)),
+        ]);
+
+    final homeLineup = toLineup(homeResolved);
+    final awayLineup = toLineup(awayResolved);
+    final homeBench = [
+      for (final p in homeResolved.bench) _LineupPlayer(p, p.positionGroup),
+    ];
+    final awayBench = [
+      for (final p in awayResolved.bench) _LineupPlayer(p, p.positionGroup),
+    ];
+
+    final homeLambda = expected.home.xg.clamp(0.12, 4.2).toDouble();
+    final awayLambda = expected.away.xg.clamp(0.12, 4.2).toDouble();
     final homeGoals = _poisson(rng, homeLambda);
     final awayGoals = _poisson(rng, awayLambda);
 
@@ -235,18 +235,10 @@ class MatchEngine {
       addGoal(awayLineup, awayClub.id, awayClub.name, 1 + rng.nextInt(90));
     }
 
-    int addCards(_Lineup lineup, String clubId, String clubName) {
-      final yellowDistribution = [0.12, 0.28, 0.28, 0.18, 0.09, 0.05];
-      final roll = rng.nextDouble();
-      var cumulative = 0.0;
-      var yellowCountForTeam = 0;
-      for (var i = 0; i < yellowDistribution.length; i++) {
-        cumulative += yellowDistribution[i];
-        if (roll <= cumulative) {
-          yellowCountForTeam = i;
-          break;
-        }
-      }
+    int addCards(_Lineup lineup, String clubId, String clubName, double expectedYellow) {
+      // Число жёлтых согласовано с тактической моделью: агрессивный прессинг и
+      // жёсткий отбор повышают ожидание, осторожный отбор — понижает.
+      final yellowCountForTeam = _poisson(rng, expectedYellow.clamp(0.15, 4.0)).clamp(0, 7);
       for (var i = 0; i < yellowCountForTeam; i++) {
         final picked = lineup.players[rng.nextInt(lineup.players.length)];
         yellowCount[picked.player.id] = (yellowCount[picked.player.id] ?? 0) + 1;
@@ -289,8 +281,8 @@ class MatchEngine {
       return injuryCount;
     }
 
-    final homeInjuries = addCards(homeLineup, homeClub.id, homeClub.name);
-    final awayInjuries = addCards(awayLineup, awayClub.id, awayClub.name);
+    final homeInjuries = addCards(homeLineup, homeClub.id, homeClub.name, expected.home.yellowCards);
+    final awayInjuries = addCards(awayLineup, awayClub.id, awayClub.name, expected.away.yellowCards);
 
     void addSubstitutions(_Lineup lineup, List<_LineupPlayer> bench, String clubId, String clubName) {
       final usedOut = <String>{};
@@ -379,11 +371,9 @@ class MatchEngine {
       text: "90' Матч завершён: ${homeClub.name} $homeGoals–$awayGoals ${awayClub.name}",
     ));
 
-    final stats = _buildStats(
+    final stats = _buildStatsFromExpected(
       rng: rng,
-      diff: diff,
-      homeLambda: homeLambda,
-      awayLambda: awayLambda,
+      expected: expected,
       homeGoals: homeGoals,
       awayGoals: awayGoals,
       homeRed: redCount.entries.where((e) => homeLineup.players.any((p) => p.player.id == e.key)).fold<int>(0, (sum, e) => sum + e.value),
@@ -452,11 +442,10 @@ class MatchEngine {
     );
   }
 
-  static MatchStats _buildStats({
+  /// Статистика фонового матча из ожидаемой картины общей тактической модели.
+  static MatchStats _buildStatsFromExpected({
     required Random rng,
-    required double diff,
-    required double homeLambda,
-    required double awayLambda,
+    required ExpectedMatch expected,
     required int homeGoals,
     required int awayGoals,
     required int homeYellow,
@@ -466,203 +455,51 @@ class MatchEngine {
     required int homeInjuries,
     required int awayInjuries,
   }) {
-    final possessionBase = 50 + 14 * _tanh(diff / 12) + (rng.nextInt(9) - 4);
-    final homePossession = possessionBase.round().clamp(32, 68);
+    final homePossession = (expected.home.possession * 100 + rng.nextInt(9) - 4).round().clamp(30, 70);
     final awayPossession = 100 - homePossession;
-    final homeShots = max(homeGoals, (homeLambda * 7.2 + 3 + rng.nextInt(5)).round());
-    final awayShots = max(awayGoals, (awayLambda * 7.2 + 3 + rng.nextInt(5)).round());
-    final homeShotsOnTarget = max(homeGoals, min(homeShots, homeGoals + 1 + rng.nextInt(4)));
-    final awayShotsOnTarget = max(awayGoals, min(awayShots, awayGoals + 1 + rng.nextInt(4)));
-    final homeXg = double.parse((homeLambda * (0.85 + rng.nextDouble() * 0.3)).toStringAsFixed(2));
-    final awayXg = double.parse((awayLambda * (0.85 + rng.nextDouble() * 0.3)).toStringAsFixed(2));
+
+    int sampleShots(double expectedShots, int goals) {
+      final noisy = expectedShots + rng.nextDouble() * 4.0 - 2.0;
+      return max(goals, max(1, noisy.round()));
+    }
+
+    int sampleOnTarget(double expectedOnTarget, int shots, int goals) {
+      final noisy = expectedOnTarget + rng.nextDouble() * 2.0 - 1.0;
+      return max(goals, min(shots, max(0, noisy.round())));
+    }
+
+    final homeShots = sampleShots(expected.home.shots, homeGoals);
+    final awayShots = sampleShots(expected.away.shots, awayGoals);
+    final homeOnTarget = sampleOnTarget(expected.home.shotsOnTarget, homeShots, homeGoals);
+    final awayOnTarget = sampleOnTarget(expected.away.shotsOnTarget, awayShots, awayGoals);
+
+    int sampleCount(double expectedCount, double spread, [int minValue = 0]) {
+      final value = (expectedCount + rng.nextDouble() * spread - spread / 2.0).round();
+      return max(minValue, value);
+    }
+
     return MatchStats(
       homePossession: homePossession,
       awayPossession: awayPossession,
       homeShots: homeShots,
       awayShots: awayShots,
-      homeShotsOnTarget: homeShotsOnTarget,
-      awayShotsOnTarget: awayShotsOnTarget,
-      homeCorners: 3 + rng.nextInt(7),
-      awayCorners: 2 + rng.nextInt(7),
-      homeFouls: 7 + rng.nextInt(9),
-      awayFouls: 8 + rng.nextInt(9),
+      homeShotsOnTarget: homeOnTarget,
+      awayShotsOnTarget: awayOnTarget,
+      homeCorners: sampleCount(expected.home.corners, 3.0),
+      awayCorners: sampleCount(expected.away.corners, 3.0),
+      homeFouls: sampleCount(expected.home.fouls, 5.0),
+      awayFouls: sampleCount(expected.away.fouls, 5.0),
       homeYellowCards: homeYellow,
       awayYellowCards: awayYellow,
       homeRedCards: homeRed,
       awayRedCards: awayRed,
       homeInjuries: homeInjuries,
       awayInjuries: awayInjuries,
-      homeXg: homeXg,
-      awayXg: awayXg,
+      homeXg: double.parse((expected.home.xg * (0.88 + rng.nextDouble() * 0.24)).toStringAsFixed(2)),
+      awayXg: double.parse((expected.away.xg * (0.88 + rng.nextDouble() * 0.24)).toStringAsFixed(2)),
     );
   }
 
-  static _Lineup _pickLineup(
-    GameData data,
-    CareerState state,
-    String clubId,
-    String formation, {
-    bool useUserSelection = false,
-  }) {
-    final roster = <Player>[];
-    final rosterById = <String, Player>{};
-    for (final entry in state.players.entries) {
-      if (entry.value.clubId != clubId) continue;
-      final player = data.playerById(entry.key);
-      if (player != null) {
-        roster.add(player);
-        rosterById[player.id] = player;
-      }
-    }
-
-    // Пользовательский состав используется, только если он валиден и все игроки доступны.
-    if (useUserSelection && state.lineup.length == 11 && state.lineup.toSet().length == 11) {
-      final selected = <_LineupPlayer>[];
-      var valid = true;
-      for (final id in state.lineup) {
-        final player = rosterById[id];
-        final ps = state.players[id];
-        if (player == null || ps == null || !ps.isAvailable) {
-          valid = false;
-          break;
-        }
-        selected.add(_LineupPlayer(player, player.positionGroup));
-      }
-      if (valid) return _Lineup(selected);
-    }
-
-    roster.sort((a, b) => b.overall.compareTo(a.overall));
-
-    final available = roster.where((p) => state.players[p.id]?.isAvailable ?? true).toList();
-    final pool = available.length >= 11 ? available : roster;
-    // Клубы ИИ выбирают состав с учётом свежести, формы и морали, а не только overall.
-    if (!useUserSelection) {
-      pool.sort((a, b) => _comparePlayers(a, b, state, byScore: true));
-    }
-    final counts = _formationCounts(formation);
-    final picked = <Player>[];
-    final pickedIds = <String>{};
-
-    void pickRole(String role, int count) {
-      final candidates = pool.where((p) => p.positionGroup == role && !pickedIds.contains(p.id)).toList()
-        ..sort((a, b) => _comparePlayers(a, b, state, byScore: !useUserSelection));
-      for (final player in candidates) {
-        if (picked.where((p) => p.positionGroup == role).length >= count) break;
-        picked.add(player);
-        pickedIds.add(player.id);
-      }
-    }
-
-    pickRole('GK', 1);
-    pickRole('DEF', counts['DEF']!);
-    pickRole('MID', counts['MID']!);
-    pickRole('FWD', counts['FWD']!);
-    for (final player in pool) {
-      if (picked.length >= 11) break;
-      if (pickedIds.add(player.id)) picked.add(player);
-    }
-    for (final player in roster) {
-      if (picked.length >= 11) break;
-      if (pickedIds.add(player.id)) picked.add(player);
-    }
-    final players = picked.take(11).map((p) => _LineupPlayer(p, p.positionGroup)).toList(growable: false);
-    return _Lineup(players);
-  }
-
-  static List<_LineupPlayer> _pickBench(
-    GameData data,
-    CareerState state,
-    String clubId,
-    Set<String> lineupIds, {
-    bool useUserSelection = false,
-  }) {
-    final rosterById = <String, Player>{};
-    for (final entry in state.players.entries) {
-      if (entry.value.clubId != clubId) continue;
-      final player = data.playerById(entry.key);
-      if (player != null) rosterById[player.id] = player;
-    }
-    final result = <_LineupPlayer>[];
-    final added = <String>{};
-
-    bool eligible(String id) {
-      final player = rosterById[id];
-      if (player == null || lineupIds.contains(id)) return false;
-      return state.players[id]?.isAvailable ?? true;
-    }
-
-    if (useUserSelection && state.bench.isNotEmpty) {
-      for (final id in state.bench) {
-        if (result.length >= 7) break;
-        if (!eligible(id) || added.contains(id)) continue;
-        final player = rosterById[id]!;
-        result.add(_LineupPlayer(player, player.positionGroup));
-        added.add(id);
-      }
-    }
-
-    final available = rosterById.values
-        .where((p) => !lineupIds.contains(p.id) && !added.contains(p.id) && (state.players[p.id]?.isAvailable ?? true))
-        .toList();
-    if (useUserSelection) {
-      available.sort((a, b) => b.overall.compareTo(a.overall));
-      for (final player in available) {
-        if (result.length >= 7) break;
-        result.add(_LineupPlayer(player, player.positionGroup));
-        added.add(player.id);
-      }
-      return result;
-    }
-
-    available.sort((a, b) => _comparePlayers(a, b, state, byScore: true));
-    // Запасной вратарь.
-    for (final player in available) {
-      if (result.length >= 7) break;
-      if (player.positionGroup == 'GK') {
-        result.add(_LineupPlayer(player, player.positionGroup));
-        added.add(player.id);
-        break;
-      }
-    }
-    // Сначала набираем скамейку по позициям (не более трёх в группе), затем — лучших по оценке.
-    for (var pass = 0; pass < 2; pass++) {
-      for (final player in available) {
-        if (result.length >= 7) break;
-        if (added.contains(player.id)) continue;
-        final group = player.positionGroup;
-        if (pass == 0 && group != 'GK' && result.where((item) => item.player.positionGroup == group).length >= 3) {
-          continue;
-        }
-        result.add(_LineupPlayer(player, group));
-        added.add(player.id);
-      }
-    }
-    return result;
-  }
-
-  /// Оценка игрока для выбора состава ИИ: overall с поправкой на свежесть, форму и мораль.
-  static double _aiSelectionScore(Player player, PlayerState? ps) {
-    var score = player.overall.toDouble();
-    if (ps != null) {
-      final fitness = ps.fitness;
-      if (fitness < 95) score -= (95 - fitness) * 0.55;
-      score += ps.form.clamp(-1.0, 1.0) * 1.5;
-      score += (ps.morale - 65).clamp(-35.0, 35.0) * 0.04;
-    }
-    return score;
-  }
-
-  static int _comparePlayers(Player a, Player b, CareerState state, {required bool byScore}) {
-    if (!byScore) return b.overall.compareTo(a.overall);
-    final scoreA = _aiSelectionScore(a, state.players[a.id]);
-    final scoreB = _aiSelectionScore(b, state.players[b.id]);
-    final diff = scoreB.compareTo(scoreA);
-    if (diff != 0) return diff;
-    return b.overall.compareTo(a.overall);
-  }
-
-  /// Выбор выходящего на замену: сначала игрок той же позиционной группы,
-  /// затем лучший доступный не вратарь.
   static _LineupPlayer? _pickIncoming(List<_LineupPlayer> bench, Set<String> usedIn, String outRole) {
     _LineupPlayer? nonGoalkeeper;
     _LineupPlayer? fallback;
@@ -675,208 +512,9 @@ class MatchEngine {
     return nonGoalkeeper ?? fallback;
   }
 
-  static Map<String, int> _formationCounts(String formation) {
-    switch (formation) {
-      case '4-4-2':
-        return {'DEF': 4, 'MID': 4, 'FWD': 2};
-      case '4-2-3-1':
-        return {'DEF': 4, 'MID': 5, 'FWD': 1};
-      case '3-5-2':
-        return {'DEF': 3, 'MID': 5, 'FWD': 2};
-      case '5-3-2':
-        return {'DEF': 5, 'MID': 3, 'FWD': 2};
-      case '4-1-4-1':
-        return {'DEF': 4, 'MID': 5, 'FWD': 1};
-      default:
-        return {'DEF': 4, 'MID': 3, 'FWD': 3};
-    }
-  }
-
-  static _TeamStrength _teamStrength(
-    _Lineup lineup,
-    CareerState state, {
-    bool applyTactics = false,
-    String? mentality,
-    int? pressing,
-    int? tempo,
-    int? width,
-    int? passingStyle,
-  }) {
-    double avgOverall() {
-      final total = lineup.players.fold<double>(0, (sum, p) => sum + p.player.overall);
-      return total / max(1, lineup.players.length);
-    }
-
-    double roleAverage(String role, double Function(Player) scorer) {
-      final players = lineup.byRole(role);
-      if (players.isEmpty) return avgOverall();
-      final total = players.fold<double>(0, (sum, p) => sum + scorer(p.player));
-      return total / players.length;
-    }
-
-    var attack = roleAverage('FWD', _attackRating);
-    var midfield = roleAverage('MID', _midfieldRating);
-    var defense = roleAverage('DEF', _defenseRating);
-    final goalkeeper = roleAverage('GK', _goalkeeperRating);
-
-    if (applyTactics) {
-      final effectiveMentality = mentality ?? state.mentality;
-      final effectivePressing = pressing ?? state.pressing;
-      final effectiveTempo = tempo ?? state.tempo;
-      final effectiveWidth = width ?? state.width;
-      final effectivePassing = passingStyle ?? state.passingStyle;
-      var attackMod = 0.0;
-      var midMod = 0.0;
-      var defMod = 0.0;
-      switch (effectiveMentality) {
-        case 'defensive':
-          attackMod -= 4;
-          defMod += 4;
-          break;
-        case 'cautious':
-          attackMod -= 2;
-          defMod += 2;
-          break;
-        case 'positive':
-          attackMod += 2.5;
-          defMod -= 2;
-          break;
-        case 'attacking':
-          attackMod += 5;
-          defMod -= 4;
-          break;
-        default:
-          break;
-      }
-      switch (effectivePressing) {
-        case 0:
-          midMod -= 1.5;
-          defMod += 1;
-          break;
-        case 2:
-          midMod += 2.5;
-          defMod -= 1.5;
-          break;
-        default:
-          break;
-      }
-      switch (effectiveTempo) {
-        case 0:
-          attackMod -= 1.5;
-          defMod += 1.5;
-          break;
-        case 2:
-          attackMod += 2;
-          defMod -= 1.5;
-          break;
-        default:
-          break;
-      }
-      switch (effectiveWidth) {
-        case 0:
-          midMod += 1.5;
-          attackMod -= 1;
-          break;
-        case 2:
-          attackMod += 1.5;
-          midMod -= 1;
-          break;
-        default:
-          break;
-      }
-      switch (effectivePassing) {
-        case 0:
-          midMod += 1.5;
-          attackMod -= 1;
-          break;
-        case 2:
-          attackMod += 1.5;
-          midMod -= 1.5;
-          break;
-        default:
-          break;
-      }
-      attack = (attack + attackMod).clamp(20.0, 99.0).toDouble();
-      midfield = (midfield + midMod).clamp(20.0, 99.0).toDouble();
-      defense = (defense + defMod).clamp(20.0, 99.0).toDouble();
-    }
-
-    var moraleTotal = 0.0;
-    var fitnessTotal = 0.0;
-    for (final item in lineup.players) {
-      final ps = state.players[item.player.id];
-      moraleTotal += ps?.morale ?? 65;
-      fitnessTotal += ps?.fitness ?? 100;
-    }
-    final moraleAvg = moraleTotal / max(1, lineup.players.length);
-    final fitnessAvg = fitnessTotal / max(1, lineup.players.length);
-
-    final overall = 0.30 * attack +
-        0.30 * midfield +
-        0.25 * defense +
-        0.15 * goalkeeper +
-        (moraleAvg - 65) * 0.03 +
-        (fitnessAvg - 100) * 0.02;
-
-    return _TeamStrength(
-      attack: attack,
-      midfield: midfield,
-      defense: defense,
-      goalkeeper: goalkeeper,
-      overall: overall,
-    );
-  }
-
   static double _attr(Player player, String key) {
     final value = player.goalkeeping[key] ?? player.attributes[key];
     return (value ?? player.overall).toDouble();
-  }
-
-  static double _attackRating(Player p) {
-    return 0.30 * _attr(p, 'finishing') +
-        0.15 * _attr(p, 'offTheBall') +
-        0.15 * _attr(p, 'composure') +
-        0.10 * _attr(p, 'acceleration') +
-        0.10 * _attr(p, 'pace') +
-        0.10 * _attr(p, 'dribbling') +
-        0.10 * _attr(p, 'heading');
-  }
-
-  static double _midfieldRating(Player p) {
-    return 0.20 * _attr(p, 'passing') +
-        0.15 * _attr(p, 'vision') +
-        0.10 * _attr(p, 'firstTouch') +
-        0.10 * _attr(p, 'technique') +
-        0.10 * _attr(p, 'decisions') +
-        0.08 * _attr(p, 'teamwork') +
-        0.07 * _attr(p, 'stamina') +
-        0.10 * _attr(p, 'tackling') +
-        0.10 * _attr(p, 'offTheBall');
-  }
-
-  static double _defenseRating(Player p) {
-    return 0.18 * _attr(p, 'tackling') +
-        0.18 * _attr(p, 'marking') +
-        0.15 * _attr(p, 'positioning') +
-        0.10 * _attr(p, 'anticipation') +
-        0.08 * _attr(p, 'concentration') +
-        0.10 * _attr(p, 'heading') +
-        0.08 * _attr(p, 'strength') +
-        0.07 * _attr(p, 'pace') +
-        0.06 * _attr(p, 'balance');
-  }
-
-  static double _goalkeeperRating(Player p) {
-    return 0.22 * _attr(p, 'reflexes') +
-        0.18 * _attr(p, 'handling') +
-        0.10 * _attr(p, 'oneOnOnes') +
-        0.10 * _attr(p, 'aerialReach') +
-        0.10 * _attr(p, 'commandOfArea') +
-        0.10 * _attr(p, 'positioning') +
-        0.05 * _attr(p, 'kicking') +
-        0.05 * _attr(p, 'rushingOut') +
-        0.05 * _attr(p, 'communication') +
-        0.05 * _attr(p, 'throwing');
   }
 
   static _LineupPlayer _pickScorer(Random rng, List<_LineupPlayer> players) {
@@ -936,8 +574,4 @@ class MatchEngine {
     return k - 1;
   }
 
-  static double _tanh(double x) {
-    final e2 = exp(2 * x);
-    return (e2 - 1) / (e2 + 1);
-  }
 }

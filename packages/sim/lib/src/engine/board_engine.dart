@@ -122,7 +122,7 @@ class BoardEngine {
     final String verdict;
     if (objectiveMet) {
       verdict = 'Цель сезона «${state.objectiveText}» выполнена: итоговое $finalPosition-е место '
-          'при цели не ниже ${target}-го. Доверие совета директоров: $confidence%.';
+          'при цели не ниже $target-го. Доверие совета директоров: $confidence%.';
     } else if (dismissed) {
       final reason = state.objectiveType == 'avoidRelegation' && relegated
           ? 'Клуб покинул лигу, и совет директоров принял решение расторгнуть контракт.'
@@ -130,10 +130,10 @@ class BoardEngine {
               ? 'Совет директоров счёл провал сезона недопустимым и принял решение расторгнуть контракт.'
               : 'Доверие совета директоров исчерпано — контракт расторгнут.');
       verdict = 'Цель сезона «${state.objectiveText}» не выполнена: итоговое $finalPosition-е место '
-          'при цели не ниже ${target}-го. $reason';
+          'при цели не ниже $target-го. $reason';
     } else {
       verdict = 'Цель сезона «${state.objectiveText}» не выполнена: итоговое $finalPosition-е место '
-          'при цели не ниже ${target}-го. Доверие совета директоров снизилось до $confidence%, '
+          'при цели не ниже $target-го. Доверие совета директоров снизилось до $confidence%, '
           'но кредит доверия сохранён.';
     }
 

@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import '../tactics/player_instructions.dart';
+import '../tactics/tactical_plan.dart';
 import '../transfer/transfer_models.dart';
 import 'board_objective.dart';
 import 'cup_competition.dart';
@@ -372,6 +374,10 @@ class CareerState {
     this.tempo = 1,
     this.width = 1,
     this.passingStyle = 1,
+    this.defensiveLine = 1,
+    this.attackFocus = 'balanced',
+    Map<String, PlayerDuty>? playerDuties,
+    Map<String, List<PlayerInstruction>>? playerInstructions,
     List<String>? lineup,
     List<String>? bench,
     List<String>? transferListed,
@@ -398,6 +404,11 @@ class CareerState {
     List<Player>? newPlayers,
     Map<String, String>? individualPrograms,
   })  : lineup = lineup ?? <String>[],
+        playerDuties = Map<String, PlayerDuty>.of(playerDuties ?? const <String, PlayerDuty>{}),
+        playerInstructions = {
+          for (final entry in (playerInstructions ?? const <String, List<PlayerInstruction>>{}).entries)
+            entry.key: List<PlayerInstruction>.of(entry.value),
+        },
         jobOffers = jobOffers ?? <JobOffer>[],
         newPlayers = newPlayers ?? <Player>[],
         individualPrograms = individualPrograms ?? <String, String>{},
@@ -411,7 +422,7 @@ class CareerState {
         playerDevelopment = playerDevelopment ?? <String, PlayerDevelopment>{},
         ledger = ledger ?? <FinanceEntry>[];
 
-  static const int schemaVersion = 10;
+  static const int schemaVersion = 11;
 
   /// Индивидуальный сид карьеры: от него зависят исходы матчей, жеребьёвки,
   /// трансферы и развитие игроков. Разные карьеры дают разные результаты.
@@ -439,8 +450,64 @@ class CareerState {
   int tempo;
   int width;
   int passingStyle;
+  int defensiveLine;
+  String attackFocus;
   List<String> lineup;
   List<String> bench;
+
+  /// Переопределения роли игрока (ключ — id игрока). Если игрока нет в map,
+  /// действует роль слота по умолчанию.
+  final Map<String, PlayerDuty> playerDuties;
+
+  /// Индивидуальные указания игроков (ключ — id игрока).
+  final Map<String, List<PlayerInstruction>> playerInstructions;
+
+  /// Снимок текущей тактики карьеры в виде самостоятельного плана.
+  TacticalPlan get tacticalPlan => TacticalPlan(
+        formation: formation,
+        lineup: lineup,
+        bench: bench,
+        mentality: mentality,
+        pressing: pressing,
+        tempo: tempo,
+        width: width,
+        passingStyle: passingStyle,
+        defensiveLine: defensiveLine,
+        attackFocus: attackFocus,
+        playerDuties: playerDuties,
+        playerInstructions: playerInstructions,
+      );
+
+  /// Применяет тактический план к карьере (используется конструктором тактики,
+  /// предматчевым анализом и кнопкой «Сделать основной» после матча).
+  void applyTacticalPlan(TacticalPlan plan) {
+    formation = plan.formation;
+    mentality = plan.mentality;
+    pressing = plan.pressing.clamp(0, 2);
+    tempo = plan.tempo.clamp(0, 2);
+    width = plan.width.clamp(0, 2);
+    passingStyle = plan.passingStyle.clamp(0, 2);
+    defensiveLine = plan.defensiveLine.clamp(0, 2);
+    attackFocus = attackFocusKeys.contains(plan.attackFocus) ? plan.attackFocus : 'balanced';
+    lineup = List<String>.of(plan.lineup);
+    bench = List<String>.of(plan.bench);
+    playerDuties
+      ..clear()
+      ..addAll(plan.playerDuties);
+    playerInstructions
+      ..clear()
+      ..addAll({
+        for (final entry in plan.playerInstructions.entries) entry.key: List<PlayerInstruction>.of(entry.value),
+      });
+  }
+
+  /// Удаляет тактические данные игрока, покинувшего клуб.
+  void forgetPlayerTactics(String playerId) {
+    playerDuties.remove(playerId);
+    playerInstructions.remove(playerId);
+    lineup = lineup.where((id) => id != playerId).toList();
+    bench = bench.where((id) => id != playerId).toList();
+  }
 
   // Трансферы: списки пользователя, входящие предложения и история сделок.
   final List<String> transferListed;
@@ -776,6 +843,10 @@ class CareerState {
       tempo: ((json['tempo'] as num?)?.toInt() ?? 1).clamp(0, 2),
       width: ((json['width'] as num?)?.toInt() ?? 1).clamp(0, 2),
       passingStyle: ((json['passingStyle'] as num?)?.toInt() ?? 1).clamp(0, 2),
+      defensiveLine: ((json['defensiveLine'] as num?)?.toInt() ?? 1).clamp(0, 2),
+      attackFocus: attackFocusKeys.contains(json['attackFocus']) ? json['attackFocus'] as String : 'balanced',
+      playerDuties: _parsePlayerDuties(json['playerDuties']),
+      playerInstructions: _parsePlayerInstructions(json['playerInstructions']),
       lineup: ((json['lineup'] as List?) ?? const []).map((e) => e.toString()).toList(),
       bench: ((json['bench'] as List?) ?? const []).map((e) => e.toString()).toList(),
       transferListed: ((json['transferListed'] as List?) ?? const []).map((e) => e.toString()).toList(),
@@ -859,6 +930,15 @@ class CareerState {
         'tempo': tempo,
         'width': width,
         'passingStyle': passingStyle,
+        'defensiveLine': defensiveLine,
+        'attackFocus': attackFocus,
+        'playerDuties': {
+          for (final entry in playerDuties.entries) entry.key: entry.value.key,
+        },
+        'playerInstructions': {
+          for (final entry in playerInstructions.entries)
+            if (entry.value.isNotEmpty) entry.key: entry.value.map((item) => item.toJson()).toList(growable: false),
+        },
         'lineup': lineup,
         'bench': bench,
         'transferListed': transferListed,
@@ -889,4 +969,36 @@ class CareerState {
         'individualPrograms': individualPrograms,
         'newPlayers': newPlayers.map((player) => player.toJson()).toList(growable: false),
       };
+}
+
+Map<String, PlayerDuty> _parsePlayerDuties(dynamic raw) {
+  final result = <String, PlayerDuty>{};
+  if (raw is! Map) return result;
+  raw.forEach((key, value) {
+    final duty = PlayerDuty.tryParse(value?.toString());
+    if (duty != null) result[key.toString()] = duty;
+  });
+  return result;
+}
+
+Map<String, List<PlayerInstruction>> _parsePlayerInstructions(dynamic raw) {
+  final result = <String, List<PlayerInstruction>>{};
+  if (raw is! Map) return result;
+  raw.forEach((key, value) {
+    if (value is! List) return;
+    final playerId = key.toString();
+    final parsed = <PlayerInstruction>[];
+    final seen = <String>{};
+    for (final item in value) {
+      if (parsed.length >= 2) break;
+      final instruction = PlayerInstruction.tryFromJson(item);
+      if (instruction == null) continue;
+      if (instruction.type == IndividualInstruction.manMark && instruction.targetPlayerId == playerId) continue;
+      final signature = '${instruction.type.key}|${instruction.targetPlayerId ?? ''}|${instruction.value ?? ''}';
+      if (!seen.add(signature)) continue;
+      parsed.add(instruction);
+    }
+    if (parsed.isNotEmpty) result[playerId] = parsed;
+  });
+  return result;
 }
