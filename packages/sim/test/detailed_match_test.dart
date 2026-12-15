@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:test/test.dart';
@@ -371,9 +372,30 @@ void main() {
       var ballContinuityChecks = 0;
       var movingBeats = 0;
       var variedBeats = 0;
+      var multiActorBeats = 0;
+      var ballNearPlayerChecks = 0;
+      var ballNearPlayerOk = 0;
+      var maxDisplacement = 0.0;
       var guard = 0;
       while (session.phase != MatchPhase.finished && guard++ < 1000) {
         final beat = session.nextBeat();
+        if (beat.ballPath.isNotEmpty && beat.kind != BeatKind.goal && beat.kind != BeatKind.halftime && beat.kind != BeatKind.fulltime) {
+          ballNearPlayerChecks++;
+          final ballEnd = beat.ballPath.last;
+          var nearest = double.infinity;
+          for (final pos in beat.endAnchors.values) {
+            final d = math.sqrt(math.pow(pos.x - ballEnd.x, 2) + math.pow(pos.y - ballEnd.y, 2)).toDouble();
+            if (d < nearest) nearest = d;
+          }
+          if (nearest <= 0.075) ballNearPlayerOk++;
+        }
+        if (beat.playerTracks.length >= 2) multiActorBeats++;
+        for (final entry in beat.endAnchors.entries) {
+          final start = beat.startAnchors[entry.key];
+          if (start == null) continue;
+          final d = math.sqrt(math.pow(entry.value.x - start.x, 2) + math.pow(entry.value.y - start.y, 2)).toDouble();
+          if (d > maxDisplacement) maxDisplacement = d;
+        }
         if (previous != null) {
           // Старт каждого такта совпадает с финишем предыдущего для всех общих игроков.
           for (final entry in beat.startAnchors.entries) {
@@ -423,6 +445,13 @@ void main() {
       expect(ballContinuityChecks, greaterThan(100));
       expect(movingBeats, greaterThan(100));
       expect(variedBeats / movingBeats, greaterThan(0.7));
+      // Мяч в конце эпизода (кроме гола) находится у игрока, а не летит в пустоту.
+      expect(ballNearPlayerChecks, greaterThan(100));
+      expect(ballNearPlayerOk / ballNearPlayerChecks, greaterThan(0.9));
+      // В большинстве эпизодов участвуют несколько игроков (пас/приём/отбор).
+      expect(multiActorBeats, greaterThan(40));
+      // Никто не пробегает за один такт полполя: движение ограничено по скорости.
+      expect(maxDisplacement, lessThan(0.24));
     });
   });
 

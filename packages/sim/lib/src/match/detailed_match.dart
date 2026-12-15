@@ -128,6 +128,10 @@ class MatchSession {
   // сохраняются между тактами, поэтому в начале следующего такта никто не «прыгает».
   final Map<String, PitchPoint> _homeOwnPositions = {};
   final Map<String, PitchPoint> _awayOwnPositions = {};
+  // Визуальный владелец мяча в конце предыдущего такта: с него начинается
+  // следующий эпизод, поэтому мяч не отрывается от игрока.
+  String? _visualCarrierId;
+  bool _visualCarrierHome = true;
   final List<MatchEvent> _reportEvents = [];
   final _StatsAccumulator _homeStats = _StatsAccumulator();
   final _StatsAccumulator _awayStats = _StatsAccumulator();
@@ -584,18 +588,41 @@ class MatchSession {
     final attackProfile = homePossesses ? attackExpected.homeProfile : attackExpected.awayProfile;
     final defendProfile = homePossesses ? attackExpected.awayProfile : attackExpected.homeProfile;
 
-    final startPoint = _pickStartPoint(attackTeam);
-    // Стартовые позиции команд берём из конца предыдущего такта (для первого
-    // такта — из расстановки вокруг мяча). Мяч начинает движение ровно там,
-    // где он закончил предыдущий эпизод.
+    // 1. Стартовые позиции: мяч всегда начинает эпизод у игрока, который вёл его
+    // в предыдущем такте (или у ближайшего полевого после возобновления).
+    final fallbackStart = _pickStartPoint(attackTeam);
+    _TeamPlayer? carrier;
+    PitchPoint? carrierStoredOwn;
+    if (_visualCarrierId != null && _visualCarrierHome == homePossesses) {
+      final candidate = attackTeam.playerById(_visualCarrierId!);
+      if (candidate != null) {
+        final stored = (homePossesses ? _homeOwnPositions : _awayOwnPositions)[candidate.player.id];
+        if (stored != null) {
+          carrier = candidate;
+          carrierStoredOwn = stored;
+        }
+      }
+    }
+    var startPoint = carrier != null ? carrierStoredOwn! : fallbackStart;
     final homeOwnStartBall = homePossesses ? startPoint : PitchPoint(1.0 - startPoint.x, 1.0 - startPoint.y);
     final awayOwnStartBall = homePossesses ? PitchPoint(1.0 - startPoint.x, 1.0 - startPoint.y) : startPoint;
     final homeStartOwn = _startOwnPositions(_home, homeOwnStartBall, homePossesses);
     final awayStartOwn = _startOwnPositions(_away, awayOwnStartBall, !homePossesses);
     final attackStartOwn = homePossesses ? homeStartOwn : awayStartOwn;
+    if (carrier == null) {
+      carrier = _nearestPlayer(attackTeam, attackStartOwn, startPoint) ?? attackTeam.activePlayers.first;
+      startPoint = attackStartOwn[carrier.player.id] ?? startPoint;
+    }
+    final startDisplay = <String, PitchPoint>{
+      for (final entry in homeStartOwn.entries) entry.key: _toDisplay(ownerHome: true, point: entry.value),
+      for (final entry in awayStartOwn.entries) entry.key: _toDisplay(ownerHome: false, point: entry.value),
+    };
+    final carrierStart = startDisplay[carrier.player.id]!;
+    // Сохраняем поток случайности прежнего выбора пасующего.
+    _pickPlayer(attackTeam, zoneForPoint(startPoint), _ActionRole.carrier);
+
     final events = <BeatEvent>[..._startupEvents];
     _startupEvents.clear();
-
     final wasKickoff = _forceKickoff || fromHalfTime;
     if (wasKickoff) {
       events.add(BeatEvent(
@@ -614,14 +641,28 @@ class MatchSession {
 
     final eventsExtra = <BeatEvent>[];
     var outcome = _BeatOutcome.turnover;
-    var endPoint = startPoint;
     var primaryKind = BeatKind.buildUp;
-    var ballTarget = startPoint;
-    PitchPoint? goalMouth;
     var shotXg = 0.0;
     var shotZone = const PitchZone(PitchThird.finalThird, PitchChannel.center);
+    final displayTracks = <String, List<BallKeyframe>>{};
+    final endOverrides = <String, PitchPoint>{};
+    late List<BallKeyframe> ballPathDisplay;
+    PitchPoint endpointDisplay = carrierStart;
+    _TeamPlayer? nextCarrier;
+    var nextPossessionHome = homePossesses;
+    var forceKickoffNext = false;
 
-    // Точка завершения для обычного розыгрыша без входа в финальную треть.
+    void track(String playerId, List<BallKeyframe> intermediates, PitchPoint end) {
+      final start = startDisplay[playerId];
+      if (start == null) return;
+      endOverrides[playerId] = end;
+      displayTracks[playerId] = [
+        BallKeyframe(0.0, start.x, start.y),
+        ...intermediates.where((k) => k.offset > 0.0 && k.offset < 1.0),
+        BallKeyframe(1.0, end.x, end.y),
+      ];
+    }
+
     PitchZone pickZone(Map<String, double> weights, {required bool Function(PitchZone) where}) {
       var total = 0.0;
       final candidates = <MapEntry<PitchZone, double>>[];
@@ -649,75 +690,78 @@ class MatchSession {
       );
     }
 
-    // Игрок с мячом — ближайший к мячу в стартовых позициях. Случайный выбор
-    // всё равно делаем, чтобы сохранить поток случайности матча.
-    final randomPasser = _pickPlayer(attackTeam, zoneForPoint(startPoint), _ActionRole.carrier);
-    final passer = _nearestPlayer(attackTeam, attackStartOwn, startPoint) ?? randomPasser;
-    var primaryAttackerId = passer.player.id;
-
     if (wantShot) {
       primaryKind = BeatKind.shot;
       shotZone = pickZone(attackRates.zoneShots, where: (z) => z.third == PitchThird.finalThird);
       final stats = _homeOrAway(homePossesses);
       stats.finalThirdEntriesByChannel.update(shotZone.channel, (v) => v + 1, ifAbsent: () => 1);
       stats.shotsByChannel.update(shotZone.channel, (v) => v + 1, ifAbsent: () => 1);
-      ballTarget = jitteredCenter(shotZone, xJitter: 0.035, yJitter: 0.05);
-      endPoint = ballTarget;
-      final shooter = _pickPlayer(attackTeam, shotZone, _ActionRole.shooter, excludeId: passer.player.id);
-      primaryAttackerId = shooter.player.id;
-      final assist = _pickPlayer(attackTeam, shotZone, _ActionRole.creator, excludeIds: {shooter.player.id});
+      final sampledTargetOwn = jitteredCenter(shotZone, xJitter: 0.035, yJitter: 0.05);
+      final sampledTargetDisplay = _toDisplay(ownerHome: homePossesses, point: sampledTargetOwn);
+      // Случайные выборы прежнего движка сохраняем ради потока RNG.
+      final randomShooter = _pickPlayer(attackTeam, shotZone, _ActionRole.shooter, excludeId: carrier.player.id);
+      final randomAssist = _pickPlayer(attackTeam, shotZone, _ActionRole.creator, excludeIds: {randomShooter.player.id});
+      final shooter = _selectAttacker(
+            attackTeam,
+            carrier.player.id,
+            sampledTargetDisplay,
+            startDisplay,
+            exclude: {carrier.player.id},
+            attackersOnly: true,
+          ) ??
+          randomShooter;
+      final assist = _selectAttacker(
+            attackTeam,
+            carrier.player.id,
+            sampledTargetDisplay,
+            startDisplay,
+            exclude: {carrier.player.id, shooter.player.id},
+            attackersOnly: true,
+          ) ??
+          randomAssist;
       final keeper = _pickGoalkeeper(defendTeam);
+      final shooterStart = startDisplay[shooter.player.id] ?? sampledTargetDisplay;
+      final shooterEnd = _stepToward(shooterStart, sampledTargetDisplay, 0.14);
+      final carrierSupportEnd = _stepToward(carrierStart, shooterEnd, 0.035);
       final zoneShots = attackRates.zoneShots[shotZone.id] ?? 0;
       final zoneXg = attackRates.zoneXg[shotZone.id] ?? 0;
       shotXg = zoneShots > 0.01 ? _clamp(zoneXg / zoneShots, 0.02, 0.55) : _clamp(attackRates.xgPerShot, 0.02, 0.55);
       final pGoal = _clamp(zoneXg > 0.001 && zoneShots > 0.01 ? zoneXg / zoneShots : attackRates.xg / max(0.1, attackRates.shots), 0.02, 0.45);
       final pOnTarget = _clamp(attackRates.shotsOnTarget / max(0.1, attackRates.shots), 0.20, 0.80);
 
-      // Вход в финальную треть.
       eventsExtra.add(BeatEvent(
         offset: 0.22,
         type: BeatEventType.entry,
-        text: '${passer.player.shortName} (${attackTeam.club.shortName}) находит ${shooter.player.shortName} ${_channelPrepositional(shotZone.channel)} — атака выходит в финальную треть.',
+        text: '${carrier.player.shortName} (${attackTeam.club.shortName}) находит ${shooter.player.shortName} ${_channelPrepositional(shotZone.channel)} — атака выходит в финальную треть.',
         clubId: attackTeam.club.id,
-        playerId: passer.player.id,
-        playerName: passer.player.shortName,
+        playerId: carrier.player.id,
+        playerName: carrier.player.shortName,
       ));
 
       final goalRoll = _rng.nextDouble();
       final onTargetRoll = _rng.nextDouble();
-      String outcomeText;
+      PitchPoint? goalMouthOwn;
       if (goalRoll < pGoal) {
         outcome = _BeatOutcome.goal;
         primaryKind = BeatKind.goal;
-        goalMouth = PitchPoint(0.99, 0.42 + _rng.nextDouble() * 0.16);
+        goalMouthOwn = PitchPoint(0.99, 0.42 + _rng.nextDouble() * 0.16);
         attackTeam.goals++;
         shooter.goals++;
-        if (assist.player.id != shooter.player.id) assist.assists++;
-        final hasAssist = assist.player.id != shooter.player.id && _rng.nextDouble() < 0.72;
-        if (hasAssist) {
-          eventsExtra.add(BeatEvent(
-            offset: 0.86,
-            type: BeatEventType.goal,
-            text: 'ГОЛ! ${shooter.player.shortName} (${attackTeam.club.shortName}) — мяч в сетке! Ассист — ${assist.player.shortName}. Счёт ${_home.goals}:${_away.goals}.',
-            clubId: attackTeam.club.id,
-            playerId: shooter.player.id,
-            playerName: shooter.player.shortName,
-            assistPlayerId: assist.player.id,
-            assistPlayerName: assist.player.shortName,
-            important: true,
-          ));
-        } else {
-          if (assist.player.id != shooter.player.id) assist.assists--; // ассист не засчитан
-          eventsExtra.add(BeatEvent(
-            offset: 0.86,
-            type: BeatEventType.goal,
-            text: 'ГОЛ! ${shooter.player.shortName} (${attackTeam.club.shortName}) — мяч в сетке! Счёт ${_home.goals}:${_away.goals}.',
-            clubId: attackTeam.club.id,
-            playerId: shooter.player.id,
-            playerName: shooter.player.shortName,
-            important: true,
-          ));
-        }
+        final hasAssist = _rng.nextDouble() < 0.72;
+        if (hasAssist) assist.assists++;
+        eventsExtra.add(BeatEvent(
+          offset: 0.86,
+          type: BeatEventType.goal,
+          text: hasAssist
+              ? 'ГОЛ! ${shooter.player.shortName} (${attackTeam.club.shortName}) — мяч в сетке! Ассист — ${assist.player.shortName}. Счёт ${_home.goals}:${_away.goals}.'
+              : 'ГОЛ! ${shooter.player.shortName} (${attackTeam.club.shortName}) — мяч в сетке! Счёт ${_home.goals}:${_away.goals}.',
+          clubId: attackTeam.club.id,
+          playerId: shooter.player.id,
+          playerName: shooter.player.shortName,
+          assistPlayerId: hasAssist ? assist.player.id : null,
+          assistPlayerName: hasAssist ? assist.player.shortName : null,
+          important: true,
+        ));
         _addReportEvent(
           beatMinute: _currentMinute,
           type: MatchEventType.goal,
@@ -734,12 +778,11 @@ class MatchSession {
       } else if (onTargetRoll < pOnTarget) {
         outcome = _BeatOutcome.shotSaved;
         primaryKind = BeatKind.shot;
-        goalMouth = PitchPoint(0.985, 0.42 + _rng.nextDouble() * 0.16);
-        outcomeText = '${shooter.player.shortName} бьёт ${_zonePhrase(shotZone)} — ${keeper.player.shortName} спасает!';
+        goalMouthOwn = PitchPoint(0.985, 0.42 + _rng.nextDouble() * 0.16);
         eventsExtra.add(BeatEvent(
           offset: 0.86,
           type: BeatEventType.save,
-          text: outcomeText,
+          text: '${shooter.player.shortName} бьёт ${_zonePhrase(shotZone)} — ${keeper.player.shortName} спасает!',
           clubId: attackTeam.club.id,
           playerId: shooter.player.id,
           playerName: shooter.player.shortName,
@@ -758,13 +801,14 @@ class MatchSession {
       } else if (_rng.nextDouble() < 0.35) {
         outcome = _BeatOutcome.shotBlocked;
         primaryKind = BeatKind.shot;
-        goalMouth = PitchPoint(0.95, 0.38 + _rng.nextDouble() * 0.24);
-        final blocker = _pickPlayer(defendTeam, shotZone, _ActionRole.defender);
-        outcomeText = '${shooter.player.shortName} бьёт ${_zonePhrase(shotZone)} — ${blocker.player.shortName} успевает накрыть удар!';
+        goalMouthOwn = PitchPoint(0.95, 0.38 + _rng.nextDouble() * 0.24);
+        final randomBlocker = _pickPlayer(defendTeam, shotZone, _ActionRole.defender);
+        final impactDisplay = _toDisplay(ownerHome: homePossesses, point: goalMouthOwn);
+        final blocker = _nearestOutfieldDisplay(defendTeam, startDisplay, impactDisplay) ?? randomBlocker;
         eventsExtra.add(BeatEvent(
           offset: 0.86,
           type: BeatEventType.block,
-          text: outcomeText,
+          text: '${shooter.player.shortName} бьёт ${_zonePhrase(shotZone)} — ${blocker.player.shortName} успевает накрыть удар!',
           clubId: attackTeam.club.id,
           playerId: shooter.player.id,
           playerName: shooter.player.shortName,
@@ -781,14 +825,13 @@ class MatchSession {
       } else {
         outcome = _BeatOutcome.shotMissed;
         primaryKind = BeatKind.shot;
-        goalMouth = PitchPoint(0.975, _rng.nextBool() ? 0.30 : 0.70);
-        outcomeText = _rng.nextBool()
-            ? '${shooter.player.shortName} бьёт ${_zonePhrase(shotZone)} — мяч проходит выше ворот!'
-            : '${shooter.player.shortName} бьёт ${_zonePhrase(shotZone)} — рядом со штангой!';
+        goalMouthOwn = PitchPoint(0.975, _rng.nextBool() ? 0.30 : 0.70);
         eventsExtra.add(BeatEvent(
           offset: 0.86,
           type: BeatEventType.miss,
-          text: outcomeText,
+          text: _rng.nextBool()
+              ? '${shooter.player.shortName} бьёт ${_zonePhrase(shotZone)} — мяч проходит выше ворот!'
+              : '${shooter.player.shortName} бьёт ${_zonePhrase(shotZone)} — рядом со штангой!',
           clubId: attackTeam.club.id,
           playerId: shooter.player.id,
           playerName: shooter.player.shortName,
@@ -799,39 +842,135 @@ class MatchSession {
       if (outcome == _BeatOutcome.goal || outcome == _BeatOutcome.shotSaved) {
         _homeOrAway(homePossesses).shotsOnTarget++;
       }
+
+      final pathBend = (_rng.nextDouble() - 0.5) * 0.10;
+      nextPossessionHome = _nextHomeForOutcome(homePossesses, outcome);
+      forceKickoffNext = outcome == _BeatOutcome.goal;
+      final goalMouthDisplay = _toDisplay(ownerHome: homePossesses, point: goalMouthOwn);
+
+      if (outcome == _BeatOutcome.goal) {
+        ballPathDisplay = [
+          ..._arcKeyframes(carrierStart, shooterEnd, 0.0, 0.42, pathBend * 0.7),
+          ..._arcKeyframes(shooterEnd, goalMouthDisplay, 0.42, 1.0, pathBend * 0.3).skip(1),
+        ];
+        track(shooter.player.id, [BallKeyframe(0.42, shooterEnd.x, shooterEnd.y)], shooterEnd);
+        track(carrier.player.id, [BallKeyframe(0.36, carrierSupportEnd.x, carrierSupportEnd.y)], carrierSupportEnd);
+        endpointDisplay = goalMouthDisplay;
+        nextCarrier = null;
+      } else {
+        final impactDisplay = _stepToward(goalMouthDisplay, shooterEnd, 0.035);
+        final savePath = _arcKeyframes(shooterEnd, impactDisplay, 0.42, 0.80, pathBend * 0.25);
+        if (nextPossessionHome == homePossesses) {
+          final retainer = _nearestOutfieldDisplay(
+                attackTeam,
+                startDisplay,
+                impactDisplay,
+                exclude: {carrier.player.id},
+              ) ??
+              shooter;
+          final retainerStart = startDisplay[retainer.player.id] ?? impactDisplay;
+          final retainerEnd = retainer.player.id == shooter.player.id
+              ? shooterEnd
+              : _stepToward(retainerStart, impactDisplay, 0.09);
+          ballPathDisplay = [
+            ..._arcKeyframes(carrierStart, shooterEnd, 0.0, 0.42, pathBend * 0.7),
+            ...savePath.skip(1),
+            ..._arcKeyframes(impactDisplay, retainerEnd, 0.80, 1.0, pathBend * 0.35).skip(1),
+          ];
+          if (retainer.player.id == shooter.player.id) {
+            track(shooter.player.id, [
+              BallKeyframe(0.42, shooterEnd.x, shooterEnd.y),
+              BallKeyframe(0.80, shooterEnd.x, shooterEnd.y),
+            ], retainerEnd);
+          } else {
+            track(shooter.player.id, [
+              BallKeyframe(0.42, shooterEnd.x, shooterEnd.y),
+              BallKeyframe(0.88, shooterEnd.x, shooterEnd.y),
+            ], shooterEnd);
+            track(retainer.player.id, [BallKeyframe(0.84, retainerEnd.x, retainerEnd.y)], retainerEnd);
+          }
+          track(carrier.player.id, [BallKeyframe(0.36, carrierSupportEnd.x, carrierSupportEnd.y)], carrierSupportEnd);
+          endpointDisplay = retainerEnd;
+          nextCarrier = retainer;
+        } else {
+          // После сейва/промаха/блока мяч достаётся ближайшему защитнику
+          // (вратарь не становится полевым распасовщиком следующего такта).
+          final defender = _nearestOutfieldDisplay(defendTeam, startDisplay, impactDisplay) ?? keeper;
+          final defenderStart = startDisplay[defender.player.id] ?? impactDisplay;
+          final defenderEnd = _stepToward(defenderStart, impactDisplay, 0.075);
+          ballPathDisplay = [
+            ..._arcKeyframes(carrierStart, shooterEnd, 0.0, 0.42, pathBend * 0.7),
+            ...savePath.skip(1),
+            ..._arcKeyframes(impactDisplay, defenderEnd, 0.80, 1.0, pathBend * 0.25).skip(1),
+          ];
+          track(shooter.player.id, [
+            BallKeyframe(0.42, shooterEnd.x, shooterEnd.y),
+            BallKeyframe(0.88, shooterEnd.x, shooterEnd.y),
+          ], shooterEnd);
+          track(defender.player.id, [BallKeyframe(0.88, defenderEnd.x, defenderEnd.y)], defenderEnd);
+          track(carrier.player.id, [BallKeyframe(0.36, carrierSupportEnd.x, carrierSupportEnd.y)], carrierSupportEnd);
+          endpointDisplay = defenderEnd;
+          nextCarrier = defender;
+        }
+      }
     } else if (wantEntry) {
       primaryKind = BeatKind.entry;
       final zone = pickZone(attackRates.zoneEntries, where: (z) => z.third == PitchThird.finalThird);
       _homeOrAway(homePossesses).finalThirdEntriesByChannel.update(zone.channel, (v) => v + 1, ifAbsent: () => 1);
-      ballTarget = jitteredCenter(zone, xJitter: 0.045, yJitter: 0.06);
-      final receiver = _pickPlayer(attackTeam, zone, _ActionRole.receiver, excludeId: passer.player.id);
-      primaryAttackerId = receiver.player.id;
-      final tackler = _pickPlayer(defendTeam, zone, _ActionRole.defender);
+      final sampledTargetOwn = jitteredCenter(zone, xJitter: 0.045, yJitter: 0.06);
+      final sampledTargetDisplay = _toDisplay(ownerHome: homePossesses, point: sampledTargetOwn);
+      final randomReceiver = _pickPlayer(attackTeam, zone, _ActionRole.receiver, excludeId: carrier.player.id);
+      final randomTackler = _pickPlayer(defendTeam, zone, _ActionRole.defender);
+      final receiver = _selectAttacker(
+            attackTeam,
+            carrier.player.id,
+            sampledTargetDisplay,
+            startDisplay,
+            exclude: {carrier.player.id},
+            attackersOnly: true,
+          ) ??
+          randomReceiver;
+      final receiverStart = startDisplay[receiver.player.id] ?? sampledTargetDisplay;
+      final receiverEnd = _stepToward(receiverStart, sampledTargetDisplay, 0.12);
+      final carrierSupportEnd = _stepToward(carrierStart, receiverEnd, 0.03);
+      final passArc = _arcKeyframes(carrierStart, receiverEnd, 0.0, 0.55, 0.03);
+
       eventsExtra.add(BeatEvent(
         offset: 0.28,
         type: BeatEventType.entry,
-        text: '${passer.player.shortName} (${attackTeam.club.shortName}) выводит ${receiver.player.shortName} ${_channelPrepositional(zone.channel)} в финальную треть.',
+        text: '${carrier.player.shortName} (${attackTeam.club.shortName}) выводит ${receiver.player.shortName} ${_channelPrepositional(zone.channel)} в финальную треть.',
         clubId: attackTeam.club.id,
-        playerId: passer.player.id,
-        playerName: passer.player.shortName,
+        playerId: carrier.player.id,
+        playerName: carrier.player.shortName,
       ));
       final foulChance = _clamp(defendRates.fouls / max(1.0, defendRates.expectedPossessions), 0.0, 0.45);
       if (_rng.nextDouble() < foulChance) {
-        endPoint = ballTarget;
+        outcome = _BeatOutcome.foul;
+        final defender = _nearestOutfieldDisplay(defendTeam, startDisplay, receiverEnd) ?? randomTackler;
         _handleFoul(
           beatHomePossession: homePossesses,
           attackTeam: attackTeam,
           defendTeam: defendTeam,
           carrier: receiver,
-          tackler: tackler,
+          tackler: defender,
           zone: zone,
           defendRates: defendRates,
           events: eventsExtra,
         );
-        outcome = _BeatOutcome.foul;
+        ballPathDisplay = [
+          ...passArc,
+          BallKeyframe(1.0, receiverEnd.x, receiverEnd.y),
+        ];
+        track(carrier.player.id, [BallKeyframe(0.36, carrierSupportEnd.x, carrierSupportEnd.y)], carrierSupportEnd);
+        track(receiver.player.id, [BallKeyframe(0.55, receiverEnd.x, receiverEnd.y), BallKeyframe(1.0, receiverEnd.x, receiverEnd.y)], receiverEnd);
+        endpointDisplay = receiverEnd;
+        nextPossessionHome = homePossesses;
+        nextCarrier = receiver;
       } else {
-        endPoint = ballTarget;
         outcome = _BeatOutcome.entryTurnover;
+        final tackler = _nearestOutfieldDisplay(defendTeam, startDisplay, receiverEnd) ?? randomTackler;
+        final tacklerStart = startDisplay[tackler.player.id] ?? receiverEnd;
+        final tacklerEnd = _stepToward(tacklerStart, receiverEnd, 0.09);
         eventsExtra.add(BeatEvent(
           offset: 0.82,
           type: BeatEventType.turnover,
@@ -847,73 +986,153 @@ class MatchSession {
           victim: receiver,
           events: eventsExtra,
         );
+        ballPathDisplay = [
+          ...passArc,
+          ..._arcKeyframes(receiverEnd, tacklerEnd, 0.55, 0.88, 0.02).skip(1),
+          BallKeyframe(1.0, tacklerEnd.x, tacklerEnd.y),
+        ];
+        track(carrier.player.id, [BallKeyframe(0.36, carrierSupportEnd.x, carrierSupportEnd.y)], carrierSupportEnd);
+        track(receiver.player.id, [BallKeyframe(0.55, receiverEnd.x, receiverEnd.y), BallKeyframe(1.0, receiverEnd.x, receiverEnd.y)], receiverEnd);
+        track(tackler.player.id, [BallKeyframe(0.88, tacklerEnd.x, tacklerEnd.y)], tacklerEnd);
+        endpointDisplay = tacklerEnd;
+        nextPossessionHome = !homePossesses;
+        nextCarrier = tackler;
       }
+      // Прежний _buildOwnBallPath тратил одну выборку RNG на изгиб — сохраняем поток.
+      _rng.nextDouble();
     } else {
       primaryKind = BeatKind.buildUp;
-      final zone = pickZone(
-        attackRates.zoneEntries,
-        where: (z) => z.third != PitchThird.finalThird,
-      );
-      // Не даём мячу «прыгать» из глубины сразу к чужой штрафной.
+      final zone = pickZone(attackRates.zoneEntries, where: (z) => z.third != PitchThird.finalThird);
       final capped = PitchPoint(
         _clamp(min(zone.center.x, startPoint.x + 0.26), 0.08, 0.63),
         _clamp(zone.center.y, 0.08, 0.92),
       );
-      ballTarget = PitchPoint(
+      final sampledTargetOwn = PitchPoint(
         _clamp(capped.x + (_rng.nextDouble() - 0.5) * 0.06, 0.08, 0.64),
         _clamp(capped.y + (_rng.nextDouble() - 0.5) * 0.10, 0.08, 0.92),
       );
-      final zoneAtEnd = zoneForPoint(ballTarget);
-      final tackler = _pickPlayer(defendTeam, zoneAtEnd, _ActionRole.defender);
+      final sampledTargetDisplay = _toDisplay(ownerHome: homePossesses, point: sampledTargetOwn);
+      final randomTackler = _pickPlayer(defendTeam, zoneForPoint(sampledTargetOwn), _ActionRole.defender);
       final foulChance = _clamp(defendRates.fouls / max(1.0, defendRates.expectedPossessions), 0.0, 0.45);
       if (_rng.nextDouble() < foulChance) {
-        endPoint = ballTarget;
+        outcome = _BeatOutcome.foul;
+        final carrierEnd = _stepToward(carrierStart, sampledTargetDisplay, 0.10);
+        final defender = _nearestOutfieldDisplay(defendTeam, startDisplay, carrierEnd) ?? randomTackler;
         _handleFoul(
           beatHomePossession: homePossesses,
           attackTeam: attackTeam,
           defendTeam: defendTeam,
-          carrier: passer,
-          tackler: tackler,
-          zone: zoneAtEnd,
+          carrier: carrier,
+          tackler: defender,
+          zone: zoneForPoint(_toDisplay(ownerHome: homePossesses, point: carrierEnd)),
           defendRates: defendRates,
           events: eventsExtra,
         );
-        outcome = _BeatOutcome.foul;
+        ballPathDisplay = _arcKeyframes(carrierStart, carrierEnd, 0.0, 0.88, 0.025);
+        ballPathDisplay.add(BallKeyframe(1.0, carrierEnd.x, carrierEnd.y));
+        track(carrier.player.id, [BallKeyframe(0.88, carrierEnd.x, carrierEnd.y)], carrierEnd);
+        endpointDisplay = carrierEnd;
+        nextPossessionHome = homePossesses;
+        nextCarrier = carrier;
       } else {
-        endPoint = ballTarget;
         outcome = _BeatOutcome.turnover;
-        final receiver = _pickPlayer(attackTeam, zoneAtEnd, _ActionRole.receiver, excludeId: passer.player.id);
-        eventsExtra.add(BeatEvent(
-          offset: 0.25,
-          type: BeatEventType.commentary,
-          text: '${passer.player.shortName} (${attackTeam.club.shortName}) пытается развить атаку ${_channelPrepositional(zoneAtEnd.channel)}.',
-          clubId: attackTeam.club.id,
-          playerId: passer.player.id,
-          playerName: passer.player.shortName,
-        ));
-        eventsExtra.add(BeatEvent(
-          offset: 0.78,
-          type: BeatEventType.turnover,
-          text: '${tackler.player.shortName} (${defendTeam.club.shortName}) перехватывает передачу на ${receiver.player.shortName}.',
-          clubId: defendTeam.club.id,
-          playerId: tackler.player.id,
-          playerName: tackler.player.shortName,
-        ));
-        _maybeInjure(
-          beatHomePossession: homePossesses,
-          team: attackTeam,
-          opponent: defendTeam,
-          victim: receiver,
-          events: eventsExtra,
+        // Прежний выбор получателя сохраняем только для потока RNG.
+        _pickPlayer(attackTeam, zoneForPoint(sampledTargetOwn), _ActionRole.receiver, excludeId: carrier.player.id);
+        final setup = _stepToward(carrierStart, sampledTargetDisplay, 0.16);
+        final support = _selectSupport(
+          attackTeam,
+          carrier,
+          setup,
+          startDisplay,
+          allowShortFromGoalkeeper: carrier.slot == 'GK',
         );
+        if (support != null) {
+          final carrierSupportEnd = _stepToward(carrierStart, sampledTargetDisplay, 0.04);
+          final receiverEnd = _stepToward(startDisplay[support.player.id]!, sampledTargetDisplay, 0.11);
+          final carryEnd = _stepToward(receiverEnd, sampledTargetDisplay, 0.07);
+          final tackler = _nearestOutfieldDisplay(defendTeam, startDisplay, carryEnd) ?? randomTackler;
+          final tacklerEnd = _stepToward(startDisplay[tackler.player.id] ?? carryEnd, carryEnd, 0.08);
+          eventsExtra.add(BeatEvent(
+            offset: 0.25,
+            type: BeatEventType.commentary,
+            text: '${carrier.player.shortName} (${attackTeam.club.shortName}) отдаёт пас на ${support.player.shortName} и открывается под продолжение атаки.',
+            clubId: attackTeam.club.id,
+            playerId: carrier.player.id,
+            playerName: carrier.player.shortName,
+          ));
+          eventsExtra.add(BeatEvent(
+            offset: 0.78,
+            type: BeatEventType.turnover,
+            text: '${tackler.player.shortName} (${defendTeam.club.shortName}) отбирает мяч у ${support.player.shortName}.',
+            clubId: defendTeam.club.id,
+            playerId: tackler.player.id,
+            playerName: tackler.player.shortName,
+          ));
+          _maybeInjure(
+            beatHomePossession: homePossesses,
+            team: attackTeam,
+            opponent: defendTeam,
+            victim: support,
+            events: eventsExtra,
+          );
+          ballPathDisplay = [
+            ..._arcKeyframes(carrierStart, receiverEnd, 0.0, 0.36, 0.028),
+            ..._arcKeyframes(receiverEnd, carryEnd, 0.36, 0.72, 0.018).skip(1),
+            ..._arcKeyframes(carryEnd, tacklerEnd, 0.72, 0.92, 0.015).skip(1),
+            BallKeyframe(1.0, tacklerEnd.x, tacklerEnd.y),
+          ];
+          track(carrier.player.id, [BallKeyframe(0.30, carrierStart.x, carrierStart.y), BallKeyframe(0.80, carrierSupportEnd.x, carrierSupportEnd.y)], carrierSupportEnd);
+          track(support.player.id, [BallKeyframe(0.36, receiverEnd.x, receiverEnd.y), BallKeyframe(0.72, carryEnd.x, carryEnd.y)], carryEnd);
+          track(tackler.player.id, [BallKeyframe(0.92, tacklerEnd.x, tacklerEnd.y)], tacklerEnd);
+          endpointDisplay = tacklerEnd;
+          nextPossessionHome = !homePossesses;
+          nextCarrier = tackler;
+        } else {
+          final carrierEnd = _stepToward(carrierStart, sampledTargetDisplay, 0.11);
+          final tackler = _nearestOutfieldDisplay(defendTeam, startDisplay, carrierEnd) ?? randomTackler;
+          final tacklerEnd = _stepToward(startDisplay[tackler.player.id] ?? carrierEnd, carrierEnd, 0.08);
+          eventsExtra.add(BeatEvent(
+            offset: 0.25,
+            type: BeatEventType.commentary,
+            text: '${carrier.player.shortName} (${attackTeam.club.shortName}) ведёт мяч ${_channelPrepositional(zoneForPoint(sampledTargetOwn).channel)}.',
+            clubId: attackTeam.club.id,
+            playerId: carrier.player.id,
+            playerName: carrier.player.shortName,
+          ));
+          eventsExtra.add(BeatEvent(
+            offset: 0.78,
+            type: BeatEventType.turnover,
+            text: '${tackler.player.shortName} (${defendTeam.club.shortName}) отбирает мяч у ${carrier.player.shortName}.',
+            clubId: defendTeam.club.id,
+            playerId: tackler.player.id,
+            playerName: tackler.player.shortName,
+          ));
+          _maybeInjure(
+            beatHomePossession: homePossesses,
+            team: attackTeam,
+            opponent: defendTeam,
+            victim: carrier,
+            events: eventsExtra,
+          );
+          ballPathDisplay = [
+            ..._arcKeyframes(carrierStart, carrierEnd, 0.0, 0.82, 0.03),
+            ..._arcKeyframes(carrierEnd, tacklerEnd, 0.82, 0.95, 0.012).skip(1),
+            BallKeyframe(1.0, tacklerEnd.x, tacklerEnd.y),
+          ];
+          track(carrier.player.id, [BallKeyframe(0.82, carrierEnd.x, carrierEnd.y)], carrierEnd);
+          track(tackler.player.id, [BallKeyframe(0.95, tacklerEnd.x, tacklerEnd.y)], tacklerEnd);
+          endpointDisplay = tacklerEnd;
+          nextPossessionHome = !homePossesses;
+          nextCarrier = tackler;
+        }
       }
+      // Прежний _buildOwnBallPath тратил одну выборку RNG на изгиб — сохраняем поток.
+      _rng.nextDouble();
     }
 
     // Длительность такта в игровых секундах.
-    // Средняя длительность владения ~30 игровых секунд: за матч получается
-    // около 190 владений — столько же, на сколько рассчитана модель ожиданий.
     final remaining = max(1, halfEnd - _clock);
-    var duration = 24 + _rng.nextInt(13); // 24–36 секунд
+    var duration = 24 + _rng.nextInt(13);
     if (wasKickoff) duration += 2;
     if (remaining <= duration + 6) duration = remaining;
     duration = max(1, min(duration, remaining));
@@ -921,55 +1140,47 @@ class MatchSession {
     final endSecond = startSecond + duration;
     _clock = endSecond;
 
-    // Траектория мяча в атакующих координатах владеющей команды.
-    final ownKeyframes = _buildOwnBallPath(
-      start: startPoint,
-      target: ballTarget,
-      goalMouth: goalMouth,
-      outcome: outcome,
-      shot: wantShot,
-    );
-
-    // Игровые события: стартовые + сгенерированные, с корректными долями.
     eventsExtra.sort((a, b) => a.offset.compareTo(b.offset));
     events.addAll(eventsExtra);
 
-    // Запас сил.
-    final attackDrain = attackProfile.staminaDrain;
-    final defendDrain = defendProfile.staminaDrain;
-    _drainEnergy(attackTeam, duration, attackDrain);
-    _drainEnergy(defendTeam, duration, defendDrain);
-
-    // Владение.
+    // Запас сил и владение.
+    _drainEnergy(attackTeam, duration, attackProfile.staminaDrain);
+    _drainEnergy(defendTeam, duration, defendProfile.staminaDrain);
     _homeOrAway(homePossesses).possessionSeconds += duration;
 
-    // Позиции игроков: старт — из конца предыдущего такта, финиш — новые цели
-    // с учётом мяча и роли. Благодаря этому движение непрерывно от такта к такту.
-    final homeBallEnd = _toTeamOwnCoords(homeIsAttacking: homePossesses, point: ownKeyframes.last.point);
-    final awayBallEnd = _toTeamOwnCoords(homeIsAttacking: !homePossesses, point: ownKeyframes.last.point);
+    // Конечные позиции: цели ролей + индивидуальные траектории актёров.
+    final lastBallDisplay = ballPathDisplay.last;
+    final homeBallEndOwn = _toDisplay(ownerHome: true, point: PitchPoint(lastBallDisplay.x, lastBallDisplay.y));
+    final awayBallEndOwn = _toDisplay(ownerHome: false, point: PitchPoint(lastBallDisplay.x, lastBallDisplay.y));
+    final homeBaseTargets = _computeAnchors(_home, homeBallEndOwn, homePossesses);
+    final awayBaseTargets = _computeAnchors(_away, awayBallEndOwn, !homePossesses);
 
-    final homeEndTargets = _computeAnchors(
-      _home,
-      homeBallEnd,
-      homePossesses,
-      carrierId: homePossesses ? primaryAttackerId : null,
-      carrierTarget: homePossesses ? ballTarget : null,
-    );
-    final awayEndTargets = _computeAnchors(
-      _away,
-      awayBallEnd,
-      !homePossesses,
-      carrierId: !homePossesses ? primaryAttackerId : null,
-      carrierTarget: !homePossesses ? ballTarget : null,
-    );
-    final homeEndOwn = <String, PitchPoint>{
-      for (final p in _home.activePlayers)
-        if (homeEndTargets[p.player.id] != null) p.player.id: homeEndTargets[p.player.id]!,
-    };
-    final awayEndOwn = <String, PitchPoint>{
-      for (final p in _away.activePlayers)
-        if (awayEndTargets[p.player.id] != null) p.player.id: awayEndTargets[p.player.id]!,
-    };
+    Map<String, PitchPoint> buildEndOwn(
+      _TeamState team,
+      Map<String, PitchPoint> startOwn,
+      Map<String, PitchPoint> baseTargets,
+      bool teamIsHome,
+    ) {
+      final result = <String, PitchPoint>{};
+      for (final p in team.activePlayers) {
+        final start = startOwn[p.player.id];
+        final override = endOverrides[p.player.id];
+        PitchPoint target;
+        if (override != null) {
+          target = _toDisplay(ownerHome: teamIsHome, point: override);
+        } else {
+          final base = baseTargets[p.player.id];
+          if (base == null) continue;
+          final limit = p.slot == 'GK' ? 0.08 : 0.16;
+          target = start == null ? base : _stepToward(start, base, limit);
+        }
+        result[p.player.id] = target;
+      }
+      return result;
+    }
+
+    final homeEndOwn = buildEndOwn(_home, homeStartOwn, homeBaseTargets, true);
+    final awayEndOwn = buildEndOwn(_away, awayStartOwn, awayBaseTargets, false);
     _homeOwnPositions
       ..clear()
       ..addAll(homeEndOwn);
@@ -977,75 +1188,37 @@ class MatchSession {
       ..clear()
       ..addAll(awayEndOwn);
 
-    // Ключи старта и финиша совпадают, чтобы анимация не теряла игроков.
-    final startOwnAnchors = <String, PitchPoint>{
-      for (final id in homeEndOwn.keys)
-        if (homeStartOwn[id] != null) id: homeStartOwn[id]!,
-      for (final id in awayEndOwn.keys)
-        if (awayStartOwn[id] != null) id: awayStartOwn[id]!,
-    };
-    final endOwnAnchors = <String, PitchPoint>{...homeEndOwn, ...awayEndOwn};
     final startAnchors = <String, PitchPoint>{
-      for (final entry in startOwnAnchors.entries)
-        entry.key: _isHomePlayerId(entry.key)
-            ? _toDisplay(ownerHome: true, point: entry.value)
-            : _toDisplay(ownerHome: false, point: entry.value),
+      for (final id in homeEndOwn.keys)
+        if (startDisplay[id] != null) id: startDisplay[id]!,
+      for (final id in awayEndOwn.keys)
+        if (startDisplay[id] != null) id: startDisplay[id]!,
     };
     final endAnchors = <String, PitchPoint>{
-      for (final entry in endOwnAnchors.entries)
-        entry.key: _isHomePlayerId(entry.key)
-            ? _toDisplay(ownerHome: true, point: entry.value)
-            : _toDisplay(ownerHome: false, point: entry.value),
+      for (final entry in homeEndOwn.entries) entry.key: _toDisplay(ownerHome: true, point: entry.value),
+      for (final entry in awayEndOwn.entries) entry.key: _toDisplay(ownerHome: false, point: entry.value),
     };
     _lastAnchors = endAnchors;
 
-    final displayBallPath = <BallKeyframe>[
-      for (final point in ownKeyframes)
-        BallKeyframe(
-          point.offset,
-          _toDisplay(ownerHome: homePossesses, point: PitchPoint(point.x, point.y)).x,
-          _toDisplay(ownerHome: homePossesses, point: PitchPoint(point.x, point.y)).y,
-        ),
-    ];
-
-    // Ключевой игрок эпизода прибегает к мячу раньше, чем мяч долетает до
-    // ворот/точки передачи, и дальше остаётся в кадре с мячом.
-    final playerTracks = <String, List<BallKeyframe>>{};
-    final keyAttackerId = primaryAttackerId;
-    final keyAttackerStart = startAnchors[keyAttackerId];
-    final keyAttackerEnd = endAnchors[keyAttackerId];
-    if (keyAttackerStart != null && keyAttackerEnd != null) {
-      final arriveAt = wantShot ? 0.54 : (wantEntry ? 0.84 : 0.88);
-      if (arriveAt < 0.98) {
-        playerTracks[keyAttackerId] = [
-          BallKeyframe(0.0, keyAttackerStart.x, keyAttackerStart.y),
-          BallKeyframe(arriveAt, keyAttackerEnd.x, keyAttackerEnd.y),
-          BallKeyframe(1.0, keyAttackerEnd.x, keyAttackerEnd.y),
-        ];
-      }
+    // Следующее владение.
+    _forceKickoff = forceKickoffNext;
+    _nextStartPoint = _nextStartAfter(forceKickoffNext, nextPossessionHome, endpointDisplay);
+    _nextPossessionHome = nextPossessionHome;
+    if (nextCarrier != null && nextCarrier.active && (startDisplay[nextCarrier.player.id] != null)) {
+      _visualCarrierId = nextCarrier.player.id;
+      _visualCarrierHome = nextPossessionHome;
+    } else {
+      _visualCarrierId = null;
+      _visualCarrierHome = nextPossessionHome;
     }
 
     // Потери в своей трети — для помощника и разбора.
     if (outcome == _BeatOutcome.turnover) {
-      if (zoneForPoint(endPoint).third == PitchThird.defensive) {
+      final endpointOwn = _toDisplay(ownerHome: homePossesses, point: endpointDisplay);
+      if (zoneForPoint(endpointOwn).third == PitchThird.defensive) {
         _homeOrAway(homePossesses).turnoversOwnThird++;
       }
     }
-
-    // Следующее владение и точка старта: мяч продолжает движение с того места,
-    // где он остановился в этом такте.
-    _scheduleNextPossession(
-      homePossesses: homePossesses,
-      outcome: outcome,
-      endPoint: ownKeyframes.last.point,
-    );
-
-    _nextPossessionHome = _nextHome;
-    _forceKickoff = _nextForceKickoff;
-    _nextStartPoint = _nextStart;
-    _nextHome = true;
-    _nextForceKickoff = false;
-    _nextStart = null;
 
     _beatIndex++;
     final beat = MatchBeat(
@@ -1055,16 +1228,174 @@ class MatchSession {
       kind: primaryKind,
       homePossession: homePossesses,
       possessionClubId: attackTeam.club.id,
-      ballPath: List<BallKeyframe>.unmodifiable(displayBallPath),
+      ballPath: List<BallKeyframe>.unmodifiable(ballPathDisplay),
       startAnchors: Map<String, PitchPoint>.unmodifiable(startAnchors),
       endAnchors: Map<String, PitchPoint>.unmodifiable(endAnchors),
       events: List<BeatEvent>.unmodifiable(events),
       homeScore: _home.goals,
       awayScore: _away.goals,
-      playerTracks: Map<String, List<BallKeyframe>>.unmodifiable(playerTracks),
+      playerTracks: Map<String, List<BallKeyframe>>.unmodifiable(displayTracks),
     );
     assistant.observe(_buildAssistantContext());
     return beat;
+  }
+
+  PitchPoint? _nextStartAfter(bool forceKickoff, bool nextHome, PitchPoint endpointDisplay) {
+    if (forceKickoff) return null;
+    final point = _toDisplay(ownerHome: nextHome, point: endpointDisplay);
+    return PitchPoint(_clamp(point.x, 0.04, 0.95), _clamp(point.y, 0.05, 0.95));
+  }
+
+  /// Кто получит мяч в следующем такте. Для ударов сохраняет одну выборку RNG
+  /// (как прежний _scheduleNextPossession), чтобы поток случайности матча не менялся.
+  bool _nextHomeForOutcome(bool homePossesses, _BeatOutcome outcome) {
+    switch (outcome) {
+      case _BeatOutcome.goal:
+        return !homePossesses;
+      case _BeatOutcome.foul:
+        return homePossesses;
+      case _BeatOutcome.shotSaved:
+      case _BeatOutcome.shotBlocked:
+      case _BeatOutcome.shotMissed:
+        final same = _rng.nextDouble() < 0.14;
+        return same ? homePossesses : !homePossesses;
+      case _BeatOutcome.entryTurnover:
+      case _BeatOutcome.turnover:
+        return !homePossesses;
+    }
+  }
+
+  /// Шаг из точки from в сторону to не длиннее maxStep.
+  static PitchPoint _stepToward(PitchPoint from, PitchPoint to, double maxStep) {
+    final dx = to.x - from.x;
+    final dy = to.y - from.y;
+    final length = sqrt(dx * dx + dy * dy);
+    if (length <= maxStep || length < 1e-9) return to;
+    final k = maxStep / length;
+    return PitchPoint(from.x + dx * k, from.y + dy * k);
+  }
+
+  /// Дуга из ключевых точек (начало, середина с изгибом, конец) с долями времени.
+  static List<BallKeyframe> _arcKeyframes(
+    PitchPoint from,
+    PitchPoint to,
+    double startOffset,
+    double endOffset,
+    double arcHeight,
+  ) {
+    final dx = to.x - from.x;
+    final dy = to.y - from.y;
+    final length = sqrt(dx * dx + dy * dy);
+    final nx = length < 1e-9 ? 0.0 : -dy / length;
+    final ny = length < 1e-9 ? 0.0 : dx / length;
+    final midX = _clamp((from.x + to.x) / 2 + nx * arcHeight, 0.02, 0.995);
+    final midY = _clamp((from.y + to.y) / 2 + ny * arcHeight, 0.03, 0.97);
+    return [
+      BallKeyframe(startOffset, from.x, from.y),
+      BallKeyframe((startOffset + endOffset) / 2, midX, midY),
+      BallKeyframe(endOffset, to.x, to.y),
+    ];
+  }
+
+  /// Выбор полевого игрока атаки под передачу/удар: ближе к целевой точке и с
+  /// бонусом для атакующих позиций.
+  _TeamPlayer? _selectAttacker(
+    _TeamState team,
+    String carrierId,
+    PitchPoint targetDisplay,
+    Map<String, PitchPoint> startDisplay, {
+    Set<String> exclude = const {},
+    bool attackersOnly = false,
+  }) {
+    _TeamPlayer? pick(bool skipDefenders) {
+      _TeamPlayer? best;
+      var bestScore = double.infinity;
+      for (final p in team.activePlayers) {
+        if (p.player.id == carrierId || p.slot == 'GK' || exclude.contains(p.player.id)) continue;
+        if (skipDefenders && const {'CB', 'LB', 'RB', 'DM'}.contains(p.slot)) continue;
+        final pos = startDisplay[p.player.id];
+        if (pos == null) continue;
+        final dx = pos.x - targetDisplay.x;
+        final dy = pos.y - targetDisplay.y;
+        final roleBonus = switch (p.slot) {
+          'ST' => -0.07,
+          'LW' || 'RW' || 'AM' => -0.055,
+          'CM' || 'LM' || 'RM' => -0.025,
+          'LB' || 'RB' => 0.0,
+          'DM' => 0.025,
+          'CB' => 0.045,
+          _ => 0.03,
+        };
+        final score = sqrt(dx * dx + dy * dy) + roleBonus;
+        if (score < bestScore) {
+          bestScore = score;
+          best = p;
+        }
+      }
+      return best;
+    }
+
+    if (attackersOnly) {
+      final attacker = pick(true);
+      if (attacker != null) return attacker;
+    }
+    return pick(false);
+  }
+
+  /// Ближайший полевой игрок команды к точке (в координатах показа).
+  _TeamPlayer? _nearestOutfieldDisplay(
+    _TeamState team,
+    Map<String, PitchPoint> startDisplay,
+    PitchPoint target, {
+    Set<String> exclude = const {},
+  }) {
+    _TeamPlayer? best;
+    var bestDistance = double.infinity;
+    for (final p in team.activePlayers) {
+      if (p.slot == 'GK' || exclude.contains(p.player.id)) continue;
+      final pos = startDisplay[p.player.id];
+      if (pos == null) continue;
+      final dx = pos.x - target.x;
+      final dy = pos.y - target.y;
+      final distance = dx * dx + dy * dy;
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  /// Партнёр для короткого паса рядом с носителем мяча.
+  _TeamPlayer? _selectSupport(
+    _TeamState team,
+    _TeamPlayer carrier,
+    PitchPoint supportPointDisplay,
+    Map<String, PitchPoint> startDisplay, {
+    bool allowShortFromGoalkeeper = false,
+  }) {
+    final carrierStart = startDisplay[carrier.player.id];
+    if (carrierStart == null) return null;
+    _TeamPlayer? best;
+    var bestScore = double.infinity;
+    for (final p in team.activePlayers) {
+      if (p.player.id == carrier.player.id || p.slot == 'GK') continue;
+      final pos = startDisplay[p.player.id];
+      if (pos == null) continue;
+      final cdx = pos.x - carrierStart.x;
+      final cdy = pos.y - carrierStart.y;
+      final fromCarrier = sqrt(cdx * cdx + cdy * cdy);
+      final minDistance = allowShortFromGoalkeeper ? 0.03 : 0.045;
+      if (fromCarrier < minDistance || fromCarrier > 0.30) continue;
+      final dx = pos.x - supportPointDisplay.x;
+      final dy = pos.y - supportPointDisplay.y;
+      final score = sqrt(dx * dx + dy * dy) + 0.35 * fromCarrier;
+      if (score < bestScore) {
+        bestScore = score;
+        best = p;
+      }
+    }
+    return best;
   }
 
   AssistantContext _buildAssistantContext() {
@@ -1111,49 +1442,6 @@ class MatchSession {
     final p = team.toPlan();
     return '${p.formation}|${p.mentality}|${p.pressing}|${p.tempo}|${p.width}|${p.passingStyle}|'
         '${p.defensiveLine}|${p.attackFocus}|${p.lineup.join(',')}';
-  }
-
-  // Временные поля для планирования следующего такта (чтобы не путать с текущим).
-  bool _nextHome = true;
-  bool _nextForceKickoff = false;
-  PitchPoint? _nextStart;
-
-  void _scheduleNextPossession({
-    required bool homePossesses,
-    required _BeatOutcome outcome,
-    required PitchPoint endPoint,
-  }) {
-    bool sameTeam;
-    switch (outcome) {
-      case _BeatOutcome.goal:
-        sameTeam = false;
-        _nextForceKickoff = true;
-        break;
-      case _BeatOutcome.foul:
-        sameTeam = true;
-        break;
-      case _BeatOutcome.shotSaved:
-      case _BeatOutcome.shotBlocked:
-      case _BeatOutcome.shotMissed:
-        sameTeam = _rng.nextDouble() < 0.14;
-        break;
-      case _BeatOutcome.entryTurnover:
-      case _BeatOutcome.turnover:
-        sameTeam = false;
-        break;
-    }
-    _nextHome = sameTeam ? homePossesses : !homePossesses;
-    if (_nextForceKickoff) {
-      _nextStart = null;
-      return;
-    }
-    final point = sameTeam ? endPoint : PitchPoint(1.0 - endPoint.x, 1.0 - endPoint.y);
-    // Не подрезаем точку старта к центру: следующий эпизод начинается там,
-    // где мяч остановился, поэтому не возникает рывка через полполя.
-    _nextStart = PitchPoint(
-      _clamp(point.x, 0.04, 0.95),
-      _clamp(point.y, 0.05, 0.95),
-    );
   }
 
   // -------------------------------------------------------------------------
@@ -1225,8 +1513,6 @@ class MatchSession {
     }
     return best ?? fallback;
   }
-
-  bool _isHomePlayerId(String id) => _home.players.any((p) => p.player.id == id);
 
   void _handleFoul({
     required bool beatHomePossession,
@@ -1561,35 +1847,6 @@ class MatchSession {
     }
   }
 
-  List<_PathPoint> _buildOwnBallPath({
-    required PitchPoint start,
-    required PitchPoint target,
-    required PitchPoint? goalMouth,
-    required _BeatOutcome outcome,
-    required bool shot,
-  }) {
-    final points = <_PathPoint>[];
-    points.add(_PathPoint(0.0, start.x, start.y));
-    final bend = (_rng.nextDouble() - 0.5) * 0.10;
-    if (shot && goalMouth != null) {
-      points.add(_PathPoint(0.16, start.x + (target.x - start.x) * 0.35, (start.y + target.y) / 2 + bend * 0.8));
-      points.add(_PathPoint(0.34, start.x + (target.x - start.x) * 0.72, target.y + bend * 0.4));
-      points.add(_PathPoint(0.54, target.x, target.y));
-      points.add(_PathPoint(0.76, (target.x + goalMouth.x) / 2, target.y + (goalMouth.y - target.y) * 0.45));
-      points.add(_PathPoint(1.0, goalMouth.x, goalMouth.y));
-    } else {
-      points.add(_PathPoint(0.28, start.x + (target.x - start.x) * 0.38, (start.y + target.y) / 2 + bend));
-      points.add(_PathPoint(0.62, start.x + (target.x - start.x) * 0.78, target.y + bend * 0.35));
-      points.add(_PathPoint(0.88, target.x, target.y));
-      points.add(_PathPoint(1.0, target.x + (outcome == _BeatOutcome.foul ? -0.01 : 0.02), target.y + bend * 0.3));
-    }
-    for (final p in points) {
-      p.x = _clamp(p.x, 0.02, 0.995);
-      p.y = _clamp(p.y, 0.03, 0.97);
-    }
-    return points;
-  }
-
   /// Целевые позиции команды в её атакующих координатах.
   ///
   /// Игрок в коридоре мяча двигается к мячу заметнее, дальние фланги сохраняют
@@ -1709,13 +1966,6 @@ class MatchSession {
     final ownerIsUser = ownerHome == userIsHome;
     if (ownerIsUser) return point;
     return PitchPoint(1.0 - point.x, 1.0 - point.y);
-  }
-
-  /// Перевод точки из атакующих координат владеющей команды в атакующие
-  /// координаты команды [home].
-  PitchPoint _toTeamOwnCoords({required bool homeIsAttacking, required PitchPoint point, bool targetHome = true}) {
-    final sameSide = homeIsAttacking == targetHome;
-    return sameSide ? point : PitchPoint(1.0 - point.x, 1.0 - point.y);
   }
 
   int get _currentMinute {
@@ -1839,16 +2089,6 @@ class MatchSession {
 enum _BeatOutcome { goal, shotSaved, shotBlocked, shotMissed, entryTurnover, turnover, foul }
 
 enum _ActionRole { carrier, receiver, shooter, creator, defender }
-
-class _PathPoint {
-  _PathPoint(this.offset, this.x, this.y);
-
-  final double offset;
-  double x;
-  double y;
-
-  PitchPoint get point => PitchPoint(x, y);
-}
 
 class _StatsAccumulator {
   double possessionSeconds = 0;
