@@ -447,6 +447,184 @@ void main() {
     });
   });
 
+  group('Помощник: честность, объяснимость и анти-спам', () {
+    AssistantContext centralProblem(AssistantContext b, {required int minute, required int centerTotal, required int oppPossessions, int shots = 4}) {
+      final base = neutral(b, minute: minute);
+      return base.copyWith(
+        opponentMetrics: b.opponentMetrics.copyWith(
+          possessions: oppPossessions,
+          finalThirdEntriesByChannel: _channels(lf: 2, lh: 3, c: centerTotal, rh: 3, rf: 2),
+          shots: shots,
+          shotsByChannel: _channels(c: 2, lh: 1, rh: 1),
+        ),
+      );
+    }
+
+    test('карточка рекомендации содержит ожидаемый эффект и риск, замена помечена как экспертная оценка', () async {
+      final env = await baseContext();
+      final engine = AssistantEngine(data: data, state: env.state, fixture: env.fixture);
+      final ctx = centralProblem(env.ctx, minute: 25, centerTotal: 8, oppPossessions: 30);
+      engine.observe(ctx);
+      final alert = engine.activeAlert!;
+      expect(alert.primary.expectedEffect, isNotNull);
+      expect(alert.primary.expectedEffect, contains('Ожидаемо'));
+      expect(alert.primary.riskSummary, isNotNull);
+      expect(alert.primary.riskSummary, contains('Риск'));
+      expect(alert.primary.expertEstimate, isFalse);
+
+      final env2 = await baseContext();
+      final base = neutral(env2.ctx, minute: 70);
+      final outfield = base.userPlayers.where((p) => p.slot != 'GK').toList();
+      final target = outfield.first;
+      final tired = [
+        for (final p in base.userPlayers)
+          if (p.playerId == target.playerId) _withState(p, energy: 24) else if (p.slot != 'GK') _withState(p, energy: 47) else p,
+      ];
+      final engine2 = AssistantEngine(data: data, state: env2.state, fixture: env2.fixture);
+      engine2.observe(base.copyWith(userPlayers: tired));
+      final fatigue = engine2.activeAlert!;
+      expect(fatigue.primary.expertEstimate, isTrue);
+      expect(fatigue.primary.expectedEffect, contains('Экспертная оценка'));
+      expect(fatigue.primary.riskSummary, contains('Риск'));
+    });
+
+    test('insufficient: при 2 владениях не объявляет «не сработало», продлевает окно и затем даёт вердикт по выборке', () async {
+      final env = await baseContext();
+      final engine = AssistantEngine(data: data, state: env.state, fixture: env.fixture);
+      final ctx = centralProblem(env.ctx, minute: 25, centerTotal: 8, oppPossessions: 30);
+      engine.observe(ctx);
+      final alert = engine.activeAlert!;
+      engine.onActionApplied(alert.primary, ctx, alert.problemKey);
+
+      final early = centralProblem(env.ctx, minute: 33, centerTotal: 9, oppPossessions: 32);
+      engine.observe(early);
+      final insufficient = engine.messages.lastWhere((m) => m.kind == AssistantMessageKind.verdict);
+      expect(insufficient.verdict, AssistantVerdict.insufficient);
+      expect(insufficient.body, contains('Данных пока мало'));
+      expect(insufficient.body, contains('из нужных 6'));
+      expect(insufficient.body, contains('Продолжаем наблюдать'));
+      expect(engine.pendingEvaluation, isNotNull);
+      expect(engine.pendingEvaluation!.endMinute, 39);
+      expect(engine.activeAlert, isNull);
+      expect(engine.messages.where((m) => m.kind == AssistantMessageKind.alert), hasLength(1));
+
+      // Набрали выборку 6 владений — вердикт по обычным порогам.
+      final enough = centralProblem(env.ctx, minute: 36, centerTotal: 9, oppPossessions: 36);
+      engine.observe(enough);
+      expect(engine.pendingEvaluation, isNull);
+      final verdict = engine.messages.lastWhere((m) => m.kind == AssistantMessageKind.verdict);
+      expect(verdict.verdict, AssistantVerdict.worked);
+      expect(verdict.body, contains('Уверенность'));
+      expect(verdict.relatedActionTitle, alert.primary.title);
+    });
+
+    test('insufficient на верхней границе окна не порождает новый алерт', () async {
+      final env = await baseContext();
+      final engine = AssistantEngine(data: data, state: env.state, fixture: env.fixture);
+      final ctx = centralProblem(env.ctx, minute: 25, centerTotal: 8, oppPossessions: 30);
+      engine.observe(ctx);
+      final alert = engine.activeAlert!;
+      engine.onActionApplied(alert.primary, ctx, alert.problemKey);
+
+      engine.observe(centralProblem(env.ctx, minute: 33, centerTotal: 9, oppPossessions: 32));
+      engine.observe(centralProblem(env.ctx, minute: 39, centerTotal: 9, oppPossessions: 32));
+      expect(engine.pendingEvaluation, isNull);
+      final last = engine.messages.lastWhere((m) => m.kind == AssistantMessageKind.verdict);
+      expect(last.verdict, AssistantVerdict.insufficient);
+      expect(last.body, contains('предварительная'));
+      expect(engine.activeAlert, isNull);
+      expect(engine.messages.where((m) => m.kind == AssistantMessageKind.alert), hasLength(1));
+    });
+
+    test('Позже: та же проблема не повторяется 10 минут без ухудшения, но возвращается при росте метрики', () async {
+      final env = await baseContext();
+      final engine = AssistantEngine(data: data, state: env.state, fixture: env.fixture);
+      final ctx = centralProblem(env.ctx, minute: 25, centerTotal: 8, oppPossessions: 30);
+      engine.observe(ctx);
+      expect(engine.activeAlert!.problemKey, 'central');
+      engine.dismissActiveAlert(25);
+      expect(engine.activeAlert, isNull);
+      engine.observe(centralProblem(env.ctx, minute: 29, centerTotal: 8, oppPossessions: 30));
+      expect(engine.activeAlert, isNull);
+      // Существенное ухудшение (+50% к силе проблемы) снимает паузу раньше.
+      engine.observe(centralProblem(env.ctx, minute: 31, centerTotal: 15, oppPossessions: 42, shots: 8));
+      expect(engine.activeAlert, isNotNull);
+      expect(engine.activeAlert!.problemKey, 'central');
+
+      // Без ухудшения проблема не возвращается до истечения 10 минут.
+      final engine2 = AssistantEngine(data: data, state: env.state, fixture: env.fixture);
+      engine2.observe(ctx);
+      engine2.dismissActiveAlert(25);
+      engine2.observe(centralProblem(env.ctx, minute: 30, centerTotal: 8, oppPossessions: 30));
+      expect(engine2.activeAlert, isNull);
+      engine2.observe(centralProblem(env.ctx, minute: 36, centerTotal: 8, oppPossessions: 30));
+      expect(engine2.activeAlert, isNotNull);
+    });
+
+    test('Разобрать сейчас не меняет активную оценку эффекта и не создаёт алертов', () async {
+      final env = await baseContext();
+      final engine = AssistantEngine(data: data, state: env.state, fixture: env.fixture);
+      final ctx = centralProblem(env.ctx, minute: 25, centerTotal: 8, oppPossessions: 30);
+      engine.observe(ctx);
+      final alert = engine.activeAlert!;
+      engine.onActionApplied(alert.primary, ctx, alert.problemKey);
+      final before = engine.pendingEvaluation!;
+      final messageCount = engine.messages.length;
+      final review = engine.manualReview(ctx.copyWith(minute: 30));
+      expect(review.evaluationInProgress, isTrue);
+      expect(review.body, contains('Идёт проверка эффекта'));
+      expect(engine.pendingEvaluation, isNotNull);
+      expect(engine.pendingEvaluation!.startMinute, before.startMinute);
+      expect(engine.pendingEvaluation!.endMinute, before.endMinute);
+      expect(engine.pendingEvaluation!.actionTitle, before.actionTitle);
+      expect(engine.activeAlert, isNull);
+      expect(engine.messages.length, messageCount + 1);
+      expect(engine.messages.last.title, contains('Разбор на 30-й минуте'));
+    });
+
+    test('Нас переигрывают по моментам: сценарий по окну xG/ударов с EvaluationSpec', () async {
+      final env = await baseContext();
+      final engine = AssistantEngine(data: data, state: env.state, fixture: env.fixture);
+      final base = neutral(env.ctx, minute: 10);
+      final start = base.copyWith(
+        userMetrics: base.userMetrics.copyWith(xg: 0.20, shots: 3),
+        opponentMetrics: base.opponentMetrics.copyWith(xg: 0.15, shots: 2),
+      );
+      engine.observe(start);
+      expect(engine.activeAlert, isNull);
+      final later = neutral(env.ctx, minute: 24).copyWith(
+        userMetrics: base.userMetrics.copyWith(xg: 0.35, shots: 4),
+        opponentMetrics: base.opponentMetrics.copyWith(xg: 0.95, shots: 8),
+      );
+      engine.observe(later);
+      final alert = engine.activeAlert;
+      expect(alert, isNotNull);
+      expect(alert!.problemKey, 'under_pressure');
+      expect(alert.evidence, contains('xG соперника'));
+      expect(alert.primary.evaluation.minSample, greaterThan(0));
+      expect(alert.primary.changes, isNotEmpty);
+    });
+
+    test('перерыв: детерминированная сводка с числами и не более чем двумя предложениями', () {
+      final state = newCareer();
+      final session = MatchSession(data: data, state: state, fixture: leagueFixture());
+      while (session.phase == MatchPhase.firstHalf) {
+        session.nextBeat();
+      }
+      expect(session.phase, MatchPhase.halfTime);
+      final summary = session.halfTimeSummary;
+      expect(summary, isNotNull);
+      expect(summary!.suggestions.length, lessThanOrEqualTo(2));
+      expect(summary.text, contains('Счёт'));
+      expect(summary.text, contains('Владение'));
+      expect(summary.text, contains('Входы соперника'));
+      expect(session.assistantMessages.last.title, 'Сводка первого тайма');
+      final manual = session.manualAssistantReview();
+      expect(manual.title, contains('Разбор'));
+      expect(manual.body, contains('xG'));
+    });
+  });
+
   group('Помощник в живом матче', () {
     test('сессия отдаёт контекст, сообщения и принимает действие помощника', () async {
       final state = newCareer();

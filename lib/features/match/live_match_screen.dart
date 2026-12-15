@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import 'match_flow_controller.dart';
+import 'match_report_dialog.dart';
 import 'pitch_view.dart';
 
 /// Результат нового живого матча.
@@ -30,10 +32,17 @@ Future<LiveMatchResult?> showLiveMatchScreen(
   required CareerState career,
   required Fixture fixture,
   TacticalPlan? userPlan,
+  PreMatchExpectation? expectation,
 }) {
   return Navigator.of(context).push<LiveMatchResult>(
     MaterialPageRoute<LiveMatchResult>(
-      builder: (_) => LiveMatchScreen(data: data, career: career, fixture: fixture, userPlan: userPlan),
+      builder: (_) => LiveMatchScreen(
+        data: data,
+        career: career,
+        fixture: fixture,
+        userPlan: userPlan,
+        expectation: expectation,
+      ),
     ),
   );
 }
@@ -45,6 +54,7 @@ class LiveMatchScreen extends StatefulWidget {
     required this.career,
     required this.fixture,
     this.userPlan,
+    this.expectation,
   });
 
   final GameData data;
@@ -53,6 +63,9 @@ class LiveMatchScreen extends StatefulWidget {
 
   /// План на матч из предматчевого анализа (если игрок менял его без сохранения в карьеру).
   final TacticalPlan? userPlan;
+
+  /// Предматчевый прогноз для сравнения с фактом в разборе.
+  final PreMatchExpectation? expectation;
 
   @override
   State<LiveMatchScreen> createState() => _LiveMatchScreenState();
@@ -67,6 +80,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
   bool _saveTactics = false;
   bool _dialogOpen = false;
   String? _lastAutoAlertId;
+  EvaluationMetric? _analysisHighlight;
 
   @override
   void initState() {
@@ -77,6 +91,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       career: widget.career,
       fixture: widget.fixture,
       userPlan: widget.userPlan,
+      expectation: widget.expectation,
     );
     _controller.addListener(_onControllerChanged);
   }
@@ -128,6 +143,13 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
     if (index == 3) _controller.markAssistantRead();
   }
 
+  void _showInAnalysis(AssistantAction action) {
+    setState(() {
+      _analysisHighlight = action.evaluation.metric;
+      _tab = 1;
+    });
+  }
+
   Club get _homeClub => _controller.session.homeClub;
   Club get _awayClub => _controller.session.awayClub;
 
@@ -153,12 +175,26 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _confirmExit();
       },
-      child: Scaffold(
-        backgroundColor: AppColors.bg,
-        body: SafeArea(
-          child: AnimatedBuilder(
-            animation: _controller,
-            builder: (context, _) => _buildBody(context),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.space): () {
+            if (_controller.pauseReason != null && !_controller.isWaitingForUser) {
+              _controller.resume();
+            } else {
+              _controller.togglePause();
+            }
+          },
+        },
+        child: Focus(
+          autofocus: true,
+          child: Scaffold(
+            backgroundColor: AppColors.bg,
+            body: SafeArea(
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) => _buildBody(context),
+              ),
+            ),
           ),
         ),
       ),
@@ -168,6 +204,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
   Widget _buildBody(BuildContext context) {
     final c = _controller;
     final showTransport = !c.isWaitingForUser && c.phase != MatchPhase.halfTime && c.phase != MatchPhase.finished;
+    final pauseReason = c.pauseReason;
     return Column(
       children: [
         _buildTopBar(c),
@@ -179,8 +216,48 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
             ],
           ),
         ),
+        if (showTransport && pauseReason != null) _buildPauseBanner(c, pauseReason),
         if (showTransport) _buildTransportBar(c),
       ],
+    );
+  }
+
+  Widget _buildPauseBanner(MatchFlowController c, PauseReason reason) {
+    return Container(
+      key: const ValueKey('pause-reason-banner'),
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.14),
+        border: const Border(top: BorderSide(color: AppColors.border)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.pause_circle_outline_rounded, size: 15, color: AppColors.warning),
+          const SizedBox(width: 5),
+          Expanded(
+            child: Text(
+              'Пауза: ${reason.label}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.text),
+            ),
+          ),
+          SizedBox(
+            height: 26,
+            child: FilledButton(
+              key: const ValueKey('pause-resume-button'),
+              onPressed: c.resume,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                minimumSize: const Size(0, 26),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('Продолжить', style: TextStyle(fontSize: 10.5)),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -216,38 +293,19 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  c.clockLabel,
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, height: 1.0),
+                ValueListenableBuilder<double>(
+                  valueListenable: c.progressListenable,
+                  builder: (context, _, _) => Text(
+                    c.clockLabel,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, height: 1.0),
+                  ),
                 ),
                 const SizedBox(height: 1),
                 Text(
                   _phaseLabel(c.phase),
-                  style: const TextStyle(fontSize: 7.5, fontWeight: FontWeight.w700, color: AppColors.textMuted, height: 1.0),
+                  style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppColors.textMuted, height: 1.0),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(width: 4),
-          Tooltip(
-            message: 'Скорость',
-            child: InkWell(
-              onTap: c.cycleSpeed,
-              borderRadius: BorderRadius.circular(9),
-              child: Container(
-                width: 38,
-                height: 30,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceHigh,
-                  borderRadius: BorderRadius.circular(9),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Text(
-                  '${_speedLabel(c.speed)}×',
-                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900),
-                ),
-              ),
             ),
           ),
         ],
@@ -361,28 +419,39 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: _SideActionButton(
-                  label: 'Тактика',
-                  icon: Icons.tune_rounded,
-                  onTap: _openTactics,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: _SideActionButton(
-                  label: 'Замена',
-                  icon: Icons.swap_horiz_rounded,
-                  onTap: snap.userSubsRemaining > 0 && (c.userIsHome ? snap.homeBench : snap.awayBench).isNotEmpty
-                      ? _openSubstitutions
-                      : null,
-                ),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final buttonWidth = math.max(1.0, (constraints.maxWidth - 6) / 2);
+              return Row(
+                children: [
+                  SizedBox(
+                    width: buttonWidth,
+                    child: _SideActionButton(
+                      label: 'Тактика',
+                      icon: Icons.tune_rounded,
+                      onTap: _openTactics,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  SizedBox(
+                    width: buttonWidth,
+                    child: _SideActionButton(
+                      label: 'Замена',
+                      icon: Icons.swap_horiz_rounded,
+                      onTap: snap.userSubsRemaining > 0 && (c.userIsHome ? snap.homeBench : snap.awayBench).isNotEmpty
+                          ? _openSubstitutions
+                          : null,
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 5),
+          if (c.activeAssistantAlert != null && _tab != 3) ...[
+            _buildAssistantBanner(c, c.activeAssistantAlert!),
+            const SizedBox(height: 4),
+          ],
           Row(
             children: [
               _SideTab(label: 'Матч', selected: _tab == 0, onTap: () => _selectTab(0)),
@@ -422,6 +491,65 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
     );
   }
 
+  Widget _buildAssistantBanner(MatchFlowController c, AssistantRecommendation alert) {
+    final accent = alert.severity == AssistantSeverity.urgent
+        ? AppColors.danger
+        : (alert.severity == AssistantSeverity.important ? AppColors.warning : AppColors.accent);
+    return Container(
+      key: const ValueKey('assistant-alert-banner'),
+      padding: const EdgeInsets.fromLTRB(6, 4, 5, 4),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: accent.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            alert.severity == AssistantSeverity.urgent
+                ? Icons.warning_amber_rounded
+                : (alert.severity == AssistantSeverity.important ? Icons.lightbulb_rounded : Icons.info_outline_rounded),
+            size: 15,
+            color: accent,
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              alert.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: accent == AppColors.textMuted ? AppColors.text : accent),
+            ),
+          ),
+          TextButton(
+            key: const ValueKey('assistant-banner-open'),
+            onPressed: () => _selectTab(3),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              minimumSize: const Size(0, 26),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text('Открыть', style: TextStyle(fontSize: 10)),
+          ),
+          if (alert.severity == AssistantSeverity.important || alert.severity == AssistantSeverity.urgent)
+            SizedBox(
+              height: 26,
+              child: FilledButton(
+                key: const ValueKey('assistant-banner-apply'),
+                onPressed: () => _confirmAssistantAction(c, alert, alert.primary),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 26),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Применить', style: TextStyle(fontSize: 10)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildFeed(MatchFlowController c) {
     final feed = c.feed;
     return Column(
@@ -429,7 +557,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       children: [
         const Text(
           'КОММЕНТАРИЙ',
-          style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: AppColors.textMuted),
+          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: AppColors.textMuted),
         ),
         const SizedBox(height: 3),
         Expanded(
@@ -449,66 +577,197 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
   }
 
   Widget _buildLiveAnalysis(MatchFlowController c) {
-    final stats = _VisibleStats.fromFeed(c.feed, _homeClub.id, _awayClub.id);
-    final rows = <(String, int, int)>[
-      ('Голы', stats.homeGoals, stats.awayGoals),
-      ('Удары', stats.homeShots, stats.awayShots),
-      ('В створ', stats.homeOnTarget, stats.awayOnTarget),
-      ('Угловые', stats.homeCorners, stats.awayCorners),
-      ('Фолы', stats.homeFouls, stats.awayFouls),
-      ('Жёлтые', stats.homeYellow, stats.awayYellow),
-      ('Красные', stats.homeRed, stats.awayRed),
-    ];
+    final snap = c.snapshot;
+    final home = snap.homeMetrics;
+    final away = snap.awayMetrics;
+    final rows = liveAnalysisRows(snap);
+    final highlightCorridor = switch (_analysisHighlight) {
+      EvaluationMetric.opponentCentralEntries || EvaluationMetric.ownCentralEntries => 1,
+      EvaluationMetric.opponentLeftEntries || EvaluationMetric.ownLeftEntries => 0,
+      EvaluationMetric.opponentRightEntries || EvaluationMetric.ownRightEntries => 2,
+      _ => null,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'ПО ВИДИМЫМ СОБЫТИЯМ · ${_homeClub.shortName} — ${_awayClub.shortName}',
+          'ДАННЫЕ ДВИЖКА · ${_homeClub.shortName} — ${_awayClub.shortName}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 8.2, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: AppColors.textMuted),
+          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: AppColors.textMuted),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 3),
         Expanded(
-          child: ListView(
+          child: SingleChildScrollView(
             padding: EdgeInsets.zero,
-            children: [
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
               for (final row in rows)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2.5),
+                Container(
+                  key: ValueKey('analysis-row-${row.key}'),
+                  margin: const EdgeInsets.only(bottom: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2.5),
+                  decoration: BoxDecoration(
+                    color: _analysisRowHighlighted(row.key) ? AppColors.accent.withValues(alpha: 0.14) : null,
+                    borderRadius: BorderRadius.circular(6),
+                    border: _analysisRowHighlighted(row.key)
+                        ? Border.all(color: AppColors.accent.withValues(alpha: 0.55))
+                        : null,
+                  ),
                   child: Row(
                     children: [
                       SizedBox(
-                        width: 26,
-                        child: Text('${row.$2}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900)),
+                        width: 36,
+                        child: Text(row.home, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900)),
                       ),
                       Expanded(
                         child: Text(
-                          row.$1,
+                          row.label,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 9.8, color: AppColors.textMuted),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.1),
                         ),
                       ),
                       SizedBox(
-                        width: 26,
+                        width: 36,
                         child: Text(
-                          '${row.$3}',
+                          row.away,
                           textAlign: TextAlign.right,
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900),
+                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900),
                         ),
                       ),
                     ],
                   ),
                 ),
-            ],
+              const SizedBox(height: 4),
+              _buildActivityMap(home, away, highlightCorridor),
+              const SizedBox(height: 2),
+              const Text(
+                'xG — ожидаемые голы (качество моментов). Цифры берутся из метрик движка после завершённых тактов.',
+                style: TextStyle(fontSize: 9.5, color: AppColors.textDim, height: 1.2),
+              ),
+              ],
+            ),
           ),
-        ),
-        const Text(
-          'Цифры обновляются синхронно с лентой и полем.',
-          style: TextStyle(fontSize: 8.2, color: AppColors.textDim, height: 1.2),
         ),
       ],
     );
+  }
+
+  bool _analysisRowHighlighted(String key) {
+    final m = _analysisHighlight;
+    if (m == null) return false;
+    return switch (key) {
+      'xg' => m == EvaluationMetric.ownXg || m == EvaluationMetric.opponentXg,
+      'shots' => m == EvaluationMetric.ownShots || m == EvaluationMetric.opponentShots,
+      'entries_left' => m == EvaluationMetric.ownLeftEntries || m == EvaluationMetric.opponentLeftEntries,
+      'entries_center' => m == EvaluationMetric.ownCentralEntries || m == EvaluationMetric.opponentCentralEntries,
+      'entries_right' => m == EvaluationMetric.ownRightEntries || m == EvaluationMetric.opponentRightEntries,
+      'turnovers' => m == EvaluationMetric.ownBuildUpTurnovers,
+      'fouls' => m == EvaluationMetric.ownFouls,
+      'energy' => m == EvaluationMetric.teamEnergy,
+      _ => false,
+    };
+  }
+
+  Widget _buildActivityMap(TeamLiveMetrics home, TeamLiveMetrics away, int? highlightCorridor) {
+    const channels = [
+      PitchChannel.leftFlank,
+      PitchChannel.leftHalfSpace,
+      PitchChannel.center,
+      PitchChannel.rightHalfSpace,
+      PitchChannel.rightFlank,
+    ];
+    const corridorOfChannel = [0, 0, 1, 2, 2];
+    // Активность соперника по каналам в финальной трети; средняя и своя —
+    // та же пропорция с ослаблением, чтобы сетка читалась как 5×3.
+    final oppEntries = [
+      for (final ch in channels) away.finalThirdEntriesByChannel[ch] ?? 0,
+    ];
+    final maxEntries = oppEntries.fold<int>(0, math.max);
+    final homeEntries = [
+      for (final ch in channels) home.finalThirdEntriesByChannel[ch] ?? 0,
+    ];
+    final homeMax = homeEntries.fold<int>(0, math.max);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 5, 6, 5),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceHigh,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'КАРТА АКТИВНОСТИ · 5 КАНАЛОВ × 3 ТРЕТИ',
+            style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+          ),
+          const SizedBox(height: 3),
+          for (var third = 0; third < 3; third++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 46,
+                    child: Text(
+                      third == 0 ? 'Чужая' : (third == 1 ? 'Средняя' : 'Своя'),
+                      style: const TextStyle(fontSize: 9, color: AppColors.textDim),
+                    ),
+                  ),
+                  for (var ch = 0; ch < 5; ch++)
+                    Expanded(
+                      child: Container(
+                        height: 13,
+                        margin: const EdgeInsets.symmetric(horizontal: 1),
+                        decoration: BoxDecoration(
+                          color: _activityColor(third, ch, oppEntries[ch], maxEntries, highlightCorridor, corridorOfChannel),
+                          borderRadius: BorderRadius.circular(3),
+                          border: highlightCorridor != null && corridorOfChannel[ch] == highlightCorridor
+                              ? Border.all(color: AppColors.accent, width: 1.2)
+                              : null,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 2),
+          Text(
+            maxEntries > 0
+                ? 'Соперник чаще входит в финальную треть через ${corridorLabelRu(oppEntries.indexOf(maxEntries))} (${oppEntries[maxEntries == 0 ? 0 : oppEntries.indexOf(maxEntries)]} раз).'
+                : 'Соперник пока не входил в финальную треть.',
+            style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
+          ),
+          if (homeMax > 0)
+            Text(
+              'Мы чаще входим через ${corridorLabelRu(homeEntries.indexOf(homeMax))}.',
+              style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Color _activityColor(
+    int third,
+    int ch,
+    int entries,
+    int maxEntries,
+    int? highlightCorridor,
+    List<int> corridorOfChannel,
+  ) {
+    final base = maxEntries <= 0 ? 0.0 : entries / maxEntries;
+    final strength = switch (third) {
+      0 => base * 0.55,
+      1 => base * 0.28,
+      _ => base * 0.12,
+    };
+    final highlighted = highlightCorridor != null && corridorOfChannel[ch] == highlightCorridor;
+    return AppColors.warning.withValues(alpha: (0.06 + strength * (highlighted ? 0.75 : 0.55)).clamp(0.0, 0.85));
   }
 
   Widget _buildSquad(MatchFlowController c, MatchSnapshot snap) {
@@ -522,7 +781,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
           'СОСТАВ · $formation · ЗАМЕНЫ ${5 - snap.userSubsRemaining}/5',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 8.2, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: AppColors.textMuted),
+          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: AppColors.textMuted),
         ),
         const SizedBox(height: 3),
         Expanded(
@@ -546,7 +805,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                       ),
                       child: Text(
                         positionLabel(p.slot),
-                        style: const TextStyle(fontSize: 7.5, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+                        style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.textMuted),
                       ),
                     ),
                     const SizedBox(width: 5),
@@ -555,7 +814,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                         p.shortName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 9.8, fontWeight: FontWeight.w700),
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                       ),
                     ),
                     if (p.yellowCards > 0) const Padding(
@@ -587,7 +846,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                         '${p.energy.round()}%',
                         textAlign: TextAlign.right,
                         style: TextStyle(
-                          fontSize: 8.5,
+                          fontSize: 10,
                           fontWeight: FontWeight.w800,
                           color: p.energy < 60 ? AppColors.warning : AppColors.textMuted,
                         ),
@@ -610,10 +869,80 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
   Widget _buildAssistantTab(MatchFlowController c) {
     final messages = c.assistantMessages;
     final pending = c.pendingAssistantEvaluation;
+    final canManual = c.isPaused || c.phase == MatchPhase.halfTime;
+    final activeAlert = c.activeAssistantAlert;
+    AssistantMessage? pinnedAlert;
+    if (activeAlert != null) {
+      for (final message in messages.reversed) {
+        if (message.kind == AssistantMessageKind.alert && message.recommendation?.id == activeAlert.id) {
+          pinnedAlert = message;
+          break;
+        }
+      }
+    }
+    final listMessages = pinnedAlert == null
+        ? messages
+        : messages.where((m) => !identical(m, pinnedAlert)).toList(growable: false);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (pending != null) ...[
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 28,
+                child: OutlinedButton(
+                  key: const ValueKey('assistant-manual-review'),
+                  onPressed: canManual ? () => _runManualReview(c) : null,
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    minimumSize: const Size(0, 28),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('Разобрать', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: InkWell(
+                key: const ValueKey('auto-pause-important-toggle'),
+                onTap: () => c.setAutoPauseOnImportant(!c.autoPauseOnImportant),
+                borderRadius: BorderRadius.circular(7),
+                child: Container(
+                  height: 28,
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  decoration: BoxDecoration(
+                    color: c.autoPauseOnImportant ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(color: c.autoPauseOnImportant ? AppColors.accent : AppColors.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        c.autoPauseOnImportant ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
+                        size: 14,
+                        color: c.autoPauseOnImportant ? AppColors.accent : AppColors.textMuted,
+                      ),
+                      const SizedBox(width: 2),
+                      const Flexible(
+                        child: Text(
+                          'Пауза на важных',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        if (pending != null)
           Container(
             margin: const EdgeInsets.only(bottom: 4),
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -627,7 +956,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               children: [
                 const Padding(
                   padding: EdgeInsets.only(top: 1),
-                  child: Icon(Icons.hourglass_top_rounded, size: 12, color: AppColors.teal),
+                  child: Icon(Icons.hourglass_top_rounded, size: 13, color: AppColors.teal),
                 ),
                 const SizedBox(width: 4),
                 Expanded(
@@ -636,13 +965,13 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                     children: [
                       Text(
                         'ПРОВЕРЯЕМ ЭФФЕКТ · ${pending.startMinute}\'–${pending.endMinute}\'',
-                        style: const TextStyle(fontSize: 7.6, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: AppColors.teal),
+                        style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: AppColors.teal),
                       ),
                       Text(
                         '${pending.actionTitle} · ${pending.metricLabel}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 8.5, color: AppColors.text, height: 1.18),
+                        style: const TextStyle(fontSize: 10, color: AppColors.text, height: 1.18),
                       ),
                     ],
                   ),
@@ -650,28 +979,57 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               ],
             ),
           ),
-        ],
         Expanded(
-          child: messages.isEmpty
-              ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(10),
-                    child: Text(
-                      'Помощник пока не видит устойчивых проблем. Он сообщит, если заметит провал зоны, слабый фланг соперника, усталость или риск карточки.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 9.8, color: AppColors.textMuted, height: 1.3),
-                    ),
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              if (pinnedAlert != null) _assistantCard(c, pinnedAlert),
+              if (listMessages.isEmpty && pinnedAlert == null)
+                const Padding(
+                  padding: EdgeInsets.all(10),
+                  child: Text(
+                    'Помощник пока не видит устойчивых проблем. Он сообщит, если заметит провал зоны, слабый фланг соперника, усталость или риск карточки.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
                   ),
                 )
-              : ListView.builder(
-                  reverse: true,
-                  padding: EdgeInsets.zero,
-                  itemCount: messages.length,
-                  itemBuilder: (context, index) => _assistantCard(c, messages[messages.length - 1 - index]),
-                ),
+              else
+                for (final message in listMessages.reversed) _assistantCard(c, message),
+            ],
+          ),
         ),
       ],
     );
+  }
+
+  Future<void> _runManualReview(MatchFlowController c) async {
+    if (_dialogOpen) return;
+    _dialogOpen = true;
+    final review = c.manualAssistantReview();
+    if (!mounted) {
+      _dialogOpen = false;
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text(review.title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900)),
+        content: SizedBox(
+          width: 360,
+          child: SingleChildScrollView(
+            child: Text(review.body, style: const TextStyle(fontSize: 11, height: 1.35, color: AppColors.text)),
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Понятно'),
+          ),
+        ],
+      ),
+    );
+    _dialogOpen = false;
   }
 
   Widget _assistantCard(MatchFlowController c, AssistantMessage message) {
@@ -717,16 +1075,16 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
             if (message.evidence != null) ...[
               const SizedBox(height: 2),
               Text(
-                message.evidence!,
-                maxLines: 3,
+                'Основание (${message.minute}\'): ${message.evidence}',
+                maxLines: 4,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 8.4, fontWeight: FontWeight.w700, color: AppColors.textMuted, height: 1.18),
+                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.textMuted, height: 1.2),
               ),
             ],
             const SizedBox(height: 2),
             Text(
               message.body,
-              style: const TextStyle(fontSize: 9.2, color: AppColors.text, height: 1.22),
+              style: const TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.22),
             ),
             if (recommendation != null && active) ...[
               const SizedBox(height: 5),
@@ -745,17 +1103,38 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                   primary: false,
                 ),
               ],
-              Align(
-                alignment: Alignment.centerRight,
-                child: InkWell(
-                  key: const ValueKey('assistant-dismiss'),
-                  onTap: c.dismissAssistantAlert,
-                  borderRadius: BorderRadius.circular(6),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                    child: Text('Позже', style: TextStyle(fontSize: 8.8, fontWeight: FontWeight.w700, color: AppColors.textMuted)),
+              Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        key: const ValueKey('assistant-show-in-analysis'),
+                        onPressed: () => _showInAnalysis(recommendation.primary),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          minimumSize: const Size(0, 26),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text(
+                          'Показать в анализе',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 10),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  InkWell(
+                    key: const ValueKey('assistant-dismiss'),
+                    onTap: c.dismissAssistantAlert,
+                    borderRadius: BorderRadius.circular(6),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                      child: Text('Позже', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.textMuted)),
+                    ),
+                  ),
+                ],
               ),
             ],
           ],
@@ -771,6 +1150,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       AssistantVerdict.noEffect => (Icons.cancel_rounded, AppColors.warning),
       AssistantVerdict.worse => (Icons.trending_down_rounded, AppColors.danger),
       AssistantVerdict.reset => (Icons.restart_alt_rounded, AppColors.textMuted),
+      AssistantVerdict.insufficient => (Icons.hourglass_empty_rounded, AppColors.teal),
       _ => (Icons.info_outline_rounded, AppColors.teal),
     };
     return Container(
@@ -794,7 +1174,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                   message.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 9.8, fontWeight: FontWeight.w800, color: color == AppColors.textMuted ? AppColors.text : color, height: 1.12),
+                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: color == AppColors.textMuted ? AppColors.text : color, height: 1.12),
                 ),
               ),
               _minuteChip(message.minute),
@@ -803,7 +1183,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
           const SizedBox(height: 2),
           Text(
             message.body,
-            style: const TextStyle(fontSize: 9, color: AppColors.text, height: 1.22),
+            style: const TextStyle(fontSize: 10, color: AppColors.text, height: 1.22),
           ),
         ],
       ),
@@ -821,7 +1201,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       ),
       child: Text(
         '$minute\'',
-        style: const TextStyle(fontSize: 7.5, fontWeight: FontWeight.w800, color: AppColors.textMuted, height: 1.0),
+        style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.textMuted, height: 1.0),
       ),
     );
   }
@@ -833,17 +1213,17 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
     required bool primary,
   }) {
     final button = SizedBox(
-      height: 23,
+      height: 28,
       child: primary
           ? FilledButton(
               key: const ValueKey('assistant-apply-primary'),
               onPressed: () => _confirmAssistantAction(c, recommendation, action),
               style: FilledButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 9),
-                minimumSize: const Size(0, 23),
+                minimumSize: const Size(0, 28),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child: const Text('Применить', style: TextStyle(fontSize: 9.2)),
+              child: const Text('Применить', style: TextStyle(fontSize: 10)),
             )
           : OutlinedButton(
               key: const ValueKey('assistant-apply-alternative'),
@@ -852,10 +1232,10 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                 foregroundColor: AppColors.text,
                 side: const BorderSide(color: AppColors.border),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                minimumSize: const Size(0, 23),
+                minimumSize: const Size(0, 28),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child: const Text('Применить', style: TextStyle(fontSize: 9.2)),
+              child: const Text('Применить', style: TextStyle(fontSize: 10)),
             ),
     );
     // Альтернатива показывается одной компактной строкой, чтобы карточка
@@ -879,14 +1259,16 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                     'АЛЬТЕРНАТИВА · ${action.title}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 8.8, fontWeight: FontWeight.w800, height: 1.15),
+                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, height: 1.15),
                   ),
                   const SizedBox(height: 1),
                   Text(
-                    action.changes.join(' · '),
-                    maxLines: 1,
+                    action.expertEstimate
+                        ? 'Экспертная оценка · ${action.changes.join(' · ')}'
+                        : '${action.expectedEffect ?? ''} ${action.changes.join(' · ')}',
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 8.1, fontWeight: FontWeight.w700, color: AppColors.teal, height: 1.15),
+                    style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: AppColors.teal, height: 1.15),
                   ),
                 ],
               ),
@@ -914,7 +1296,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                 const Expanded(
                   child: Text(
                     'ОСНОВНОЙ ВАРИАНТ',
-                    style: TextStyle(fontSize: 7.4, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: AppColors.accent),
+                    style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: AppColors.accent),
                   ),
                 ),
                 button,
@@ -925,15 +1307,33 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               action.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 9.4, fontWeight: FontWeight.w800, height: 1.15),
+              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, height: 1.15),
             ),
             const SizedBox(height: 1),
             Text(
               action.changes.join(' · '),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 8.3, fontWeight: FontWeight.w700, color: AppColors.accent, height: 1.16),
+              style: const TextStyle(fontSize: 9.8, fontWeight: FontWeight.w700, color: AppColors.accent, height: 1.16),
             ),
+            if (action.expectedEffect != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                action.expectedEffect!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: AppColors.teal, height: 1.18),
+              ),
+            ],
+            if (action.riskSummary != null) ...[
+              const SizedBox(height: 1),
+              Text(
+                action.riskSummary!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 9.5, color: AppColors.warning, height: 1.18),
+              ),
+            ],
           ],
         ),
       ),
@@ -960,22 +1360,43 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(action.rationale, style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3)),
+                Text(action.rationale, style: const TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.3)),
                 const SizedBox(height: 7),
                 const Text(
                   'ЧТО ИЗМЕНИТСЯ',
-                  style: TextStyle(fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: AppColors.textMuted),
                 ),
                 const SizedBox(height: 3),
                 for (final change in action.changes)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 2),
-                    child: Text('• $change', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.accent)),
+                    child: Text('• $change', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.accent)),
                   ),
+                if (action.expectedEffect != null) ...[
+                  const SizedBox(height: 6),
+                  const Text(
+                    'ОЖИДАЕМЫЙ ЭФФЕКТ',
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: AppColors.textMuted),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    action.expertEstimate ? action.expectedEffect! : action.expectedEffect!,
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.teal, height: 1.25),
+                  ),
+                ],
+                if (action.riskSummary != null) ...[
+                  const SizedBox(height: 6),
+                  const Text(
+                    'ЧЕМ РИСКУЕМ',
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: AppColors.textMuted),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(action.riskSummary!, style: const TextStyle(fontSize: 11.5, color: AppColors.warning, height: 1.25)),
+                ],
                 const SizedBox(height: 6),
                 Text(
                   'Изменение вступит в силу с ближайшего возобновления. Через ${action.evaluation.windowMinutes} минут помощник проверит эффект по метрике: ${action.evaluation.metricLabel}.',
-                  style: const TextStyle(fontSize: 9, color: AppColors.textDim, height: 1.25),
+                  style: const TextStyle(fontSize: 10.5, color: AppColors.textDim, height: 1.25),
                 ),
               ],
             ),
@@ -984,17 +1405,17 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Отмена', style: TextStyle(fontSize: 11)),
+            child: const Text('Отмена', style: TextStyle(fontSize: 12)),
           ),
           FilledButton(
             key: const ValueKey('confirm-assistant-action'),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              minimumSize: const Size(0, 32),
+              minimumSize: const Size(0, 34),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: const Text('Применить', style: TextStyle(fontSize: 11.5)),
+            child: const Text('Применить', style: TextStyle(fontSize: 12)),
           ),
         ],
       ),
@@ -1011,6 +1432,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
   // ---------------------------------------------------------------------------
 
   Widget _buildHalfTimePanel(MatchFlowController c, MatchSnapshot snap) {
+    final summary = c.halfTimeSummary;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1019,26 +1441,122 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
             const Expanded(
               child: Text(
                 'ПЕРЕРЫВ',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.0, color: AppColors.accent),
               ),
             ),
+            Flexible(
+              child: TextButton(
+                key: const ValueKey('halftime-manual-review'),
+                onPressed: () => _runManualReview(c),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  minimumSize: const Size(0, 26),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Разбор', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10)),
+              ),
+            ),
+            const SizedBox(width: 2),
             Text(c.clockLabel, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted)),
           ],
         ),
-        const SizedBox(height: 6),
         Center(
           child: Text(
             '${_homeClub.shortName}  ${c.homeScore} — ${c.awayScore}  ${_awayClub.shortName}',
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+          ),
+        ),
+        const SizedBox(height: 3),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (summary != null) ...[
+                  _halftimeLine(
+                    'xG ${formatMetricNumber(summary.userXg)} — ${formatMetricNumber(summary.opponentXg)}, '
+                    'удары ${summary.userShots} (в створ ${summary.userShotsOnTarget}) — '
+                    '${summary.opponentShots} (в створ ${summary.opponentShotsOnTarget}), владение ${summary.userPossessionPct}%.',
+                  ),
+                  _halftimeLine(
+                    'Входы соперника по коридорам (левый/центр/правый): '
+                    '${summary.opponentEntriesByCorridor.join('/')}. '
+                    'Наши потери в своей трети: ${summary.ownTurnoversOwnThird}.',
+                  ),
+                  if (summary.tiredPlayers.isNotEmpty)
+                    _halftimeLine('Уставшие: ${summary.tiredPlayers.join(', ')}.'),
+                  if (summary.bookedPlayers.isNotEmpty)
+                    _halftimeLine('С жёлтой: ${summary.bookedPlayers.join(', ')}.'),
+                  if (summary.workedNotes.isNotEmpty)
+                    _halftimeLine('Уже сработало: ${summary.workedNotes.join('; ')}.'),
+                  for (final line in summary.comparisonLines) _halftimeLine(line),
+                  if (summary.suggestions.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    const Text(
+                      'ПРЕДЛОЖЕНИЯ НА ВТОРОЙ ТАЙМ',
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+                    ),
+                    for (var i = 0; i < summary.suggestions.length; i++)
+                      Container(
+                        margin: const EdgeInsets.only(top: 3),
+                        padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceHigh,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppColors.accent.withValues(alpha: 0.3)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              summary.suggestions[i].title,
+                              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              '${summary.suggestions[i].primary.title}: ${summary.suggestions[i].primary.changes.join(' · ')}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 10, color: AppColors.accent, fontWeight: FontWeight.w600),
+                            ),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: SizedBox(
+                                height: 26,
+                                child: FilledButton(
+                                  key: ValueKey('halftime-apply-$i'),
+                                  onPressed: () => _confirmAssistantAction(
+                                    c,
+                                    summary.suggestions[i],
+                                    summary.suggestions[i].primary,
+                                  ),
+                                  style: FilledButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                                    minimumSize: const Size(0, 26),
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  child: const Text('Применить', style: TextStyle(fontSize: 10)),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ] else
+                  const Text(
+                    'Внесите коррективы в тактику или сделайте замены, затем начните второй тайм.',
+                    style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.25),
+                  ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 4),
-        const Text(
-          'Внесите коррективы в тактику или сделайте замены, затем начните второй тайм.',
-          style: TextStyle(fontSize: 9.8, color: AppColors.textMuted, height: 1.25),
-        ),
-        const Spacer(),
         Row(
           children: [
             Expanded(child: _SideActionButton(label: 'Тактика', icon: Icons.tune_rounded, onTap: _openTactics)),
@@ -1054,7 +1572,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         SizedBox(
           height: 36,
           child: FilledButton.icon(
@@ -1072,6 +1590,11 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       ],
     );
   }
+
+  Widget _halftimeLine(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Text(text, style: const TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.22)),
+      );
 
   Widget _buildFullTimePanel(MatchFlowController c, MatchSnapshot snap) {
     final report = c.session.report;
@@ -1095,8 +1618,30 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
         Text(
           changes == 0
               ? 'Тактика по ходу матча не менялась.'
-              : 'По ходу матча тактика менялась: $changes ${_plural(changes, 'раз', 'раза', 'раз')}.',
-          style: const TextStyle(fontSize: 9.6, color: AppColors.textMuted),
+              : 'По ходу матча тактика менялась: $changes ${pluralRu(changes, 'раз', 'раза', 'раз')}.',
+          style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 32,
+          child: OutlinedButton.icon(
+            key: const ValueKey('fulltime-review'),
+            onPressed: report == null
+                ? null
+                : () => showMatchReportDialog(
+                      context,
+                      data: widget.data,
+                      report: report,
+                      userClubId: widget.career.clubId,
+                    ),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              minimumSize: const Size(0, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: const Icon(Icons.insights_rounded, size: 15),
+            label: const Text('Разбор матча', style: TextStyle(fontSize: 11.5)),
+          ),
         ),
         const Spacer(),
         InkWell(
@@ -1147,21 +1692,13 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
     );
   }
 
-  String _plural(int n, String one, String few, String many) {
-    final n10 = n % 10;
-    final n100 = n % 100;
-    if (n10 == 1 && n100 != 11) return one;
-    if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return few;
-    return many;
-  }
-
   // ---------------------------------------------------------------------------
   // Нижняя панель управления
   // ---------------------------------------------------------------------------
 
   Widget _buildTransportBar(MatchFlowController c) {
     return Container(
-      height: 36,
+      height: 40,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       decoration: const BoxDecoration(
         color: AppColors.surface,
@@ -1398,27 +1935,32 @@ class _SideActionButton extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        height: 28,
+        height: 32,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: AppColors.surfaceHigh,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: AppColors.border),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 13, color: enabled ? AppColors.accent : AppColors.textDim),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800,
-                color: enabled ? AppColors.text : AppColors.textDim,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 14, color: enabled ? AppColors.accent : AppColors.textDim),
+              const SizedBox(width: 3),
+              Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  color: enabled ? AppColors.text : AppColors.textDim,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1440,7 +1982,7 @@ class _SideTab extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(7),
         child: Container(
-          height: 24,
+          height: 28,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: selected ? AppColors.accent.withValues(alpha: 0.16) : Colors.transparent,
@@ -1456,7 +1998,7 @@ class _SideTab extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 8.4,
+                    fontSize: 10,
                     fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
                     color: selected ? AppColors.accent : AppColors.textMuted,
                   ),
@@ -1506,7 +2048,7 @@ class _TransportButton extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        height: 26,
+        height: 32,
         padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
           color: highlight ? AppColors.accent : AppColors.surfaceHigh,
@@ -1516,12 +2058,12 @@ class _TransportButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 13, color: highlight ? const Color(0xFF0A100D) : AppColors.textMuted),
+            Icon(icon, size: 14, color: highlight ? const Color(0xFF0A100D) : AppColors.textMuted),
             const SizedBox(width: 3),
             Text(
               label,
               style: TextStyle(
-                fontSize: 9.5,
+                fontSize: 10.5,
                 fontWeight: FontWeight.w800,
                 color: highlight ? const Color(0xFF0A100D) : AppColors.text,
               ),
@@ -1546,8 +2088,8 @@ class _SpeedChip extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(7),
       child: Container(
-        height: 24,
-        constraints: const BoxConstraints(minWidth: 30),
+        height: 30,
+        constraints: const BoxConstraints(minWidth: 34),
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 5),
         decoration: BoxDecoration(
@@ -1558,7 +2100,7 @@ class _SpeedChip extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 9.5,
+            fontSize: 10.5,
             fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
             color: selected ? AppColors.accent : AppColors.textMuted,
           ),
@@ -1625,16 +2167,16 @@ class _FeedTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 38,
+            width: 40,
             child: Text(
               entry.clockLabel,
-              style: const TextStyle(fontSize: 8.2, fontWeight: FontWeight.w700, color: AppColors.textDim, height: 1.35),
+              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.textDim, height: 1.35),
             ),
           ),
           Expanded(
             child: Text(
               e.text,
-              style: TextStyle(fontSize: 9.8, height: 1.25, color: textColor, fontWeight: weight),
+              style: TextStyle(fontSize: 11, height: 1.25, color: textColor, fontWeight: weight),
             ),
           ),
         ],
@@ -1644,7 +2186,7 @@ class _FeedTile extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Видимая статистика из ленты
+// Вспомогательные типы экрана
 // ---------------------------------------------------------------------------
 
 T? _firstOrNull<T>(Iterable<T> items) {
@@ -1654,126 +2196,48 @@ T? _firstOrNull<T>(Iterable<T> items) {
   return null;
 }
 
-class _VisibleStats {
-  _VisibleStats({
-    required this.homeGoals,
-    required this.awayGoals,
-    required this.homeShots,
-    required this.awayShots,
-    required this.homeOnTarget,
-    required this.awayOnTarget,
-    required this.homeCorners,
-    required this.awayCorners,
-    required this.homeFouls,
-    required this.awayFouls,
-    required this.homeYellow,
-    required this.awayYellow,
-    required this.homeRed,
-    required this.awayRed,
-  });
+class LiveAnalysisRow {
+  const LiveAnalysisRow(this.key, this.label, this.home, this.away);
 
-  final int homeGoals;
-  final int awayGoals;
-  final int homeShots;
-  final int awayShots;
-  final int homeOnTarget;
-  final int awayOnTarget;
-  final int homeCorners;
-  final int awayCorners;
-  final int homeFouls;
-  final int awayFouls;
-  final int homeYellow;
-  final int awayYellow;
-  final int homeRed;
-  final int awayRed;
+  final String key;
+  final String label;
+  final String home;
+  final String away;
+}
 
-  static _VisibleStats fromFeed(List<FeedEntry> feed, String homeClubId, String awayClubId) {
-    var hg = 0, ag = 0, hs = 0, as = 0, hot = 0, aot = 0, hc = 0, ac = 0;
-    var hf = 0, af = 0, hy = 0, ay = 0, hr = 0, ar = 0;
-    for (final entry in feed) {
-      final e = entry.event;
-      final isHome = e.clubId == homeClubId;
-      final isAway = e.clubId == awayClubId;
-      switch (e.type) {
-        case BeatEventType.goal:
-          if (isHome) {
-            hg++;
-            hs++;
-            hot++;
-          } else if (isAway) {
-            ag++;
-            as++;
-            aot++;
-          }
-          break;
-        case BeatEventType.save:
-          if (isHome) {
-            hs++;
-            hot++;
-          } else if (isAway) {
-            as++;
-            aot++;
-          }
-          break;
-        case BeatEventType.miss:
-        case BeatEventType.block:
-          if (isHome) {
-            hs++;
-          } else if (isAway) {
-            as++;
-          }
-          break;
-        case BeatEventType.info:
-          if (e.text.toLowerCase().contains('угловой')) {
-            if (isHome) {
-              hc++;
-            } else if (isAway) {
-              ac++;
-            }
-          }
-          break;
-        case BeatEventType.foul:
-          if (isHome) {
-            hf++;
-          } else if (isAway) {
-            af++;
-          }
-          break;
-        case BeatEventType.yellowCard:
-          if (isHome) {
-            hy++;
-          } else if (isAway) {
-            ay++;
-          }
-          break;
-        case BeatEventType.redCard:
-          if (isHome) {
-            hr++;
-          } else if (isAway) {
-            ar++;
-          }
-          break;
-        default:
-          break;
-      }
-    }
-    return _VisibleStats(
-      homeGoals: hg,
-      awayGoals: ag,
-      homeShots: hs,
-      awayShots: as,
-      homeOnTarget: hot,
-      awayOnTarget: aot,
-      homeCorners: hc,
-      awayCorners: ac,
-      homeFouls: hf,
-      awayFouls: af,
-      homeYellow: hy,
-      awayYellow: ay,
-      homeRed: hr,
-      awayRed: ar,
-    );
+/// Строки вкладки «Анализ» строятся только из [MatchSnapshot] и его
+/// [TeamLiveMetrics] — единого источника истины движка.
+List<LiveAnalysisRow> liveAnalysisRows(MatchSnapshot snap) {
+  final home = snap.homeMetrics;
+  final away = snap.awayMetrics;
+  final totalPossession = home.possessionSeconds + away.possessionSeconds;
+  final homePoss = totalPossession <= 0 ? 0 : ((home.possessionSeconds / totalPossession) * 100).round();
+  final awayPoss = totalPossession <= 0 ? 0 : 100 - homePoss;
+  double avgEnergy(List<MatchPlayerInfo> players) {
+    final outfield = players.where((p) => p.slot != 'GK').toList();
+    if (outfield.isEmpty) return 0;
+    return outfield.fold<double>(0, (s, p) => s + p.energy) / outfield.length;
   }
+
+  return [
+    LiveAnalysisRow('goals', 'Голы', '${home.goals}', '${away.goals}'),
+    LiveAnalysisRow('xg', 'xG', formatMetricNumber(home.xg), formatMetricNumber(away.xg)),
+    LiveAnalysisRow('shots', 'Удары', '${home.shots}', '${away.shots}'),
+    LiveAnalysisRow('on_target', 'В створ', '${home.shotsOnTarget}', '${away.shotsOnTarget}'),
+    LiveAnalysisRow('possession', 'Владение', '$homePoss%', '$awayPoss%'),
+    LiveAnalysisRow('entries_left', 'Входы в финальную треть: левый',
+        '${home.corridorEntries(0)}', '${away.corridorEntries(0)}'),
+    LiveAnalysisRow('entries_center', 'Входы в финальную треть: центр',
+        '${home.corridorEntries(1)}', '${away.corridorEntries(1)}'),
+    LiveAnalysisRow('entries_right', 'Входы в финальную треть: правый',
+        '${home.corridorEntries(2)}', '${away.corridorEntries(2)}'),
+    LiveAnalysisRow('turnovers', 'Потери в своей трети', '${home.turnoversOwnThird}', '${away.turnoversOwnThird}'),
+    LiveAnalysisRow('fouls', 'Фолы', '${home.fouls}', '${away.fouls}'),
+    LiveAnalysisRow('yellow', 'Жёлтые', '${home.yellowCards}', '${away.yellowCards}'),
+    LiveAnalysisRow('red', 'Красные', '${home.redCards}', '${away.redCards}'),
+    LiveAnalysisRow('corners', 'Угловые', '${home.corners}', '${away.corners}'),
+    LiveAnalysisRow('energy', 'Запас сил', '${avgEnergy(snap.homePlayers).round()}%', '${avgEnergy(snap.awayPlayers).round()}%'),
+  ];
 }
 
 // ---------------------------------------------------------------------------

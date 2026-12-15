@@ -13,6 +13,54 @@ import '../tactics/player_ratings.dart';
 import '../tactics/tactical_model.dart';
 import '../tactics/tactical_plan.dart';
 import '../tactics/tactical_resolver.dart';
+import 'metric_format.dart';
+
+/// Ожидания экрана подготовки к матчу, которые сохраняются в отчёте и
+/// сравниваются с фактом в послематчевом разборе.
+class PreMatchExpectation {
+  const PreMatchExpectation({
+    required this.fixtureId,
+    required this.userExpectedXg,
+    required this.opponentExpectedXg,
+    required this.userWinProbability,
+    required this.userPossession,
+    required this.userShots,
+    required this.userFinalThirdEntries,
+    required this.userFormation,
+    required this.opponentFormation,
+    this.planModified = false,
+  });
+
+  factory PreMatchExpectation.fromAnalysis(
+    PreMatchAnalysis analysis, {
+    bool planModified = false,
+  }) {
+    final user = analysis.userExpected;
+    return PreMatchExpectation(
+      fixtureId: analysis.fixtureId,
+      userExpectedXg: user.xg,
+      opponentExpectedXg: analysis.opponentExpected.xg,
+      userWinProbability: analysis.userWinProbability,
+      userPossession: user.possession,
+      userShots: user.shots,
+      userFinalThirdEntries: user.finalThirdEntries,
+      userFormation: analysis.userResolved.formation,
+      opponentFormation: analysis.opponentResolved.formation,
+      planModified: planModified,
+    );
+  }
+
+  final String fixtureId;
+  final double userExpectedXg;
+  final double opponentExpectedXg;
+  final double userWinProbability;
+  final double userPossession;
+  final double userShots;
+  final double userFinalThirdEntries;
+  final String userFormation;
+  final String opponentFormation;
+  final bool planModified;
+}
 
 /// Характер вывода предматчевого анализа.
 enum FindingKind { strength, weakness, neutral }
@@ -106,6 +154,7 @@ class PlanRecommendation {
     required this.userXg,
     required this.opponentXg,
     required this.userPossession,
+    this.deltaWinProbability = 0,
   });
 
   final String id;
@@ -131,6 +180,9 @@ class PlanRecommendation {
   final double userXg;
   final double opponentXg;
   final double userPossession;
+
+  /// Изменение вероятности победы пользователя (доля 0..1).
+  final double deltaWinProbability;
 
   String get confidenceLabel => confidence >= 0.78
       ? 'высокая'
@@ -182,8 +234,9 @@ class PreMatchAnalysis {
   double get drawProbability => expected.drawProbability;
   double get opponentWinProbability => userIsHome ? expected.awayWinProbability : expected.homeWinProbability;
 
-  /// Насколько вероятен именно этот состав соперника (ротация может его изменить).
-  double get lineupConfidence => 0.78;
+  /// Состав соперника вероятный: возможна ротация, поэтому фиктивной
+  /// «уверенности в процентах» здесь нет.
+  String get lineupNote => 'Вероятный состав, возможна ротация';
 
   List<AnalysisFinding> get strengths => findings.where((f) => f.kind == FindingKind.strength).toList(growable: false);
   List<AnalysisFinding> get weaknesses => findings.where((f) => f.kind == FindingKind.weakness).toList(growable: false);
@@ -595,6 +648,7 @@ class PreMatchAnalyzer {
     final basePlan = userResolved.plan;
     final baseUser = userIsHome ? baseExpected.home : baseExpected.away;
     final baseOpp = userIsHome ? baseExpected.away : baseExpected.home;
+    final baseWin = userIsHome ? baseExpected.homeWinProbability : baseExpected.awayWinProbability;
     final baselineXgDiff = baseUser.xg - baseOpp.xg;
 
     final raw = <_Candidate>[];
@@ -624,6 +678,8 @@ class PreMatchAnalyzer {
       final dXgDiff = (user.xg - opp.xg) - baselineXgDiff;
       if (dXgDiff < 0.035) return;
       final dPoss = user.possession - baseUser.possession;
+      final newWin = userIsHome ? expected.homeWinProbability : expected.awayWinProbability;
+      final dWin = newWin - baseWin;
       final risk = ((max(0.0, -dUser) + max(0.0, dOpp)) / 0.25).clamp(0.0, 1.0).toDouble();
       if (risk >= 0.85) return;
       final confidence = dXgDiff >= 0.12 ? 0.82 : (dXgDiff >= 0.07 ? 0.72 : 0.62);
@@ -646,6 +702,7 @@ class PreMatchAnalyzer {
           userXg: user.xg,
           opponentXg: opp.xg,
           userPossession: user.possession,
+          deltaWinProbability: dWin,
         ),
         score: dXgDiff - 0.025 * risk,
       ));
@@ -1030,11 +1087,11 @@ class PreMatchAnalyzer {
 
   static String _slotLabel(String slot) => positionShortRu[slot] ?? slot;
 
-  static String _n(double value, [int digits = 2]) => value.toStringAsFixed(digits).replaceAll('.', ',');
+  static String _n(double value, [int digits = 2]) => formatMetricNumber(value, digits: digits);
 
-  static String _pct(double probability) => '${(probability * 100).round()}%';
+  static String _pct(double probability) => formatMetricPercent(probability);
 
-  static String _signed(double value) => '${value >= 0 ? '+' : '−'}${value.abs().toStringAsFixed(1).replaceAll('.', ',')}';
+  static String _signed(double value) => formatMetricSigned(value);
 }
 
 class _Candidate {

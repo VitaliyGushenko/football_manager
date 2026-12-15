@@ -139,5 +139,142 @@ void main() {
           b.recommendations.map((r) => '${r.id}|${r.deltaXgDiff}').toList());
       expect(a.findings.map((f) => f.id).toList(), b.findings.map((f) => f.id).toList());
     });
+
+    test('прогноз использует тот же план соперника, что и MatchSession, без фиктивной уверенности', () {
+      final state = newCareer();
+      final fixture = nextFixture();
+      final analysis = PreMatchAnalyzer.analyze(data: data, state: state, fixture: fixture);
+      final opponentId = fixture.homeClubId == arsenalId ? fixture.awayClubId : fixture.homeClubId;
+      final opponentClub = data.clubById(opponentId)!;
+      final matchOpponent = OpponentPlanBuilder.forClub(opponentClub);
+      expect(analysis.opponentResolved.plan.mentality, matchOpponent.mentality);
+      expect(analysis.opponentResolved.plan.pressing, matchOpponent.pressing);
+      expect(analysis.opponentResolved.plan.formation, matchOpponent.formation);
+      expect(analysis.lineupNote, contains('Вероятный состав'));
+      // Рекомендации не притворяются точным знанием состава соперника.
+      expect(analysis.findings.every((f) => f.confidence <= 1.0), isTrue);
+
+      final expectation = PreMatchExpectation.fromAnalysis(analysis, planModified: true);
+      final session = MatchSession(data: data, state: state, fixture: fixture, expectation: expectation);
+      final report = session.simulateToEnd();
+      expect(report.expectation, same(expectation));
+      expect(report.review, isNotNull);
+      expect(report.review!.expectation, same(expectation));
+      expect(report.review!.findings.any((f) => f.contains('Прогноз до матча')), isTrue);
+      expect(report.review!.findings.any((f) => f.contains('Входы в финальную треть')), isTrue);
+    });
+
+    test('разбор группирует эпизоды «изменение → вердикт» и даёт уроки', () {
+      final state = newCareer();
+      final fixture = nextFixture();
+      final analysis = PreMatchAnalyzer.analyze(data: data, state: state, fixture: fixture);
+      final expectation = PreMatchExpectation.fromAnalysis(analysis);
+      final stats = const MatchStats(
+        homePossession: 52,
+        awayPossession: 48,
+        homeShots: 10,
+        awayShots: 8,
+        homeShotsOnTarget: 4,
+        awayShotsOnTarget: 3,
+        homeCorners: 4,
+        awayCorners: 3,
+        homeFouls: 9,
+        awayFouls: 11,
+        homeYellowCards: 1,
+        awayYellowCards: 2,
+        homeRedCards: 0,
+        awayRedCards: 0,
+        homeInjuries: 0,
+        awayInjuries: 0,
+        homeXg: 1.2,
+        awayXg: 0.9,
+      );
+      final metrics = TeamLiveMetrics(
+        clubId: arsenalId,
+        possessionSeconds: 100,
+        possessions: 30,
+        turnoversOwnThird: 6,
+        finalThirdEntriesByChannel: const {PitchChannel.center: 4},
+        shotsByChannel: const {PitchChannel.center: 3},
+        shots: 10,
+        shotsOnTarget: 4,
+        goals: 1,
+        corners: 4,
+        fouls: 9,
+        yellowCards: 1,
+        redCards: 0,
+        injuries: 0,
+        xg: 1.2,
+      );
+      final oppMetrics = metrics.copyWith(
+        clubId: 'club:eng_man_utd',
+        finalThirdEntriesByChannel: const {PitchChannel.center: 9, PitchChannel.leftFlank: 2},
+        turnoversOwnThird: 3,
+        xg: 0.9,
+      );
+      final review = MatchReviewBuilder.build(
+        data: data,
+        userClubId: arsenalId,
+        userIsHome: true,
+        stats: stats,
+        userChanges: const [
+          MatchChangeRecord(minute: 30, clubId: arsenalId, changes: ['прессинг: Ниже'], substitutions: [], note: 'assistant:Прессинг: ниже'),
+        ],
+        opponentChanges: const [],
+        assistantMessages: const [
+          AssistantMessage(
+            id: 1,
+            minute: 30,
+            kind: AssistantMessageKind.alert,
+            severity: AssistantSeverity.important,
+            title: 'Проваливаем опорную зону',
+            body: 'Нужно уплотнить центр.',
+          ),
+          AssistantMessage(
+            id: 2,
+            minute: 38,
+            kind: AssistantMessageKind.verdict,
+            severity: AssistantSeverity.info,
+            title: 'Проверка эффекта: сработало',
+            body: 'Входы соперника в центр: 8 за 30 владений → 1 за 15 владений.',
+            verdict: AssistantVerdict.worked,
+            problemKey: 'central',
+            relatedActionTitle: 'Прессинг: ниже',
+          ),
+        ],
+        homeMetrics: metrics,
+        awayMetrics: oppMetrics,
+        expectation: expectation,
+        reportEvents: const [
+          MatchEvent(
+            minute: 72,
+            type: MatchEventType.goal,
+            text: "72' ГОЛ!",
+            clubId: 'club:eng_man_utd',
+          ),
+        ],
+      );
+      expect(review.episodes, hasLength(1));
+      expect(review.episodes.single.title, 'Прессинг: ниже');
+      expect(review.episodes.single.verdict, AssistantVerdict.worked);
+      expect(review.episodes.single.verdictDetail, contains('8 за 30'));
+      expect(review.workedCount, 1);
+      expect(review.findings.any((f) => f.contains('Пропущено голов после 60')), isTrue);
+      expect(review.findings.any((f) => f.contains('Соперник часто входил в центр')), isFalse);
+      expect(review.lessons.any((l) => l.contains('сработало') || l.contains('пропущено') || l.contains('Соперник часто')), isTrue);
+    });
+
+    test('уроки матча сохраняются в карьеру и переживают сохранение/загрузку', () {
+      final state = newCareer();
+      state.recordMatchLessons(['В прошлый раз сработало: высокий прессинг.', 'Соперник часто входил в центр.']);
+      final restored = SaveCodec.decode(SaveCodec.encode(state));
+      expect(restored.matchLessons, hasLength(2));
+      expect(restored.matchLessons.first, contains('высокий прессинг'));
+      state.recordMatchLessons(['Тест', 'Ещё', 'И ещё', 'Перебор', 'Лишнее']);
+      expect(state.matchLessons.length, lessThanOrEqualTo(5));
+      expect(state.matchLessons.first, 'Тест');
+      expect(state.matchLessons.contains('Лишнее'), isTrue);
+      expect(state.matchLessons.contains('высокий прессинг'), isFalse);
+    });
   });
 }

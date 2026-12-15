@@ -403,7 +403,15 @@ class CareerState {
     List<JobOffer>? jobOffers,
     List<Player>? newPlayers,
     Map<String, String>? individualPrograms,
-  })  : lineup = lineup ?? <String>[],
+    List<String>? matchLessons,
+    this.lastPreMatchExpectedXg,
+    this.lastPreMatchOpponentXg,
+    this.lastPreMatchPossession,
+    this.lastPreMatchFormation = '',
+    this.lastPreMatchPlanModified = false,
+    this.lastMatchWatermark = 0,
+  })  : matchLessons = matchLessons ?? <String>[],
+        lineup = lineup ?? <String>[],
         playerDuties = Map<String, PlayerDuty>.of(playerDuties ?? const <String, PlayerDuty>{}),
         playerInstructions = {
           for (final entry in (playerInstructions ?? const <String, List<PlayerInstruction>>{}).entries)
@@ -499,6 +507,28 @@ class CareerState {
       ..addAll({
         for (final entry in plan.playerInstructions.entries) entry.key: List<PlayerInstruction>.of(entry.value),
       });
+  }
+
+  /// Короткие уроки последних матчей (что сработало / что проверить) — для
+  /// подсказки на экране подготовки, без влияния на симуляцию.
+  final List<String> matchLessons;
+
+  /// Ожидания последнего экрана подготовки для подсказки/сравнения.
+  double? lastPreMatchExpectedXg;
+  double? lastPreMatchOpponentXg;
+  double? lastPreMatchPossession;
+  String lastPreMatchFormation;
+  bool lastPreMatchPlanModified;
+  int lastMatchWatermark;
+
+  void recordMatchLessons(List<String> lessons) {
+    for (final lesson in lessons.reversed) {
+      final text = lesson.trim();
+      if (text.isEmpty) continue;
+      matchLessons.remove(text);
+      matchLessons.insert(0, text);
+    }
+    if (matchLessons.length > 5) matchLessons.removeRange(5, matchLessons.length);
   }
 
   /// Удаляет тактические данные игрока, покинувшего клуб.
@@ -900,6 +930,16 @@ class CareerState {
         for (final item in (json['newPlayers'] as List?) ?? const [])
           if (item is Map) Player.fromJson(item.cast<String, dynamic>()),
       ],
+      matchLessons: ((json['matchLessons'] as List?) ?? const [])
+          .map((e) => e.toString())
+          .where((e) => e.isNotEmpty)
+          .toList(),
+      lastPreMatchExpectedXg: (json['lastPreMatchExpectedXg'] as num?)?.toDouble(),
+      lastPreMatchOpponentXg: (json['lastPreMatchOpponentXg'] as num?)?.toDouble(),
+      lastPreMatchPossession: (json['lastPreMatchPossession'] as num?)?.toDouble(),
+      lastPreMatchFormation: json['lastPreMatchFormation'] as String? ?? '',
+      lastPreMatchPlanModified: json['lastPreMatchPlanModified'] == true,
+      lastMatchWatermark: (json['lastMatchWatermark'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -968,6 +1008,13 @@ class CareerState {
         'jobOffers': jobOffers.map((offer) => offer.toJson()).toList(growable: false),
         'individualPrograms': individualPrograms,
         'newPlayers': newPlayers.map((player) => player.toJson()).toList(growable: false),
+        'matchLessons': matchLessons,
+        if (lastPreMatchExpectedXg != null) 'lastPreMatchExpectedXg': lastPreMatchExpectedXg,
+        if (lastPreMatchOpponentXg != null) 'lastPreMatchOpponentXg': lastPreMatchOpponentXg,
+        if (lastPreMatchPossession != null) 'lastPreMatchPossession': lastPreMatchPossession,
+        if (lastPreMatchFormation.isNotEmpty) 'lastPreMatchFormation': lastPreMatchFormation,
+        if (lastPreMatchPlanModified) 'lastPreMatchPlanModified': true,
+        if (lastMatchWatermark > 0) 'lastMatchWatermark': lastMatchWatermark,
       };
 }
 

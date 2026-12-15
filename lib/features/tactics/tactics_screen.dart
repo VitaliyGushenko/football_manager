@@ -81,10 +81,23 @@ const List<_Preset> _presets = [
 /// Конструктор тактики на поле: состав, схема, роли, индивидуальные указания
 /// и командные установки. Сохраняет изменения в [CareerState] по кнопке.
 class TacticsScreen extends StatefulWidget {
-  const TacticsScreen({super.key, required this.data, required this.career});
+  const TacticsScreen({
+    super.key,
+    required this.data,
+    required this.career,
+    this.initialPlan,
+    this.editDraft = false,
+  });
 
   final GameData data;
   final CareerState career;
+
+  /// Начальный план (например, текущий план на конкретный матч из подготовки).
+  final TacticalPlan? initialPlan;
+
+  /// Режим черновика: изменения не сохраняются в карьеру, а возвращаются
+  /// через Navigator.pop(plan) для плана на матч.
+  final bool editDraft;
 
   @override
   State<TacticsScreen> createState() => _TacticsScreenState();
@@ -118,20 +131,21 @@ class _TacticsScreenState extends State<TacticsScreen> {
   void initState() {
     super.initState();
     final career = _career;
-    _formation = formationSlots.containsKey(career.formation) ? career.formation : '4-3-3';
-    _mentality = mentalityKeys.contains(career.mentality) ? career.mentality : 'balanced';
-    _pressing = career.pressing.clamp(0, 2);
-    _tempo = career.tempo.clamp(0, 2);
-    _width = career.width.clamp(0, 2);
-    _passingStyle = career.passingStyle.clamp(0, 2);
-    _defensiveLine = career.defensiveLine.clamp(0, 2);
-    _attackFocus = attackFocusKeys.contains(career.attackFocus) ? career.attackFocus : 'balanced';
+    final plan = widget.initialPlan ?? career.tacticalPlan;
+    _formation = formationSlots.containsKey(plan.formation) ? plan.formation : '4-3-3';
+    _mentality = mentalityKeys.contains(plan.mentality) ? plan.mentality : 'balanced';
+    _pressing = plan.pressing.clamp(0, 2);
+    _tempo = plan.tempo.clamp(0, 2);
+    _width = plan.width.clamp(0, 2);
+    _passingStyle = plan.passingStyle.clamp(0, 2);
+    _defensiveLine = plan.defensiveLine.clamp(0, 2);
+    _attackFocus = attackFocusKeys.contains(plan.attackFocus) ? plan.attackFocus : 'balanced';
 
     final resolved = ResolvedTacticalPlan.resolve(
       data: widget.data,
       state: career,
       clubId: career.clubId,
-      plan: career.tacticalPlan.copyWith(formation: _formation),
+      plan: plan.copyWith(formation: _formation),
       useUserSelection: true,
     );
     _lineup = List<String?>.filled(11, null);
@@ -147,10 +161,10 @@ class _TacticsScreenState extends State<TacticsScreen> {
       final id = _lineup[i];
       if (id == null) continue;
       final slot = _slots[i];
-      if (career.playerDuties.containsKey(id)) {
-        _duties[id] = career.playerDuties[id]!;
+      if (plan.playerDuties.containsKey(id)) {
+        _duties[id] = plan.playerDuties[id]!;
       }
-      final instructions = _filterInstructions(career.playerInstructions[id], slot);
+      final instructions = _filterInstructions(plan.playerInstructions[id], slot);
       if (instructions.isNotEmpty) _instructions[id] = instructions;
     }
     _duties.removeWhere((id, _) => !starterIds.contains(id));
@@ -589,6 +603,10 @@ class _TacticsScreenState extends State<TacticsScreen> {
       setState(() => _message = issues.first.message);
       return;
     }
+    if (widget.editDraft) {
+      Navigator.of(context).pop(plan);
+      return;
+    }
     _career.applyTacticalPlan(plan);
     Navigator.of(context).pop(true);
   }
@@ -694,7 +712,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               icon: const Icon(Icons.check_rounded, size: 15),
-              label: const Text('Сохранить', style: TextStyle(fontSize: 11.5)),
+              label: Text(widget.editDraft ? 'Применить к матчу' : 'Сохранить', style: const TextStyle(fontSize: 11.5)),
             ),
           ),
         ],

@@ -2,6 +2,7 @@ library;
 
 export 'src/analysis/assistant_engine.dart';
 export 'src/analysis/match_review.dart';
+export 'src/analysis/metric_format.dart';
 export 'src/analysis/pre_match_analysis.dart';
 export 'src/contract/player_talks.dart';
 export 'src/engine/board_engine.dart';

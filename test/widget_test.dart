@@ -107,6 +107,27 @@ void main() {
     await tester.tap(preTalkOption.first);
     await tester.pumpAndSettle();
 
+    // Автоматически открывается «Подготовка к матчу» — последний экран перед свистком.
+    expect(find.textContaining('Подготовка к матчу'), findsOneWidget);
+    expect(find.text('ПРОГНОЗ НА МАТЧ'), findsOneWidget);
+    expect(find.text('Начать матч'), findsOneWidget);
+    final applyRec = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('apply-'),
+    );
+    if (applyRec.evaluate().isNotEmpty) {
+      await tester.ensureVisible(applyRec.first);
+      await tester.pumpAndSettle();
+      await tester.tap(applyRec.first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('План обновлён'), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+
+    // Начинаем 2D-матч явной основной кнопкой.
+    await tester.tap(find.byKey(const ValueKey('start-match')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
     // Живой 2D-матч: появляется поле, комментарий и управление.
     expect(find.textContaining('КОММЕНТАРИЙ'), findsOneWidget);
     expect(find.text('Тактика'), findsOneWidget);
@@ -584,6 +605,91 @@ void main() {
     expect(state2.careerOver, isTrue);
     expect(find.text('Карьера завершена'), findsOneWidget);
     expect(find.text('В главное меню'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('матчевый день: подготовка идемпотентна, возврат в хаб не запускает матч', (tester) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final base = _loadDatasetFromFiles();
+    final data = base.cloneForCareer();
+    final state = CareerState.create(
+      data: data,
+      clubId: 'club:eng_arsenal',
+      coachName: 'Тестовый тренер',
+      coachNationality: 'Россия',
+      coachAge: 40,
+      careerSeed: 21,
+    );
+    state.mentality = 'defensive';
+    state.pressing = 0;
+    state.tempo = 0;
+    state.width = 0;
+    state.passingStyle = 0;
+    state.defensiveLine = 0;
+    state.attackFocus = 'right';
+    CareerEngine.advanceToKickoff(data, state);
+    final tempDir = Directory.systemTemp.createTempSync('coach_career_matchday_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+    final repository = SaveRepository(directoryOverride: tempDir, data: base);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: HubScreen(data: data, baseData: base, initialCareer: state, repository: repository),
+    ));
+    await tester.pumpAndSettle();
+
+    // До матча → пресса → установка → подготовка.
+    await tester.tap(find.text('До матча'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Пресс-конференция'), findsOneWidget);
+    await tester.tap(find.text('Настраиваемся только на победу.'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Далее'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Будем играть в свой футбол и идти вперёд.'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Готово'));
+    await tester.pumpAndSettle();
+    expect(find.text('Установка на матч'), findsOneWidget);
+    final preTalkOption = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('team-talk-'),
+    );
+    await tester.tap(preTalkOption.first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Подготовка к матчу'), findsOneWidget);
+
+    // Применяем рекомендацию и возвращаемся в хаб: матч не стартует.
+    final applyRec = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('apply-'),
+    );
+    expect(applyRec, findsWidgets);
+    await tester.ensureVisible(applyRec.first);
+    await tester.pumpAndSettle();
+    await tester.tap(applyRec.first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('План на матч изменён'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('prematch-back')));
+    await tester.pumpAndSettle();
+    expect(find.text('Выйти в хаб?'), findsOneWidget);
+    await tester.tap(find.text('Выйти в хаб'));
+    await tester.pumpAndSettle();
+    expect(find.text('До матча'), findsOneWidget);
+    expect(find.textContaining('План на ближайший матч сохранён в подготовке'), findsOneWidget);
+    expect(find.textContaining('КОММЕНТАРИЙ'), findsNothing);
+
+    // Повторный вход возобновляет поток с подготовки: пресса и установка не повторяются.
+    await tester.tap(find.text('До матча'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Подготовка к матчу'), findsOneWidget);
+    expect(find.text('Установка на матч'), findsNothing);
+    expect(find.textContaining('Пресс-конференция'), findsNothing);
+    expect(find.byKey(const ValueKey('start-match')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

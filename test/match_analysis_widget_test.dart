@@ -151,18 +151,28 @@ void main() {
     await tester.tap(find.text('open-analysis'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Анализ соперника'), findsOneWidget);
-    expect(find.text('ОЖИДАЕМАЯ КАРТИНА'), findsOneWidget);
-    expect(find.text('СХЕМА ПРОТИВ СХЕМЫ'), findsOneWidget);
-    expect(find.textContaining('СИЛЬНАЯ СТОРОНА'), findsWidgets);
+    expect(find.textContaining('Подготовка к матчу'), findsOneWidget);
+    expect(find.text('ПРОГНОЗ НА МАТЧ'), findsOneWidget);
+    expect(find.text('СВОЯ ТАКТИКА'), findsOneWidget);
+    expect(find.text('ЧТО ПРЕДЛАГАЕМ ИЗМЕНИТЬ'), findsOneWidget);
+    expect(find.textContaining('xG — ожидаемые голы'), findsWidgets);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.byKey(const ValueKey('prematch-tab-1')));
     await tester.pumpAndSettle();
+    expect(find.textContaining('СИЛЬНАЯ СТОРОНА'), findsWidgets);
+    expect(find.text('КЛЮЧЕВЫЕ ДУЭЛИ'), findsOneWidget);
     expect(find.text('vs'), findsWidgets);
+    expect(find.text('СХЕМА ПРОТИВ СХЕМЫ'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.byKey(const ValueKey('prematch-tab-2')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Вероятный состав, возможна ротация'), findsWidgets);
+    expect(find.text('ВЕРОЯТНЫЙ СОСТАВ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('prematch-tab-0')));
     await tester.pumpAndSettle();
     final applyFinder = find.byWidgetPredicate(
       (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('apply-'),
@@ -173,9 +183,12 @@ void main() {
     await tester.tap(applyFinder.first);
     await tester.pumpAndSettle();
     expect(find.textContaining('План обновлён'), findsOneWidget);
-    expect(find.textContaining('ПЛАН НА МАТЧ ИЗМЕНЁН'), findsOneWidget);
+    expect(find.textContaining('План на матч изменён'), findsOneWidget);
+    expect(find.byKey(const ValueKey('reset-prematch-plan')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
+    await tester.ensureVisible(find.byKey(const ValueKey('save-prematch-tactics')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('save-prematch-tactics')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Тактика сохранена в карьеру'), findsOneWidget);
@@ -183,9 +196,13 @@ void main() {
 
     await tester.tap(find.byTooltip('Назад'));
     await tester.pumpAndSettle();
+    expect(find.text('Выйти в хаб?'), findsOneWidget);
+    await tester.tap(find.text('Выйти в хаб'));
+    await tester.pumpAndSettle();
     expect(result, isNotNull);
     expect(result!.matchPlan, isNotNull);
     expect(result!.careerChanged, isTrue);
+    expect(result!.startMatch, isFalse);
     expect(result!.matchPlan!.lineup, hasLength(11));
   });
 
@@ -220,20 +237,56 @@ void main() {
     expect(find.text('Помощник'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
+    // Вкладка «Анализ» берёт цифры из движка (TeamLiveMetrics снимка).
+    await tester.tap(find.text('Анализ'));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.textContaining('ДАННЫЕ ДВИЖКА'), findsOneWidget);
+    expect(find.byKey(const ValueKey('analysis-row-xg')), findsOneWidget);
+    expect(find.byKey(const ValueKey('analysis-row-entries_center')), findsOneWidget);
+    expect(find.textContaining('ПО ВИДИМЫМ СОБЫТИЯМ'), findsNothing);
+    await tester.tap(find.text('Матч'));
+    await tester.pump(const Duration(milliseconds: 80));
+
     // Первый тайм пропускаем, второй начинаем.
     await tester.tap(find.text('Пропустить тайм'));
     await tester.pump();
     await tester.pumpAndSettle();
     expect(find.text('ПЕРЕРЫВ'), findsOneWidget);
+    expect(find.textContaining('Входы соперника по коридорам'), findsOneWidget);
+    expect(find.byKey(const ValueKey('halftime-manual-review')), findsOneWidget);
+
+    // Ручной разбор на перерыве не ломает матч.
+    await tester.tap(find.byKey(const ValueKey('halftime-manual-review')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Разбор на 45-й минуте'), findsOneWidget);
+    await tester.tap(find.text('Понятно'));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byKey(const ValueKey('start-second-half')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 120));
 
-    // Открываем вкладку помощника: в этом матче к перерыву уже есть проблема.
-    await tester.tap(find.text('Помощник'));
+    // Активный алерт виден баннером на любой вкладке.
+    expect(find.byKey(const ValueKey('assistant-alert-banner')), findsOneWidget);
+    await tester.tap(find.text('Анализ'));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byKey(const ValueKey('assistant-alert-banner')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('assistant-banner-open')));
     await tester.pump(const Duration(milliseconds: 80));
     expect(find.byKey(const ValueKey('assistant-apply-primary')), findsOneWidget);
     expect(find.byKey(const ValueKey('assistant-apply-alternative')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // «Показать в анализе» открывает нужную вкладку и подсвечивает строку.
+    await tester.ensureVisible(find.byKey(const ValueKey('assistant-show-in-analysis')));
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tap(find.byKey(const ValueKey('assistant-show-in-analysis')));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.textContaining('ДАННЫЕ ДВИЖКА'), findsOneWidget);
+    expect(find.byKey(const ValueKey('analysis-row-entries_right')), findsOneWidget);
+    await tester.tap(find.text('Помощник'));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byKey(const ValueKey('assistant-apply-primary')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     // Применяем основной вариант через подтверждение.
@@ -251,7 +304,7 @@ void main() {
 
     // Даём матчу доиграть текущий такт: изменение применяется, запускается проверка эффекта.
     var foundPending = false;
-    for (var i = 0; i < 6 && !foundPending; i++) {
+    for (var i = 0; i < 12 && !foundPending; i++) {
       await tester.pump(const Duration(seconds: 1));
       foundPending = find.textContaining('ПРОВЕРЯЕМ ЭФФЕКТ').evaluate().isNotEmpty;
     }
@@ -266,5 +319,144 @@ void main() {
     await tester.pumpAndSettle();
     expect(result, isNotNull);
     expect(result!.report, isNotNull);
+  });
+
+  test('вкладка «Анализ»: строки-метрики совпадают с TeamLiveMetrics снимка', () {
+    final state = _newCareer(data);
+    final fixture = _nextFixture(data);
+    final session = MatchSession(data: data, state: state, fixture: fixture);
+    for (var i = 0; i < 45; i++) {
+      if (session.phase == MatchPhase.finished) break;
+      session.nextBeat();
+    }
+    final snap = session.snapshot;
+    final rows = {for (final row in liveAnalysisRows(snap)) row.key: row};
+    final home = snap.homeMetrics;
+    final away = snap.awayMetrics;
+    expect(rows['goals']!.home, '${home.goals}');
+    expect(rows['xg']!.home, formatMetricNumber(home.xg));
+    expect(rows['xg']!.away, formatMetricNumber(away.xg));
+    expect(rows['shots']!.home, '${home.shots}');
+    expect(rows['shots']!.away, '${away.shots}');
+    expect(rows['on_target']!.home, '${home.shotsOnTarget}');
+    expect(rows['entries_left']!.home, '${home.corridorEntries(0)}');
+    expect(rows['entries_center']!.away, '${away.corridorEntries(1)}');
+    expect(rows['entries_right']!.away, '${away.corridorEntries(2)}');
+    expect(rows['turnovers']!.home, '${home.turnoversOwnThird}');
+    expect(rows['fouls']!.away, '${away.fouls}');
+    expect(rows['yellow']!.home, '${home.yellowCards}');
+    expect(rows['red']!.away, '${away.redCards}');
+    expect(rows['corners']!.home, '${home.corners}');
+    final totalPoss = home.possessionSeconds + away.possessionSeconds;
+    if (totalPoss > 0) {
+      final homePoss = int.parse(rows['possession']!.home.replaceAll('%', ''));
+      final awayPoss = int.parse(rows['possession']!.away.replaceAll('%', ''));
+      expect(homePoss + awayPoss, 100);
+    }
+  });
+
+  testWidgets('подготовка: ручное изменение тактики пересчитывает прогноз, тактика по умолчанию только на матч', (tester) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final state = _newCareer(data);
+    final fixture = _nextFixture(data);
+    PreMatchAnalysisResult? result;
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: ElevatedButton(
+              onPressed: () async {
+                result = await showPreMatchAnalysisScreen(context, data: data, career: state, fixture: fixture);
+              },
+              child: const Text('open-prep'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open-prep'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const ValueKey('prematch-edit-tactics')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('prematch-edit-tactics')));
+    await tester.pumpAndSettle();
+    expect(find.text('Тактика'), findsOneWidget);
+    await tester.tap(find.text('Установки'));
+    await tester.pumpAndSettle();
+    final formationChip = find.text('4-4-2');
+    await tester.ensureVisible(formationChip);
+    await tester.pumpAndSettle();
+    await tester.tap(formationChip);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('save-tactics')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Подготовка к матчу'), findsOneWidget);
+    expect(find.textContaining('Тактика изменена'), findsOneWidget);
+    expect(find.textContaining('4-4-2 vs'), findsOneWidget);
+    expect(find.byKey(const ValueKey('reset-prematch-plan')), findsOneWidget);
+    // Тактика карьеры не изменилась, пока не выбрано «Сохранить в карьеру».
+    expect(state.formation, '4-3-3');
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('start-match')));
+    await tester.pumpAndSettle();
+    expect(result, isNotNull);
+    expect(result!.startMatch, isTrue);
+    expect(result!.planModified, isTrue);
+    expect(result!.matchPlan!.formation, '4-4-2');
+    expect(result!.careerChanged, isFalse);
+  });
+
+  testWidgets('подготовка: при ошибке анализа показывается сообщение и можно начать матч без анализа', (tester) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final state = _newCareer(data);
+    Fixture? wrongFixture;
+    for (final club in data.clubs) {
+      if (club.id == 'club:eng_arsenal') continue;
+      for (final f in data.fixturesOfClub(club.id)) {
+        if (f.homeClubId != 'club:eng_arsenal' && f.awayClubId != 'club:eng_arsenal') {
+          wrongFixture = f;
+          break;
+        }
+      }
+      if (wrongFixture != null) break;
+    }
+    expect(wrongFixture, isNotNull);
+    PreMatchAnalysisResult? result;
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: ElevatedButton(
+              onPressed: () async {
+                result = await showPreMatchAnalysisScreen(context, data: data, career: state, fixture: wrongFixture!);
+              },
+              child: const Text('open-broken-prep'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open-broken-prep'));
+    await tester.pumpAndSettle();
+    expect(find.text('Не удалось построить анализ матча'), findsOneWidget);
+    expect(find.byKey(const ValueKey('start-match-without-analysis')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('start-match-without-analysis')));
+    await tester.pumpAndSettle();
+    expect(result, isNotNull);
+    expect(result!.startMatch, isTrue);
+    expect(tester.takeException(), isNull);
   });
 }

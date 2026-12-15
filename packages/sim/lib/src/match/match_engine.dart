@@ -5,6 +5,7 @@ import '../models/fixture.dart';
 import '../models/formations.dart';
 import '../models/game_data.dart';
 import '../analysis/match_review.dart';
+import '../analysis/pre_match_analysis.dart';
 import '../models/hash.dart';
 import '../models/player.dart';
 import '../tactics/opponent_plan.dart';
@@ -101,6 +102,7 @@ class MatchReport {
     required this.motmPlayerName,
     required this.detailed,
     this.review,
+    this.expectation,
   });
 
   final String fixtureId;
@@ -121,6 +123,9 @@ class MatchReport {
 
   /// Послематчевый разбор для живых матчей (таймлайн изменений и вердиктов).
   final MatchReview? review;
+
+  /// Предматчевый прогноз (экран подготовки) для сравнения с фактом.
+  final PreMatchExpectation? expectation;
 }
 
 class _LineupPlayer {

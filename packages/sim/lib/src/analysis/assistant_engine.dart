@@ -12,6 +12,8 @@ import '../tactics/player_ratings.dart';
 import '../tactics/tactical_model.dart';
 import '../tactics/tactical_plan.dart';
 import '../tactics/tactical_resolver.dart';
+import 'metric_format.dart';
+import 'pre_match_analysis.dart';
 
 /// Важность сообщения помощника.
 enum AssistantSeverity { info, important, urgent }
@@ -19,8 +21,9 @@ enum AssistantSeverity { info, important, urgent }
 /// Тип сообщения в ленте помощника.
 enum AssistantMessageKind { alert, verdict, info }
 
-/// Итог проверки эффекта изменения.
-enum AssistantVerdict { worked, partial, noEffect, worse, reset }
+/// Итог проверки эффекта изменения. [insufficient] — данных пока мало,
+/// это не вывод «не сработало».
+enum AssistantVerdict { worked, partial, noEffect, worse, reset, insufficient }
 
 /// Метрика, по которой проверяется эффект изменения.
 enum EvaluationMetric {
@@ -35,6 +38,8 @@ enum EvaluationMetric {
   ownBuildUpTurnovers,
   ownFouls,
   teamEnergy,
+  ownXg,
+  opponentXg,
 }
 
 /// Описание того, как проверять эффект действия.
@@ -68,6 +73,9 @@ class AssistantAction {
     required this.changes,
     required this.orders,
     required this.evaluation,
+    this.expectedEffect,
+    this.riskSummary,
+    this.expertEstimate = false,
   });
 
   final String id;
@@ -77,6 +85,15 @@ class AssistantAction {
   final List<String> changes;
   final CoachOrders orders;
   final EvaluationSpec evaluation;
+
+  /// Ожидаемый эффект по модели или честная пометка экспертной оценки.
+  final String? expectedEffect;
+
+  /// Чем рискует команда при применении этого действия.
+  final String? riskSummary;
+
+  /// true — эвристическая (не модельная) оценка, например замена.
+  final bool expertEstimate;
 }
 
 /// Карточка помощника с проблемой и двумя вариантами действий.
@@ -90,6 +107,7 @@ class AssistantRecommendation {
     required this.severity,
     required this.primary,
     this.alternative,
+    this.metricIntensity = 1,
   });
 
   final String id;
@@ -100,6 +118,9 @@ class AssistantRecommendation {
   final AssistantSeverity severity;
   final AssistantAction primary;
   final AssistantAction? alternative;
+
+  /// Сила проблемы по метрике (для анти-спама после «Позже»).
+  final double metricIntensity;
 }
 
 /// Сообщение в ленте помощника: алерт, вердикт или информация.
@@ -114,6 +135,8 @@ class AssistantMessage {
     this.evidence,
     this.verdict,
     this.recommendation,
+    this.problemKey,
+    this.relatedActionTitle,
   });
 
   final int id;
@@ -125,6 +148,12 @@ class AssistantMessage {
   final String? evidence;
   final AssistantVerdict? verdict;
   final AssistantRecommendation? recommendation;
+
+  /// Проблема, к которой относится запись (для связки «рекомендация → вердикт»).
+  final String? problemKey;
+
+  /// Название действия, эффект которого проверялся в вердикте.
+  final String? relatedActionTitle;
 }
 
 /// Информация о текущей проверке эффекта для интерфейса.
@@ -252,6 +281,70 @@ class AssistantContext {
   }
 }
 
+/// Сводка перерыва: считается детерминированно из текущих метрик.
+class HalfTimeSummary {
+  const HalfTimeSummary({
+    required this.minute,
+    required this.userScore,
+    required this.opponentScore,
+    required this.userXg,
+    required this.opponentXg,
+    required this.userShots,
+    required this.opponentShots,
+    required this.userShotsOnTarget,
+    required this.opponentShotsOnTarget,
+    required this.userPossessionPct,
+    required this.opponentEntriesByCorridor,
+    required this.opponentShotsByCorridor,
+    required this.ownTurnoversOwnThird,
+    required this.tiredPlayers,
+    required this.bookedPlayers,
+    required this.workedNotes,
+    required this.comparisonLines,
+    required this.suggestions,
+    required this.text,
+  });
+
+  final int minute;
+  final int userScore;
+  final int opponentScore;
+  final double userXg;
+  final double opponentXg;
+  final int userShots;
+  final int opponentShots;
+  final int userShotsOnTarget;
+  final int opponentShotsOnTarget;
+  final int userPossessionPct;
+
+  /// Входы соперника в финальную треть по коридорам: 0 — левый, 1 — центр, 2 — правый.
+  final List<int> opponentEntriesByCorridor;
+  final List<int> opponentShotsByCorridor;
+  final int ownTurnoversOwnThird;
+  final List<String> tiredPlayers;
+  final List<String> bookedPlayers;
+  final List<String> workedNotes;
+  final List<String> comparisonLines;
+
+  /// Не более двух конкретных предложений на второй тайм.
+  final List<AssistantRecommendation> suggestions;
+
+  /// Готовый текст для ленты помощника.
+  final String text;
+}
+
+/// Результат ручного разбора «Разобрать сейчас».
+class AssistantManualReview {
+  const AssistantManualReview({
+    required this.title,
+    required this.body,
+    required this.evaluationInProgress,
+  });
+
+  final String title;
+  final String body;
+  final bool evaluationInProgress;
+}
+
 /// Движок помощника: замечает проблемы, предлагает проверенные моделью действия
 /// и оценивает их эффект по фактическим метрикам следующих минут.
 class AssistantEngine {
@@ -270,6 +363,13 @@ class AssistantEngine {
   int _unread = 0;
   int _cooldownUntilMinute = 0;
   int _lastAlertMinute = -100;
+  final Map<String, int> _dismissedUntil = {};
+  final Map<String, double> _dismissedStrength = {};
+  final List<_MetricObservation> _observations = [];
+  AssistantContext? _lastContext;
+
+  static const int extendedWindowExtraMinutes = 6;
+  static const int dismissedCooldownMinutes = 10;
 
   List<AssistantMessage> get messages => List<AssistantMessage>.unmodifiable(_messages);
   AssistantRecommendation? get activeAlert => _activeAlert;
@@ -283,7 +383,8 @@ class AssistantEngine {
       actionTitle: e.action.title,
       metricLabel: e.spec.metricLabel,
       startMinute: e.startMinute,
-      endMinute: e.startMinute + e.spec.windowMinutes,
+      // Если данных мало, окно проверки продлевается до набора выборки.
+      endMinute: e.startMinute + e.spec.windowMinutes + (e.insufficientNotified ? extendedWindowExtraMinutes : 0),
     );
   }
 
@@ -295,13 +396,20 @@ class AssistantEngine {
   }
 
   void dismissActiveAlert(int minute) {
-    if (_activeAlert == null) return;
+    final alert = _activeAlert;
+    if (alert == null) return;
     _activeAlert = null;
-    _cooldownUntilMinute = max(_cooldownUntilMinute, minute + 4);
+    _dismissedUntil[alert.problemKey] = max(_dismissedUntil[alert.problemKey] ?? 0, minute + dismissedCooldownMinutes);
+    final ctx = _lastContext;
+    if (ctx != null) {
+      _dismissedStrength[alert.problemKey] = _problemStrength(alert.problemKey, ctx);
+    }
+    _cooldownUntilMinute = max(_cooldownUntilMinute, minute + 1);
   }
 
   /// Фиксирует применение рекомендованного действия и запускает окно проверки.
   void onActionApplied(AssistantAction action, AssistantContext ctx, String problemKey) {
+    _lastContext = ctx;
     _activeAlert = null;
     _triedGroups.putIfAbsent(problemKey, () => <String>{}).add(action.group);
     final baseline = _readMetric(action.evaluation.metric, ctx);
@@ -355,6 +463,8 @@ class AssistantEngine {
   /// Вызывается после каждого такта матча.
   void observe(AssistantContext ctx) {
     if (ctx.minute <= 0) return;
+    _lastContext = ctx;
+    _recordObservation(ctx);
 
     // 1. Проверка эффекта применённого действия.
     if (_evaluation != null) {
@@ -373,20 +483,50 @@ class AssistantEngine {
           body: 'Изменение «${eval.action.title}» оценивать заново нельзя: изменились условия матча (удаление, травма или перестроение соперника). '
               'Через несколько минут помощник пересчитает рекомендации по новым данным.',
           verdict: AssistantVerdict.reset,
+          problemKey: eval.problemKey,
+          relatedActionTitle: eval.action.title,
         );
       } else {
         final elapsed = ctx.minute - eval.startMinute;
         if (elapsed >= eval.spec.windowMinutes) {
           final current = _readMetric(eval.spec.metric, ctx);
           final numericPostSample = current.isLevel ? 1.0 : current.sample - eval.baselineSample;
-          final waitForSample = !current.isLevel && numericPostSample < eval.spec.minSample && elapsed < eval.spec.windowMinutes + 4;
-          if (!waitForSample) {
+          final sufficient = current.isLevel || numericPostSample >= eval.spec.minSample;
+          final capElapsed = eval.spec.windowMinutes + extendedWindowExtraMinutes;
+          if (!sufficient) {
+            if (elapsed < capElapsed) {
+              // Мало данных — не выносим вердикт «не сработало», а честно
+              // предупреждаем и продлеваем окно наблюдения.
+              if (!eval.insufficientNotified) {
+                eval.insufficientNotified = true;
+                final got = max(0.0, numericPostSample).round();
+                final needed = eval.spec.minSample;
+                _addMessage(
+                  ctx,
+                  kind: AssistantMessageKind.verdict,
+                  severity: AssistantSeverity.info,
+                  title: 'Проверка эффекта: данных пока мало',
+                  body: 'Проверили изменение «${eval.action.title}» (${eval.startMinute}\'–${ctx.minute}\'): '
+                      '${_metricNumbers(eval, current, elapsed)}. Данных пока мало ($got ${_sampleUnit(eval.spec)} из нужных $needed). '
+                      'Продолжаем наблюдать до ${eval.startMinute + capElapsed}-й минуты.',
+                  verdict: AssistantVerdict.insufficient,
+                  problemKey: eval.problemKey,
+                  relatedActionTitle: eval.action.title,
+                );
+              }
+            } else {
+              final outcome = _evaluateOutcome(eval, ctx, current, elapsed);
+              _evaluation = null;
+              _addVerdict(ctx, eval, outcome);
+              _cooldownUntilMinute = max(_cooldownUntilMinute, ctx.minute + 3);
+            }
+          } else {
             final outcome = _evaluateOutcome(eval, ctx, current, elapsed);
             _evaluation = null;
             _addVerdict(ctx, eval, outcome);
             if (outcome.verdict == AssistantVerdict.noEffect || outcome.verdict == AssistantVerdict.worse) {
               final retry = _detectProblem(eval.problemKey, ctx);
-              if (retry != null) {
+              if (retry != null && !_isDismissed(retry.problemKey, ctx)) {
                 _presentAlert(ctx, retry);
                 return;
               }
@@ -404,7 +544,7 @@ class AssistantEngine {
     // Срочная красная карточка важнее любых пауз, кулдаунов и уже открытой карточки.
     final red = _detectProblem('red_card', ctx);
     if (red != null && _activeAlert?.problemKey != 'red_card' && ctx.minute > _lastAlertMinute) {
-      if (_evaluation == null || ctx.userResolved.slots.length < 11) {
+      if ((_evaluation == null || ctx.userResolved.slots.length < 11) && !_isDismissed(red.problemKey, ctx)) {
         _presentAlert(ctx, red);
         return;
       }
@@ -415,7 +555,7 @@ class AssistantEngine {
     if (ctx.minute - _lastAlertMinute < 3) return;
 
     final rec = _detectFirst(ctx);
-    if (rec != null) _presentAlert(ctx, rec);
+    if (rec != null && !_isDismissed(rec.problemKey, ctx)) _presentAlert(ctx, rec);
   }
 
   // ---------------------------------------------------------------------------
@@ -424,11 +564,12 @@ class AssistantEngine {
 
   AssistantRecommendation? _detectFirst(AssistantContext ctx) {
     final red = _detectProblem('red_card', ctx);
-    if (red != null) return red;
+    if (red != null && !_isDismissed(red.problemKey, ctx)) return red;
     if (ctx.minute < 8) return null;
     for (final key in const [
       'central',
       'buildup',
+      'under_pressure',
       'low_block',
       'weak_flank',
       'fatigue',
@@ -437,7 +578,7 @@ class AssistantEngine {
       'late_leading',
     ]) {
       final rec = _detectProblem(key, ctx);
-      if (rec != null) return rec;
+      if (rec != null && !_isDismissed(rec.problemKey, ctx)) return rec;
     }
     return null;
   }
@@ -446,6 +587,7 @@ class AssistantEngine {
     if (key == 'red_card') return _detectRedCard(ctx);
     if (key == 'central') return _detectCentralCollapse(ctx);
     if (key == 'buildup') return _detectBuildUpFailure(ctx);
+    if (key == 'under_pressure') return _detectUnderPressure(ctx);
     if (key == 'low_block') return _detectLowBlock(ctx);
     if (key == 'weak_flank') return _detectWeakFlank(ctx);
     if (key == 'fatigue') return _detectFatigue(ctx);
@@ -1073,6 +1215,106 @@ class AssistantEngine {
     );
   }
 
+  AssistantRecommendation? _detectUnderPressure(AssistantContext ctx) {
+    const key = 'under_pressure';
+    if (ctx.minute < 20) return null;
+    // Ищем точку 12–20 минут назад по накопленным наблюдениям.
+    _MetricObservation? windowStart;
+    for (final obs in _observations) {
+      if (obs.minute <= ctx.minute - 12) {
+        windowStart = obs;
+        break;
+      }
+    }
+    if (windowStart == null) return null;
+    final elapsed = ctx.minute - windowStart.minute;
+    if (elapsed < 12) return null;
+    final oppXgDelta = ctx.opponentMetrics.xg - windowStart.opponentXg;
+    final ownXgDelta = ctx.userMetrics.xg - windowStart.ownXg;
+    final oppShotsDelta = ctx.opponentMetrics.shots - windowStart.opponentShots;
+    final ownShotsDelta = ctx.userMetrics.shots - windowStart.ownShots;
+    final xgBehind = oppXgDelta >= 0.35 && oppXgDelta - ownXgDelta >= 0.25;
+    final shotsBehind = oppShotsDelta >= ownShotsDelta + 1 && oppXgDelta > ownXgDelta + 0.1;
+    if (!xgBehind && !shotsBehind) return null;
+
+    final spec = EvaluationSpec(
+      metric: EvaluationMetric.opponentXg,
+      higherIsBetter: false,
+      metricLabel: 'xG соперника на владение',
+      windowMinutes: 8,
+      minSample: 6,
+    );
+    final candidates = <_ActionCandidate>[];
+    void add(_ActionCandidate? c) {
+      if (c != null) candidates.add(c);
+    }
+
+    add(_settingAction(
+      ctx,
+      group: 'line',
+      title: 'Линия обороны: ниже',
+      rationale: 'Соперник создаёт больше моментов. Опустим линию и сократим пространство за спиной защитников.',
+      evaluation: spec,
+      defensiveLine: max(0, ctx.userPlan.defensiveLine - 1),
+      minGain: -0.4,
+    ));
+    add(_settingAction(
+      ctx,
+      group: 'mentality',
+      title: 'Ментальность: осторожнее',
+      rationale: 'Сделать игру компактнее и надёжнее сзади, пока соперник переигрывает нас по моментам.',
+      evaluation: spec,
+      mentality: ctx.userPlan.mentality == 'defensive' ? null : 'cautious',
+      minGain: -0.4,
+    ));
+    if (ctx.userPlan.pressing > 0) {
+      add(_settingAction(
+        ctx,
+        group: 'pressing',
+        title: 'Прессинг: ниже',
+        rationale: 'Снизить прессинг, чтобы не оставлять сопернику свободные зоны между линиями.',
+        evaluation: spec,
+        pressing: max(0, ctx.userPlan.pressing - 1),
+        minGain: -0.4,
+      ));
+    }
+    final holders = ctx.userPlayers.where((p) => const {'CB', 'DM', 'CM'}.contains(p.slot)).toList()
+      ..sort((a, b) => _overallOf(b).compareTo(_overallOf(a)));
+    if (holders.isNotEmpty) {
+      add(_instructionAction(
+        ctx,
+        group: 'hold',
+        player: holders.first,
+        instruction: const PlayerInstruction(IndividualInstruction.holdPosition),
+        rationale: '${holders.first.shortName} остаётся страховать тылы, пока команда перестраивается компактнее.',
+        evaluation: spec,
+        minGain: -0.4,
+      ));
+    }
+    if (ctx.userResolved.slots.length == 11 && ctx.userPlan.formation != '4-2-3-1') {
+      add(_formationAction(
+        ctx,
+        group: 'formation',
+        formation: '4-2-3-1',
+        rationale: 'Перейти на 4-2-3-1: два опорных добавят плотности перед защитой.',
+        evaluation: spec,
+        minGain: -0.4,
+      ));
+    }
+
+    return _finalizeAlert(
+      ctx,
+      problemKey: key,
+      title: 'Соперник переигрывает нас по моментам',
+      evidence: 'За последние $elapsed мин: xG соперника ${formatMetricNumber(oppXgDelta)} против нашего ${formatMetricNumber(ownXgDelta)}; '
+          'удары ${oppShotsDelta} против ${ownShotsDelta}.',
+      detail: 'Счёт может ещё не гореть, но моменты чаще у соперника. Имеет смысл сыграть компактнее и надёжнее сзади.',
+      severity: oppXgDelta - ownXgDelta >= 0.6 ? AssistantSeverity.important : AssistantSeverity.info,
+      candidates: candidates,
+      intensity: max(0.5, oppXgDelta - ownXgDelta),
+    );
+  }
+
   AssistantRecommendation? _detectLateScore(AssistantContext ctx, {required bool trailing}) {
     if (ctx.minute < 70) return null;
     final diff = ctx.userScore - ctx.opponentScore;
@@ -1268,6 +1510,7 @@ class AssistantEngine {
     required String formation,
     required String rationale,
     required EvaluationSpec evaluation,
+    double minGain = 0.002,
   }) {
     if (formation == ctx.userPlan.formation || ctx.userResolved.slots.length != 11) return null;
     if (!formationSlots.containsKey(formation)) return null;
@@ -1284,6 +1527,7 @@ class AssistantEngine {
       orders: CoachOrders(formation: formation),
       evaluation: evaluation,
       plan: newPlan,
+      minGain: minGain,
     );
   }
 
@@ -1436,7 +1680,14 @@ class AssistantEngine {
       final newOppXg = ctx.userIsHome ? expected.away.xg : expected.home.xg;
       final gain = (newUserXg - newOppXg) - (baseUserXg - baseOppXg);
       final risk = ((max(0.0, -(newUserXg - baseUserXg)) + max(0.0, newOppXg - baseOppXg)) / 0.25).clamp(0.0, 1.0).toDouble();
-      return _Gain(gain: gain, risk: risk, newUserXg: newUserXg, newOppXg: newOppXg);
+      return _Gain(
+        gain: gain,
+        risk: risk,
+        newUserXg: newUserXg,
+        newOppXg: newOppXg,
+        deltaUserXg: newUserXg - baseUserXg,
+        deltaOpponentXg: newOppXg - baseOppXg,
+      );
     } catch (_) {
       return null;
     }
@@ -1450,18 +1701,22 @@ class AssistantEngine {
     required String detail,
     required AssistantSeverity severity,
     required List<_ActionCandidate> candidates,
+    double intensity = 1,
   }) {
     final tried = _triedGroups[problemKey] ?? const <String>{};
     final ranked = <_ActionCandidate>[];
     for (var i = 0; i < candidates.length; i++) {
       final c = candidates[i];
       if (tried.contains(c.group)) continue;
+      if (_conflictsWithInstructions(ctx, c)) continue;
       if (c.plan != null) {
         final gain = _evaluatePlanGain(ctx, c.plan!);
         if (gain == null) continue;
         if (gain.gain < c.minGain) continue;
         c.gain = gain.gain;
         c.risk = gain.risk;
+        c.deltaUserXg = gain.deltaUserXg;
+        c.deltaOpponentXg = gain.deltaOpponentXg;
         c.score = gain.gain - 0.02 * gain.risk + c.scoreBonus;
       } else if (c.heuristicGain != null) {
         c.gain = c.heuristicGain!;
@@ -1489,15 +1744,28 @@ class AssistantEngine {
     }
     _alertSeq++;
     final alertId = 'alert:$problemKey:$_alertSeq';
-    AssistantAction toAction(_ActionCandidate c, String suffix) => AssistantAction(
-          id: '$alertId:$suffix',
-          group: c.group,
-          title: c.title,
-          rationale: c.rationale,
-          changes: List<String>.unmodifiable(c.changes),
-          orders: c.orders,
-          evaluation: c.evaluation,
-        );
+    AssistantAction toAction(_ActionCandidate c, String suffix) {
+      final expert = c.plan == null && c.heuristicGain != null;
+      final expected = expert
+          ? 'Экспертная оценка (свежесть/роль): эффект около ${formatMetricSigned((c.gain ?? 0) * 10, digits: 2)} к балансу моментов.'
+          : 'Ожидаемо на 10 владений: баланс xG ${formatMetricSigned((c.gain ?? 0) * 10, digits: 2)}, '
+              'наши xG ${formatMetricSigned((c.deltaUserXg ?? 0) * 10, digits: 2)}, '
+              'их xG ${formatMetricSigned((c.deltaOpponentXg ?? 0) * 10, digits: 2)}.';
+      final riskText = _riskSummary(ctx, c);
+      return AssistantAction(
+        id: '$alertId:$suffix',
+        group: c.group,
+        title: c.title,
+        rationale: c.rationale,
+        changes: List<String>.unmodifiable(c.changes),
+        orders: c.orders,
+        evaluation: c.evaluation,
+        expectedEffect: expected,
+        riskSummary: riskText,
+        expertEstimate: expert,
+      );
+    }
+
     return AssistantRecommendation(
       id: alertId,
       problemKey: problemKey,
@@ -1507,12 +1775,98 @@ class AssistantEngine {
       severity: severity,
       primary: toAction(primary, 'primary'),
       alternative: alternative == null ? null : toAction(alternative, 'alternative'),
+      metricIntensity: intensity,
     );
+  }
+
+  /// Проверка совместимости рекомендации с уже выданными указаниями.
+  bool _conflictsWithInstructions(AssistantContext ctx, _ActionCandidate c) {
+    final instructions = <IndividualInstruction>{};
+    for (final p in ctx.userPlayers) {
+      for (final i in p.instructions) {
+        instructions.add(i.type);
+      }
+    }
+    final newPressing = c.orders.pressing;
+    if (newPressing != null && newPressing < ctx.userPlan.pressing && instructions.contains(IndividualInstruction.pressAggressive)) {
+      return true;
+    }
+    final newWidth = c.orders.width;
+    if (newWidth != null && newWidth == 0 && instructions.contains(IndividualInstruction.stayWide)) {
+      return true;
+    }
+    if (c.orders.mentality == 'cautious' || c.orders.mentality == 'defensive') {
+      if (instructions.contains(IndividualInstruction.runsBehind) && c.orders.tempo == 2) return true;
+    }
+    return false;
+  }
+
+  String _riskSummary(AssistantContext ctx, _ActionCandidate c) {
+    final risk = c.risk;
+    final label = risk <= 0.2 ? 'низкий' : (risk <= 0.55 ? 'средний' : 'высокий');
+    final reasons = <String>[];
+    final orders = c.orders;
+    if (orders.pressing != null && orders.pressing! < ctx.userPlan.pressing) {
+      reasons.add('ниже прессинг — меньше давления на соперника');
+    }
+    if (orders.defensiveLine != null && orders.defensiveLine! < ctx.userPlan.defensiveLine) {
+      reasons.add('ниже линия — отдаём территорию');
+    }
+    if (orders.tempo != null && orders.tempo! > ctx.userPlan.tempo) {
+      reasons.add('выше темп — больше потерь мяча');
+    }
+    if (orders.mentality == 'attacking' || orders.mentality == 'positive') {
+      reasons.add('больше игроков впереди — остаётся пространство сзади');
+    }
+    if (orders.mentality == 'cautious' || orders.mentality == 'defensive') {
+      reasons.add('осторожнее впереди — меньше моментов у своих ворот');
+    }
+    if (orders.attackFocus == 'left' || orders.attackFocus == 'right') {
+      reasons.add('одно направление атаки легче перекрыть');
+    }
+    if (c.plan == null && c.heuristicGain != null) {
+      reasons.add('замена меняет сыгранность и структуру');
+    }
+    if (reasons.isEmpty) reasons.add('возможное ухудшение моментов');
+    return 'Риск $label (${(risk * 100).round()}%): ${reasons.join('; ')}.';
   }
 
   void _presentAlert(AssistantContext ctx, AssistantRecommendation rec) {
     _activeAlert = rec;
     _lastAlertMinute = ctx.minute;
+    // Если та же проблема уже есть в ленте — не дублируем карточку, а
+    // обновляем её (например, при изменившемся Evidence).
+    for (var i = _messages.length - 1; i >= 0; i--) {
+      final existing = _messages[i];
+      if (existing.kind == AssistantMessageKind.alert && existing.problemKey == rec.problemKey) {
+        if (existing.evidence == rec.evidence && existing.title == rec.title) {
+          _messages[i] = AssistantMessage(
+            id: existing.id,
+            minute: existing.minute,
+            kind: existing.kind,
+            severity: rec.severity,
+            title: rec.title,
+            body: rec.detail,
+            evidence: rec.evidence,
+            recommendation: rec,
+            problemKey: rec.problemKey,
+          );
+        } else {
+          _messages[i] = AssistantMessage(
+            id: existing.id,
+            minute: ctx.minute,
+            kind: existing.kind,
+            severity: rec.severity,
+            title: rec.title,
+            body: rec.detail,
+            evidence: rec.evidence,
+            recommendation: rec,
+            problemKey: rec.problemKey,
+          );
+        }
+        return;
+      }
+    }
     _addMessage(
       ctx,
       kind: AssistantMessageKind.alert,
@@ -1521,6 +1875,7 @@ class AssistantEngine {
       body: rec.detail,
       evidence: rec.evidence,
       recommendation: rec,
+      problemKey: rec.problemKey,
     );
   }
 
@@ -1560,6 +1915,10 @@ class AssistantEngine {
         final outfield = ctx.userPlayers.where((p) => p.slot != 'GK').toList();
         final avg = outfield.isEmpty ? 0.0 : outfield.fold<double>(0, (s, p) => s + p.energy) / outfield.length;
         return _EvalReading(value: avg, count: avg, sample: 1, isLevel: true);
+      case EvaluationMetric.ownXg:
+        return rate(ctx.userMetrics.xg, ctx.userMetrics.possessions);
+      case EvaluationMetric.opponentXg:
+        return rate(ctx.opponentMetrics.xg, ctx.opponentMetrics.possessions);
     }
   }
 
@@ -1586,27 +1945,25 @@ class AssistantEngine {
     final postSample = current.sample - eval.baselineSample;
     final preRate = eval.baselineValue;
     final sufficient = postSample >= spec.minSample;
-    if (postSample <= 0) {
+    if (!sufficient) {
       return _EvalOutcome(
-        verdict: AssistantVerdict.noEffect,
+        verdict: AssistantVerdict.insufficient,
         dataSufficient: false,
         isLevel: false,
         preRate: preRate,
-        postRate: preRate,
+        postRate: postSample <= 0 ? preRate : postCount / max(1.0, postSample),
         preCount: eval.baselineCount,
         preSample: eval.baselineSample,
-        postCount: 0,
-        postSample: 0,
+        postCount: max(0.0, postCount),
+        postSample: max(0.0, postSample),
         elapsedMinutes: elapsed,
       );
     }
-    final postRate = postCount / postSample;
+    final postRate = postCount / max(1.0, postSample);
     final signed = spec.higherIsBetter ? postRate - preRate : preRate - postRate;
     final relative = signed / max(preRate.abs(), 0.02);
     AssistantVerdict verdict;
-    if (!sufficient) {
-      verdict = relative >= 0.05 ? AssistantVerdict.partial : AssistantVerdict.noEffect;
-    } else if (relative >= 0.18) {
+    if (relative >= 0.18) {
       verdict = AssistantVerdict.worked;
     } else if (relative >= 0.05) {
       verdict = AssistantVerdict.partial;
@@ -1629,9 +1986,25 @@ class AssistantEngine {
     );
   }
 
+  String _sampleUnit(EvaluationSpec spec) => spec.metric == EvaluationMetric.ownFouls ? 'мин' : 'владений';
+
+  String _metricNumbers(_EvaluationState eval, _EvalReading current, int elapsed) {
+    final spec = eval.spec;
+    final unit = _sampleUnit(spec);
+    if (current.isLevel) {
+      final benchmark = eval.baselineValue + spec.naturalDriftPerMinute * elapsed;
+      return 'средний запас сил — ${eval.baselineCount.round()}% → ${current.value.round()}% '
+          '(естественное снижение дало бы к этой минуте ~${benchmark.round()}%)';
+    }
+    final postCount = current.count - eval.baselineCount;
+    final postSample = current.sample - eval.baselineSample;
+    return '${spec.metricLabel}: ${eval.baselineCount.round()} за ${eval.baselineSample.round()} $unit → '
+        '${postCount.round()} за ${postSample.round()} $unit';
+  }
+
   void _addVerdict(AssistantContext ctx, _EvaluationState eval, _EvalOutcome outcome) {
     final spec = eval.spec;
-    final unit = spec.metric == EvaluationMetric.ownFouls ? 'мин' : 'владений';
+    final unit = _sampleUnit(spec);
     String numbers;
     if (outcome.isLevel) {
       numbers = 'средний запас сил — ${eval.baselineCount.round()}% → ${outcome.postValue.round()}% '
@@ -1662,9 +2035,22 @@ class AssistantEngine {
         verdictTitle = 'Проверка эффекта: без явного улучшения';
         conclusion = outcome.dataSufficient
             ? 'Явного улучшения нет. Попробуем другой вариант.'
-            : 'Данных пока мало, но улучшения не видно. Попробуем другой вариант.';
+            : 'Данных пока мало, вывод предварительный.';
+        break;
+      case AssistantVerdict.insufficient:
+        verdictTitle = 'Проверка эффекта: данных пока мало';
+        final got = outcome.postSample.round();
+        final needed = spec.minSample;
+        conclusion = 'Данных пока мало ($got $unit из нужных $needed). '
+            'Оценка предварительная, по этой выборке не делаем вывод «не сработало»; '
+            'помощник продолжит наблюдать.';
         break;
     }
+    final confidenceLine = outcome.verdict == AssistantVerdict.insufficient
+        ? 'Уверенность: предварительно (выборка меньше нужной).'
+        : (outcome.dataSufficient
+            ? 'Уверенность: выборка достаточная.'
+            : 'Уверенность: предварительно.');
     _addMessage(
       ctx,
       kind: AssistantMessageKind.verdict,
@@ -1672,8 +2058,11 @@ class AssistantEngine {
           ? AssistantSeverity.important
           : AssistantSeverity.info,
       title: verdictTitle,
-      body: 'Проверили изменение «${eval.action.title}» (${eval.startMinute}\'–${ctx.minute}\'): $numbers. $conclusion',
+      body: 'Проверили изменение «${eval.action.title}» (${eval.startMinute}\'–${ctx.minute}\'): $numbers. '
+          '$confidenceLine $conclusion',
       verdict: outcome.verdict,
+      problemKey: eval.problemKey,
+      relatedActionTitle: eval.action.title,
     );
   }
 
@@ -1730,6 +2119,8 @@ class AssistantEngine {
     String? evidence,
     AssistantVerdict? verdict,
     AssistantRecommendation? recommendation,
+    String? problemKey,
+    String? relatedActionTitle,
   }) {
     _messages.add(AssistantMessage(
       id: _nextId++,
@@ -1741,9 +2132,261 @@ class AssistantEngine {
       evidence: evidence,
       verdict: verdict,
       recommendation: recommendation,
+      problemKey: problemKey,
+      relatedActionTitle: relatedActionTitle,
     ));
     _unread++;
   }
+
+  void _recordObservation(AssistantContext ctx) {
+    if (_observations.isNotEmpty && _observations.last.minute == ctx.minute) {
+      _observations[_observations.length - 1] = _MetricObservation(
+        minute: ctx.minute,
+        ownXg: ctx.userMetrics.xg,
+        opponentXg: ctx.opponentMetrics.xg,
+        ownShots: ctx.userMetrics.shots,
+        opponentShots: ctx.opponentMetrics.shots,
+      );
+      return;
+    }
+    if (_observations.isNotEmpty && _observations.last.minute > ctx.minute) return;
+    _observations.add(_MetricObservation(
+      minute: ctx.minute,
+      ownXg: ctx.userMetrics.xg,
+      opponentXg: ctx.opponentMetrics.xg,
+      ownShots: ctx.userMetrics.shots,
+      opponentShots: ctx.opponentMetrics.shots,
+    ));
+    if (_observations.length > 60) {
+      _observations.removeRange(0, _observations.length - 50);
+    }
+  }
+
+  double _problemStrength(String problemKey, AssistantContext ctx) {
+    if (problemKey == 'central') {
+      return ctx.opponentMetrics.corridorEntries(1).toDouble() + ctx.opponentMetrics.corridorShots(1) * 2.0;
+    }
+    if (problemKey == 'buildup') return ctx.userMetrics.turnoversOwnThird.toDouble();
+    if (problemKey == 'low_block') return ctx.userMetrics.finalThirdEntries.toDouble() + ctx.userMetrics.possessions * 0.1;
+    if (problemKey.startsWith('weak_flank')) return ctx.userMetrics.finalThirdEntries.toDouble();
+    if (problemKey == 'fatigue') {
+      final outfield = ctx.userPlayers.where((p) => p.slot != 'GK').toList();
+      if (outfield.isEmpty) return 1;
+      final avg = outfield.fold<double>(0, (s, p) => s + p.energy) / outfield.length;
+      return max(1.0, 100.0 - avg);
+    }
+    if (problemKey.startsWith('yellow_card')) return 1.0;
+    if (problemKey == 'late_trailing' || problemKey == 'late_leading') return ctx.minute.toDouble();
+    if (problemKey == 'under_pressure') {
+      return (ctx.opponentMetrics.xg - ctx.userMetrics.xg).abs() + ctx.opponentMetrics.shots * 0.1;
+    }
+    return 1.0;
+  }
+
+  bool _isDismissed(String problemKey, AssistantContext ctx) {
+    final until = _dismissedUntil[problemKey];
+    if (until == null) return false;
+    if (ctx.minute >= until) {
+      _dismissedUntil.remove(problemKey);
+      _dismissedStrength.remove(problemKey);
+      return false;
+    }
+    final previous = _dismissedStrength[problemKey] ?? 0;
+    final current = _problemStrength(problemKey, ctx);
+    // Существенное ухудшение (примерно +50%) снимает паузу раньше срока.
+    if (previous > 0 && current >= previous * 1.5 && current > previous + 0.01) {
+      _dismissedUntil.remove(problemKey);
+      _dismissedStrength.remove(problemKey);
+      return false;
+    }
+    return true;
+  }
+
+  /// Сводка перерыва: детерминированно из текущих метрик и предматчевого ожидания.
+  HalfTimeSummary buildHalfTimeSummary(
+    AssistantContext ctx, {
+    PreMatchExpectation? expectation,
+  }) {
+    final user = ctx.userMetrics;
+    final opp = ctx.opponentMetrics;
+    final totalPossession = user.possessionSeconds + opp.possessionSeconds;
+    final userPossessionPct = totalPossession <= 0
+        ? (ctx.userExpected.possession * 100).round().clamp(0, 100)
+        : ((user.possessionSeconds / totalPossession) * 100).round().clamp(0, 100);
+    final outfield = ctx.userPlayers.where((p) => p.slot != 'GK').toList()
+      ..sort((a, b) => a.energy.compareTo(b.energy));
+    final tired = [
+      for (final p in outfield.take(2))
+        if (p.energy < 65) '${p.shortName} (${_slotLabel(p.slot)}, ${p.energy.round()}%)',
+    ];
+    final booked = [
+      for (final p in ctx.userPlayers)
+        if (p.yellowCards > 0) '${p.shortName} (${_slotLabel(p.slot)})',
+    ];
+    final oppEntries = [for (var c = 0; c < 3; c++) opp.corridorEntries(c)];
+    final oppShotsBy = [for (var c = 0; c < 3; c++) opp.corridorShots(c)];
+
+    final worked = [
+      for (final m in _messages)
+        if (m.kind == AssistantMessageKind.verdict && m.verdict == AssistantVerdict.worked)
+          m.relatedActionTitle ?? m.title,
+    ];
+
+    final comparison = <String>[];
+    if (expectation != null) {
+      comparison.add(
+        'К перерыву xG ${formatMetricNumber(user.xg)} — ${formatMetricNumber(opp.xg)} '
+        '(прогноз на матч: ${formatMetricNumber(expectation.userExpectedXg)} — ${formatMetricNumber(expectation.opponentExpectedXg)}).',
+      );
+      comparison.add(
+        'Владение $userPossessionPct% (прогноз ${formatMetricNumber(expectation.userPossession * 100, digits: 0)}%).',
+      );
+    }
+
+    // До двух конкретных предложений на второй тайм.
+    final suggestions = <AssistantRecommendation>[];
+    final usedKeys = <String>{};
+    for (final key in const [
+      'central',
+      'buildup',
+      'under_pressure',
+      'low_block',
+      'weak_flank',
+      'fatigue',
+      'yellow_card',
+      'late_trailing',
+      'late_leading',
+    ]) {
+      if (suggestions.length >= 2) break;
+      final rec = _detectProblem(key, ctx);
+      if (rec == null) continue;
+      if (!usedKeys.add(rec.problemKey)) continue;
+      if (_isDismissed(rec.problemKey, ctx)) continue;
+      suggestions.add(rec);
+    }
+    if (suggestions.isEmpty) {
+      final fallback = <AssistantRecommendation>[];
+      if (ctx.userScore < ctx.opponentScore) {
+        final attacking = _detectLateScore(ctx.copyWith(minute: 76), trailing: true);
+        if (attacking != null) fallback.add(attacking);
+      } else if (ctx.userScore > ctx.opponentScore) {
+        final holding = _detectLateScore(ctx.copyWith(minute: 78), trailing: false);
+        if (holding != null) fallback.add(holding);
+      }
+      suggestions.addAll(fallback.take(2 - suggestions.length));
+    }
+
+    String corridorBreakdown(List<int> values) => values.join('/');
+
+    final lines = <String>[
+      'Счёт ${ctx.userScore}–${ctx.opponentScore}; xG ${formatMetricNumber(user.xg)} — ${formatMetricNumber(opp.xg)}, '
+          'удары ${user.shots} (в створ ${user.shotsOnTarget}) — ${opp.shots} (в створ ${opp.shotsOnTarget}).',
+      'Владение $userPossessionPct% — ${100 - userPossessionPct}%. '
+          'Входы соперника в финальную треть по коридорам (левый/центр/правый): ${corridorBreakdown(oppEntries)}'
+          '${oppEntries.reduce(max) > 0 ? ', чаще всего — ${corridorLabelRu(oppEntries.indexOf(oppEntries.reduce(max)))}' : ''}.',
+      'Наши потери в своей трети: ${user.turnoversOwnThird}.',
+      if (tired.isNotEmpty) 'Уставшие: ${tired.join(', ')}.',
+      if (booked.isNotEmpty) 'С жёлтой: ${booked.join(', ')}.',
+      if (worked.isNotEmpty) 'Уже сработало: ${worked.join(', ')}.',
+      ...comparison,
+    ];
+    return HalfTimeSummary(
+      minute: ctx.minute,
+      userScore: ctx.userScore,
+      opponentScore: ctx.opponentScore,
+      userXg: user.xg,
+      opponentXg: opp.xg,
+      userShots: user.shots,
+      opponentShots: opp.shots,
+      userShotsOnTarget: user.shotsOnTarget,
+      opponentShotsOnTarget: opp.shotsOnTarget,
+      userPossessionPct: userPossessionPct,
+      opponentEntriesByCorridor: List.unmodifiable(oppEntries),
+      opponentShotsByCorridor: List.unmodifiable(oppShotsBy),
+      ownTurnoversOwnThird: user.turnoversOwnThird,
+      tiredPlayers: List.unmodifiable(tired),
+      bookedPlayers: List.unmodifiable(booked),
+      workedNotes: List.unmodifiable(worked),
+      comparisonLines: List.unmodifiable(comparison),
+      suggestions: List.unmodifiable(suggestions),
+      text: lines.join(' '),
+    );
+  }
+
+  /// Дублирует сводку перерыва в ленту помощника.
+  void addHalfTimeMessage(AssistantContext ctx, HalfTimeSummary summary) {
+    _addMessage(
+      ctx,
+      kind: AssistantMessageKind.info,
+      severity: AssistantSeverity.info,
+      title: 'Сводка первого тайма',
+      body: summary.text,
+    );
+  }
+
+  /// «Разобрать сейчас»: отчёт по текущим метрикам без ожидания кулдауна.
+  /// Не создаёт алертов и не меняет текущую оценку эффекта.
+  AssistantManualReview manualReview(AssistantContext ctx, {bool addMessage = true}) {
+    final user = ctx.userMetrics;
+    final opp = ctx.opponentMetrics;
+    final totalPossession = user.possessionSeconds + opp.possessionSeconds;
+    final userPossessionPct = totalPossession <= 0
+        ? (ctx.userExpected.possession * 100).round().clamp(0, 100)
+        : ((user.possessionSeconds / totalPossession) * 100).round().clamp(0, 100);
+    final oppEntries = [for (var c = 0; c < 3; c++) opp.corridorEntries(c)];
+    final maxEntries = oppEntries.reduce(max);
+    final dangerousCorridor = maxEntries > 0 ? corridorLabelRu(oppEntries.indexOf(maxEntries)) : null;
+    final outfield = ctx.userPlayers.where((p) => p.slot != 'GK').toList()
+      ..sort((a, b) => a.energy.compareTo(b.energy));
+    final lines = <String>[
+      if (_evaluation != null)
+        'Идёт проверка эффекта: «${_evaluation!.action.title}» наблюдается по метрике '
+            '«${_evaluation!.spec.metricLabel}» до ${pendingEvaluation!.endMinute}-й минуты, '
+            'текущий разбор её не меняет.',
+      'Счёт ${ctx.userScore}–${ctx.opponentScore}, xG ${formatMetricNumber(user.xg)} — ${formatMetricNumber(opp.xg)}, '
+          'удары ${user.shots} (в створ ${user.shotsOnTarget}) — ${opp.shots} (в створ ${opp.shotsOnTarget}), владение $userPossessionPct%.',
+      'Входы в финальную треть: у нас ${user.corridorEntries(0)}/${user.corridorEntries(1)}/${user.corridorEntries(2)} '
+          '(левый/центр/правый), у соперника ${oppEntries.join('/')}'
+          '${dangerousCorridor == null ? '' : ', опаснее всего — $dangerousCorridor'}.',
+      'Потери в своей трети: ${user.turnoversOwnThird}; фолы: ${user.fouls} — ${opp.fouls}.',
+      if (outfield.isNotEmpty)
+        'Средний запас сил полевых: ${(outfield.fold<double>(0, (s, p) => s + p.energy) / outfield.length).round()}%; '
+            'самый уставший — ${outfield.first.shortName} (${outfield.first.energy.round()}%).',
+      if (_messages.any((m) => m.kind == AssistantMessageKind.verdict && m.verdict == AssistantVerdict.reset))
+        'Были сброшенные проверки эффекта — условия менялись.',
+    ];
+    final body = lines.join(' ');
+    if (addMessage) {
+      _addMessage(
+        ctx,
+        kind: AssistantMessageKind.info,
+        severity: AssistantSeverity.info,
+        title: 'Разбор на ${ctx.minute}-й минуте',
+        body: body,
+      );
+    }
+    return AssistantManualReview(
+      title: 'Разбор на ${ctx.minute}-й минуте',
+      body: body,
+      evaluationInProgress: _evaluation != null,
+    );
+  }
+}
+
+class _MetricObservation {
+  const _MetricObservation({
+    required this.minute,
+    required this.ownXg,
+    required this.opponentXg,
+    required this.ownShots,
+    required this.opponentShots,
+  });
+
+  final int minute;
+  final double ownXg;
+  final double opponentXg;
+  final int ownShots;
+  final int opponentShots;
 }
 
 class _FlankCase {
@@ -1780,6 +2423,9 @@ class _ActionCandidate {
     this.scoreBonus = 0,
   });
 
+  double? deltaUserXg;
+  double? deltaOpponentXg;
+
   final String group;
   final String title;
   final String rationale;
@@ -1798,12 +2444,21 @@ class _ActionCandidate {
 }
 
 class _Gain {
-  const _Gain({required this.gain, required this.risk, required this.newUserXg, required this.newOppXg});
+  const _Gain({
+    required this.gain,
+    required this.risk,
+    required this.newUserXg,
+    required this.newOppXg,
+    required this.deltaUserXg,
+    required this.deltaOpponentXg,
+  });
 
   final double gain;
   final double risk;
   final double newUserXg;
   final double newOppXg;
+  final double deltaUserXg;
+  final double deltaOpponentXg;
 }
 
 class _EvalReading {
@@ -1873,10 +2528,13 @@ class _EvaluationState {
   final int opponentActiveAtStart;
   final String opponentFormationAtStart;
   final String opponentSignatureAtStart;
+
+  /// Уже предупредили, что данных мало и окно продлено.
+  bool insufficientNotified = false;
 }
 
 String _slotLabel(String slot) => positionShortRu[slot] ?? slot;
 
-String _n(double value, [int digits = 2]) => value.toStringAsFixed(digits).replaceAll('.', ',');
+String _n(double value, [int digits = 2]) => formatMetricNumber(value, digits: digits);
 
-String _signed(double value, [int digits = 1]) => '${value >= 0 ? '+' : '−'}${value.abs().toStringAsFixed(digits).replaceAll('.', ',')}';
+String _signed(double value, [int digits = 1]) => formatMetricSigned(value, digits: digits);

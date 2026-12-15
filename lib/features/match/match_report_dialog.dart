@@ -181,7 +181,10 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
                                   _StatRow(label: 'Владение', home: '${stats.homePossession}%', away: '${stats.awayPossession}%'),
                                   _StatRow(label: 'Удары', home: '${stats.homeShots}', away: '${stats.awayShots}'),
                                   _StatRow(label: 'В створ', home: '${stats.homeShotsOnTarget}', away: '${stats.awayShotsOnTarget}'),
-                                  _StatRow(label: 'xG', home: stats.homeXg.toStringAsFixed(2), away: stats.awayXg.toStringAsFixed(2)),
+                                  _StatRow(
+                                      label: 'xG',
+                                      home: formatMetricNumber(stats.homeXg),
+                                      away: formatMetricNumber(stats.awayXg)),
                                   _StatRow(label: 'Угловые', home: '${stats.homeCorners}', away: '${stats.awayCorners}'),
                                   _StatRow(label: 'Фолы', home: '${stats.homeFouls}', away: '${stats.awayFouls}'),
                                   _StatRow(label: 'Жёлтые', home: '${stats.homeYellowCards}', away: '${stats.awayYellowCards}'),
@@ -266,15 +269,21 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
                           child: Text(
                             'Тактических изменений и вердиктов помощника не было — матч прошёл по исходному плану.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
+                            style: TextStyle(fontSize: 11, color: AppColors.textMuted, height: 1.3),
                           ),
                         ),
                       )
-                    : ListView.builder(
-                        padding: EdgeInsets.zero,
-                        itemCount: review.timeline.length,
-                        itemBuilder: (context, index) => _ReviewRow(entry: review.timeline[index]),
-                      ),
+                    : review.episodes.isNotEmpty
+                        ? ListView.builder(
+                            padding: EdgeInsets.zero,
+                            itemCount: review.episodes.length,
+                            itemBuilder: (context, index) => _EpisodeRow(episode: review.episodes[index]),
+                          )
+                        : ListView.builder(
+                            padding: EdgeInsets.zero,
+                            itemCount: review.timeline.length,
+                            itemBuilder: (context, index) => _ReviewRow(entry: review.timeline[index]),
+                          ),
               ),
             ],
           ),
@@ -290,26 +299,130 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
               Expanded(
                 child: ListView.builder(
                   padding: EdgeInsets.zero,
-                  itemCount: review.findings.length,
-                  itemBuilder: (context, index) => Container(
-                    margin: const EdgeInsets.only(bottom: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceHigh,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Text(
-                      review.findings[index],
-                      style: const TextStyle(fontSize: 9.8, height: 1.28, color: AppColors.text),
-                    ),
-                  ),
+                  itemCount: review.findings.length + review.lessons.length,
+                  itemBuilder: (context, index) {
+                    final isLesson = index >= review.findings.length;
+                    final text = isLesson ? 'На следующий матч: ${review.lessons[index - review.findings.length]}' : review.findings[index];
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: isLesson ? AppColors.teal.withValues(alpha: 0.08) : AppColors.surfaceHigh,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: isLesson ? AppColors.teal.withValues(alpha: 0.3) : AppColors.border),
+                      ),
+                      child: Text(
+                        text,
+                        style: TextStyle(fontSize: 10.5, height: 1.28, color: isLesson ? AppColors.teal : AppColors.text),
+                      ),
+                    );
+                  },
                 ),
               ),
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+class _EpisodeRow extends StatelessWidget {
+  const _EpisodeRow({required this.episode});
+
+  final ReviewEpisode episode;
+
+  @override
+  Widget build(BuildContext context) {
+    final verdict = episode.verdict;
+    final (vColor, vIcon) = switch (verdict) {
+      AssistantVerdict.worked => (AppColors.accent, Icons.check_circle_rounded),
+      AssistantVerdict.partial => (AppColors.warning, Icons.timelapse_rounded),
+      AssistantVerdict.noEffect => (AppColors.warning, Icons.cancel_rounded),
+      AssistantVerdict.worse => (AppColors.danger, Icons.trending_down_rounded),
+      AssistantVerdict.reset => (AppColors.textMuted, Icons.restart_alt_rounded),
+      AssistantVerdict.insufficient => (AppColors.teal, Icons.hourglass_empty_rounded),
+      null => (AppColors.textMuted, null),
+    };
+    return Container(
+      margin: const EdgeInsets.only(bottom: 5),
+      padding: const EdgeInsets.fromLTRB(7, 5, 7, 6),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceHigh,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                episode.endMinute > episode.startMinute
+                    ? '${episode.startMinute}\'–${episode.endMinute}\''
+                    : '${episode.startMinute}\'',
+                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+              ),
+              const SizedBox(width: 5),
+              const Icon(Icons.auto_awesome_rounded, size: 12, color: AppColors.teal),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  episode.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.teal, height: 1.15),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            episode.detail,
+            style: const TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.22),
+          ),
+          if (verdict != null && episode.verdictDetail != null) ...[
+            const SizedBox(height: 3),
+            Container(
+              padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+              decoration: BoxDecoration(
+                color: vColor.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(7),
+                border: Border.all(color: vColor.withValues(alpha: 0.25)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(vIcon, size: 13, color: vColor),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          episode.verdictTitle ?? '',
+                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: vColor, height: 1.15),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          episode.verdictDetail!,
+                          style: const TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.22),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ] else if (verdict == null) ...[
+            const SizedBox(height: 2),
+            const Text(
+              'Изменение внесено вручную — без автоматической проверки эффекта.',
+              style: TextStyle(fontSize: 10, color: AppColors.textDim, height: 1.2),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -358,6 +471,10 @@ class _ReviewRow extends StatelessWidget {
           case null:
             icon = Icons.restart_alt_rounded;
             color = AppColors.textMuted;
+            break;
+          case AssistantVerdict.insufficient:
+            icon = Icons.hourglass_empty_rounded;
+            color = AppColors.teal;
             break;
         }
         break;

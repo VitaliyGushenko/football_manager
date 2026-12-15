@@ -43,12 +43,23 @@ class HubScreen extends StatefulWidget {
   State<HubScreen> createState() => _HubScreenState();
 }
 
+class _MatchDayFlow {
+  _MatchDayFlow({required this.fixtureId, required this.basePlan});
+
+  final String fixtureId;
+  TacticalPlan basePlan;
+  TacticalPlan? planOverride;
+  bool pressDone = false;
+  bool talkDone = false;
+  bool analysisDone = false;
+}
+
 class _HubScreenState extends State<HubScreen> {
   late final CareerController _controller;
 
-  /// План на ближайший матч, изменённый в предматчевом анализе, но ещё не
-  /// сохранённый как основная тактика. Сбрасывается после матча или смены тактики.
-  TacticalPlan? _matchPlanOverride;
+  /// Единое состояние подготовки матчевого дня: фикстур, пресса, установка и
+  /// выбранный на матч план. Сбрасывается после матча или смены фикстура.
+  _MatchDayFlow? _matchDayFlow;
 
   @override
   void initState() {
@@ -94,24 +105,13 @@ class _HubScreenState extends State<HubScreen> {
     await _controller.commitExternalChange();
   }
 
-  /// Живой матч: пресса до матча → продвижение дней до дня матча → текстовый
-  /// матч с перерывом → применение результата → отчёт → послематчевая пресса.
+  /// Единый вход подготовки матча пользователя:
+  /// календарь до дня матча → пресса → командная установка → «Подготовка к
+  /// матчу» → живой 2D-матч → отчёт → послематчевый разбор.
   Future<void> _playNextMatch() async {
-    final state = _controller.state;
-    final next = _controller.nextFixture;
-    if (next != null) {
-      await _runPress(PressConference.beforeMatch(widget.data, state, next));
-      if (!mounted) return;
-      final preTalk = TeamTalkEngine.preMatch(widget.data, _controller.state, next);
-      final preOption = await showTeamTalkDialog(context, talk: preTalk);
-      if (!mounted) return;
-      if (preOption != null) {
-        final reaction = TeamTalkEngine.applyPreMatch(widget.data, _controller.state, next, preOption);
-        await _controller.commitExternalChange();
-        if (!mounted) return;
-        _snack(reaction);
-      }
-    }
+    if (_controller.busy) return;
+    // 1. Продвигаем календарь до дня матча, чтобы состав, усталость, травмы и
+    // дисквалификации были актуальными для прогноза и матча.
     final kickoff = await _controller.advanceToKickoff();
     if (!mounted) return;
     if (kickoff == null) {
@@ -127,6 +127,84 @@ class _HubScreenState extends State<HubScreen> {
       _snack('Матчей у клуба больше нет.');
       return;
     }
+    var flow = _matchDayFlow;
+    if (flow == null || flow.fixtureId != fixture.id) {
+      flow = _MatchDayFlow(fixtureId: fixture.id, basePlan: _controller.state.tacticalPlan);
+      _matchDayFlow = flow;
+    }
+    // 2. Пресс-конференция — один раз на фикстур.
+    if (!flow.pressDone) {
+      await _runPress(PressConference.beforeMatch(widget.data, _controller.state, fixture));
+      if (!mounted) return;
+      flow.pressDone = true;
+    }
+    // 3. Командная установка — один раз на фикстур.
+    if (!flow.talkDone) {
+      final preTalk = TeamTalkEngine.preMatch(widget.data, _controller.state, fixture);
+      final preOption = await showTeamTalkDialog(context, talk: preTalk);
+      if (!mounted) return;
+      flow.talkDone = true;
+      if (preOption != null) {
+        final reaction = TeamTalkEngine.applyPreMatch(widget.data, _controller.state, fixture, preOption);
+        await _controller.commitExternalChange();
+        if (!mounted) return;
+        _snack(reaction);
+      }
+    }
+    // 4. «Подготовка к матчу» — последний экран перед стартовым свистком.
+    // Убираем всплывающие сообщения хаба, чтобы они не перекрывали нижнюю
+    // панель действий «Начать матч».
+    ScaffoldMessenger.of(context).clearSnackBars();
+    final initialPlan = flow.planOverride ?? _controller.state.tacticalPlan;
+    final result = await showPreMatchAnalysisScreen(
+      context,
+      data: widget.data,
+      career: _controller.state,
+      fixture: fixture,
+      initialPlan: initialPlan,
+      originalPlan: flow.basePlan,
+    );
+    if (!mounted) return;
+    if (result == null) {
+      // Закрыли экран без результата — остаёмся в хабе, подготовка сохраняется.
+      setState(() {});
+      return;
+    }
+    if (result.careerChanged) {
+      await _controller.commitExternalChange();
+      if (!mounted) return;
+      flow.basePlan = _controller.state.tacticalPlan;
+    }
+    flow.planOverride = result.planModified && !result.careerChanged ? result.matchPlan : null;
+    if (!result.startMatch) {
+      // Игрок вернулся в хаб: матч не сыгран, при повторном входе пресса и
+      // установка не повторяются — поток возобновляется с подготовки.
+      setState(() {});
+      return;
+    }
+    flow.analysisDone = true;
+    final planForMatch = flow.planOverride ?? _controller.state.tacticalPlan;
+    PreMatchExpectation? expectation;
+    try {
+      final analysis = PreMatchAnalyzer.analyze(
+        data: widget.data,
+        state: _controller.state,
+        fixture: fixture,
+        userPlan: planForMatch,
+      );
+      expectation = PreMatchExpectation.fromAnalysis(
+        analysis,
+        planModified: flow.planOverride != null,
+      );
+      final state = _controller.state;
+      state.lastPreMatchExpectedXg = expectation.userExpectedXg;
+      state.lastPreMatchOpponentXg = expectation.opponentExpectedXg;
+      state.lastPreMatchPossession = expectation.userPossession;
+      state.lastPreMatchFormation = expectation.userFormation;
+      state.lastPreMatchPlanModified = expectation.planModified;
+    } catch (_) {
+      expectation = null;
+    }
     // Убираем всплывающие сообщения хаба, чтобы они не перекрывали поле и
     // кнопки управления в новом матче.
     ScaffoldMessenger.of(context).clearSnackBars();
@@ -135,7 +213,8 @@ class _HubScreenState extends State<HubScreen> {
       data: widget.data,
       career: _controller.state,
       fixture: fixture,
-      userPlan: _matchPlanOverride,
+      userPlan: flow.planOverride,
+      expectation: expectation,
     );
     if (!mounted || outcome == null) return;
     final report = await _controller.completeLiveMatch(
@@ -147,7 +226,11 @@ class _HubScreenState extends State<HubScreen> {
       _showError();
       return;
     }
-    _matchPlanOverride = null;
+    _controller.state.recordMatchLessons(report.review?.lessons ?? const []);
+    _controller.state.lastMatchWatermark = _controller.state.results.length;
+    await _controller.commitExternalChange();
+    if (!mounted) return;
+    _matchDayFlow = null;
     await _showReport(report);
     if (!mounted) return;
     final postTalk = TeamTalkEngine.postMatch(widget.data, _controller.state, report);
@@ -260,27 +343,7 @@ class _HubScreenState extends State<HubScreen> {
     );
     if (!mounted) return;
     if (changed == true) {
-      _matchPlanOverride = null;
-      await _controller.commitExternalChange();
-      if (mounted) _snack('Тактика сохранена');
-    }
-  }
-
-  Future<void> _openPreMatchAnalysis() async {
-    final next = _controller.nextFixture;
-    if (next == null) return;
-    final result = await showPreMatchAnalysisScreen(
-      context,
-      data: widget.data,
-      career: _controller.state,
-      fixture: next,
-    );
-    if (!mounted || result == null) return;
-    if (result.matchPlan != null) {
-      _matchPlanOverride = result.matchPlan;
-      if (mounted) setState(() {});
-    }
-    if (result.careerChanged) {
+      // План на конкретный матч не теряется при переходе в тактику.
       await _controller.commitExternalChange();
       if (mounted) setState(() {});
     }
@@ -986,12 +1049,6 @@ class _HubScreenState extends State<HubScreen> {
                     icon: const Icon(Icons.skip_next_rounded, size: 16),
                     label: const Text('+1 день'),
                   ),
-                  OutlinedButton.icon(
-                    key: const ValueKey('open-prematch-analysis'),
-                    onPressed: _controller.busy ? null : _openPreMatchAnalysis,
-                    icon: const Icon(Icons.insights_rounded, size: 16),
-                    label: const Text('Анализ соперника'),
-                  ),
                 ],
                 if (!seasonFinished && next == null)
                   FilledButton.icon(
@@ -1013,11 +1070,11 @@ class _HubScreenState extends State<HubScreen> {
                   ),
               ],
             ),
-            if (_matchPlanOverride != null) ...[
+            if (_matchDayFlow?.planOverride != null) ...[
               const SizedBox(height: 6),
               const Text(
-                'План на ближайший матч изменён в анализе — он применится при старте матча.',
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.accent),
+                'План на ближайший матч сохранён в подготовке — нажмите «До матча», чтобы вернуться к нему.',
+                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.accent),
               ),
             ],
             const SizedBox(height: 8),

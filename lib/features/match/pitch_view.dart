@@ -6,8 +6,142 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import 'match_flow_controller.dart';
 
-/// 2D-поле сверху: 22 маркера, мяч, траектория, зоны. Слушает [MatchFlowController]
-/// и перерисовывается на каждом кадре проигрывания такта.
+/// Стиль следа мяча в такте.
+enum BallTrailStyle { none, shortPass, longPass, shot }
+
+/// Детерминированные визуальные правила 2D-поля. Никакого RNG: всё
+/// вычисляется из [MatchBeat], поэтому визуал не влияет на исходы матча.
+class LivePitchVisuals {
+  const LivePitchVisuals._();
+
+  static String possessionLabel({
+    required MatchBeat? beat,
+    required String userClubId,
+    required MatchPhase phase,
+  }) {
+    if (beat == null) return 'Стандарт';
+    if (phase == MatchPhase.halfTime || phase == MatchPhase.finished) return 'Стандарт';
+    final hasOnlySetPiece = beat.events.any((e) =>
+        (e.type == BeatEventType.kickoff || e.type == BeatEventType.halftime || e.type == BeatEventType.fulltime) &&
+        beat.ballPath.length <= 2);
+    if (beat.kind == BeatKind.kickoff || hasOnlySetPiece) return 'Стандарт';
+    if (beat.possessionClubId == userClubId) return 'Наша атака →';
+    return 'Атака соперника ←';
+  }
+
+  static BallTrailStyle trailStyle(MatchBeat? beat) {
+    if (beat == null || beat.ballPath.length < 2) return BallTrailStyle.none;
+    final shot = beat.kind == BeatKind.shot ||
+        beat.kind == BeatKind.goal ||
+        beat.events.any((e) =>
+            e.type == BeatEventType.shot ||
+            e.type == BeatEventType.goal ||
+            e.type == BeatEventType.save ||
+            e.type == BeatEventType.miss ||
+            e.type == BeatEventType.block);
+    if (shot) return BallTrailStyle.shot;
+    var distance = 0.0;
+    for (var i = 1; i < beat.ballPath.length; i++) {
+      final a = beat.ballPath[i - 1];
+      final b = beat.ballPath[i];
+      distance += math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y));
+    }
+    if (distance >= 0.32) return BallTrailStyle.longPass;
+    if (distance >= 0.015) return BallTrailStyle.shortPass;
+    return BallTrailStyle.none;
+  }
+
+  /// Владелец мяча в начале такта (ближайший игрок к первой точке мяча).
+  static String? ownerId(MatchBeat? beat) {
+    if (beat == null || beat.ballPath.isEmpty) return null;
+    final start = beat.ballPath.first;
+    String? best;
+    var bestDistance = double.infinity;
+    for (final entry in beat.startAnchors.entries) {
+      final dx = entry.value.x - start.x;
+      final dy = entry.value.y - start.y;
+      final d = dx * dx + dy * dy;
+      if (d < bestDistance) {
+        bestDistance = d;
+        best = entry.key;
+      }
+    }
+    return bestDistance <= 0.09 ? best : null;
+  }
+
+  /// Адресат передачи или бьющий (ближайший к последней точке мяча / автор удара).
+  static String? targetId(MatchBeat? beat) {
+    if (beat == null) return null;
+    for (final e in beat.events.reversed) {
+      if (e.type == BeatEventType.goal ||
+          e.type == BeatEventType.shot ||
+          e.type == BeatEventType.save ||
+          e.type == BeatEventType.miss ||
+          e.type == BeatEventType.block) {
+        if (e.playerId != null) return e.playerId;
+      }
+    }
+    if (beat.ballPath.isEmpty) return null;
+    final owner = ownerId(beat);
+    final end = beat.ballPath.last;
+    String? best;
+    var bestDistance = double.infinity;
+    for (final entry in beat.endAnchors.entries) {
+      if (entry.key == owner) continue;
+      final dx = entry.value.x - end.x;
+      final dy = entry.value.y - end.y;
+      final d = dx * dx + dy * dy;
+      if (d < bestDistance) {
+        bestDistance = d;
+        best = entry.key;
+      }
+    }
+    return bestDistance <= 0.04 ? best : null;
+  }
+
+  /// Событие для вспышки у мяча (гол, сейв, блок, фол, карточка).
+  static BeatEvent? flashEvent(MatchBeat? beat, double progress) {
+    if (beat == null) return null;
+    BeatEvent? best;
+    var bestDelta = double.infinity;
+    for (final e in beat.events) {
+      final isFlash = e.type == BeatEventType.goal ||
+          e.type == BeatEventType.save ||
+          e.type == BeatEventType.block ||
+          e.type == BeatEventType.foul ||
+          e.type == BeatEventType.yellowCard ||
+          e.type == BeatEventType.redCard;
+      if (!isFlash) continue;
+      final delta = progress - e.offset;
+      if (delta < 0 || delta > 0.16) continue;
+      if (delta < bestDelta) {
+        bestDelta = delta;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  static double flashIntensity(MatchBeat? beat, double progress) {
+    final event = flashEvent(beat, progress);
+    if (event == null) return 0;
+    final delta = (progress - event.offset).clamp(0.0, 1.0);
+    return (1.0 - delta / 0.16).clamp(0.0, 1.0);
+  }
+
+  static Color flashColor(BeatEventType type) => switch (type) {
+        BeatEventType.goal => AppColors.accent,
+        BeatEventType.save => AppColors.teal,
+        BeatEventType.block => AppColors.warning,
+        BeatEventType.redCard => AppColors.danger,
+        BeatEventType.yellowCard => AppColors.gold,
+        BeatEventType.foul => AppColors.warning,
+        _ => Colors.white,
+      };
+}
+
+/// 2D-поле сверху: 22 маркера, мяч, траектория, зоны. Слушает поток
+/// прогресса [MatchFlowController] и перерисовывается на каждом кадре такта.
 class LivePitchView extends StatefulWidget {
   const LivePitchView({
     super.key,
@@ -28,12 +162,13 @@ class LivePitchView extends StatefulWidget {
 
 class _LivePitchViewState extends State<LivePitchView> {
   String? _selectedId;
+  bool _showLegend = false;
 
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
     return AnimatedBuilder(
-      animation: controller,
+      animation: Listenable.merge([controller, controller.progressListenable]),
       builder: (context, _) {
         final beat = controller.currentBeat;
         final snapshot = controller.snapshot;
@@ -45,72 +180,140 @@ class _LivePitchViewState extends State<LivePitchView> {
           _selectedId = null;
         }
         final selected = _selectedId == null ? null : _findPlayer(snapshot, _selectedId!);
+        final progress = controller.progress;
+        final label = LivePitchVisuals.possessionLabel(
+          beat: beat,
+          userClubId: controller.userClub.id,
+          phase: controller.phase,
+        );
         return LayoutBuilder(
           builder: (context, constraints) {
             final size = Size(constraints.maxWidth, constraints.maxHeight);
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapUp: (details) {
-                final field = LivePitchPainter.fitRect(size);
-                final anchors = beat == null
-                    ? const <String, Offset>{}
-                    : LivePitchPainter.anchorsAt(beat, controller.progress);
-                String? nearest;
-                var bestDistance = double.infinity;
-                for (final entry in anchors.entries) {
-                  if (!activeIds.contains(entry.key)) continue;
-                  final pos = Offset(field.left + entry.value.dx * field.width, field.top + entry.value.dy * field.height);
-                  final distance = (pos - details.localPosition).distance;
-                  if (distance < bestDistance) {
-                    bestDistance = distance;
-                    nearest = entry.key;
-                  }
-                }
-                if (nearest != null && bestDistance <= 26) {
-                  setState(() => _selectedId = _selectedId == nearest ? null : nearest);
-                } else {
-                  setState(() => _selectedId = null);
-                }
-              },
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  CustomPaint(
-                    painter: LivePitchPainter(
-                      controller: controller,
-                      homeClub: widget.homeClub,
-                      awayClub: widget.awayClub,
-                      snapshot: snapshot,
-                      beat: beat,
-                      showZones: widget.showZones,
-                      selectedId: _selectedId,
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (details) {
+                    final field = LivePitchPainter.fitRect(size);
+                    final anchors = beat == null
+                        ? const <String, Offset>{}
+                        : LivePitchPainter.anchorsAt(beat, progress);
+                    String? nearest;
+                    var bestDistance = double.infinity;
+                    for (final entry in anchors.entries) {
+                      if (!activeIds.contains(entry.key)) continue;
+                      final pos = Offset(field.left + entry.value.dx * field.width, field.top + entry.value.dy * field.height);
+                      final distance = (pos - details.localPosition).distance;
+                      if (distance < bestDistance) {
+                        bestDistance = distance;
+                        nearest = entry.key;
+                      }
+                    }
+                    if (nearest != null && bestDistance <= 26) {
+                      setState(() => _selectedId = _selectedId == nearest ? null : nearest);
+                    } else {
+                      setState(() => _selectedId = null);
+                    }
+                  },
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: LivePitchPainter(
+                        controller: controller,
+                        homeClub: widget.homeClub,
+                        awayClub: widget.awayClub,
+                        snapshot: snapshot,
+                        beat: beat,
+                        progress: progress,
+                        showZones: widget.showZones,
+                        selectedId: _selectedId,
+                      ),
                     ),
                   ),
-                  Positioned(
-                    left: 10,
-                    top: 8,
-                    child: IgnorePointer(
+                ),
+                Positioned(
+                  left: 10,
+                  top: 8,
+                  child: IgnorePointer(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.42),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(
+                        label,
+                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 10,
+                  top: 34,
+                  child: Tooltip(
+                    message: 'Легенда поля',
+                    child: InkWell(
+                      key: const ValueKey('pitch-legend-button'),
+                      onTap: () => setState(() => _showLegend = !_showLegend),
+                      borderRadius: BorderRadius.circular(8),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        width: 26,
+                        height: 26,
+                        alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.34),
-                          borderRadius: BorderRadius.circular(7),
+                          color: _showLegend ? AppColors.accent : Colors.black.withValues(alpha: 0.42),
+                          borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Text(
-                          'ВЫ АТАКУЕТЕ →',
-                          style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: Colors.white70),
+                        child: Text(
+                          '?',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w900,
+                            color: _showLegend ? const Color(0xFF0A100D) : Colors.white70,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                  if (selected != null)
-                    Positioned(
-                      left: 8,
-                      bottom: 8,
-                      child: _PlayerChip(info: selected, onClose: () => setState(() => _selectedId = null)),
+                ),
+                if (_showLegend)
+                  Positioned(
+                    left: 10,
+                    top: 64,
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 230),
+                      padding: const EdgeInsets.fromLTRB(9, 7, 9, 7),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface.withValues(alpha: 0.94),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: const Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('Легенда', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900)),
+                          SizedBox(height: 3),
+                          Text('◇ сплошное кольцо — владелец мяча\n◇ пунктирное кольцо — адресат передачи или бьющий',
+                              style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.25)),
+                          SizedBox(height: 2),
+                          Text('— короткий пас   --- длинная передача   ━ удар',
+                              style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.25)),
+                          SizedBox(height: 2),
+                          Text('Вспышка у мяча — гол, сейв, блок, фол или карточка.',
+                              style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.25)),
+                        ],
+                      ),
                     ),
-                ],
-              ),
+                  ),
+                if (selected != null)
+                  Positioned(
+                    left: 8,
+                    bottom: 8,
+                    child: _PlayerChip(info: selected, onClose: () => setState(() => _selectedId = null)),
+                  ),
+              ],
             );
           },
         );
@@ -154,7 +357,7 @@ class _PlayerChip extends StatelessWidget {
                   '${info.shortName} · ${positionLabel(info.slot)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 1),
                 Text(
@@ -162,7 +365,7 @@ class _PlayerChip extends StatelessWidget {
                   '${info.yellowCards > 0 ? ' · ЖК ${info.yellowCards}' : ''}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+                  style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
                 ),
               ],
             ),
@@ -171,8 +374,8 @@ class _PlayerChip extends StatelessWidget {
             onTap: onClose,
             borderRadius: BorderRadius.circular(8),
             child: const Padding(
-              padding: EdgeInsets.all(3),
-              child: Icon(Icons.close_rounded, size: 14, color: AppColors.textMuted),
+              padding: EdgeInsets.all(4),
+              child: Icon(Icons.close_rounded, size: 15, color: AppColors.textMuted),
             ),
           ),
         ],
@@ -188,6 +391,7 @@ class LivePitchPainter extends CustomPainter {
     required this.awayClub,
     required this.snapshot,
     required this.beat,
+    required this.progress,
     required this.showZones,
     required this.selectedId,
   });
@@ -197,6 +401,7 @@ class LivePitchPainter extends CustomPainter {
   final Club awayClub;
   final MatchSnapshot snapshot;
   final MatchBeat? beat;
+  final double progress;
   final bool showZones;
   final String? selectedId;
 
@@ -224,8 +429,6 @@ class LivePitchPainter extends CustomPainter {
     for (final entry in beat.endAnchors.entries) {
       final track = beat.playerTracks[entry.key];
       if (track != null && track.length >= 2) {
-        // Индивидуальная траектория ключевого игрока: прибежал к мячу раньше
-        // и остаётся в точке удара/приёма, пока мяч летит дальше.
         if (t <= track.first.offset) {
           result[entry.key] = Offset(track.first.x, track.first.y);
           continue;
@@ -256,15 +459,9 @@ class LivePitchPainter extends CustomPainter {
       final dy = end.y - start.y;
       final length = math.sqrt(dx * dx + dy * dy);
       if (length < 0.004) {
-        result[entry.key] = Offset(
-          start.x + dx * t,
-          start.y + dy * t,
-        );
+        result[entry.key] = Offset(start.x + dx * t, start.y + dy * t);
         continue;
       }
-      // Лёгкая дуга поперёк направления бега: игроки не скользят по идеально
-      // прямым и не движутся одним блоком. В начале и конце дуги совпадают
-      // со стартом и финишем, поэтому стык тактов остаётся непрерывным.
       final side = _runBend(entry.key, beat.index);
       final arc = math.min(0.032, length * 0.20) * side;
       final ox = -dy / length * arc;
@@ -339,14 +536,12 @@ class LivePitchPainter extends CustomPainter {
     canvas.drawCircle(p(0.5, 0.5), field.height * 0.13, linePaint);
     canvas.drawCircle(p(0.5, 0.5), 1.4, Paint()..color = Colors.white.withValues(alpha: 0.6));
 
-    // Штрафные и вратарские.
     rect(0, 0.21, 0.157, 0.79);
     rect(0, 0.36, 0.052, 0.64);
     rect(1 - 0.157, 0.21, 1, 0.79);
     rect(1 - 0.052, 0.36, 1, 0.64);
     canvas.drawCircle(p(0.105, 0.5), 1.3, Paint()..color = Colors.white.withValues(alpha: 0.55));
     canvas.drawCircle(p(0.895, 0.5), 1.3, Paint()..color = Colors.white.withValues(alpha: 0.55));
-    // Ворота.
     line(p(0, 0.445), p(-0.005, 0.555));
     line(p(1, 0.445), p(1.005, 0.555));
 
@@ -365,14 +560,15 @@ class LivePitchPainter extends CustomPainter {
 
     final currentBeat = beat;
     if (currentBeat != null) {
-      final progress = controller.progress;
-      // След мяча.
+      final progressNow = progress;
+      final style = LivePitchVisuals.trailStyle(currentBeat);
+      // След мяча: короткий пас — сплошная тонкая, длинная — пунктир, удар — толстая с затуханием.
       final path = currentBeat.ballPath;
-      if (path.length >= 2) {
+      if (path.length >= 2 && style != BallTrailStyle.none) {
         final trail = Path();
         var started = false;
         for (final k in path) {
-          if (k.offset > progress + 1e-6) break;
+          if (k.offset > progressNow + 1e-6) break;
           final pos = p(k.x, k.y);
           if (!started) {
             trail.moveTo(pos.dx, pos.dy);
@@ -381,22 +577,54 @@ class LivePitchPainter extends CustomPainter {
             trail.lineTo(pos.dx, pos.dy);
           }
         }
-        final ball = ballAt(currentBeat, progress);
+        final ball = ballAt(currentBeat, progressNow);
         if (started && ball != null) trail.lineTo(p(ball.dx, ball.dy).dx, p(ball.dx, ball.dy).dy);
         if (started) {
-          canvas.drawPath(
-            trail,
-            Paint()
-              ..color = Colors.white.withValues(alpha: 0.28)
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.6
-              ..strokeCap = StrokeCap.round,
-          );
+          switch (style) {
+            case BallTrailStyle.shortPass:
+              canvas.drawPath(
+                trail,
+                Paint()
+                  ..color = Colors.white.withValues(alpha: 0.34)
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = 1.4
+                  ..strokeCap = StrokeCap.round,
+              );
+              break;
+            case BallTrailStyle.longPass:
+              _drawDashed(canvas, trail, Colors.white.withValues(alpha: 0.42), 1.8, 7, 5);
+              break;
+            case BallTrailStyle.shot:
+              canvas.drawPath(
+                trail,
+                Paint()
+                  ..color = Colors.white.withValues(alpha: 0.20)
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = 4.2
+                  ..strokeCap = StrokeCap.round,
+              );
+              canvas.drawPath(
+                trail,
+                Paint()
+                  ..color = Colors.white.withValues(alpha: 0.55)
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = 2.6
+                  ..strokeCap = StrokeCap.round,
+              );
+              break;
+            case BallTrailStyle.none:
+              break;
+          }
         }
       }
 
+      // Активные участники такта.
+      final ownerId = LivePitchVisuals.ownerId(currentBeat);
+      final targetId = LivePitchVisuals.targetId(currentBeat);
+      final hasActive = ownerId != null || targetId != null;
+
       // Маркеры игроков.
-      final anchors = anchorsAt(currentBeat, progress);
+      final anchors = anchorsAt(currentBeat, progressNow);
       final homeColor = colorFromHex(homeClub.colors.primary);
       final awayColor = _distinctAwayColor(
         homeColor,
@@ -409,25 +637,28 @@ class LivePitchPainter extends CustomPainter {
       final awayInfo = {for (final info in snapshot.awayPlayers) info.playerId: info};
       final radius = (field.shortestSide * 0.036).clamp(8.0, 12.0).toDouble();
 
-      // Сортируем по глубине (y), чтобы нижние маркеры перекрывали верхние.
       final players = <_Marker>[];
       for (final entry in anchors.entries) {
         final info = homeInfo[entry.key] ?? awayInfo[entry.key];
         if (info == null) continue;
         final isHome = homeInfo.containsKey(entry.key);
+        final dimmed = hasActive && entry.key != ownerId && entry.key != targetId;
         players.add(_Marker(
           id: entry.key,
           info: info,
           pos: p(entry.value.dx, entry.value.dy),
           fill: isHome ? homeColor : awayColor,
           ring: isHome ? homeSecondary : awaySecondary,
+          teamColor: isHome ? homeColor : awayColor,
+          dimmed: dimmed,
         ));
       }
       players.sort((a, b) => a.pos.dy.compareTo(b.pos.dy));
       for (final marker in players) {
         final info = marker.info;
         final isSelected = selectedId == marker.id;
-        // Кольцо запаса сил.
+        final isOwner = ownerId == marker.id;
+        final isTarget = targetId == marker.id;
         if (info.energy < 60) {
           final energyColor = info.energy < 35 ? AppColors.danger : AppColors.warning;
           canvas.drawArc(
@@ -436,36 +667,52 @@ class LivePitchPainter extends CustomPainter {
             2 * math.pi * (info.energy / 100.0).clamp(0.0, 1.0),
             false,
             Paint()
-              ..color = energyColor
+              ..color = energyColor.withValues(alpha: marker.dimmed ? 0.55 : 1.0)
               ..style = PaintingStyle.stroke
               ..strokeWidth = 2.2
               ..strokeCap = StrokeCap.round,
           );
         }
-        if (isSelected) {
-          canvas.drawCircle(
-            marker.pos,
-            radius + 4.2,
-            Paint()
-              ..color = AppColors.accent
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 2.0,
-          );
-        }
+        final fill = marker.dimmed ? Color.lerp(marker.fill, const Color(0xFF173E2A), 0.18)! : marker.fill;
         canvas.drawCircle(
           marker.pos + const Offset(0, 1.2),
           radius,
           Paint()..color = Colors.black.withValues(alpha: 0.30),
         );
-        canvas.drawCircle(marker.pos, radius, Paint()..color = marker.fill);
+        canvas.drawCircle(marker.pos, radius, Paint()..color = fill);
         canvas.drawCircle(
           marker.pos,
           radius,
           Paint()
-            ..color = info.slot == 'GK' ? AppColors.gold : marker.ring
+            ..color = (info.slot == 'GK' ? AppColors.gold : marker.ring).withValues(alpha: marker.dimmed ? 0.7 : 1.0)
             ..style = PaintingStyle.stroke
             ..strokeWidth = info.slot == 'GK' ? 2.4 : 1.7,
         );
+        // Кольцо владельца мяча.
+        if (isOwner) {
+          canvas.drawCircle(
+            marker.pos,
+            radius + 4.4,
+            Paint()
+              ..color = marker.teamColor
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2.4,
+          );
+        }
+        // Пунктирное кольцо адресата/бьющего.
+        if (isTarget && !isOwner) {
+          _drawDashedCircle(canvas, marker.pos, radius + 4.6, Colors.white.withValues(alpha: 0.9), 1.8);
+        }
+        if (isSelected) {
+          canvas.drawCircle(
+            marker.pos,
+            radius + 5.8,
+            Paint()
+              ..color = AppColors.accent
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.6,
+          );
+        }
         final label = info.squadNumber?.toString() ??
             (info.shortName.isEmpty ? '?' : info.shortName.substring(0, 1).toUpperCase());
         final textPainter = TextPainter(
@@ -475,7 +722,7 @@ class LivePitchPainter extends CustomPainter {
               fontSize: radius * 0.95,
               fontWeight: FontWeight.w900,
               height: 1.0,
-              color: _onColor(marker.fill),
+              color: _onColor(fill).withValues(alpha: marker.dimmed ? 0.85 : 1.0),
             ),
           ),
           textDirection: TextDirection.ltr,
@@ -496,10 +743,31 @@ class LivePitchPainter extends CustomPainter {
         }
       }
 
-      // Мяч.
-      final ball = ballAt(currentBeat, progress);
+      // Вспышка события у точки мяча.
+      final flashEvent = LivePitchVisuals.flashEvent(currentBeat, progressNow);
+      final flashStrength = LivePitchVisuals.flashIntensity(currentBeat, progressNow);
+      final ball = ballAt(currentBeat, progressNow);
       if (ball != null) {
         final ballPos = p(ball.dx, ball.dy);
+        if (flashEvent != null && flashStrength > 0) {
+          final flashColor = LivePitchVisuals.flashColor(flashEvent.type);
+          final flashRadius = 10.0 + (1.0 - flashStrength) * 20.0;
+          canvas.drawCircle(
+            ballPos,
+            flashRadius,
+            Paint()
+              ..color = flashColor.withValues(alpha: 0.35 * flashStrength)
+              ..style = PaintingStyle.fill,
+          );
+          canvas.drawCircle(
+            ballPos,
+            flashRadius,
+            Paint()
+              ..color = flashColor.withValues(alpha: 0.9 * flashStrength)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2.0,
+          );
+        }
         canvas.drawCircle(ballPos + const Offset(0, 1), 4.4, Paint()..color = Colors.black.withValues(alpha: 0.35));
         canvas.drawCircle(ballPos, 4.0, Paint()..color = Colors.white);
         canvas.drawCircle(ballPos, 1.3, Paint()..color = const Color(0xFF2B2B2B));
@@ -507,7 +775,6 @@ class LivePitchPainter extends CustomPainter {
     }
 
     canvas.restore();
-    // Внешняя рамка.
     canvas.drawRRect(
       RRect.fromRectAndRadius(field, const Radius.circular(8)),
       Paint()
@@ -517,18 +784,66 @@ class LivePitchPainter extends CustomPainter {
     );
   }
 
+  void _drawDashed(Canvas canvas, Path path, Color color, double width, double dash, double gap) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..strokeCap = StrokeCap.round;
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final next = math.min(distance + dash, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance = next + gap;
+      }
+    }
+  }
+
+  void _drawDashedCircle(Canvas canvas, Offset center, double radius, Color color, double width) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..strokeCap = StrokeCap.round;
+    const segments = 12;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    for (var i = 0; i < segments; i++) {
+      final start = i * 1.0 / segments * math.pi * 2;
+      canvas.drawArc(rect, start, 0.55 / segments * math.pi * 2, false, paint);
+    }
+  }
+
   @override
-  bool shouldRepaint(covariant LivePitchPainter oldDelegate) => true;
+  bool shouldRepaint(covariant LivePitchPainter oldDelegate) {
+    return oldDelegate.beat?.index != beat?.index ||
+        (oldDelegate.progress - progress).abs() > 1e-6 ||
+        oldDelegate.selectedId != selectedId ||
+        oldDelegate.showZones != showZones ||
+        !identical(oldDelegate.snapshot, snapshot) ||
+        !identical(oldDelegate.homeClub, homeClub) ||
+        !identical(oldDelegate.awayClub, awayClub);
+  }
 }
 
 class _Marker {
-  _Marker({required this.id, required this.info, required this.pos, required this.fill, required this.ring});
+  _Marker({
+    required this.id,
+    required this.info,
+    required this.pos,
+    required this.fill,
+    required this.ring,
+    required this.teamColor,
+    required this.dimmed,
+  });
 
   final String id;
   final MatchPlayerInfo info;
   final Offset pos;
   final Color fill;
   final Color ring;
+  final Color teamColor;
+  final bool dimmed;
 }
 
 Color _distinctAwayColor(Color home, Color away, Color awaySecondary) {

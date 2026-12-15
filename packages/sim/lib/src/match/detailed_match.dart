@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../analysis/assistant_engine.dart';
 import '../analysis/match_review.dart';
+import '../analysis/pre_match_analysis.dart';
 import '../models/career_state.dart';
 import '../models/club.dart';
 import '../models/fixture.dart';
@@ -31,6 +32,7 @@ class MatchSession {
     required this.fixture,
     TacticalPlan? userPlan,
     TacticalPlan? opponentPlan,
+    this.expectation,
   }) {
     final home = data.clubById(fixture.homeClubId);
     final away = data.clubById(fixture.awayClubId);
@@ -91,6 +93,9 @@ class MatchSession {
   final GameData data;
   final CareerState state;
   final Fixture fixture;
+
+  /// Предматчевый прогноз экрана подготовки (если матч запущен из него).
+  final PreMatchExpectation? expectation;
   late final Club homeClub;
   late final Club awayClub;
   late final Random _rng;
@@ -138,6 +143,7 @@ class MatchSession {
   final Map<String, double> _homeXgByPlayer = {};
   final Map<String, double> _awayXgByPlayer = {};
   MatchReport? _report;
+  HalfTimeSummary? _halfTimeSummary;
 
   bool get userIsHome => _home.isUser;
   Club get userClub => _home.isUser ? homeClub : awayClub;
@@ -147,6 +153,17 @@ class MatchSession {
   int get homeScore => _home.goals;
   int get awayScore => _away.goals;
   MatchReport? get report => _report;
+  HalfTimeSummary? get halfTimeSummary => _halfTimeSummary;
+
+  /// Ручной разбор «Разобрать сейчас» по текущим метрикам.
+  AssistantManualReview manualAssistantReview() {
+    final ctx = _buildAssistantContext();
+    if (_phase == MatchPhase.halfTime) {
+      return assistant.manualReview(ctx.copyWith(minute: 45));
+    }
+    return assistant.manualReview(ctx);
+  }
+
   List<MatchChangeRecord> get changes => List<MatchChangeRecord>.unmodifiable(_changes);
   List<MatchChangeRecord> get opponentChanges => List<MatchChangeRecord>.unmodifiable(_opponentChanges);
   List<MatchEvent> get reportEvents => List<MatchEvent>.unmodifiable(_reportEvents);
@@ -533,6 +550,10 @@ class MatchSession {
     final text = 'Перерыв: ${homeClub.name} ${_home.goals}–${_away.goals} ${awayClub.name}';
     final minute = 45;
     _reportEvents.add(MatchEvent(minute: minute, type: MatchEventType.halftime, text: "45' $text"));
+    final ctx = _buildAssistantContext().copyWith(minute: minute);
+    final summary = assistant.buildHalfTimeSummary(ctx, expectation: expectation);
+    _halfTimeSummary = summary;
+    assistant.addHalfTimeMessage(ctx, summary);
     return _staticBeat(
       kind: BeatKind.halftime,
       events: [BeatEvent(offset: 0, type: BeatEventType.halftime, text: text, important: true)],
@@ -2663,6 +2684,10 @@ class MatchSession {
       });
 
     final motmName = motmId == null ? null : data.playerById(motmId!)?.shortName;
+    final userOutfield = _userTeam.players.where((p) => p.active && p.slot != 'GK').toList();
+    final userEndEnergy = userOutfield.isEmpty
+        ? null
+        : userOutfield.fold<double>(0, (sum, p) => sum + p.energy) / userOutfield.length;
     final review = MatchReviewBuilder.build(
       data: data,
       userClubId: state.clubId,
@@ -2672,6 +2697,11 @@ class MatchSession {
       opponentChanges: _opponentChanges,
       assistantMessages: assistant.messages,
       motmPlayerName: motmName,
+      homeMetrics: _homeStats.toMetrics(homeClub.id, _home.goals),
+      awayMetrics: _awayStats.toMetrics(awayClub.id, _away.goals),
+      expectation: expectation,
+      reportEvents: sortedEvents,
+      userEndEnergy: userEndEnergy,
     );
     return MatchReport(
       fixtureId: fixture.id,
@@ -2690,6 +2720,7 @@ class MatchSession {
       motmPlayerName: motmName,
       detailed: true,
       review: review,
+      expectation: expectation,
     );
   }
 }
