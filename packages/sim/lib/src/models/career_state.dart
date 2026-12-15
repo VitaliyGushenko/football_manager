@@ -6,6 +6,7 @@ import 'cup_competition.dart';
 import 'fixture.dart';
 import 'formations.dart';
 import 'game_data.dart';
+import 'player.dart';
 
 String isoDate(DateTime date) {
   final y = date.year.toString().padLeft(4, '0');
@@ -391,7 +392,9 @@ class CareerState {
     this.careerOver = false,
     this.careerOverReason = '',
     this.careerSeed = 0,
+    List<Player>? newPlayers,
   })  : lineup = lineup ?? <String>[],
+        newPlayers = newPlayers ?? <Player>[],
         bench = bench ?? <String>[],
         transferListed = transferListed ?? <String>[],
         loanListed = loanListed ?? <String>[],
@@ -402,7 +405,7 @@ class CareerState {
         playerDevelopment = playerDevelopment ?? <String, PlayerDevelopment>{},
         ledger = ledger ?? <FinanceEntry>[];
 
-  static const int schemaVersion = 7;
+  static const int schemaVersion = 8;
 
   /// Индивидуальный сид карьеры: от него зависят исходы матчей, жеребьёвки,
   /// трансферы и развитие игроков. Разные карьеры дают разные результаты.
@@ -460,6 +463,9 @@ class CareerState {
   int objectiveTarget;
   bool careerOver;
   String careerOverReason;
+
+  /// Выпускники академий, появившиеся по ходу карьеры (нет в базовом датасете).
+  final List<Player> newPlayers;
 
   /// Создаёт новую карьеру на 1 июля 2025 года.
   factory CareerState.create({
@@ -649,6 +655,17 @@ class CareerState {
         if (club != null) club.leagueId = entry.key;
       }
     }
+    // Выпускники академий из сохранения: возвращаем в датасет по их текущему клубу.
+    for (final player in newPlayers) {
+      final ps = players[player.id];
+      if (ps == null) continue; // завершил карьеру
+      player.clubId = ps.clubId;
+      final clubId = ps.clubId;
+      final leagueId = clubId == null ? null : data.clubById(clubId)?.leagueId;
+      if (data.playerById(player.id) == null) {
+        data.registerPlayer(player, leagueId);
+      }
+    }
     if (fixtures.isNotEmpty) {
       final grouped = <String, List<Fixture>>{};
       for (final fixture in fixtures) {
@@ -784,6 +801,10 @@ class CareerState {
       careerOver: json['careerOver'] == true,
       careerOverReason: json['careerOverReason'] as String? ?? '',
       careerSeed: (json['careerSeed'] as num?)?.toInt() ?? 0,
+      newPlayers: [
+        for (final item in (json['newPlayers'] as List?) ?? const [])
+          if (item is Map) Player.fromJson(item.cast<String, dynamic>()),
+      ],
     );
   }
 
@@ -839,5 +860,6 @@ class CareerState {
         'careerOver': careerOver,
         'careerOverReason': careerOverReason,
         'careerSeed': careerSeed,
+        'newPlayers': newPlayers.map((player) => player.toJson()).toList(growable: false),
       };
 }

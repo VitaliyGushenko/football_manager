@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../models/attribute_defs.dart';
 import '../models/career_state.dart';
 import '../models/fixture.dart';
 import '../models/game_data.dart';
@@ -11,6 +12,7 @@ import 'board_engine.dart';
 import 'career_engine.dart';
 import 'league_table.dart';
 import 'value_estimator.dart';
+import 'youth_engine.dart';
 
 class SeasonTransitionResult {
   const SeasonTransitionResult({
@@ -50,6 +52,10 @@ class SeasonEngine {
     // Старые сохранения (v1–v4) не содержали цель совета директоров.
     if (state.objectiveText.isEmpty) {
       BoardEngine.assignObjective(data, state);
+    }
+    // Страховка для старых сохранений с опустевшими заявками.
+    for (final club in data.clubs) {
+      _ensureClubMinimums(data, state, club.id, state.date);
     }
   }
 
@@ -232,9 +238,12 @@ class SeasonEngine {
       ps.unfulfilledPromiseMatches = 0;
     }
 
-    // 5. Истечение контрактов: у пользователя — свободные агенты,
+    // 5. Истечение контрактов: у пользователя — свободные агенты, но клуб
+    //    автоматически продлевает минимум для сохранения заявки (20 человек
+    //    и позиционные минимумы), чтобы карьера не осталась без состава;
     //    у ИИ — продление нужных игроков или выход на рынок.
     final expiredUser = <String>[];
+    final autoRenewedUser = <String>[];
     for (final entry in state.players.entries) {
       final ps = entry.value;
       final clubId = ps.clubId;
@@ -244,8 +253,20 @@ class SeasonEngine {
       final player = data.playerById(entry.key);
       if (player == null) continue;
       if (clubId == state.clubId) {
-        expiredUser.add(player.shortName);
-        _releasePlayer(state, entry.key, newDate);
+        final roster = _roster(data, state, clubId);
+        final groupCount = roster.where((p) => p.positionGroup == player.positionGroup).length;
+        final minGroup = TransferEngine.groupMin[player.positionGroup] ?? 0;
+        final mustKeep = roster.length <= 20 || groupCount <= minGroup;
+        if (mustKeep) {
+          final years = player.age <= 24 ? 3 : (player.age <= 29 ? 2 : 1);
+          ps.contractUntil = '${endYear + years}-06-30';
+          ps.weeklyWageEur = _renewalWage(ps.weeklyWageEur, player.overall, player.age);
+          ps.morale = (ps.morale + 2).clamp(15.0, 98.0).toDouble();
+          autoRenewedUser.add(player.shortName);
+        } else {
+          expiredUser.add(player.shortName);
+          _releasePlayer(state, entry.key, newDate);
+        }
         continue;
       }
       final roster = _roster(data, state, clubId);
@@ -276,10 +297,47 @@ class SeasonEngine {
         date: newDate,
       );
     }
+    if (autoRenewedUser.isNotEmpty) {
+      state.addNews(
+        category: 'contract',
+        title: 'Клуб продлил контракты',
+        body: 'Для сохранения минимальной заявки продлены контракты: ${autoRenewedUser.join(', ')}.',
+        date: newDate,
+      );
+    }
 
     // Возврат аренд мог переполнить заявку — освобождаем лишних игроков.
     for (final club in data.clubs) {
       _enforceSquadLimit(data, state, club.id, newDate);
+    }
+    // Страховка: в каждом клубе должны быть заявка (18–30) и позиционные минимумы.
+    for (final club in data.clubs) {
+      _ensureClubMinimums(data, state, club.id, newDate);
+    }
+
+    // 5b. Завершение карьеры: ветераны 36+ лет уходят из футбола.
+    final retiredUser = <String>[];
+    final retireIds = <String>[];
+    for (final entry in state.players.entries) {
+      final ps = entry.value;
+      final player = data.playerById(entry.key);
+      if (player == null || player.age < 36) continue;
+      retireIds.add(entry.key);
+      if (ps.clubId == state.clubId) retiredUser.add('${player.shortName} (${player.age})');
+    }
+    for (final id in retireIds) {
+      _retirePlayer(state, id);
+    }
+    if (retiredUser.isNotEmpty) {
+      state.addNews(
+        category: 'contract',
+        title: 'Завершение карьеры',
+        body: 'Завершили карьеру: ${retiredUser.join(', ')}.',
+        date: newDate,
+      );
+    }
+    for (final club in data.clubs) {
+      _ensureClubMinimums(data, state, club.id, newDate);
     }
 
     // 6. Взросление игроков: возраст +1 и небольшой итоговый сдвиг.
@@ -362,6 +420,23 @@ class SeasonEngine {
       clubState.matchesPlayed = 0;
     }
 
+    // 6b. Выпуск академий: по 1–2 молодых игрока в каждый клуб.
+    final youth = YouthEngine.conductIntake(data: data, state: state, season: newSeason, startYear: endYear);
+    if (youth.isNotEmpty) {
+      final userYouth = youth.where((p) => p.clubId == state.clubId).toList();
+      if (userYouth.isNotEmpty) {
+        state.addNews(
+          category: 'youth',
+          title: 'Академия: выпуск ${userYouth.length} ${userYouth.length == 1 ? 'игрока' : 'игроков'}',
+          body: 'К основе присоединились: ${userYouth.map((p) => '${p.shortName} (${positionFullLabel(p.primaryPosition)}, ${p.age} лет, ${p.overall}/${p.potential})').join(', ')}.',
+          date: newDate,
+        );
+      }
+    }
+    for (final club in data.clubs) {
+      _ensureClubMinimums(data, state, club.id, newDate);
+    }
+
     // 7. Новый календарь для сезонов 2+ (круговой метод) и стартовые раунды кубков.
     final newFixturesByLeague = <String, List<Fixture>>{};
     for (final league in data.leagues) {
@@ -432,6 +507,48 @@ class SeasonEngine {
     );
   }
 
+  /// Доводит заявку клуба до минимальных требований (18 игроков и позиционные
+  /// минимумы), подписывая подходящих свободных агентов на год. Нужна как
+  /// страховка для старых сохранений и любых нештатных ситуаций.
+  static void _ensureClubMinimums(GameData data, CareerState state, String clubId, DateTime date) {
+    for (var guard = 0; guard < 40; guard++) {
+      final roster = _roster(data, state, clubId);
+      String? missingGroup;
+      for (final entry in TransferEngine.groupMin.entries) {
+        final count = roster.where((p) => p.positionGroup == entry.key).length;
+        if (count < entry.value) {
+          missingGroup = entry.key;
+          break;
+        }
+      }
+      final needSize = roster.length < TransferEngine.minSquadSize;
+      if (missingGroup == null && !needSize) break;
+
+      Player? candidate;
+      for (var pass = 0; pass < 2 && candidate == null; pass++) {
+        for (final entry in state.players.entries) {
+          final ps = entry.value;
+          if (ps.clubId != null || ps.loanParentClubId != null) continue;
+          final player = data.playerById(entry.key);
+          if (player == null || player.age > 34) continue;
+          if (pass == 0 && missingGroup != null && player.positionGroup != missingGroup) continue;
+          if (candidate == null || player.overall > candidate.overall) candidate = player;
+        }
+      }
+      if (candidate == null) break;
+      final ps = state.players[candidate.id]!;
+      ps.clubId = clubId;
+      ps.squadNumber = _nextSquadNumber(state, clubId);
+      ps.contractUntil = '${date.year + 1}-06-30';
+      ps.weeklyWageEur = max(ps.weeklyWageEur, estimateWeeklyWage(candidate.overall, candidate.age));
+      ps.morale = max(ps.morale, 60).clamp(15.0, 98.0).toDouble();
+      ps.loanParentClubId = null;
+      ps.loanEndDate = null;
+      state.transferListed.remove(candidate.id);
+      state.loanListed.remove(candidate.id);
+    }
+  }
+
   static List<Player> _roster(GameData data, CareerState state, String clubId) {
     final result = <Player>[];
     for (final entry in state.players.entries) {
@@ -458,6 +575,17 @@ class SeasonEngine {
       if (!used.contains(n)) return n;
     }
     return 99;
+  }
+
+  static void _retirePlayer(CareerState state, String playerId) {
+    state.players.remove(playerId);
+    state.playerDevelopment.remove(playerId);
+    state.newPlayers.removeWhere((player) => player.id == playerId);
+    state.transferListed.remove(playerId);
+    state.loanListed.remove(playerId);
+    state.incomingOffers.removeWhere((offer) => offer.playerId == playerId);
+    state.lineup = state.lineup.where((id) => id != playerId).toList();
+    state.bench = state.bench.where((id) => id != playerId).toList();
   }
 
   static void _releasePlayer(CareerState state, String playerId, DateTime date) {

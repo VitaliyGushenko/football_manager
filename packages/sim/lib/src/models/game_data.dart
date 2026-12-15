@@ -13,11 +13,13 @@ class GameData {
     required Map<String, List<Player>> playersByLeague,
     required Map<String, List<Fixture>> fixturesByLeague,
     List<Player> freeAgents = const [],
-  })  : playersByLeague = Map.unmodifiable(playersByLeague),
+  })  : playersByLeague = {
+          for (final entry in playersByLeague.entries) entry.key: List<Player>.of(entry.value),
+        },
         fixturesByLeague = {
           for (final entry in fixturesByLeague.entries) entry.key: List<Fixture>.of(entry.value),
         },
-        freeAgents = List.unmodifiable(freeAgents) {
+        freeAgents = List<Player>.of(freeAgents) {
     for (final league in leagues) {
       _leaguesById[league.id] = league;
     }
@@ -120,6 +122,21 @@ class GameData {
         for (final list in playersByLeague.values) ...list,
         ...freeAgents,
       ];
+
+  /// Регистрирует нового игрока (выпускника академии), появившегося по ходу
+  /// карьеры. При [leagueId] == null игрок попадает в свободные агенты.
+  void registerPlayer(Player player, String? leagueId) {
+    _playersById[player.id] = player;
+    final clubId = player.clubId;
+    if (clubId != null) {
+      _playersByClub.putIfAbsent(clubId, () => <Player>[]).add(player);
+    }
+    if (leagueId == null) {
+      freeAgents.add(player);
+    } else {
+      playersByLeague.putIfAbsent(leagueId, () => <Player>[]).add(player);
+    }
+  }
 
   final Map<String, League> _leaguesById = {};
   final Map<String, Club> _clubsById = {};

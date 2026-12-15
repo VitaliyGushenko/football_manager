@@ -56,7 +56,7 @@ class Player {
   final bool isGenerated;
   final bool isLoanedIn;
   final int? squadNumber;
-  final String? clubId;
+  String? clubId;
 
   bool get isGoalkeeper => primaryPosition == 'GK';
 

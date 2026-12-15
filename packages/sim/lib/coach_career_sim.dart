@@ -10,6 +10,7 @@ export 'src/engine/progression_engine.dart';
 export 'src/engine/season_engine.dart';
 export 'src/engine/training_engine.dart';
 export 'src/engine/value_estimator.dart';
+export 'src/engine/youth_engine.dart';
 export 'src/match/match_engine.dart';
 export 'src/press/press_conference.dart';
 export 'src/models/attribute_defs.dart';

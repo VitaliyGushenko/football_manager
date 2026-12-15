@@ -140,7 +140,22 @@ void main() {
     expect(state.incomingOffers, isEmpty);
     // 2 304 матча лиг + 24 стартовых матча кубков (12 + 4 + 2 + 2 + 4).
     expect(state.fixtures, hasLength(2328));
-    expect(state.playerDevelopment.length, data.allPlayers.length);
+
+    // Выпускники академий добавлены в датасет и карьеру, ветераны 36+ завершили карьеру.
+    expect(state.newPlayers, isNotEmpty);
+    expect(data.allPlayers.length, greaterThan(baseData.allPlayers.length));
+    expect(state.players.length, lessThan(data.allPlayers.length));
+    expect(
+      state.players.keys.every((id) => data.playerById(id) != null),
+      isTrue,
+      reason: 'Все игроки карьеры должны быть в датасете',
+    );
+    expect(
+      baseData.allPlayers.where((p) => p.age >= 36 && state.players.containsKey(p.id)),
+      isEmpty,
+      reason: 'Ветераны 36+ должны завершать карьеру на смене сезона',
+    );
+    expect(state.playerDevelopment, isNotEmpty);
 
     // Повышение/понижение.
     final newPremier = data.leagueById(premierId)!;
