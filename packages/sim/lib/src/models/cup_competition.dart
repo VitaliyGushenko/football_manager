@@ -169,6 +169,7 @@ class CupBracket {
     required Map<String, int> reputation,
     required String season,
     Set<String> blockedDates = const {},
+    int seed = 0,
   }) {
     final clubs = participatingClubs(cup: cup, leagueClubs: leagueClubs, reputation: reputation);
     final n = clubs.length;
@@ -176,7 +177,7 @@ class CupBracket {
     final startYear = startYearFromSeason(season);
     final totalRounds = totalRoundsFor(n);
     final prelim = preliminaryMatches(n);
-    final rng = Random(stableHash('cup_init|${cup.id}|$season'));
+    final rng = Random(stableHash('cup_init|${cup.id}|$season|$seed'));
 
     final List<String> participants;
     if (prelim > 0) {
@@ -213,13 +214,14 @@ class CupBracket {
     required String season,
     required Map<String, int> reputation,
     Set<String> blockedDates = const {},
+    int seed = 0,
   }) {
     if (participants.length < 2) return const [];
     final startYear = startYearFromSeason(season);
     final totalRounds = totalRoundsFor(clubCount);
     final ordered = List<String>.of(participants)
-      ..sort((a, b) => stableHash('cup_draw|${cup.id}|$season|$round|$a')
-          .compareTo(stableHash('cup_draw|${cup.id}|$season|$round|$b')));
+      ..sort((a, b) => stableHash('cup_draw|${cup.id}|$season|$round|$seed|$a')
+          .compareTo(stableHash('cup_draw|${cup.id}|$season|$round|$seed|$b')));
     return _pairFixtures(
       cup: cup,
       participants: ordered,

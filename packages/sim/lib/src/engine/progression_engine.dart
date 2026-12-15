@@ -91,7 +91,7 @@ class ProgressionEngine {
         final Player? player = data.playerById(entry.key);
         if (player == null) continue;
         evaluated++;
-        final rng = Random(stableHash('progression|${player.id}|$dateIso|${state.season}'));
+        final rng = Random(stableHash('progression|${player.id}|$dateIso|${state.season}|${state.careerSeed}'));
         var changed = false;
 
         // Возрастной спад идёт независимо от травм.

@@ -56,6 +56,7 @@ void main() {
         coachName: 'Тестовый тренер',
         coachNationality: 'Россия',
         coachAge: 35,
+        careerSeed: 1,
       );
 
   test('cloneForCareer изолирует игроков от базового датасета', () {

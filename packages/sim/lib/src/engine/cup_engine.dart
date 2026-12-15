@@ -44,7 +44,7 @@ class CupEngine {
     if (homeScore != awayScore) {
       result = FixtureResult(homeScore: homeScore, awayScore: awayScore);
     } else {
-      final rng = Random(stableHash('cup_pen|${fixture.id}|${state.season}'));
+      final rng = Random(stableHash('cup_pen|${fixture.id}|${state.season}|${state.careerSeed}'));
       final homeWins = rng.nextBool();
       final winnerScore = 3 + rng.nextInt(3);
       final loserScore = max(0, winnerScore - 1 - rng.nextInt(2));
@@ -168,6 +168,7 @@ class CupEngine {
         season: state.season,
         reputation: reputation,
         blockedDates: blocked,
+        seed: state.careerSeed,
       );
       if (next.isEmpty) continue;
       state.fixtures.addAll(next);

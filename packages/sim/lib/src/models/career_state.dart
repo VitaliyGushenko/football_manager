@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../transfer/transfer_models.dart';
 import 'board_objective.dart';
 import 'cup_competition.dart';
@@ -388,6 +390,7 @@ class CareerState {
     this.objectiveTarget = 10,
     this.careerOver = false,
     this.careerOverReason = '',
+    this.careerSeed = 0,
   })  : lineup = lineup ?? <String>[],
         bench = bench ?? <String>[],
         transferListed = transferListed ?? <String>[],
@@ -399,7 +402,14 @@ class CareerState {
         playerDevelopment = playerDevelopment ?? <String, PlayerDevelopment>{},
         ledger = ledger ?? <FinanceEntry>[];
 
-  static const int schemaVersion = 6;
+  static const int schemaVersion = 7;
+
+  /// Индивидуальный сид карьеры: от него зависят исходы матчей, жеребьёвки,
+  /// трансферы и развитие игроков. Разные карьеры дают разные результаты.
+  final int careerSeed;
+
+  /// Новый случайный сид для только что начатой карьеры.
+  static int generateCareerSeed() => Random.secure().nextInt(0x7fffffff);
 
   String coachName;
   String coachNationality;
@@ -459,7 +469,9 @@ class CareerState {
     required String coachNationality,
     required int coachAge,
     DateTime? startDate,
+    int? careerSeed,
   }) {
+    final seed = careerSeed ?? generateCareerSeed();
     final club = data.clubById(clubId);
     if (club == null) {
       throw ArgumentError.value(clubId, 'clubId', 'Клуб не найден в датасете');
@@ -524,6 +536,7 @@ class CareerState {
       playerDevelopment: <String, PlayerDevelopment>{},
       ledger: <FinanceEntry>[],
       nextFinanceId: 1,
+      careerSeed: seed,
     );
     state.addLedgerEntry(
       category: 'budget',
@@ -552,7 +565,7 @@ class CareerState {
     );
 
     // Национальные кубки: стартовые раунды сезона 2025/26.
-    final cupFixtures = generateCupSeasonFixtures(data, state.season);
+    final cupFixtures = generateCupSeasonFixtures(data, state.season, seed: state.careerSeed);
     state.fixtures
       ..clear()
       ..addAll(cupFixtures);
@@ -573,6 +586,7 @@ class CareerState {
     GameData data,
     String season, {
     Map<String, List<Fixture>>? leagueFixtures,
+    int seed = 0,
   }) {
     final source = leagueFixtures ?? data.fixturesByLeague;
     final leagueClubs = <String, List<String>>{
@@ -595,6 +609,7 @@ class CareerState {
         reputation: reputation,
         season: season,
         blockedDates: blocked,
+        seed: seed,
       ));
     }
     return result;
@@ -768,6 +783,7 @@ class CareerState {
       objectiveTarget: (json['objectiveTarget'] as num?)?.toInt() ?? 10,
       careerOver: json['careerOver'] == true,
       careerOverReason: json['careerOverReason'] as String? ?? '',
+      careerSeed: (json['careerSeed'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -822,5 +838,6 @@ class CareerState {
         'objectiveTarget': objectiveTarget,
         'careerOver': careerOver,
         'careerOverReason': careerOverReason,
+        'careerSeed': careerSeed,
       };
 }

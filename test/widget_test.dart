@@ -389,6 +389,7 @@ void main() {
       coachName: 'Арсен Венгер',
       coachNationality: 'Франция',
       coachAge: 45,
+      careerSeed: 1,
     );
 
     await repository.autosave(state);

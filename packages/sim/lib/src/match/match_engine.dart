@@ -164,7 +164,7 @@ class MatchEngine {
       throw ArgumentError('Клуб из матча ${fixture.id} не найден в датасете');
     }
 
-    final rng = Random(stableHash('${fixture.id}|${state.season}'));
+    final rng = Random(stableHash('${fixture.id}|${state.season}|${state.careerSeed}'));
     final homeIsUser = homeClub.id == state.clubId;
     final awayIsUser = awayClub.id == state.clubId;
     final homeFormation = homeIsUser ? state.formation : homeClub.preferredFormation;
@@ -399,7 +399,7 @@ class MatchEngine {
     String? motmPlayerId;
     String? motmPlayerName;
     if (computeRatings) {
-      final ratingRng = Random(stableHash('ratings|${fixture.id}|${state.season}'));
+      final ratingRng = Random(stableHash('ratings|${fixture.id}|${state.season}|${state.careerSeed}'));
       void rateTeam(_Lineup lineup, int goalsFor, int goalsAgainst) {
         final resultBonus = goalsFor > goalsAgainst ? 0.4 : (goalsFor == goalsAgainst ? 0.0 : -0.35);
         for (final item in lineup.players) {

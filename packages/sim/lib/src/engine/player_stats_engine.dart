@@ -33,7 +33,7 @@ class PlayerStatsEngine {
       }
     }
 
-    final rng = Random(stableHash('match_effects|${report.fixtureId}|${state.season}'));
+    final rng = Random(stableHash('match_effects|${report.fixtureId}|${state.season}|${state.careerSeed}'));
     _applyTeam(
       data: data,
       state: state,
@@ -276,7 +276,7 @@ class PlayerStatsEngine {
     if (role == 'DEF') value -= goalsAgainst * 0.08;
     if (!started && minutes == 0) value -= 0.2;
     value += ((minutes / 90) - 0.6) * 0.25;
-    final rng = Random(stableHash('stat_rating|${report.fixtureId}|$playerId|${state.season}'));
+    final rng = Random(stableHash('stat_rating|${report.fixtureId}|$playerId|${state.season}|${state.careerSeed}'));
     value += rng.nextDouble() * 0.8 - 0.35;
     return (value.clamp(4.5, 9.9) * 10).round() / 10.0;
   }

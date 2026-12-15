@@ -65,7 +65,7 @@ class LiveMatch {
     }
     homeClub = home;
     awayClub = away;
-    _rng = Random(stableHash('live|${fixture.id}|${state.season}'));
+    _rng = Random(stableHash('live|${fixture.id}|${state.season}|${state.careerSeed}'));
     final homeIsUser = home.id == state.clubId;
     final awayIsUser = away.id == state.clubId;
     final homeFormation = homeIsUser ? state.formation : home.preferredFormation;
@@ -470,7 +470,7 @@ class LiveMatch {
   }
 
   MatchReport _buildReport() {
-    final statsRng = Random(stableHash('live_stats|${fixture.id}|${state.season}'));
+    final statsRng = Random(stableHash('live_stats|${fixture.id}|${state.season}|${state.careerSeed}'));
     final stats = MatchEngine._buildStats(
       rng: statsRng,
       diff: _lastDiff,
@@ -486,7 +486,7 @@ class LiveMatch {
       awayInjuries: _away.injuries,
     );
 
-    final ratingRng = Random(stableHash('live_ratings|${fixture.id}|${state.season}'));
+    final ratingRng = Random(stableHash('live_ratings|${fixture.id}|${state.season}|${state.careerSeed}'));
     final ratings = <String, double>{};
     String? motmPlayerId;
     String? motmPlayerName;

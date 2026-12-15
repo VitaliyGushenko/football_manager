@@ -93,6 +93,7 @@ void main() {
         coachName: 'Тестовый тренер',
         coachNationality: 'Россия',
         coachAge: 35,
+        careerSeed: 1,
       );
 
   Fixture fixture(String id, String home, String away) => Fixture(

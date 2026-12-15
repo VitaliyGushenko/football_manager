@@ -154,7 +154,7 @@ class TrainingEngine {
       if (ps == null) continue;
 
       ps.addFitness(fitnessDelta + (focusKey == 'recovery' ? 4.0 : 0.0));
-      final rng = Random(stableHash('training|${player.id}|${isoDate(date)}|${state.season}'));
+      final rng = Random(stableHash('training|${player.id}|${isoDate(date)}|${state.season}|${state.careerSeed}'));
       var changed = false;
 
       // Возрастной спад идёт независимо от травм и выбранного фокуса.

@@ -100,6 +100,7 @@ void main() {
         coachName: 'Тестовый тренер',
         coachNationality: 'Россия',
         coachAge: 35,
+        careerSeed: 1,
       );
 
   test('живой матч: первый тайм, замены и тактика в перерыве, второй тайм и отчёт', () {

@@ -996,7 +996,7 @@ class TransferEngine {
       return;
     }
     state.incomingOffers.removeWhere((offer) => offer.expiresDate.compareTo(todayIso) < 0);
-    final rng = Random(stableHash('transfers|${state.season}|$todayIso'));
+    final rng = Random(stableHash('transfers|${state.season}|$todayIso|${state.careerSeed}'));
     final windowStart = TransferCalendar.windowStart(state.date)!;
     final dayIndex = DateTime(state.date.year, state.date.month, state.date.day)
         .difference(DateTime(windowStart.year, windowStart.month, windowStart.day))

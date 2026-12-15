@@ -54,6 +54,7 @@ void main() {
         coachName: 'Тестовый тренер',
         coachNationality: 'Россия',
         coachAge: 35,
+        careerSeed: 1,
       );
 
   test('пользовательский состав, формация и скамейка используются в матче', () {

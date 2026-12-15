@@ -54,6 +54,7 @@ void main() {
         coachName: 'Тестовый тренер',
         coachNationality: 'Россия',
         coachAge: 35,
+        careerSeed: 1,
       );
 
   int attributeSum(Player player) => player.attributes.values.fold<int>(0, (sum, value) => sum + value);

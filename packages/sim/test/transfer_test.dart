@@ -77,6 +77,7 @@ void main() {
         coachName: 'Тестовый тренер',
         coachNationality: 'Россия',
         coachAge: 35,
+        careerSeed: 1,
       );
 
   test('трансферные окна определяются по датам сезона', () {

@@ -291,7 +291,7 @@ class SeasonEngine {
       final oldAge = player.age;
       final oldOverall = player.overall;
       final potential = max(player.potential, oldOverall);
-      final rng = Random(stableHash('dev|${player.id}|$newSeason'));
+      final rng = Random(stableHash('dev|${player.id}|$newSeason|${state.careerSeed}'));
       var delta = 0;
       if (oldAge <= 21) {
         final cap = max(0, potential - oldOverall);
@@ -368,7 +368,12 @@ class SeasonEngine {
       final clubs = newLeagueClubs[league.id] ?? league.clubIds;
       newFixturesByLeague[league.id] = _generateFixtures(league, clubs, newSeason, endYear);
     }
-    final cupFixtures = CareerState.generateCupSeasonFixtures(data, newSeason, leagueFixtures: newFixturesByLeague);
+    final cupFixtures = CareerState.generateCupSeasonFixtures(
+      data,
+      newSeason,
+      leagueFixtures: newFixturesByLeague,
+      seed: state.careerSeed,
+    );
     for (final fixture in cupFixtures) {
       newFixturesByLeague.putIfAbsent(fixture.leagueId, () => <Fixture>[]).add(fixture);
     }

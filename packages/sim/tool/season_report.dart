@@ -42,6 +42,7 @@ void main() {
     coachName: 'Отчёт',
     coachNationality: 'Россия',
     coachAge: 35,
+    careerSeed: 1,
   );
 
   final sw = Stopwatch()..start();
