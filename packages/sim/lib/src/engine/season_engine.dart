@@ -282,7 +282,9 @@ class SeasonEngine {
       _enforceSquadLimit(data, state, club.id, newDate);
     }
 
-    // 6. Развитие игроков: возраст +1, рост молодых, спад возрастных.
+    // 6. Взросление игроков: возраст +1 и небольшой итоговый сдвиг.
+    // Основной прогресс и спад идут плавно в течение сезона (TrainingEngine /
+    // ProgressionEngine: своя лига — каждую неделю, остальные — раз в месяц).
     for (final player in data.allPlayers) {
       final ps = state.players[player.id];
       if (ps == null) continue;
@@ -293,25 +295,22 @@ class SeasonEngine {
       var delta = 0;
       if (oldAge <= 21) {
         final cap = max(0, potential - oldOverall);
-        delta = min(cap, 1 + rng.nextInt(3));
+        delta = min(cap, 1 + rng.nextInt(2));
         if (ps.appearances >= 12) {
           delta = min(cap, delta + 1);
-        } else if (ps.appearances <= 3 && ps.clubId != null) {
-          delta = max(0, delta - 1);
         }
       } else if (oldAge <= 25) {
         final cap = max(0, potential - oldOverall);
-        delta = min(cap, rng.nextInt(3));
+        delta = min(cap, rng.nextInt(2));
         if (ps.appearances >= 15) delta = min(cap, delta + 1);
       } else if (oldAge <= 29) {
-        final cap = max(0, potential - oldOverall);
-        delta = min(cap, rng.nextInt(2));
+        delta = 0;
       } else if (oldAge <= 31) {
         delta = -rng.nextInt(2);
       } else if (oldAge <= 33) {
-        delta = -(1 + rng.nextInt(2));
+        delta = -1;
       } else {
-        delta = -(2 + rng.nextInt(3));
+        delta = -(1 + rng.nextInt(2));
       }
       final newOverall = (oldOverall + delta).clamp(40, 99);
       final actualDelta = newOverall - oldOverall;
@@ -347,11 +346,20 @@ class SeasonEngine {
       ps.lastTalkDate = null;
       ps.trainingProgress = 0;
       ps.trainingAttributeGains = 0;
+      ps.minutesPlayed = 0;
+      ps.ratingSum = 0;
+      ps.ratingCount = 0;
+      ps.redCards = 0;
+      ps.declineProgress = 0;
+      ps.declineAttributeLosses = 0;
       ps.morale = (ps.morale * 0.65 + 65 * 0.35).clamp(35.0, 92.0).toDouble();
       ps.marketValueEur = estimateMarketValue(player.overall, player.potential, player.age);
       if (ps.clubId == null) {
         ps.weeklyWageEur = estimateWeeklyWage(player.overall, player.age);
       }
+    }
+    for (final clubState in state.clubs.values) {
+      clubState.matchesPlayed = 0;
     }
 
     // 7. Новый календарь для сезонов 2+ (круговой метод) и стартовые раунды кубков.

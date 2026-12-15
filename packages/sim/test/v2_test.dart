@@ -348,6 +348,24 @@ void main() {
     expect(okState.season, '2026/27');
     expect(okState.objectiveText, isNotEmpty);
     expect(okState.boardConfidence, greaterThan(65));
+    // Сезонная статистика и счётчики развития обнулены, матчи клубов — с нуля.
+    expect(
+      okState.players.values.every((ps) =>
+          ps.appearances == 0 &&
+          ps.minutesPlayed == 0 &&
+          ps.ratingCount == 0 &&
+          ps.ratingSum == 0 &&
+          ps.goals == 0 &&
+          ps.assists == 0 &&
+          ps.yellowCards == 0 &&
+          ps.redCards == 0 &&
+          ps.trainingProgress == 0 &&
+          ps.trainingAttributeGains == 0 &&
+          ps.declineProgress == 0 &&
+          ps.declineAttributeLosses == 0),
+      isTrue,
+    );
+    expect(okState.clubs.values.every((cs) => cs.matchesPlayed == 0), isTrue);
     expect(
       okState.ledger.sublist(ledgerBefore).any((e) => e.description.contains('Бонус совета')),
       isTrue,

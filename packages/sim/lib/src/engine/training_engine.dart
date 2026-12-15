@@ -27,7 +27,8 @@ class TrainingReport {
 }
 
 /// Тренировки пользовательского клуба: недельный прогресс атрибутов,
-/// рост overall с учётом возраста и потенциала, физика и интенсивность.
+/// рост overall с учётом возраста, потенциала, игрового времени, статистики
+/// и среднего рейтинга, физика, интенсивность и возрастной спад.
 class TrainingEngine {
   const TrainingEngine._();
 
@@ -102,7 +103,27 @@ class TrainingEngine {
 
   static bool isValidFocus(String key) => focuses.any((focus) => focus.key == key);
 
-  /// Еженедельное обновление тренировок (вызывается по понедельникам).
+  /// Доля сыгранных минут от возможных (0..1) с учётом всех матчей клуба в сезоне.
+  static double playingTimeShare(PlayerState ps, int clubMatches) {
+    if (clubMatches <= 0) return 0;
+    return (ps.minutesPlayed / (clubMatches * 90)).clamp(0.0, 1.0);
+  }
+
+  /// Вес результативности (голы + 0.6 ассиста) по позиции для оценки статистики.
+  static double positionStatsWeight(String positionGroup) {
+    switch (positionGroup) {
+      case 'FWD':
+        return 0.22;
+      case 'MID':
+        return 0.18;
+      case 'DEF':
+        return 0.10;
+      default:
+        return 0.04;
+    }
+  }
+
+  /// Еженедельное обновление тренировок клуба пользователя (по понедельникам).
   static TrainingReport weeklyUpdate(GameData data, CareerState state, DateTime date) {
     final club = data.clubById(state.clubId);
     if (club == null) {
@@ -112,6 +133,7 @@ class TrainingEngine {
     final intensity = state.trainingIntensity.clamp(0, 2);
     final intensityFactor = intensity == 0 ? 0.7 : (intensity == 2 ? 1.35 : 1.0);
     final fitnessDelta = intensity == 0 ? 4.0 : (intensity == 2 ? -3.0 : 1.0);
+    final clubMatches = state.clubState(state.clubId)?.matchesPlayed ?? 0;
 
     final squad = <Player>[];
     for (final entry in state.players.entries) {
@@ -122,8 +144,6 @@ class TrainingEngine {
     if (squad.isEmpty) {
       return const TrainingReport(attributesImproved: 0, overallImproved: 0, players: []);
     }
-    final sortedByOverall = [...squad]..sort((a, b) => b.overall.compareTo(a.overall));
-    final starterIds = sortedByOverall.take(11).map((player) => player.id).toSet();
 
     var attributesImproved = 0;
     var overallImproved = 0;
@@ -134,58 +154,70 @@ class TrainingEngine {
       if (ps == null) continue;
 
       ps.addFitness(fitnessDelta + (focusKey == 'recovery' ? 4.0 : 0.0));
-      if (ps.injuryWeeks > 0) continue; // травмированные игроки не тренируются
-
       final rng = Random(stableHash('training|${player.id}|${isoDate(date)}|${state.season}'));
-      final ageFactor = _ageFactor(player.age);
-      final gap = max(0, player.potential - player.overall);
-      final gapFactor = gap <= 0 ? 0.45 : 1 + min(gap, 12) * 0.04;
-      final focusFactor = _focusFactor(focusKey, player);
-      final timeFactor = (starterIds.contains(player.id) ? 1.15 : 0.85) * (ps.fitness < 50 ? 0.8 : 1.0);
-      final points = ageFactor * gapFactor * focusFactor * timeFactor * intensityFactor;
-      ps.trainingProgress += points;
-
       var changed = false;
-      var guard = 0;
-      while (ps.trainingProgress >= 10 && guard < 3) {
-        guard++;
-        ps.trainingProgress -= 10;
-        final improved = _improveAttribute(player, focusKey, rng);
-        if (!improved) {
-          ps.trainingProgress = min(ps.trainingProgress, 9.5);
-          break;
-        }
-        attributesImproved++;
-        ps.trainingAttributeGains += 1;
+
+      // Возрастной спад идёт независимо от травм и выбранного фокуса.
+      if (applyDecline(player: player, ps: ps, periodScale: 1.0, rng: rng)) {
         changed = true;
-        if (ps.trainingAttributeGains >= 3 && player.overall < player.potential) {
-          player.overall += 1;
-          ps.trainingAttributeGains -= 3;
-          overallImproved++;
-          ps.marketValueEur = estimateMarketValue(player.overall, player.potential, player.age);
-          player.marketValueEur = ps.marketValueEur;
-          ps.addMorale(1.5);
-          improvedNames.add(player.shortName);
-          state.addNews(
-            category: 'training',
-            title: 'Прогресс: ${player.shortName}',
-            body: '${player.shortName} повысил общий рейтинг до ${player.overall} благодаря тренировкам.',
-            date: date,
-          );
+      }
+
+      if (ps.injuryWeeks <= 0) {
+        final share = playingTimeShare(ps, clubMatches);
+        final averageRating = ps.ratingCount > 0 ? ps.ratingSum / ps.ratingCount : 6.5;
+        final ratingFactor = (1 + (averageRating - 6.5) * 0.10).clamp(0.8, 1.3).toDouble();
+        final apps = max(1, ps.appearances);
+        final contributionsPerMatch = (ps.goals + 0.6 * ps.assists) / apps;
+        final statsFactor = (1 + min(0.3, contributionsPerMatch * positionStatsWeight(player.positionGroup))).toDouble();
+        final timeFactor = (0.45 + share).clamp(0.45, 1.45).toDouble();
+
+        final ageFactor = ageGrowthFactor(player.age);
+        final gap = max(0, player.potential - player.overall);
+        final gapFactor = gap <= 0 ? 0.45 : 1 + min(gap, 12) * 0.04;
+        final focusFactor = _focusFactor(focusKey, player);
+        final points = 1.15 *
+            ageFactor *
+            gapFactor *
+            focusFactor *
+            timeFactor *
+            ratingFactor *
+            statsFactor *
+            intensityFactor;
+        ps.trainingProgress += points;
+
+        var guard = 0;
+        while (ps.trainingProgress >= 10 && guard < 3) {
+          guard++;
+          ps.trainingProgress -= 10;
+          final improved = improveAttribute(player, focusKey, rng);
+          if (!improved) {
+            ps.trainingProgress = min(ps.trainingProgress, 9.5);
+            break;
+          }
+          attributesImproved++;
+          ps.trainingAttributeGains += 1;
+          changed = true;
+          if (ps.trainingAttributeGains >= 3 && player.overall < player.potential) {
+            player.overall += 1;
+            ps.trainingAttributeGains -= 3;
+            overallImproved++;
+            ps.marketValueEur = estimateMarketValue(player.overall, player.potential, player.age);
+            player.marketValueEur = ps.marketValueEur;
+            ps.addMorale(1.5);
+            improvedNames.add(player.shortName);
+            state.addNews(
+              category: 'training',
+              title: 'Прогресс: ${player.shortName}',
+              body: '${player.shortName} повысил общий рейтинг до ${player.overall} благодаря тренировкам.',
+              date: date,
+            );
+          }
+        }
+        if (player.overall >= player.potential && ps.trainingAttributeGains > 2) {
+          ps.trainingAttributeGains = 2;
         }
       }
-      if (player.overall >= player.potential && ps.trainingAttributeGains > 2) {
-        ps.trainingAttributeGains = 2;
-      }
-      if (changed) {
-        state.playerDevelopment[player.id] = PlayerDevelopment(
-          age: player.age,
-          overall: player.overall,
-          potential: player.potential,
-          attributes: Map<String, int>.of(player.attributes),
-          goalkeeping: Map<String, int>.of(player.goalkeeping),
-        );
-      }
+      if (changed) savePlayerDevelopment(state, player);
     }
 
     return TrainingReport(
@@ -195,7 +227,18 @@ class TrainingEngine {
     );
   }
 
-  static double _ageFactor(int age) {
+  /// Сохраняет снимок прогресса игрока для загрузки поверх клона датасета.
+  static void savePlayerDevelopment(CareerState state, Player player) {
+    state.playerDevelopment[player.id] = PlayerDevelopment(
+      age: player.age,
+      overall: player.overall,
+      potential: player.potential,
+      attributes: Map<String, int>.of(player.attributes),
+      goalkeeping: Map<String, int>.of(player.goalkeeping),
+    );
+  }
+
+  static double ageGrowthFactor(int age) {
     if (age <= 19) return 1.5;
     if (age <= 22) return 1.3;
     if (age <= 25) return 1.05;
@@ -203,6 +246,67 @@ class TrainingEngine {
     if (age <= 30) return 0.55;
     if (age <= 32) return 0.35;
     return 0.15;
+  }
+
+  static double declineAgeFactor(int age) {
+    if (age < 30) return 0;
+    if (age <= 31) return 0.35;
+    if (age <= 33) return 0.65;
+    if (age <= 35) return 1.0;
+    return 1.3;
+  }
+
+  /// Постепенный возрастной спад: атрибуты теряются, каждые 3 потери снижают overall.
+  static bool applyDecline({
+    required Player player,
+    required PlayerState ps,
+    required double periodScale,
+    required Random rng,
+  }) {
+    final factor = declineAgeFactor(player.age);
+    if (factor <= 0) return false;
+    ps.declineProgress += factor * periodScale * 0.9;
+    var changed = false;
+    var guard = 0;
+    while (ps.declineProgress >= 10 && guard < 3) {
+      guard++;
+      ps.declineProgress -= 10;
+      final dropped = _dropAttribute(player, rng);
+      if (!dropped) {
+        ps.declineProgress = min(ps.declineProgress, 9.5);
+        break;
+      }
+      ps.declineAttributeLosses += 1;
+      changed = true;
+      if (ps.declineAttributeLosses >= 3 && player.overall > 40) {
+        player.overall -= 1;
+        ps.declineAttributeLosses -= 3;
+        ps.marketValueEur = estimateMarketValue(player.overall, player.potential, player.age);
+        player.marketValueEur = ps.marketValueEur;
+      }
+    }
+    return changed;
+  }
+
+  static bool _dropAttribute(Player player, Random rng) {
+    const physical = ['pace', 'acceleration', 'stamina', 'strength', 'agility', 'balance'];
+    if (player.isGoalkeeper) {
+      final pool = player.goalkeeping;
+      final candidates = pool.keys.where((key) => pool[key]! > 1).toList();
+      if (candidates.isEmpty) return false;
+      final key = candidates[rng.nextInt(candidates.length)];
+      pool[key] = pool[key]! - 1;
+      return true;
+    }
+    final attrs = player.attributes;
+    var candidates = physical.where((key) => attrs.containsKey(key) && attrs[key]! > 1).toList();
+    if (candidates.isEmpty) {
+      candidates = attrs.keys.where((key) => attrs[key]! > 1).toList();
+    }
+    if (candidates.isEmpty) return false;
+    final key = candidates[rng.nextInt(candidates.length)];
+    attrs[key] = attrs[key]! - 1;
+    return true;
   }
 
   static double _focusFactor(String focus, Player player) {
@@ -225,7 +329,7 @@ class TrainingEngine {
     }
   }
 
-  static bool _improveAttribute(Player player, String focusKey, Random rng) {
+  static bool improveAttribute(Player player, String focusKey, Random rng) {
     final isGoalkeeper = player.isGoalkeeper;
     final Map<String, int> pool;
     final List<String> preferred;

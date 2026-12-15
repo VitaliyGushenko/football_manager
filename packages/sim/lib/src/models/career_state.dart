@@ -76,6 +76,12 @@ class PlayerState {
     this.loanEndDate,
     this.trainingProgress = 0,
     this.trainingAttributeGains = 0,
+    this.minutesPlayed = 0,
+    this.ratingSum = 0,
+    this.ratingCount = 0,
+    this.redCards = 0,
+    this.declineProgress = 0,
+    this.declineAttributeLosses = 0,
   });
 
   String? clubId;
@@ -105,6 +111,19 @@ class PlayerState {
 
   /// Сколько приростов атрибутов накоплено с последнего повышения overall.
   int trainingAttributeGains;
+
+  /// Сезонная статистика: сыгранные минуты, сумма оценок и число матчей с оценкой, красные карточки.
+  int minutesPlayed;
+  double ratingSum;
+  int ratingCount;
+  int redCards;
+
+  /// Накопленный прогресс возрастного спада (0..10) и счётчик потерь атрибутов до снижения overall.
+  double declineProgress;
+  int declineAttributeLosses;
+
+  /// Средний оценочный рейтинг за сезон (0 — матчей не было).
+  double get averageRating => ratingCount > 0 ? ratingSum / ratingCount : 0.0;
 
   bool get isAvailable => injuryWeeks <= 0 && suspensionMatches <= 0;
 
@@ -146,6 +165,12 @@ class PlayerState {
         loanEndDate: json['loanEndDate'] as String?,
         trainingProgress: (json['trainingProgress'] as num?)?.toDouble() ?? 0,
         trainingAttributeGains: (json['trainingAttributeGains'] as num?)?.toInt() ?? 0,
+        minutesPlayed: (json['minutesPlayed'] as num?)?.toInt() ?? 0,
+        ratingSum: (json['ratingSum'] as num?)?.toDouble() ?? 0,
+        ratingCount: (json['ratingCount'] as num?)?.toInt() ?? 0,
+        redCards: (json['redCards'] as num?)?.toInt() ?? 0,
+        declineProgress: (json['declineProgress'] as num?)?.toDouble() ?? 0,
+        declineAttributeLosses: (json['declineAttributeLosses'] as num?)?.toInt() ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
@@ -172,6 +197,12 @@ class PlayerState {
         'loanEndDate': loanEndDate,
         'trainingProgress': trainingProgress,
         'trainingAttributeGains': trainingAttributeGains,
+        'minutesPlayed': minutesPlayed,
+        'ratingSum': ratingSum,
+        'ratingCount': ratingCount,
+        'redCards': redCards,
+        'declineProgress': declineProgress,
+        'declineAttributeLosses': declineAttributeLosses,
       };
 }
 
@@ -180,22 +211,28 @@ class ClubState {
     required this.transferBudgetEur,
     required this.wageBudgetEurPerWeek,
     required this.balanceEur,
+    this.matchesPlayed = 0,
   });
 
   int transferBudgetEur;
   int wageBudgetEurPerWeek;
   int balanceEur;
 
+  /// Число сыгранных матчей клуба в сезоне (для оценки игрового времени).
+  int matchesPlayed;
+
   factory ClubState.fromJson(Map<String, dynamic> json) => ClubState(
         transferBudgetEur: (json['transferBudgetEur'] as num?)?.toInt() ?? 0,
         wageBudgetEurPerWeek: (json['wageBudgetEurPerWeek'] as num?)?.toInt() ?? 0,
         balanceEur: (json['balanceEur'] as num?)?.toInt() ?? 0,
+        matchesPlayed: (json['matchesPlayed'] as num?)?.toInt() ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
         'transferBudgetEur': transferBudgetEur,
         'wageBudgetEurPerWeek': wageBudgetEurPerWeek,
         'balanceEur': balanceEur,
+        'matchesPlayed': matchesPlayed,
       };
 }
 
@@ -362,7 +399,7 @@ class CareerState {
         playerDevelopment = playerDevelopment ?? <String, PlayerDevelopment>{},
         ledger = ledger ?? <FinanceEntry>[];
 
-  static const int schemaVersion = 5;
+  static const int schemaVersion = 6;
 
   String coachName;
   String coachNationality;

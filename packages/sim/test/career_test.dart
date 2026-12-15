@@ -198,6 +198,7 @@ void main() {
   });
 
   test('полный сезон доигрывается, таблицы согласованы и результативность реалистична', () {
+    final initialOverall = {for (final player in data.allPlayers) player.id: player.overall};
     final state = newCareer();
     final sw = Stopwatch()..start();
     final result = CareerEngine.advanceToEndOfSeason(data, state);
@@ -217,6 +218,30 @@ void main() {
     }
     final goalsPerMatch = totalGoals / state.results.length;
     expect(goalsPerMatch, inInclusiveRange(2.0, 3.6), reason: 'голов за матч: $goalsPerMatch');
+
+    // Статистика игроков всех клубов: голы сходятся с протоколами, игровое время учтено.
+    var playerGoals = 0;
+    for (final entry in state.players.entries) {
+      final ps = entry.value;
+      playerGoals += ps.goals;
+      if (ps.clubId != null && ps.appearances > 0) {
+        expect(ps.minutesPlayed, inInclusiveRange(1, 90 * ps.appearances), reason: entry.key);
+        expect(ps.ratingCount, ps.appearances, reason: entry.key);
+        expect(ps.averageRating, inInclusiveRange(4.5, 9.9), reason: entry.key);
+      }
+    }
+    expect(playerGoals, totalGoals, reason: 'Голы игроков должны совпадать с голами в матчах');
+
+    final aiWithMinutes = data.allPlayers
+        .where((p) => p.clubId != null && p.clubId != arsenalId && state.players[p.id]!.minutesPlayed > 0)
+        .length;
+    expect(aiWithMinutes, greaterThan(100), reason: 'Минуты должны учитываться у игроков всех клубов');
+    final aiChanged = data.allPlayers
+        .where((p) => p.clubId != null && p.clubId != arsenalId && p.overall != initialOverall[p.id])
+        .length;
+    expect(aiChanged, greaterThan(0), reason: 'Игроки клубов ИИ должны развиваться по ходу сезона');
+    final arsenalMatches = data.fixturesOfClub(arsenalId).where((f) => state.results.containsKey(f.id)).length;
+    expect(state.clubState(arsenalId)!.matchesPlayed, arsenalMatches);
 
     for (final league in data.leagues) {
       final fixtures = data.fixturesOfLeague(league.id);

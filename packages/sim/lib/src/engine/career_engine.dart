@@ -9,7 +9,8 @@ import '../transfer/transfer_engine.dart';
 import 'board_engine.dart';
 import 'cup_engine.dart';
 import 'league_table.dart';
-import 'training_engine.dart';
+import 'player_stats_engine.dart';
+import 'progression_engine.dart';
 
 class DaySummary {
   const DaySummary({
@@ -121,6 +122,7 @@ class CareerEngine {
         detailed: isUserMatch,
       );
       state.results[fixture.id] = recordResult(data, state, fixture, report.homeScore, report.awayScore);
+      PlayerStatsEngine.applyMatch(data, state, report);
       played++;
       if (isUserMatch) {
         userMatch = report;
@@ -158,9 +160,11 @@ class CareerEngine {
     required Set<String> injuredBefore,
     required Set<String> suspendedBefore,
   }) {
-    // Ежемесячные доходы и зарплаты пользовательского клуба.
+    // Ежемесячные доходы и зарплаты пользовательского клуба, а также
+    // ежемесячная оценка развития игроков всех остальных лиг.
     if (date.day == 1) {
       _applyMonthlyFinances(data, state, date);
+      ProgressionEngine.monthly(data, state, date);
     }
 
     if (userMatch != null) {
@@ -200,9 +204,10 @@ class CareerEngine {
     // Кубки: после завершения раунда достраиваем следующий.
     CupEngine.ensureNextRounds(data, state);
 
-    // По понедельникам: тренировки и еженедельный обзор совета директоров.
+    // По понедельникам: тренировки клуба пользователя, недельная оценка
+    // остальных клубов его лиги и еженедельный обзор совета директоров.
     if (date.weekday == DateTime.monday) {
-      TrainingEngine.weeklyUpdate(data, state, date);
+      ProgressionEngine.weekly(data, state, date);
       BoardEngine.weeklyReview(data, state, date);
     }
   }
@@ -272,6 +277,7 @@ class CareerEngine {
         if (state.results.containsKey(other.id)) continue;
         final report = MatchEngine.simulate(data: data, state: state, fixture: other, detailed: false);
         state.results[other.id] = recordResult(data, state, other, report.homeScore, report.awayScore);
+        PlayerStatsEngine.applyMatch(data, state, report);
         played++;
       }
       state.date = nextDate;
@@ -307,6 +313,7 @@ class CareerEngine {
     final availableBefore = userPlayers.entries.where((e) => e.value.isAvailable).map((e) => e.key).toSet();
 
     state.results[fixture.id] = recordResult(data, state, fixture, report.homeScore, report.awayScore);
+    PlayerStatsEngine.applyMatch(data, state, report);
     _applyUserMatchEffects(data, state, report, news, date, availableBefore);
 
     // Если у клуба в этот же день есть ещё один матч, завершение дня выполним после него.
@@ -389,8 +396,8 @@ class CareerEngine {
     for (final id in userLineup) {
       final ps = state.players[id];
       if (ps == null) continue;
-      ps.appearances += 1;
-      ps.starts += 1;
+      // Статистика (матчи, старты, минуты, голы, ассисты, рейтинг) уже учтена
+      // в PlayerStatsEngine.applyMatch; здесь — физика, мораль и форма.
       ps.addFitness(-(8 + rng.nextInt(8)).toDouble());
       final rating = report.ratings[id] ?? 6.3;
       ps.addMorale(resultBonus + (rating - 6.5) * 1.5);
@@ -405,14 +412,12 @@ class CareerEngine {
         switch (event.type) {
           case MatchEventType.goal:
             if (ps != null) {
-              ps.goals += 1;
               ps.addMorale(2);
               ps.addForm(0.08);
             }
             break;
           case MatchEventType.yellowCard:
             if (ps != null) {
-              ps.yellowCards += 1;
               if (ps.yellowCards >= 5) {
                 ps.yellowCards = 0;
                 ps.suspensionMatches += 1;
@@ -455,7 +460,6 @@ class CareerEngine {
             if (inId != null) {
               final inPs = state.players[inId];
               if (inPs != null) {
-                inPs.appearances += 1;
                 inPs.addFitness(-(3 + rng.nextInt(4)).toDouble());
                 inPs.addMorale(0.5);
                 inPs.addForm(0.02);
@@ -470,7 +474,6 @@ class CareerEngine {
       if (assistId != null) {
         final assistPs = state.players[assistId];
         if (assistPs != null) {
-          assistPs.assists += 1;
           assistPs.addMorale(1);
           assistPs.addForm(0.04);
         }

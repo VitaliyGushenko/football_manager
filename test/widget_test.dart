@@ -178,6 +178,9 @@ void main() {
     expect(find.text('Rodri'), findsWidgets);
     expect(find.text('E. Haaland'), findsWidgets);
     expect(find.textContaining('Тренер:'), findsOneWidget);
+    // В карточке игрока есть игровое время и средний оценочный рейтинг.
+    expect(find.textContaining('Минуты'), findsWidgets);
+    expect(find.textContaining('Ср. рейтинг'), findsWidgets);
     expect(tester.takeException(), isNull);
 
     // Разговор с игроком и продление контракта.

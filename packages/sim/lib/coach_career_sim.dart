@@ -5,6 +5,8 @@ export 'src/engine/board_engine.dart';
 export 'src/engine/career_engine.dart';
 export 'src/engine/cup_engine.dart';
 export 'src/engine/league_table.dart';
+export 'src/engine/player_stats_engine.dart';
+export 'src/engine/progression_engine.dart';
 export 'src/engine/season_engine.dart';
 export 'src/engine/training_engine.dart';
 export 'src/engine/value_estimator.dart';

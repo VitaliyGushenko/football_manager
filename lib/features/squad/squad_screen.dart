@@ -541,9 +541,18 @@ class _SquadScreenState extends State<SquadScreen> {
                 MetricPill(label: 'Номер', value: '${squadNumber ?? '—'}'),
                 MetricPill(label: 'Матчи', value: '${ps?.appearances ?? 0}'),
                 MetricPill(label: 'В основе', value: '${ps?.starts ?? 0}'),
+                MetricPill(label: 'Минуты', value: '${ps?.minutesPlayed ?? 0}'),
+                MetricPill(
+                  label: 'Ср. рейтинг',
+                  value: (ps?.ratingCount ?? 0) > 0 ? ps!.averageRating.toStringAsFixed(2) : '—',
+                  valueColor: (ps?.ratingCount ?? 0) > 0
+                      ? ratingColor((ps!.averageRating * 10).round())
+                      : AppColors.textMuted,
+                ),
                 MetricPill(label: 'Голы', value: '${ps?.goals ?? 0}'),
                 MetricPill(label: 'Ассисты', value: '${ps?.assists ?? 0}'),
                 MetricPill(label: 'ЖК', value: '${ps?.yellowCards ?? 0}'),
+                MetricPill(label: 'КК', value: '${ps?.redCards ?? 0}'),
                 if ((ps?.injuryWeeks ?? 0) > 0)
                   MetricPill(
                     label: 'Травма',
