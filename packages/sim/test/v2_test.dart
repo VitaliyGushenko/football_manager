@@ -306,23 +306,42 @@ void main() {
     expect(failTable.last.clubId, cityId);
 
     final verdict = SeasonEngine.startNextSeason(failData, failState);
-    expect(verdict.success, isFalse);
+    expect(verdict.success, isTrue);
     expect(verdict.dismissed, isTrue);
-    expect(verdict.newSeason, isNull);
+    expect(verdict.newSeason, '2026/27');
     expect(verdict.userFinalPosition, 20);
     expect(verdict.objectiveMet, isFalse);
     expect(verdict.message, contains('не выполнена'));
-    expect(failState.careerOver, isTrue);
-    expect(failState.careerOverReason, isNotEmpty);
-    expect(failState.season, '2025/26');
-    expect(failState.inbox.first.category, 'board');
-    expect(failState.inbox.first.title, contains('итоги сезона'));
+    expect(verdict.message, contains('Manchester City'));
+    expect(failState.careerOver, isFalse, reason: 'После увольнения карьера продолжается через предложения клубов');
+    expect(failState.careerOverReason, contains('не выполнена'));
+    expect(failState.season, '2026/27');
+    expect(isoDate(failState.date), '2026-07-01');
+    expect(failState.clubId, isEmpty);
+    expect(failState.jobOffers, isNotEmpty);
+    expect(failState.jobOffers.length, lessThanOrEqualTo(3));
+    expect(verdict.jobOffers, failState.jobOffers);
+    expect(failState.jobOffers.every((offer) => offer.clubId != cityId), isTrue);
+    expect(failState.jobOffers.every((offer) => failData.clubById(offer.clubId) != null), isTrue);
+    expect(failState.inbox.any((n) => n.category == 'board' && n.title.contains('итоги сезона')), isTrue);
 
-    // Повторный вызов не запускает новый сезон.
-    final second = SeasonEngine.startNextSeason(failData, failState);
-    expect(second.success, isFalse);
-    expect(second.dismissed, isTrue);
-    expect(failState.season, '2025/26');
+    // Принимаем одно из предложений — карьера продолжается в новом клубе.
+    final acceptedOffer = failState.jobOffers.first;
+    final newClub = failData.clubById(acceptedOffer.clubId)!;
+    expect(JobOfferEngine.acceptOffer(failData, failState, acceptedOffer.id), isTrue);
+    expect(failState.clubId, newClub.id);
+    expect(failState.careerOver, isFalse);
+    expect(failState.careerOverReason, isEmpty);
+    expect(failState.jobOffers, isEmpty);
+    expect(failState.objectiveText, isNotEmpty);
+    expect(failState.boardConfidence, 60);
+    expect(failState.ledger, hasLength(1));
+    expect(failState.ledger.first.category, 'budget');
+    expect(failState.results, isEmpty);
+    expect(failState.inbox.first.category, 'club');
+    expect(failState.inbox.first.title, contains(newClub.name));
+    expect(CareerEngine.nextUserFixture(failData, failState), isNotNull);
+    CareerEngine.advanceOneDay(failData, failState);
 
     // Успех: Бернли выигрывает все матчи чемпионата и выполняет цель.
     final okData = baseData.cloneForCareer();
@@ -372,6 +391,12 @@ void main() {
       isTrue,
     );
     expect(okState.inbox.any((n) => n.category == 'board' && n.title.contains('цель на сезон 2026/27')), isTrue);
+    // Предложения от других клубов после успешного сезона и рост репутации тренера.
+    expect(okState.coachReputation, greaterThan(50));
+    expect(transition.jobOffers, okState.jobOffers);
+    expect(okState.jobOffers.length, lessThanOrEqualTo(3));
+    expect(okState.jobOffers.every((offer) => offer.clubId != 'club:eng_burnley'), isTrue);
+    expect(okState.jobOffers.every((offer) => okData.clubById(offer.clubId) != null), isTrue);
   });
 
   test('кубки: стартовая сетка, пенальти, доигрывание сезона и чемпионы', () {
@@ -495,6 +520,7 @@ void main() {
     expect(CupEngine.winnerOf(finalFixture, prizeResult), arsenalId);
     expect(prizeState.clubState(arsenalId)!.balanceEur, balanceBefore + 2500000);
     expect(prizeState.boardConfidence, confidenceBefore + 6);
+    expect(prizeState.coachReputation, 54);
     expect(
       prizeState.ledger.any((e) => e.category == 'prize' && e.description.contains('Кубок Англии') && e.amountEur == 2500000),
       isTrue,

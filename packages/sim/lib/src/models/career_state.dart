@@ -6,6 +6,7 @@ import 'cup_competition.dart';
 import 'fixture.dart';
 import 'formations.dart';
 import 'game_data.dart';
+import 'job_offer.dart';
 import 'player.dart';
 
 String isoDate(DateTime date) {
@@ -392,8 +393,11 @@ class CareerState {
     this.careerOver = false,
     this.careerOverReason = '',
     this.careerSeed = 0,
+    this.coachReputation = 50,
+    List<JobOffer>? jobOffers,
     List<Player>? newPlayers,
   })  : lineup = lineup ?? <String>[],
+        jobOffers = jobOffers ?? <JobOffer>[],
         newPlayers = newPlayers ?? <Player>[],
         bench = bench ?? <String>[],
         transferListed = transferListed ?? <String>[],
@@ -405,7 +409,7 @@ class CareerState {
         playerDevelopment = playerDevelopment ?? <String, PlayerDevelopment>{},
         ledger = ledger ?? <FinanceEntry>[];
 
-  static const int schemaVersion = 8;
+  static const int schemaVersion = 9;
 
   /// Индивидуальный сид карьеры: от него зависят исходы матчей, жеребьёвки,
   /// трансферы и развитие игроков. Разные карьеры дают разные результаты.
@@ -466,6 +470,12 @@ class CareerState {
 
   /// Выпускники академий, появившиеся по ходу карьеры (нет в базовом датасете).
   final List<Player> newPlayers;
+
+  /// Репутация тренера (0–100): влияет на предложения от клубов.
+  int coachReputation;
+
+  /// Актуальные предложения возглавить другие клубы.
+  final List<JobOffer> jobOffers;
 
   /// Создаёт новую карьеру на 1 июля 2025 года.
   factory CareerState.create({
@@ -801,6 +811,11 @@ class CareerState {
       careerOver: json['careerOver'] == true,
       careerOverReason: json['careerOverReason'] as String? ?? '',
       careerSeed: (json['careerSeed'] as num?)?.toInt() ?? 0,
+      coachReputation: ((json['coachReputation'] as num?)?.toInt() ?? 50).clamp(20, 95),
+      jobOffers: [
+        for (final item in (json['jobOffers'] as List?) ?? const [])
+          if (item is Map) JobOffer.fromJson(item.cast<String, dynamic>()),
+      ],
       newPlayers: [
         for (final item in (json['newPlayers'] as List?) ?? const [])
           if (item is Map) Player.fromJson(item.cast<String, dynamic>()),
@@ -860,6 +875,8 @@ class CareerState {
         'careerOver': careerOver,
         'careerOverReason': careerOverReason,
         'careerSeed': careerSeed,
+        'coachReputation': coachReputation,
+        'jobOffers': jobOffers.map((offer) => offer.toJson()).toList(growable: false),
         'newPlayers': newPlayers.map((player) => player.toJson()).toList(growable: false),
       };
 }

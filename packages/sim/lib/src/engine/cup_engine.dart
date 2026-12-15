@@ -91,6 +91,7 @@ class CupEngine {
           date: parseIsoDate(fixture.date),
         );
         BoardEngine.adjustConfidence(state, 6);
+        state.coachReputation = (state.coachReputation + 4).clamp(20, 95);
       }
     } else if (userInvolved) {
       final userName = data.clubById(state.clubId)?.name ?? state.clubId;

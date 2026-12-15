@@ -126,6 +126,8 @@ class BoardScreen extends StatelessWidget {
                                   Expanded(child: MetricPill(label: 'Матчей сыграно', value: '$played')),
                                   const SizedBox(width: 6),
                                   Expanded(child: MetricPill(label: 'Цель', value: 'Топ-${career.objectiveTarget}')),
+                                  const SizedBox(width: 6),
+                                  Expanded(child: MetricPill(label: 'Репутация', value: '${career.coachReputation}')),
                                 ],
                               ),
                               const SizedBox(height: 10),

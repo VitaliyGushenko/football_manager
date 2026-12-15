@@ -138,7 +138,9 @@ class SaveRepository {
     } catch (_) {
       savedAt = DateTime.now();
     }
-    final clubName = data?.clubById(state.clubId)?.name ?? state.clubId;
+    final clubName = state.clubId.isEmpty
+        ? 'Без клуба'
+        : (data?.clubById(state.clubId)?.name ?? state.clubId);
     return SaveSlotInfo(
       slot: slot,
       clubName: clubName,

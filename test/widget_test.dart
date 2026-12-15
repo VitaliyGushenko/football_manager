@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:footballmanager/app/app.dart';
+import 'package:footballmanager/app/theme.dart';
+import 'package:footballmanager/features/hub/hub_screen.dart';
 import 'package:footballmanager/services/data/dataset_loader.dart';
 import 'package:footballmanager/services/save/save_repository.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
@@ -373,6 +375,153 @@ void main() {
     await tester.tap(find.byTooltip('Закрыть'));
     await tester.pumpAndSettle();
     expect(find.text('Проверить обновления'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('предложения клубов в хабе: отклонение и переход в новый клуб', (tester) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final base = _loadDatasetFromFiles();
+    final data = base.cloneForCareer();
+    final state = CareerState.create(
+      data: data,
+      clubId: 'club:eng_arsenal',
+      coachName: 'Тестовый тренер',
+      coachNationality: 'Россия',
+      coachAge: 40,
+      careerSeed: 11,
+    );
+    state.jobOffers.addAll(JobOfferEngine.generateOffers(data, state, afterDismissal: false));
+    expect(state.jobOffers.length, greaterThanOrEqualTo(2));
+    final tempDir = Directory.systemTemp.createTempSync('coach_career_offers_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+    final repository = SaveRepository(directoryOverride: tempDir, data: base);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: HubScreen(data: data, baseData: base, initialCareer: state, repository: repository),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('ПРЕДЛОЖЕНИЯ КЛУБОВ'), findsOneWidget);
+    expect(find.byTooltip('Отклонить'), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    // Отклоняем первое предложение — остаётся на месте.
+    final offersBefore = state.jobOffers.length;
+    await tester.tap(find.byTooltip('Отклонить').first);
+    await tester.pumpAndSettle();
+    expect(state.jobOffers.length, offersBefore - 1);
+    expect(state.clubId, 'club:eng_arsenal');
+    expect(tester.takeException(), isNull);
+
+    // Принимаем оставшееся предложение (через подтверждение) — переходим в новый клуб.
+    final offer = state.jobOffers.first;
+    final newClub = data.clubById(offer.clubId)!;
+    final acceptButton = find.byWidgetPredicate(
+      (w) => w is Tooltip && (w.message ?? '').startsWith('Возглавить '),
+    );
+    expect(acceptButton, findsWidgets);
+    await tester.tap(acceptButton.first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Возглавить ${newClub.name}?'), findsOneWidget);
+    await tester.tap(find.text('Продолжить'));
+    await tester.pumpAndSettle();
+    expect(state.clubId, newClub.id);
+    expect(state.jobOffers, isEmpty);
+    expect(state.boardConfidence, 60);
+    expect(find.text('До матча'), findsOneWidget);
+    expect(find.text(newClub.name), findsWidgets);
+    expect(find.textContaining('ТУРНИРНАЯ ТАБЛИЦА'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('после увольнения: выбор нового клуба или завершение карьеры', (tester) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final base = _loadDatasetFromFiles();
+    final data = base.cloneForCareer();
+    final state = CareerState.create(
+      data: data,
+      clubId: 'club:eng_arsenal',
+      coachName: 'Тестовый тренер',
+      coachNationality: 'Россия',
+      coachAge: 40,
+      careerSeed: 12,
+    );
+    state.clubId = '';
+    state.careerOverReason = 'Цель сезона не выполнена: итоговое 12-е место.';
+    state.boardConfidence = 0;
+    state.objectiveText = '';
+    state.ledger.clear();
+    state.jobOffers.addAll(JobOfferEngine.generateOffers(data, state, afterDismissal: true, fromClubId: 'club:eng_arsenal'));
+    expect(state.jobOffers, isNotEmpty);
+    final offer = state.jobOffers.first;
+    final newClub = data.clubById(offer.clubId)!;
+    final tempDir = Directory.systemTemp.createTempSync('coach_career_unemployed_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+    final repository = SaveRepository(directoryOverride: tempDir, data: base);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: HubScreen(data: data, baseData: base, initialCareer: state, repository: repository),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Вы уволены'), findsOneWidget);
+    expect(find.textContaining('ПРЕДЛОЖЕНИЯ КЛУБОВ'), findsOneWidget);
+    expect(find.text('Завершить карьеру'), findsOneWidget);
+    expect(find.text('Возглавить'), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Возглавить').first);
+    await tester.pumpAndSettle();
+    expect(state.clubId, newClub.id);
+    expect(find.text('Вы уволены'), findsNothing);
+    expect(find.text('До матча'), findsOneWidget);
+    expect(find.text(newClub.name), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    // Отдельная карьера: увольнение и отказ от всех предложений завершают карьеру.
+    final data2 = base.cloneForCareer();
+    final state2 = CareerState.create(
+      data: data2,
+      clubId: 'club:eng_arsenal',
+      coachName: 'Тестовый тренер',
+      coachNationality: 'Россия',
+      coachAge: 40,
+      careerSeed: 13,
+    );
+    state2.clubId = '';
+    state2.careerOverReason = 'Совет директоров расторг контракт.';
+    state2.jobOffers.addAll(JobOfferEngine.generateOffers(data2, state2, afterDismissal: true, fromClubId: 'club:eng_arsenal'));
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: HubScreen(
+        key: const ValueKey('unemployed2'),
+        data: data2,
+        baseData: base,
+        initialCareer: state2,
+        repository: repository,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Завершить карьеру'));
+    await tester.pumpAndSettle();
+    expect(find.text('Завершить карьеру?'), findsOneWidget);
+    await tester.tap(find.text('Продолжить'));
+    await tester.pumpAndSettle();
+    expect(state2.careerOver, isTrue);
+    expect(find.text('Карьера завершена'), findsOneWidget);
+    expect(find.text('В главное меню'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

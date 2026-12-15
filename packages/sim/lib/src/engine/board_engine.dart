@@ -137,10 +137,8 @@ class BoardEngine {
           'но кредит доверия сохранён.';
     }
 
-    if (dismissed) {
-      state.careerOver = true;
-      state.careerOverReason = verdict;
-    }
+    // Само увольнение обрабатывает SeasonEngine: тренер покидает клуб,
+    // но карьера может продолжиться в другом клубе по предложениям.
     return BoardSeasonEvaluation(
       objectiveMet: objectiveMet,
       confidenceDelta: delta,

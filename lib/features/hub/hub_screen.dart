@@ -338,19 +338,20 @@ class _HubScreenState extends State<HubScreen> {
             'Вы уволены',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.danger),
           ),
-          content: Text(
-            result.message,
-            style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.35),
+          content: SingleChildScrollView(
+            child: Text(
+              result.message,
+              style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.35),
+            ),
           ),
           actions: [
             FilledButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('В главное меню'),
+              child: const Text('К предложениям'),
             ),
           ],
         ),
       );
-      if (mounted) Navigator.of(context).maybePop();
       return;
     }
     if (!result.success) {
@@ -378,6 +379,266 @@ class _HubScreenState extends State<HubScreen> {
     );
   }
 
+  Future<void> _acceptOffer(JobOffer offer, {required bool confirm}) async {
+    final club = widget.data.clubById(offer.clubId);
+    if (club == null) return;
+    final league = widget.data.leagueById(club.leagueId);
+    if (confirm) {
+      final current = _controller.club;
+      final currentName = current?.name ?? 'текущий клуб';
+      final ok = await _confirm(
+        'Возглавить ${club.name}?',
+        'Вы покинете $currentName и возглавите ${club.name} (${league?.name ?? ''}). '
+        'Состав, тактика, трансферный список и задачи совета будут сброшены под новый клуб.',
+      );
+      if (!ok || !mounted) return;
+    }
+    final success = await _controller.acceptJobOffer(offer.id);
+    if (!mounted) return;
+    if (!success) {
+      _showError();
+      return;
+    }
+    _snack('Вы возглавили ${club.name}');
+  }
+
+  Future<void> _declineOffer(JobOffer offer) async {
+    await _controller.declineJobOffer(offer.id);
+    if (!mounted) return;
+    final club = widget.data.clubById(offer.clubId);
+    _snack('Предложение от ${club?.name ?? 'клуба'} отклонено');
+  }
+
+  Future<void> _endCareer() async {
+    final ok = await _confirm(
+      'Завершить карьеру?',
+      'Вы откажетесь от всех предложений клубов, и текущая карьера тренера будет завершена.',
+    );
+    if (!ok || !mounted) return;
+    await _controller.endCareer();
+  }
+
+  Widget _buildCareerOverScreen(BuildContext context, CareerState state) {
+    final reason = state.careerOverReason.isNotEmpty
+        ? state.careerOverReason
+        : 'Карьера тренера завершена.';
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Panel(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(Icons.sports_soccer, size: 40, color: AppColors.textMuted),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Карьера завершена',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: AppColors.danger),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    reason,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.35),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${state.coachName} · репутация тренера ${state.coachReputation}%',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 10.5, color: AppColors.textDim),
+                  ),
+                  const SizedBox(height: 14),
+                  Align(
+                    alignment: Alignment.center,
+                    child: FilledButton.icon(
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      icon: const Icon(Icons.logout_rounded, size: 17),
+                      label: const Text('В главное меню'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUnemployedScreen(BuildContext context, CareerState state) {
+    final reason = state.careerOverReason;
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppColors.danger.withValues(alpha: 0.13),
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(color: AppColors.danger.withValues(alpha: 0.4)),
+                    ),
+                    child: const Icon(Icons.gavel_rounded, size: 20, color: AppColors.danger),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('Вы уволены', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, height: 1.05)),
+                        Text(
+                          '${state.coachName} · репутация тренера ${state.coachReputation}% · ${state.season}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  OutlinedButton.icon(
+                    onPressed: _controller.busy ? null : _endCareer,
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      minimumSize: const Size(0, 36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: const Icon(Icons.logout_rounded, size: 15),
+                    label: const Text('Завершить карьеру', style: TextStyle(fontSize: 11.5)),
+                  ),
+                ],
+              ),
+              if (reason.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: AppColors.danger.withValues(alpha: 0.09),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.danger.withValues(alpha: 0.35)),
+                  ),
+                  child: Text(
+                    reason,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: AppColors.textMuted, height: 1.3),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Expanded(
+                child: Panel(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SectionTitle('Предложения клубов', icon: Icons.work_outline_rounded),
+                      const SizedBox(height: 6),
+                      Expanded(
+                        child: state.jobOffers.isEmpty
+                            ? const Center(
+                                child: Text(
+                                  'Предложений пока нет. Завершите карьеру, чтобы вернуться в меню.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                                ),
+                              )
+                            : ListView.separated(
+                                padding: EdgeInsets.zero,
+                                itemCount: state.jobOffers.length,
+                                separatorBuilder: (_, index) => const SizedBox(height: 6),
+                                itemBuilder: (context, index) {
+                                  final offer = state.jobOffers[index];
+                                  final club = widget.data.clubById(offer.clubId);
+                                  if (club == null) return const SizedBox.shrink();
+                                  final league = widget.data.leagueById(club.leagueId);
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surfaceHigh,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: AppColors.border),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        ClubBadge(
+                                          asset: club.badgeAsset,
+                                          name: club.name,
+                                          primary: colorFromHex(club.colors.primary),
+                                          secondary: colorFromHex(club.colors.secondary),
+                                          size: 38,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                club.name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
+                                              ),
+                                              Text(
+                                                '${league?.name ?? ''} · репутация клуба ${club.reputation}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                offer.message,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(fontSize: 10.5, color: AppColors.textDim, height: 1.25),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        SizedBox(
+                                          height: 34,
+                                          child: FilledButton.icon(
+                                            onPressed: _controller.busy ? null : () => _acceptOffer(offer, confirm: false),
+                                            style: FilledButton.styleFrom(
+                                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                                              minimumSize: const Size(0, 34),
+                                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                            ),
+                                            icon: const Icon(Icons.check_rounded, size: 15),
+                                            label: const Text('Возглавить', style: TextStyle(fontSize: 11.5)),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _openInbox() async {
     _controller.markAllNewsRead();
     await showDialog<void>(
@@ -394,6 +655,12 @@ class _HubScreenState extends State<HubScreen> {
         final state = _controller.state;
         final club = _controller.club;
         if (club == null) {
+          if (state.careerOver) {
+            return _buildCareerOverScreen(context, state);
+          }
+          if (state.clubId.isEmpty || state.jobOffers.isNotEmpty) {
+            return _buildUnemployedScreen(context, state);
+          }
           return const Scaffold(
             body: Center(child: Text('Клуб не найден')),
           );
@@ -646,6 +913,10 @@ class _HubScreenState extends State<HubScreen> {
               ),
             const SizedBox(height: 8),
             _buildBoardMiniCard(state),
+            if (state.jobOffers.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _buildJobOffersCard(state),
+            ],
             const SizedBox(height: 8),
             Wrap(
               spacing: 7,
@@ -818,6 +1089,118 @@ class _HubScreenState extends State<HubScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildJobOffersCard(CareerState state) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.info.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.info.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.work_outline_rounded, size: 13, color: AppColors.info),
+              const SizedBox(width: 5),
+              const Expanded(
+                child: Text(
+                  'ПРЕДЛОЖЕНИЯ КЛУБОВ',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: AppColors.info),
+                ),
+              ),
+              Text(
+                '${state.jobOffers.length}',
+                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.info),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          for (final offer in state.jobOffers) _buildCompactOfferRow(offer),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCompactOfferRow(JobOffer offer) {
+    final club = widget.data.clubById(offer.clubId);
+    if (club == null) return const SizedBox.shrink();
+    final league = widget.data.leagueById(club.leagueId);
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: Row(
+        children: [
+          ClubBadge(
+            asset: club.badgeAsset,
+            name: club.name,
+            primary: colorFromHex(club.colors.primary),
+            secondary: colorFromHex(club.colors.secondary),
+            size: 20,
+          ),
+          const SizedBox(width: 5),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  club.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  league?.shortName ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 8.5, color: AppColors.textMuted),
+                ),
+              ],
+            ),
+          ),
+          Tooltip(
+            message: 'Возглавить ${club.name}',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(7),
+              onTap: _controller.busy ? null : () => _acceptOffer(offer, confirm: true),
+              child: Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: AppColors.info.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(color: AppColors.info.withValues(alpha: 0.5)),
+                ),
+                child: const Icon(Icons.check_rounded, size: 15, color: AppColors.info),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Tooltip(
+            message: 'Отклонить',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(7),
+              onTap: _controller.busy ? null : () => _declineOffer(offer),
+              child: Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceHigher,
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: const Icon(Icons.close_rounded, size: 14, color: AppColors.textMuted),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

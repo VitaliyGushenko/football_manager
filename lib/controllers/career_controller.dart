@@ -160,6 +160,49 @@ class CareerController extends ChangeNotifier {
     }
   }
 
+  /// Принимает предложение клуба и продолжает карьеру на новом месте.
+  Future<bool> acceptJobOffer(String offerId) async {
+    if (_busy) return false;
+    _setBusy(true);
+    try {
+      final ok = JobOfferEngine.acceptOffer(data, _state, offerId);
+      if (!ok) {
+        _error = 'Предложение больше не действительно.';
+        return false;
+      }
+      _lastMatchReport = null;
+      _error = null;
+      await _autosave();
+      return true;
+    } catch (error) {
+      _error = 'Не удалось принять предложение: $error';
+      return false;
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  /// Отклоняет предложение клуба (остаёмся на текущем месте).
+  Future<void> declineJobOffer(String offerId) async {
+    final before = _state.jobOffers.length;
+    _state.jobOffers.removeWhere((offer) => offer.id == offerId);
+    if (_state.jobOffers.length == before) return;
+    await _autosave();
+    notifyListeners();
+  }
+
+  /// Завершает карьеру (например, после увольнения, если тренер не принял
+  /// ни одно предложение).
+  Future<void> endCareer() async {
+    _state.careerOver = true;
+    if (_state.careerOverReason.isEmpty) {
+      _state.careerOverReason = 'Вы решили завершить карьеру.';
+    }
+    _state.jobOffers.clear();
+    await _autosave();
+    notifyListeners();
+  }
+
   Future<bool> saveToSlot(int slot) async {
     try {
       await repository.save(slot, _state);

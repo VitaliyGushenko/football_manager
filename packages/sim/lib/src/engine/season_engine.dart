@@ -5,11 +5,13 @@ import '../models/career_state.dart';
 import '../models/fixture.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
+import '../models/job_offer.dart';
 import '../models/league.dart';
 import '../models/player.dart';
 import '../transfer/transfer_engine.dart';
 import 'board_engine.dart';
 import 'career_engine.dart';
+import 'job_offer_engine.dart';
 import 'league_table.dart';
 import 'value_estimator.dart';
 import 'youth_engine.dart';
@@ -25,6 +27,7 @@ class SeasonTransitionResult {
     this.dismissed = false,
     this.objectiveMet,
     this.boardVerdict,
+    this.jobOffers = const [],
   });
 
   final bool success;
@@ -38,6 +41,9 @@ class SeasonTransitionResult {
   final bool dismissed;
   final bool? objectiveMet;
   final String? boardVerdict;
+
+  /// Предложения возглавить другие клубы (после сезона или после увольнения).
+  final List<JobOffer> jobOffers;
 }
 
 /// Переход между сезонами: повышение/понижение, призовые, возврат аренд,
@@ -80,6 +86,8 @@ class SeasonEngine {
     final newSeason = '$endYear/${((endYear + 1) % 100).toString().padLeft(2, '0')}';
     final newDate = DateTime(endYear, 7, 1);
     String clubName(String id) => data.clubById(id)?.name ?? id;
+    final previousClubId = state.clubId;
+    final previousClubName = clubName(previousClubId);
 
     // 1. Итоговые таблицы до изменения составов лиг.
     final tables = <String, List<TableRow>>{};
@@ -108,17 +116,8 @@ class SeasonEngine {
         body: boardEvaluation.verdict,
         date: newDate,
       );
-      if (boardEvaluation.dismissed) {
-        return SeasonTransitionResult(
-          success: false,
-          dismissed: true,
-          message: boardEvaluation.verdict,
-          userFinalPosition: userFinalPosition,
-          objectiveMet: boardEvaluation.objectiveMet,
-          boardVerdict: boardEvaluation.verdict,
-        );
-      }
     }
+    final dismissed = boardEvaluation?.dismissed ?? false;
 
     // 2. Повышение/понижение АПЛ ↔ Чемпионшип (3 вверх / 3 вниз).
     final newLeagueClubs = <String, List<String>>{
@@ -176,8 +175,20 @@ class SeasonEngine {
       );
     }
 
+    // Репутация тренера меняется по итогам сезона и влияет на предложения клубов.
+    if (boardEvaluation != null && userFinalPosition != null) {
+      _updateCoachReputation(
+        state,
+        boardEvaluation,
+        finalPosition: userFinalPosition,
+        promoted: promotedIds.contains(previousClubId),
+        relegated: relegatedIds.contains(previousClubId),
+        dismissed: dismissed,
+      );
+    }
+
     // 3. Призовые пользовательского клуба и бюджеты на новый сезон.
-    if (userLeague != null && userFinalPosition != null) {
+    if (!dismissed && userLeague != null && userFinalPosition != null) {
       final leagueSize = tables[userLeague]!.length;
       final prize = 5000000 + (leagueSize - userFinalPosition) * 2000000;
       final clubState = state.clubState(state.clubId);
@@ -252,7 +263,7 @@ class SeasonEngine {
       if (contractEnd.isAfter(DateTime(endYear, 6, 30))) continue;
       final player = data.playerById(entry.key);
       if (player == null) continue;
-      if (clubId == state.clubId) {
+      if (!dismissed && clubId == previousClubId) {
         final roster = _roster(data, state, clubId);
         final groupCount = roster.where((p) => p.positionGroup == player.positionGroup).length;
         final minGroup = TransferEngine.groupMin[player.positionGroup] ?? 0;
@@ -423,8 +434,8 @@ class SeasonEngine {
     // 6b. Выпуск академий: по 1–2 молодых игрока в каждый клуб.
     final youth = YouthEngine.conductIntake(data: data, state: state, season: newSeason, startYear: endYear);
     if (youth.isNotEmpty) {
-      final userYouth = youth.where((p) => p.clubId == state.clubId).toList();
-      if (userYouth.isNotEmpty) {
+      final userYouth = youth.where((p) => p.clubId == previousClubId).toList();
+      if (!dismissed && userYouth.isNotEmpty) {
         state.addNews(
           category: 'youth',
           title: 'Академия: выпуск ${userYouth.length} ${userYouth.length == 1 ? 'игрока' : 'игроков'}',
@@ -474,6 +485,45 @@ class SeasonEngine {
       date: newDate,
     );
 
+    if (dismissed) {
+      // Тренер покинул клуб, но карьера может продолжиться в другом клубе.
+      state.clubId = '';
+      state.objectiveType = '';
+      state.objectiveText = '';
+      state.objectiveTarget = 10;
+      state.boardConfidence = 0;
+      state.careerOverReason = boardEvaluation?.verdict ?? '';
+      state.ledger.clear();
+      state.jobOffers
+        ..clear()
+        ..addAll(JobOfferEngine.generateOffers(
+          data,
+          state,
+          afterDismissal: true,
+          fromClubId: previousClubId,
+        ));
+      final offerNames = state.jobOffers.map((offer) => data.clubById(offer.clubId)?.name ?? offer.clubId).toList();
+      final message = StringBuffer('${boardEvaluation?.verdict ?? 'Совет директоров расторг контракт.'}\n'
+          'Вы покинули $previousClubName.');
+      if (offerNames.isNotEmpty) {
+        message.write('\nПредложения возглавить клуб: ${offerNames.join(', ')}.');
+      } else {
+        message.write('\nНовых предложений пока нет.');
+      }
+      return SeasonTransitionResult(
+        success: true,
+        dismissed: true,
+        message: message.toString(),
+        newSeason: newSeason,
+        promoted: promotedNames,
+        relegated: relegatedNames,
+        userFinalPosition: userFinalPosition,
+        objectiveMet: boardEvaluation?.objectiveMet,
+        boardVerdict: boardEvaluation?.verdict,
+        jobOffers: state.jobOffers,
+      );
+    }
+
     // Новые цели совета директоров с учётом изменившихся составов лиг.
     BoardEngine.assignObjective(data, state);
     state.addNews(
@@ -483,6 +533,16 @@ class SeasonEngine {
           'Доверие совета директоров: ${state.boardConfidence}%.',
       date: newDate,
     );
+
+    // Предложения от других клубов по итогам сезона.
+    state.jobOffers
+      ..clear()
+      ..addAll(JobOfferEngine.generateOffers(
+        data,
+        state,
+        afterDismissal: false,
+        fromClubId: previousClubId,
+      ));
 
     final buffer = StringBuffer('Сезон $newSeason начался. '
         'Ваше итоговое место в прошлом сезоне: ${userFinalPosition ?? '—'}.');
@@ -495,6 +555,10 @@ class SeasonEngine {
     }
     buffer.write('\nЦель нового сезона: ${state.objectiveText.toLowerCase()} '
         '(не ниже ${state.objectiveTarget}-го места).');
+    if (state.jobOffers.isNotEmpty) {
+      final offerNames = state.jobOffers.map((offer) => data.clubById(offer.clubId)?.name ?? offer.clubId).join(', ');
+      buffer.write('\nПредложения от других клубов: $offerNames.');
+    }
     return SeasonTransitionResult(
       success: true,
       message: buffer.toString(),
@@ -504,7 +568,30 @@ class SeasonEngine {
       userFinalPosition: userFinalPosition,
       objectiveMet: boardEvaluation?.objectiveMet,
       boardVerdict: boardEvaluation?.verdict,
+      jobOffers: state.jobOffers,
     );
+  }
+
+  static void _updateCoachReputation(
+    CareerState state,
+    BoardSeasonEvaluation evaluation, {
+    required int finalPosition,
+    required bool promoted,
+    required bool relegated,
+    required bool dismissed,
+  }) {
+    var reputation = state.coachReputation;
+    if (finalPosition == 1) {
+      reputation += 8;
+    } else if (evaluation.objectiveMet) {
+      reputation += 4;
+    } else {
+      reputation -= min(6, 1 + max(0, finalPosition - state.objectiveTarget) ~/ 2);
+    }
+    if (promoted) reputation += 6;
+    if (relegated) reputation -= 6;
+    if (dismissed) reputation -= 8;
+    state.coachReputation = reputation.clamp(20, 95);
   }
 
   /// Доводит заявку клуба до минимальных требований (18 игроков и позиционные
