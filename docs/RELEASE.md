@@ -70,6 +70,9 @@ Workflow `.github/workflows/android-release.yml` запускается двум
    git push origin game-v0.2.1
    ```
 
+   На Windows надёжнее задать сообщение тега из UTF-8 файла (иначе консоль может
+   испортить кириллицу): `git tag -a game-v0.2.1 -F release-notes.txt`.
+
 2. **Вручную** — Actions → **Android release** → **Run workflow**: указать версию `0.2.0`,
    признак prerelease (бета-канал) и текст изменений.
 

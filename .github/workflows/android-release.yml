@@ -30,6 +30,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Полная история и теги: сообщение аннотированного тега попадает в changelog.
+          fetch-depth: 0
 
       - uses: actions/setup-java@v4
         with:
