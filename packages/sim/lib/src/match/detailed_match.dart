@@ -889,24 +889,56 @@ class MatchSession {
       return desired;
     }
 
-    _TeamPlayer? chooseReceiver({
+    int passingStyleFor(_TeamPlayer p) {
+      if (p.slot == 'GK') {
+        for (final instruction in _effectiveInstructions(p)) {
+          if (instruction.type == IndividualInstruction.gkDistribution) {
+            if (instruction.value == 'long') return 2;
+            if (instruction.value == 'short') return 0;
+          }
+        }
+      }
+      return attackTeam.passingStyle;
+    }
+
+    /// Выбор открытого адресата по общим правилам команды и установкам тренера:
+    /// вперёд важнее, короткий открытый пас важнее дальнего, назад — только
+    /// когда все варианты впереди перекрыты, и только коротко.
+    _PassCandidate? choosePass({
       required _TeamPlayer from,
       required PitchPoint target,
       required bool allowLong,
       Set<String> exclude = const {},
+      _PassBand band = _PassBand.any,
     }) {
       final fromP = posNow[from.player.id] ?? startDisplay[from.player.id]!;
       final aim = aimTarget(fromP, target);
       final fromOwn = _toDisplay(ownerHome: homePossesses, point: fromP);
       final fromProgress = fromOwn.x;
+      final style = passingStyleFor(from);
+      final tempo = attackTeam.tempo;
+      final maxReach = allowLong || style == 2 || band == _PassBand.longForward ? 0.74 : 0.30;
+      final fromInstructions = _effectiveInstructions(from);
+      final throughBalls = fromInstructions.any((i) => i.type == IndividualInstruction.throughBalls);
+      final crossMore = fromInstructions.any((i) => i.type == IndividualInstruction.crossMore);
       final candidates = <_PassCandidate>[];
       for (final p in attackTeam.activePlayers) {
         final id = p.player.id;
         if (id == from.player.id || p.slot == 'GK' || touched.contains(id) || exclude.contains(id)) continue;
         final rP = posNow[id] ?? startDisplay[id]!;
         final d = dist(fromP, rP);
-        if (d < 0.045) continue;
-        if (d > 0.72) continue;
+        if (d < 0.045 || d > maxReach) continue;
+        final longPass = d > 0.25;
+        final forward = attackSign * (rP.x - fromP.x);
+        final receiverOwn = _toDisplay(ownerHome: homePossesses, point: rP);
+        final backward = forward < -0.012;
+        if (!allowLong && style != 2 && band != _PassBand.longForward && longPass) continue;
+        // Откат — только короткий, а не через полполя.
+        const maxBack = 0.16;
+        if (backward && d > maxBack) continue;
+        if (band == _PassBand.shortForwardOrSide && (backward || longPass)) continue;
+        if (band == _PassBand.longForward && (backward || !longPass)) continue;
+        if (band == _PassBand.resetBack && !backward) continue;
         var lane = double.infinity;
         var openness = double.infinity;
         for (final dp in defendTeam.activePlayers) {
@@ -917,66 +949,134 @@ class MatchSession {
           final od = dist(dpos, rP);
           if (od < openness) openness = od;
         }
-        final forward = attackSign * (rP.x - fromP.x);
-        final receiverOwn = _toDisplay(ownerHome: homePossesses, point: rP);
-        final targetGain = dist(fromP, aim) - dist(rP, aim);
-        final shortPass = d <= 0.25;
+        final open = MatchVisualRules.isPassOpen(
+          laneClearance: lane,
+          receiverOpenness: openness,
+          longPass: longPass,
+          tolerance: throughBalls ? 0.010 : 0.0,
+        );
         var cost = 0.0;
-        cost += dist(rP, aim) * 0.95;
-        cost += d * (shortPass ? 0.30 : 0.22);
-        cost -= min(max(targetGain, 0.0), 0.35) * 0.60;
-        final backward = forward < -0.012;
-        final viableForward = !backward && receiverOwn.x >= fromOwn.x + 0.005 && lane >= 0.045 && openness >= 0.055;
-        if (!backward) {
-          cost -= min(forward, 0.35) * 0.45;
+        if (backward) {
+          // Небольшой откат — крайний вариант, когда впереди всё перекрыто.
+          cost += 0.32 + d * 1.55 + (-forward) * 0.55;
+          if (fromProgress > 0.55) cost += 0.12;
+          if (fromProgress > 0.67) cost += 0.10;
+        } else if (longPass) {
+          cost += 0.22 + d * 0.45;
+          if (forward > 0.0) {
+            cost -= min(forward, 0.45) * 0.65;
+            if (throughBalls) cost -= min(forward, 0.25) * 0.18;
+          }
+          cost += dist(rP, aim) * 0.15;
         } else {
-          // Пас назад допустим, если впереди всё перекрыто соперниками;
-          // без давления он просто дороже передачи вперёд.
-          cost += -forward * (fromProgress > 0.55 ? 0.75 : 0.55);
-          if (lane < 0.04) cost += 0.10;
+          // Короткий пас: ближайший открытый партнёр важнее дальнего.
+          cost += d * 1.15;
+          if (forward > 0.0) {
+            cost -= min(forward, 0.25) * 0.90;
+            if (throughBalls) cost -= min(forward, 0.25) * 0.16;
+          } else {
+            cost += 0.02;
+          }
+          cost += dist(rP, aim) * 0.20;
         }
-        final supportAhead = _stablePlayerNoise('${id}:${_beatIndex % 13}', 9);
-        cost -= forward > 0.04 ? 0.04 + supportAhead * 0.035 : 0.0;
-        // Перекрытая линия паса и опекаемый партнёр сильно дороже.
-        cost += (0.045 - lane).clamp(0.0, 0.20).toDouble() * 7.0;
-        cost += (0.060 - openness).clamp(0.0, 0.20).toDouble() * 4.0;
-        if (!shortPass) cost += allowLong ? 0.05 : 0.12;
-        if (const {'ST', 'LW', 'RW', 'AM'}.contains(p.slot)) cost -= 0.025;
-        if (forward < -0.03 && const {'CB', 'LB', 'RB'}.contains(p.slot)) cost += 0.10;
-        cost += stableNoise('recv:$id:$passCount') * 0.12 - 0.06;
+        // Плотная опека и узкая линия паса делают вариант хуже.
+        cost += (0.075 - lane).clamp(0.0, 0.20).toDouble() * 1.4;
+        cost += (0.080 - openness).clamp(0.0, 0.20).toDouble() * 1.1;
+        if (!backward && const {'ST', 'LW', 'RW', 'AM'}.contains(p.slot)) cost -= 0.025;
+        if (backward && const {'CB', 'LB', 'RB'}.contains(p.slot)) cost += 0.08;
+        // Установки тренера: стиль паса, темп, акцент атаки и указания.
+        if (style == 0) {
+          if (longPass) {
+            cost += 0.25;
+          } else {
+            cost -= 0.04;
+          }
+        } else if (style == 2) {
+          if (longPass) {
+            cost -= 0.22;
+            if (forward > 0.05) cost -= 0.06;
+          } else {
+            cost += 0.07;
+          }
+        }
+        if (!backward && forward > 0) {
+          if (tempo >= 2) cost -= min(forward, 0.30) * 0.14;
+          if (tempo == 0) cost += min(forward, 0.30) * 0.03;
+        }
+        if (longPass && !backward && tempo >= 2) cost -= 0.03;
+        switch (attackTeam.attackFocus) {
+          case 'left':
+            if (receiverOwn.y < 0.38) {
+              cost -= 0.05;
+            } else if (receiverOwn.y > 0.62) {
+              cost += 0.025;
+            }
+            break;
+          case 'right':
+            if (receiverOwn.y > 0.62) {
+              cost -= 0.05;
+            } else if (receiverOwn.y < 0.38) {
+              cost += 0.025;
+            }
+            break;
+          case 'center':
+            if (receiverOwn.y >= 0.34 && receiverOwn.y <= 0.66) {
+              cost -= 0.045;
+            } else {
+              cost += 0.015;
+            }
+            break;
+          default:
+            break;
+        }
+        if (crossMore && !backward && forward > 0.04 &&
+            (receiverOwn.x > 0.66 || receiverOwn.y < 0.20 || receiverOwn.y > 0.80)) {
+          cost -= 0.04;
+        }
+        if (_effectiveInstructions(p).any((i) => i.type == IndividualInstruction.runsBehind) && !backward && forward > 0.04) {
+          cost -= 0.03;
+        }
+        cost -= min(openness, 0.18) * 0.25;
+        cost += stableNoise('recv:$id:$passCount') * 0.10 - 0.05;
         candidates.add(_PassCandidate(
           player: p,
           cost: cost,
           backward: backward,
-          viableForward: viableForward,
+          longPass: longPass,
+          open: open,
         ));
       }
-      if (candidates.isEmpty) return null;
-      final hasViableForward = candidates.any((c) => c.viableForward);
-      var pool = candidates;
-      if (fromProgress > 0.55) {
-        if (hasViableForward) {
-          // Есть свободный партнёр впереди — ищем передачу только вперёд.
-          final forwardPool = candidates
-              .where((c) => MatchVisualRules.backwardPassAllowed(
-                    attackingProgress: fromProgress,
-                    hasViableForward: hasViableForward,
-                    backward: c.backward,
-                  ))
-              .toList();
-          if (forwardPool.isNotEmpty) pool = forwardPool;
-        } else {
-          // Впереди всё перекрыто соперниками — откатываем мяч назад/поперёк.
-          final backPool = candidates
-              .where((c) => c.backward &&
-                  MatchVisualRules.backwardPassAllowed(
-                    attackingProgress: fromProgress,
-                    hasViableForward: hasViableForward,
-                    backward: c.backward,
-                  ))
-              .toList();
-          if (backPool.isNotEmpty) pool = backPool;
+      final openCandidates = candidates.where((c) => c.open).toList();
+      if (openCandidates.isEmpty) return null;
+      if (band != _PassBand.any) {
+        // Внутри выбранной категории берём лучший по стоимости.
+        _PassCandidate? best;
+        var bestCost = double.infinity;
+        for (final c in openCandidates) {
+          if (c.cost < bestCost) {
+            bestCost = c.cost;
+            best = c;
+          }
         }
+        return best;
+      }
+      final nonBack = openCandidates.where((c) => !c.backward).toList();
+      List<_PassCandidate> pool;
+      if (nonBack.isNotEmpty) {
+        // Назад отдаём только тогда, когда впереди/поперёк нет открытого
+        // партнёра. Длинный пас выбираем первым только при длинном стиле
+        // (или когда коротких открытых вариантов нет).
+        final shortNonBack = nonBack.where((c) => !c.longPass).toList();
+        final longNonBack = nonBack.where((c) => c.longPass).toList();
+        if (style == 2) {
+          pool = longNonBack.isNotEmpty ? longNonBack : shortNonBack;
+        } else {
+          pool = shortNonBack.isNotEmpty ? shortNonBack : longNonBack;
+        }
+        if (pool.isEmpty) pool = nonBack;
+      } else {
+        pool = openCandidates.where((c) => c.backward).toList();
+        if (pool.isEmpty) pool = openCandidates;
       }
       _PassCandidate? best;
       var bestCost = double.infinity;
@@ -986,7 +1086,113 @@ class MatchSession {
           best = c;
         }
       }
-      return best?.player;
+      return best;
+    }
+
+    _TeamPlayer? chooseReceiver({
+      required _TeamPlayer from,
+      required PitchPoint target,
+      required bool allowLong,
+      Set<String> exclude = const {},
+    }) {
+      return choosePass(from: from, target: target, allowLong: allowLong, exclude: exclude)?.player;
+    }
+
+    /// Смещение к цели с обходом ближайших соперников: игрок не идёт
+    /// напрямую в соперника, а меняет траекторию (в сторону/вперёд), и
+    /// никогда не откатывается назад от чужих ворот.
+    PitchPoint steerTarget(PitchPoint fromP, PitchPoint desired, {double radius = 0.16, double lateral = 0.07}) {
+      var target = desired;
+      final rawForward = attackSign * (target.x - fromP.x);
+      if (rawForward < 0.01) {
+        target = PitchPoint(
+          _clamp(fromP.x + attackSign * 0.06, 0.03, 0.97),
+          target.y,
+        );
+      }
+      final blockers = blockersOnPath(fromP, target, laneWidth: 0.065, maxDist: 0.26);
+      if (blockers.isNotEmpty) {
+        final dx = target.x - fromP.x;
+        final dy = target.y - fromP.y;
+        final len = sqrt(dx * dx + dy * dy);
+        final ux = len > 1e-6 ? dx / len : attackSign;
+        final uy = len > 1e-6 ? dy / len : 0.0;
+        final step = _clamp(len, 0.04, 0.10);
+        PitchPoint curved(double side) => PitchPoint(
+              _clamp(fromP.x + ux * step - uy * side * lateral, 0.03, 0.97),
+              _clamp(fromP.y + uy * step + ux * side * lateral, 0.04, 0.96),
+            );
+        double clearance(PitchPoint pt) {
+          var best = 1.0;
+          for (final dp in defendTeam.activePlayers) {
+            if (dp.slot == 'GK') continue;
+            final d = pointSegmentDist(defPos(dp.player.id), fromP, pt);
+            if (d < best) best = d;
+          }
+          return best;
+        }
+
+        final left = curved(1);
+        final right = curved(-1);
+        final cl = clearance(left);
+        final cr = clearance(right);
+        if (cl != cr) {
+          target = cl > cr ? left : right;
+        } else {
+          final side = stableNoise(
+            'steer:${fromP.x.toStringAsFixed(3)}:${fromP.y.toStringAsFixed(3)}:${_beatIndex % 13}',
+          ) > 0.5 ? 1.0 : -1.0;
+          target = side > 0 ? left : right;
+        }
+      }
+      // Даже если путь формально свободен, при близком сопернике уходим
+      // в сторону от него, а не бежим вплотную.
+      _TeamPlayer? near;
+      var nearD = radius;
+      for (final dp in defendTeam.activePlayers) {
+        if (dp.slot == 'GK') continue;
+        final d = dist(defPos(dp.player.id), target);
+        if (d < nearD) {
+          nearD = d;
+          near = dp;
+        }
+      }
+      if (near != null) {
+        final dp = defPos(near.player.id);
+        final dy = target.y - dp.y;
+        final sideY = dy.abs() > 1e-4
+            ? (dy > 0 ? 1.0 : -1.0)
+            : (stableNoise('evade:${near.player.id}:${_beatIndex % 11}') > 0.5 ? 1.0 : -1.0);
+        final push = (radius - nearD) / radius * lateral;
+        target = PitchPoint(
+          _clamp(target.x + attackSign * push * 0.25, 0.03, 0.97),
+          _clamp(target.y + sideY * push, 0.04, 0.96),
+        );
+      }
+      if (attackSign * (target.x - fromP.x) < 0.0) {
+        target = PitchPoint(fromP.x, target.y);
+      }
+      return target;
+    }
+
+    /// Движение принимающего под передачу: только вперёд/в свободную зону,
+    /// с уходом от опекающего соперника.
+    PitchPoint receiveRunTarget(PitchPoint rStart, PitchPoint aim, {double maxStep = 0.085}) {
+      PitchPoint base;
+      if (attackSign * (aim.x - rStart.x) > 0.012) {
+        base = _stepToward(rStart, aim, maxStep);
+      } else {
+        base = PitchPoint(
+          _clamp(rStart.x + attackSign * maxStep, 0.03, 0.97),
+          rStart.y,
+        );
+      }
+      final safe = steerTarget(rStart, base, radius: 0.13, lateral: 0.055);
+      var end = _stepToward(rStart, safe, maxStep);
+      if (attackSign * (end.x - rStart.x) < 0.0) {
+        end = PitchPoint(rStart.x, end.y);
+      }
+      return end;
     }
 
     PitchPoint supportTargetFor(PitchPoint fromP, PitchPoint target) {
@@ -1000,6 +1206,15 @@ class MatchSession {
         ux /= len;
         uy /= len;
       }
+      if (attackSign * ux < 0.25) {
+        // Поддержка атаки: после передачи смещаемся вперёд/вбок, а не назад.
+        ux = attackSign * 0.45;
+        final nl = sqrt(ux * ux + uy * uy);
+        if (nl > 1e-6) {
+          ux /= nl;
+          uy /= nl;
+        }
+      }
       final near = nearestDefenderTo(fromP);
       if (near != null) {
         final dp = defPos(near.player.id);
@@ -1007,8 +1222,7 @@ class MatchSession {
         final dy = fromP.y - dp.y;
         final dl = sqrt(dx * dx + dy * dy);
         if (dl > 1e-6 && dl < 0.18) {
-          ux += dx / dl * 0.8;
-          uy += dy / dl * 0.8;
+          uy += (dy >= 0 ? 1.0 : -1.0) * 0.35;
           final nl = sqrt(ux * ux + uy * uy);
           if (nl > 1e-6) {
             ux /= nl;
@@ -1016,9 +1230,14 @@ class MatchSession {
           }
         }
       }
+      var tx = fromP.x + ux * 0.05;
+      final ty = fromP.y + uy * 0.05;
+      if (attackSign * (tx - fromP.x) < 0.012) {
+        tx = fromP.x + attackSign * 0.03;
+      }
       return PitchPoint(
-        _clamp(fromP.x + ux * 0.05, 0.03, 0.97),
-        _clamp(fromP.y + uy * 0.05, 0.03, 0.97),
+        _clamp(tx, 0.03, 0.97),
+        _clamp(ty, 0.03, 0.97),
       );
     }
 
@@ -1044,8 +1263,7 @@ class MatchSession {
       final rStart = posNow[toId] ?? startDisplay[toId]!;
       final d = dist(fromP, rStart);
       final aim = aimTarget(fromP, target);
-      final desiredRecv = forcedReception ??
-          _stepToward(rStart, aim, d > 0.25 ? 0.11 : 0.07);
+      final desiredRecv = forcedReception ?? receiveRunTarget(rStart, aim);
       final duration = forcedDuration ?? (d > 0.25 ? 0.20 : 0.16);
       final tStart = cursor;
       final tEnd = min(0.90, tStart + duration);
@@ -1075,13 +1293,21 @@ class MatchSession {
       final id = p.player.id;
       final fromP = posNow[id] ?? startDisplay[id]!;
       var desired = target;
-      // Если на пути ровно один защитник и дриблинг позволяет, пробуем
-      // обойти его по дуге; двух и более соперников на пути не обыгрываем.
-      final blockers = blockersOnPath(fromP, target, laneWidth: 0.06, maxDist: 0.28);
-      if (blockers.length == 1) {
+      if (attackSign * (desired.x - fromP.x) < 0.012) {
+        // Ведение только вперёд: даже если точка сценария позади, игрок
+        // продвигает мяч к чужим воротам.
+        desired = PitchPoint(
+          _clamp(fromP.x + attackSign * 0.10, 0.03, 0.97),
+          desired.y,
+        );
+      }
+      final blockers = blockersOnPath(fromP, desired, laneWidth: 0.06, maxDist: 0.28);
+      final canBeat = blockers.length == 1 && canDribblePast(p, fromP, desired);
+      if (canBeat) {
+        // Обыгрываем ровно одного защитника по дуге в свободную сторону.
         final dp = defPos(blockers.first.player.id);
-        final tx = target.x - fromP.x;
-        final ty = target.y - fromP.y;
+        final tx = desired.x - fromP.x;
+        final ty = desired.y - fromP.y;
         final tl = sqrt(tx * tx + ty * ty);
         final ddx = dp.x - fromP.x;
         final ddy = dp.y - fromP.y;
@@ -1097,30 +1323,13 @@ class MatchSession {
             _clamp(fromP.y + uy * forwardStep + ux * side * 0.075, 0.03, 0.97),
           );
         }
-      } else if (blockers.isEmpty) {
-        final near = nearestDefenderTo(fromP);
-        if (near != null) {
-          final dp = defPos(near.player.id);
-          final tx = target.x - fromP.x;
-          final ty = target.y - fromP.y;
-          final tl = sqrt(tx * tx + ty * ty);
-          final ddx = dp.x - fromP.x;
-          final ddy = dp.y - fromP.y;
-          final dl = sqrt(ddx * ddx + ddy * ddy);
-          if (tl > 1e-6 && dl > 1e-6) {
-            final ux = tx / tl;
-            final uy = ty / tl;
-            final ahead = (ddx * ux + ddy * uy) / dl;
-            if (dl < 0.14 && ahead > 0.1) {
-              final cross = ux * ddy - uy * ddx;
-              final side = cross >= 0 ? -1.0 : 1.0;
-              desired = PitchPoint(
-                _clamp(fromP.x + ux * 0.075 - uy * side * 0.05, 0.03, 0.97),
-                _clamp(fromP.y + uy * 0.075 + ux * side * 0.05, 0.03, 0.97),
-              );
-            }
-          }
-        }
+      } else {
+        // Стена из соперников или близкий защитник: меняем траекторию —
+        // уходим в свободный коридор/в сторону, не упираясь в соперника.
+        desired = steerTarget(fromP, desired, radius: 0.16, lateral: 0.075);
+      }
+      if (attackSign * (desired.x - fromP.x) < 0.0) {
+        desired = PitchPoint(fromP.x, desired.y);
       }
       final tStart = cursor;
       final tEnd = min(0.90, tStart + duration);
@@ -1181,6 +1390,9 @@ class MatchSession {
           final rP = posNow[rid] ?? startDisplay[rid]!;
           final d = dist(cP, rP);
           if (d < 0.06 || d > 0.44) continue;
+          // Перехватываем передачу вперёд/поперёк, а не длинный пас назад:
+          // мяч при потере не должен улетать от чужих ворот через полполя.
+          if (attackSign * (rP.x - cP.x) < -0.01) continue;
           final intended = _stepToward(rP, cP, 0.03);
           final frac = 0.58 + 0.12 * stableNoise('int:$rid');
           final lanePoint = PitchPoint(cP.x + (intended.x - cP.x) * frac, cP.y + (intended.y - cP.y) * frac);
@@ -1310,25 +1522,23 @@ class MatchSession {
           ) ??
           randomAssist;
       final keeper = _pickGoalkeeper(defendTeam);
-      final carrierProgressOwn = _toDisplay(ownerHome: homePossesses, point: carrierStart).x;
       final pickedShooterStart = startDisplay[pickedShooter.player.id] ?? sampledTargetDisplay;
-      final shotLaneTarget = aimTarget(carrierStart, sampledTargetDisplay);
-      final carrierCanReachShot = canDribblePast(carrier, carrierStart, shotLaneTarget);
-      // Если бьющий оказался позади владельца мяча у штрафной и путь к воротам
-      // свободен (или обыгрывается один защитник) — бьёт сам владелец мяча.
-      // Если впереди плотная стена из соперников, допустим пас назад.
-      final shooter = carrierProgressOwn > 0.56 &&
-              attackSign * (pickedShooterStart.x - carrierStart.x) < 0.035 &&
-              carrierCanReachShot
-          ? carrier
-          : pickedShooter;
+      // Бьющий всегда впереди владельца мяча: иначе владелец сам идёт к
+      // воротам и бьёт (вратарь отдаёт передачу партнёру).
+      final shooterBehind =
+          attackSign * (pickedShooterStart.x - carrierStart.x) < 0.035;
+      final shooter = shooterBehind && carrier.slot != 'GK' ? carrier : pickedShooter;
       final shooterStart = startDisplay[shooter.player.id] ?? carrierStart;
       final shotSpotOwn = PitchPoint(
         _clamp(max(sampledTargetOwn.x, 0.68), 0.66, 0.90),
         _clamp(sampledTargetOwn.y, 0.16, 0.84),
       );
       final shotSpotDisplay = _toDisplay(ownerHome: homePossesses, point: shotSpotOwn);
-      final shooterDesired = _stepToward(shooterStart, aimTarget(shooterStart, shotSpotDisplay), 0.11);
+      final shooterDesired = receiveRunTarget(
+        shooterStart,
+        aimTarget(shooterStart, shotSpotDisplay),
+        maxStep: 0.11,
+      );
       final goalCenterDisplay = _toDisplay(ownerHome: homePossesses, point: const PitchPoint(0.98, 0.5));
       final probableBlocker =
           nearestDefenderToSegment(shooterDesired, goalCenterDisplay) ?? keeper;
@@ -1476,9 +1686,11 @@ class MatchSession {
         final shooterP = posNow[shooter.player.id] ?? shooterStart;
         final canDribble = current.slot != 'GK' && travelLeft(current) > 0.035;
         final gapToShooter = dist(cP, shooterP);
-        // Готовим удар проходом к позиции бьющего, но не забегаем за него:
-        // иначе передача бьющему превратилась бы в пас назад.
-        if (canDribble && gapToShooter > 0.07) {
+        // Готовим удар проходом к позиции бьющего, только если бьющий
+        // впереди (назад владелец мяча не откатывается).
+        if (canDribble &&
+            gapToShooter > 0.07 &&
+            attackSign * (shooterP.x - cP.x) > 0.02) {
           final setupTarget = _stepToward(cP, shooterP, min(0.05, gapToShooter - 0.03));
           if (canDribblePast(current, cP, setupTarget)) {
             doDribble(setupTarget, duration: 0.10, maxStep: 0.07);
@@ -1600,105 +1812,140 @@ class MatchSession {
       _homeOrAway(homePossesses).finalThirdEntriesByChannel.update(zone.channel, (v) => v + 1, ifAbsent: () => 1);
       final sampledTargetOwn = jitteredCenter(zone, xJitter: 0.045, yJitter: 0.06);
       final sampledTargetDisplay = _toDisplay(ownerHome: homePossesses, point: sampledTargetOwn);
-      final randomReceiver = _pickPlayer(attackTeam, zone, _ActionRole.receiver, excludeId: carrier.player.id);
+      // Случайный выбор прежнего движка сохраняем ради потока RNG.
+      _pickPlayer(attackTeam, zone, _ActionRole.receiver, excludeId: carrier.player.id);
       final randomTackler = _pickPlayer(defendTeam, zone, _ActionRole.defender);
-      final pickedReceiver = _selectAttacker(
-            attackTeam,
-            carrier.player.id,
-            sampledTargetDisplay,
-            startDisplay,
-            exclude: {carrier.player.id},
-            attackersOnly: true,
-          ) ??
-          randomReceiver;
-      final carrierProgressOwn = _toDisplay(ownerHome: homePossesses, point: carrierStart).x;
-      final pickedReceiverStart = startDisplay[pickedReceiver.player.id] ?? sampledTargetDisplay;
-      final entryLaneTarget = aimTarget(carrierStart, sampledTargetDisplay);
-      final carrierCanReachEntry = canDribblePast(carrier, carrierStart, entryLaneTarget);
-      // Если партнёр не впереди, но путь к штрафной свободен или обыгрывается
-      // один защитник — владелец продолжает проход сам. При плотной стене
-      // соперников разрешаем пас назад/поперёк.
-      final receiver = carrierProgressOwn > 0.56 &&
-              attackSign * (pickedReceiverStart.x - carrierStart.x) < 0.03 &&
-              carrierCanReachEntry
-          ? carrier
-          : pickedReceiver;
-      final receiverStart = startDisplay[receiver.player.id] ?? sampledTargetDisplay;
-      final receiverDesired = _stepToward(receiverStart, aimTarget(receiverStart, sampledTargetDisplay), 0.12);
       final foulChance = _clamp(defendRates.fouls / max(1.0, defendRates.expectedPossessions), 0.0, 0.45);
       final isFoul = _rng.nextDouble() < foulChance;
 
-      // Хореография выхода в финальную треть: короткий розыгрыш и пас на ход.
-      if (carrier.player.id == receiver.player.id) {
-        if (carrier.slot != 'GK' && travelLeft(current) > 0.03) {
-          final cP0 = posNow[current.player.id] ?? carrierStart;
-          doDribble(aimTarget(cP0, sampledTargetDisplay), duration: 0.12, maxStep: 0.09);
-        }
-      } else {
-        final cP = posNow[current.player.id]!;
-        final canDribble = current.slot != 'GK' && travelLeft(current) > 0.035;
-        final receiverP = posNow[receiver.player.id] ?? receiverStart;
-        final receiverAhead = attackSign * (receiverP.x - cP.x) > 0.04;
-        final targetNow = aimTarget(cP, sampledTargetDisplay);
-        if (receiverAhead) {
-          // Выводим партнёра в финальную треть прямой передачей (можно с
-          // коротким проходом до неё), не отдавая мяч назад.
-          final gap = dist(cP, receiverP);
-          if (canDribble && gap > 0.16) {
-            final setupTarget = _stepToward(cP, receiverP, min(0.05, gap - 0.06));
-            if (canDribblePast(current, cP, setupTarget)) {
-              doDribble(setupTarget, duration: 0.10, maxStep: 0.07);
+      // Хореография выхода в финальную треть по общим правилам команды:
+      // свободно — ведём мяч вперёд, при сопернике рядом — короткий пас
+      // открытому партнёру, иначе длинный пас вперёд или короткий откат.
+      void advanceToward(
+        PitchPoint targetDisplay, {
+        double carryDuration = 0.11,
+        double carryStep = 0.075,
+        double passRecvStep = 0.05,
+      }) {
+        final from = current;
+        final cp = posNow[from.player.id]!;
+        final target = aimTarget(cp, targetDisplay);
+        final canCarry = from.slot != 'GK' && travelLeft(from) > 0.03;
+        final space = canDribblePast(from, cp, target);
+        final nearDef = nearestDefenderTo(cp);
+        final nearDist = nearDef == null ? 1.0 : dist(defPos(nearDef.player.id), cp);
+        final style = passingStyleFor(from);
+        final shortOption = choosePass(
+          from: from,
+          target: target,
+          allowLong: false,
+          band: _PassBand.shortForwardOrSide,
+        );
+        final longOption = choosePass(
+          from: from,
+          target: target,
+          allowLong: true,
+          band: _PassBand.longForward,
+        );
+        final resetOption = choosePass(
+          from: from,
+          target: target,
+          allowLong: false,
+          band: _PassBand.resetBack,
+        );
+        final action = MatchVisualRules.decideBallAction(
+          canCarry: canCarry,
+          pathBlocked: !space,
+          underPressure: nearDist < 0.14,
+          hasShortOpenPass: shortOption != null,
+          hasLongOpenPass: longOption != null,
+          hasResetOption: resetOption != null,
+          passingStyle: style,
+          dribbleMore: _effectiveInstructions(from)
+              .any((i) => i.type == IndividualInstruction.dribbleMore),
+        );
+        switch (action) {
+          case BallAction.carry:
+            if (canCarry) {
+              doDribble(target, duration: carryDuration, maxStep: carryStep);
             }
-          }
-        } else {
-          final space = canDribblePast(current, cP, targetNow);
-          if (canDribble && space && stableNoise('entryprep:${current.player.id}') > 0.5) {
-            doDribble(targetNow, duration: 0.11, maxStep: 0.075);
-          } else {
-            final prep = doPass(
-              target: targetNow,
-              allowLong: false,
-              recvStep: 0.05,
-              exclude: {receiver.player.id},
-            );
-            if (prep == null && canDribble) {
-              doDribble(targetNow, duration: 0.11, maxStep: 0.075);
+            break;
+          case BallAction.shortPass:
+            final pick = shortOption ??
+                choosePass(from: from, target: target, allowLong: false);
+            if (pick == null ||
+                doPass(
+                      receiver: pick.player,
+                      target: target,
+                      allowLong: false,
+                      recvStep: passRecvStep,
+                    ) ==
+                    null) {
+              if (canCarry) doDribble(target, duration: carryDuration, maxStep: carryStep);
             }
-          }
-        }
-        if (current.player.id != receiver.player.id) {
-          final fromP = posNow[current.player.id]!;
-          final rP = posNow[receiver.player.id] ?? receiverStart;
-          final dPass = dist(fromP, rP);
-          final passDur = _clamp(0.14 + dPass * 0.08, 0.15, 0.20);
-          final arrived = min(0.90, cursor + passDur);
-          final actualDur = max(0.06, arrived - cursor);
-          if (actualDur > 0.08) {
-            doPass(
-              receiver: receiver,
-              target: aimTarget(fromP, sampledTargetDisplay),
-              allowLong: true,
-              recvStep: 0.12,
-              forcedReception: receiverDesired,
-              forcedDuration: actualDur,
-            );
-          }
+            break;
+          case BallAction.longPass:
+            final pick = longOption ??
+                choosePass(from: from, target: target, allowLong: true);
+            if (pick == null ||
+                doPass(
+                      receiver: pick.player,
+                      target: target,
+                      allowLong: true,
+                      recvStep: passRecvStep,
+                    ) ==
+                    null) {
+              if (canCarry) doDribble(target, duration: carryDuration, maxStep: carryStep);
+            }
+            break;
+          case BallAction.resetBack:
+            final pick = resetOption ??
+                choosePass(
+                  from: from,
+                  target: target,
+                  allowLong: false,
+                  band: _PassBand.resetBack,
+                );
+            if (pick == null ||
+                doPass(
+                      receiver: pick.player,
+                      target: target,
+                      allowLong: false,
+                      recvStep: passRecvStep,
+                    ) ==
+                    null) {
+              if (canCarry) doDribble(target, duration: carryDuration, maxStep: carryStep);
+            }
+            break;
         }
       }
-      final boxTargetOwn = PitchPoint(
-        _clamp(max(0.80, sampledTargetOwn.x + 0.04), 0.80, 0.92),
-        _clamp(sampledTargetOwn.y, 0.18, 0.82),
+
+      final entryStart = posNow[current.player.id] ?? carrierStart;
+      advanceToward(
+        aimTarget(entryStart, sampledTargetDisplay),
+        carryDuration: 0.12,
+        carryStep: 0.09,
       );
-      final boxTargetDisplay = _toDisplay(ownerHome: homePossesses, point: boxTargetOwn);
       if (cursor < 0.52 && current.slot != 'GK' && travelLeft(current) > 0.025) {
         final cP = posNow[current.player.id]!;
-        if (canDribblePast(current, cP, boxTargetDisplay) && travelLeft(current) > 0.045 && cursor < 0.42) {
-          doDribble(boxTargetDisplay, duration: 0.11, maxStep: 0.08);
-        } else {
-          final extra = doPass(target: boxTargetDisplay, allowLong: false, recvStep: 0.045);
-          if (extra == null && travelLeft(current) > 0.03) {
-            doDribble(boxTargetDisplay, duration: 0.10, maxStep: 0.07);
-          }
+        final currentOwn = _toDisplay(ownerHome: homePossesses, point: cP);
+        if (currentOwn.x < 0.94) {
+          final boxOwnX = _clamp(
+            max(max(0.80, sampledTargetOwn.x + 0.04), currentOwn.x + 0.06),
+            0.80,
+            0.96,
+          );
+          final boxTargetOwn = PitchPoint(
+            boxOwnX,
+            _clamp(sampledTargetOwn.y, 0.18, 0.82),
+          );
+          final boxTargetDisplay = _toDisplay(ownerHome: homePossesses, point: boxTargetOwn);
+          advanceToward(
+            aimTarget(cP, boxTargetDisplay),
+            carryDuration: 0.11,
+            carryStep: 0.08,
+            passRecvStep: 0.045,
+          );
         }
       }
       final entryPasser = passCount > 0 ? lastPasser : carrier;
@@ -1795,47 +2042,144 @@ class MatchSession {
 
       final startOwn = _toDisplay(ownerHome: homePossesses, point: carrierStart);
       final targetOwn = PitchPoint(
-        _clamp(max(zone.center.x + 0.10, startOwn.x + 0.16), 0.20, 0.88),
+        _clamp(max(max(zone.center.x + 0.10, startOwn.x + 0.16), startOwn.x + 0.08), 0.20, 0.96),
         _clamp(zone.center.y * 0.5 + startOwn.y * 0.5, 0.12, 0.88),
       );
-      final progressionTarget = _toDisplay(ownerHome: homePossesses, point: targetOwn);
-      final targetActions = 3 + (stableNoise('bp:${current.player.id}') > 0.45 ? 1 : 0);
+      PitchPoint progressionFor(PitchPoint fromDisplay) {
+        final own = _toDisplay(ownerHome: homePossesses, point: fromDisplay);
+        final tx = _clamp(max(targetOwn.x, _clamp(own.x + 0.12, 0.08, 0.97)), 0.10, 0.97);
+        return _toDisplay(ownerHome: homePossesses, point: PitchPoint(tx, targetOwn.y));
+      }
+
+      final targetActions = 4 + (stableNoise('bp:${current.player.id}') > 0.45 ? 1 : 0);
       var steps = 0;
       var passesInSequence = 0;
-      while (steps < targetActions && cursor < 0.56) {
+      buildLoop:
+      while (steps < targetActions && cursor < 0.64) {
         final cP = posNow[current.player.id]!;
         final currentOwnX = _toDisplay(ownerHome: homePossesses, point: cP).x;
-        if (currentOwnX > 0.70 && passesInSequence >= 2 && steps >= 2) break;
-        final canDribble = current.slot != 'GK' && travelLeft(current) > 0.035;
+        if (currentOwnX > 0.86 && passesInSequence >= 2 && steps >= 2) break;
+        final progressionTarget = progressionFor(cP);
+        final canCarry = current.slot != 'GK' && travelLeft(current) > 0.035;
         final space = canDribblePast(current, cP, progressionTarget);
-        final canPass = attackTeam.activePlayers.any(
-          (p) => p.player.id != current.player.id && p.slot != 'GK' && !touched.contains(p.player.id),
+        final nearDef = nearestDefenderTo(cP);
+        final nearDist = nearDef == null ? 1.0 : dist(defPos(nearDef.player.id), cP);
+        final underPressure = nearDist < 0.14;
+        final style = passingStyleFor(current);
+        final shortOption = choosePass(
+          from: current,
+          target: progressionTarget,
+          allowLong: false,
+          band: _PassBand.shortForwardOrSide,
         );
-        final wantDribble = canDribble &&
-            space &&
-            steps > 0 &&
-            (passesInSequence >= 2 || stableNoise('dr:$steps:${current.player.id}') > 0.55);
-        if (wantDribble) {
-          doDribble(progressionTarget, duration: 0.10, maxStep: 0.075);
-        } else if (canPass) {
-          final long = steps == 0 &&
-              stableNoise('bl:${current.player.id}') < 0.35 &&
-              dist(cP, progressionTarget) > 0.20;
-          final r = doPass(target: progressionTarget, allowLong: long, recvStep: 0.055);
-          if (r == null) {
-            if (canDribble) {
+        final longOption = choosePass(
+          from: current,
+          target: progressionTarget,
+          allowLong: true,
+          band: _PassBand.longForward,
+        );
+        final resetOption = choosePass(
+          from: current,
+          target: progressionTarget,
+          allowLong: false,
+          band: _PassBand.resetBack,
+        );
+        final dribbleMore = _effectiveInstructions(current)
+            .any((i) => i.type == IndividualInstruction.dribbleMore);
+        final action = MatchVisualRules.decideBallAction(
+          canCarry: canCarry,
+          pathBlocked: !space,
+          underPressure: underPressure,
+          hasShortOpenPass: shortOption != null,
+          hasLongOpenPass: longOption != null,
+          hasResetOption: resetOption != null,
+          passingStyle: style,
+          dribbleMore: dribbleMore,
+        );
+        var didPass = false;
+        switch (action) {
+          case BallAction.carry:
+            if (canCarry) {
               doDribble(progressionTarget, duration: 0.10, maxStep: 0.075);
             } else {
-              break;
+              final fallback = shortOption ??
+                  longOption ??
+                  resetOption ??
+                  choosePass(from: current, target: progressionTarget, allowLong: true);
+              if (fallback == null ||
+                  doPass(
+                        receiver: fallback.player,
+                        target: progressionTarget,
+                        allowLong: fallback.longPass,
+                        recvStep: 0.055,
+                      ) ==
+                      null) {
+                break buildLoop;
+              }
+              didPass = true;
             }
-          } else {
-            passesInSequence++;
-          }
-        } else if (canDribble) {
-          doDribble(progressionTarget, duration: 0.10, maxStep: 0.075);
-        } else {
-          break;
+            break;
+          case BallAction.shortPass:
+            final pick = shortOption ??
+                choosePass(from: current, target: progressionTarget, allowLong: false);
+            if (pick != null &&
+                doPass(
+                      receiver: pick.player,
+                      target: progressionTarget,
+                      allowLong: false,
+                      recvStep: 0.055,
+                    ) !=
+                    null) {
+              didPass = true;
+            } else if (canCarry) {
+              doDribble(progressionTarget, duration: 0.10, maxStep: 0.075);
+            } else {
+              break buildLoop;
+            }
+            break;
+          case BallAction.longPass:
+            final pick = longOption ??
+                choosePass(from: current, target: progressionTarget, allowLong: true);
+            if (pick != null &&
+                doPass(
+                      receiver: pick.player,
+                      target: progressionTarget,
+                      allowLong: true,
+                      recvStep: 0.055,
+                    ) !=
+                    null) {
+              didPass = true;
+            } else if (canCarry) {
+              doDribble(progressionTarget, duration: 0.10, maxStep: 0.075);
+            } else {
+              break buildLoop;
+            }
+            break;
+          case BallAction.resetBack:
+            final pick = resetOption ??
+                choosePass(
+                  from: current,
+                  target: progressionTarget,
+                  allowLong: false,
+                  band: _PassBand.resetBack,
+                );
+            if (pick != null &&
+                doPass(
+                      receiver: pick.player,
+                      target: progressionTarget,
+                      allowLong: false,
+                      recvStep: 0.055,
+                    ) !=
+                    null) {
+              didPass = true;
+            } else if (canCarry) {
+              doDribble(progressionTarget, duration: 0.10, maxStep: 0.075);
+            } else {
+              break buildLoop;
+            }
+            break;
         }
+        if (didPass) passesInSequence++;
         steps++;
       }
       if (!isFoul) {
@@ -1979,14 +2323,13 @@ class MatchSession {
     final lastBallDisplay = ballPathDisplay.last;
     final homeBallEndOwn = _toDisplay(ownerHome: true, point: PitchPoint(lastBallDisplay.x, lastBallDisplay.y));
     final awayBallEndOwn = _toDisplay(ownerHome: false, point: PitchPoint(lastBallDisplay.x, lastBallDisplay.y));
-    final homeBaseTargets = _computeAnchors(_home, homeBallEndOwn, homePossesses);
-    final awayBaseTargets = _computeAnchors(_away, awayBallEndOwn, !homePossesses);
 
     Map<String, PitchPoint> buildEndOwn(
       _TeamState team,
       Map<String, PitchPoint> startOwn,
       Map<String, PitchPoint> baseTargets,
       bool teamIsHome,
+      bool inPossession,
     ) {
       final result = <String, PitchPoint>{};
       for (final p in team.activePlayers) {
@@ -1994,6 +2337,7 @@ class MatchSession {
         final override = endOverrides[p.player.id];
         PitchPoint target;
         if (override != null) {
+          // Дорожка актёра заканчивается ровно там, где мяч: не смещаем её.
           target = _toDisplay(ownerHome: teamIsHome, point: override);
         } else {
           final base = baseTargets[p.player.id];
@@ -2001,14 +2345,63 @@ class MatchSession {
           // Разная роль — разная скорость бега, но в пределах общего темпа такта.
           final limit = p.slot == 'GK' ? 0.06 : _visualSpeed(p);
           target = start == null ? base : _stepToward(start, base, limit);
+          // Команда с мячом не откатывается назад от чужих ворот: игрок либо
+          // продвигается вперёд, либо сохраняет позицию/смещается в сторону.
+          if (inPossession && start != null && target.x < start.x) {
+            target = PitchPoint(start.x, target.y);
+          }
         }
         result[p.player.id] = target;
       }
       return result;
     }
 
-    final homeEndOwn = buildEndOwn(_home, homeStartOwn, homeBaseTargets, true);
-    final awayEndOwn = buildEndOwn(_away, awayStartOwn, awayBaseTargets, false);
+    // Владение в конце такта определяет, кто атакует, а кто обороняется:
+    // после потери/перехвата фазы команд меняются местами.
+    final finalHomePossesses = nextPossessionHome;
+    final finalAttackTeam = finalHomePossesses ? _home : _away;
+    final finalDefendTeam = finalHomePossesses ? _away : _home;
+    final finalAttackIsHome = finalHomePossesses;
+    final finalDefendIsHome = !finalHomePossesses;
+    final finalAttackStart = finalAttackIsHome ? homeStartOwn : awayStartOwn;
+    final finalDefendStart = finalDefendIsHome ? homeStartOwn : awayStartOwn;
+    final finalAttackBallOwn = finalAttackIsHome ? homeBallEndOwn : awayBallEndOwn;
+    final finalDefendBallOwn = finalDefendIsHome ? homeBallEndOwn : awayBallEndOwn;
+
+    // Сначала конечные позиции обороняющейся команды, затем атакующая
+    // открывается в свободные зоны с учётом этих позиций.
+    final defendBaseTargets =
+        _computeAnchors(finalDefendTeam, finalDefendBallOwn, false);
+    final defendEndOwn = buildEndOwn(
+      finalDefendTeam,
+      finalDefendStart,
+      defendBaseTargets,
+      finalDefendIsHome,
+      false,
+    );
+    final defendOwnForAttack = <String, PitchPoint>{};
+    for (final p in finalDefendTeam.activePlayers) {
+      final own = defendEndOwn[p.player.id];
+      if (own == null) continue;
+      final displayPoint = _toDisplay(ownerHome: finalDefendIsHome, point: own);
+      defendOwnForAttack[p.player.id] =
+          _toDisplay(ownerHome: finalAttackIsHome, point: displayPoint);
+    }
+    final attackBaseTargets = _computeAnchors(
+      finalAttackTeam,
+      finalAttackBallOwn,
+      true,
+      opponents: defendOwnForAttack,
+    );
+    final attackEndOwn = buildEndOwn(
+      finalAttackTeam,
+      finalAttackStart,
+      attackBaseTargets,
+      finalAttackIsHome,
+      true,
+    );
+    final homeEndOwn = finalAttackIsHome ? attackEndOwn : defendEndOwn;
+    final awayEndOwn = finalAttackIsHome ? defendEndOwn : attackEndOwn;
     _homeOwnPositions
       ..clear()
       ..addAll(homeEndOwn);
@@ -2294,9 +2687,30 @@ class MatchSession {
       stored.addAll(fallback);
       return Map<String, PitchPoint>.of(fallback);
     }
+    final activeIds = {for (final p in team.activePlayers) p.player.id};
+    // Вышедший на замену игрок занимает позицию заменённого (тот же слот),
+    // чтобы мяч и расстановка не прыгали в момент замены.
+    final vacantBySlot = <String, List<PitchPoint>>{};
+    for (final p in team.players) {
+      if (activeIds.contains(p.player.id)) continue;
+      final pos = stored[p.player.id];
+      if (pos != null) {
+        vacantBySlot.putIfAbsent(p.slot, () => <PitchPoint>[]).add(pos);
+      }
+    }
     final result = <String, PitchPoint>{};
     for (final p in team.activePlayers) {
-      result[p.player.id] = stored[p.player.id] ?? fallback[p.player.id] ?? const PitchPoint(0.5, 0.5);
+      final old = stored[p.player.id];
+      if (old != null) {
+        result[p.player.id] = old;
+        continue;
+      }
+      final vacant = vacantBySlot[p.slot];
+      if (vacant != null && vacant.isNotEmpty) {
+        result[p.player.id] = vacant.removeLast();
+      } else {
+        result[p.player.id] = fallback[p.player.id] ?? const PitchPoint(0.5, 0.5);
+      }
     }
     return result;
   }
@@ -2671,6 +3085,7 @@ class MatchSession {
     bool inPossession, {
     String? carrierId,
     PitchPoint? carrierTarget,
+    Map<String, PitchPoint>? opponents,
   }) {
     final result = <String, PitchPoint>{};
     final formation = team.formation;
@@ -2843,6 +3258,31 @@ class MatchSession {
         y += (n - 0.5) * 0.025;
       }
 
+      // Открывание под пас: в фазе владения игрок уходит от опекающего
+      // соперника в сторону/вперёд, оставаясь адресатом для передачи.
+      if (inPossession && opponents != null && opponents.isNotEmpty) {
+        var nearDist = 0.14;
+        PitchPoint? near;
+        for (final op in opponents.values) {
+          final dx = x - op.x;
+          final dy = y - op.y;
+          final d = sqrt(dx * dx + dy * dy);
+          if (d < nearDist) {
+            nearDist = d;
+            near = op;
+          }
+        }
+        if (near != null) {
+          final dy = y - near.y;
+          final side = dy.abs() > 1e-4
+              ? (dy > 0 ? 1.0 : -1.0)
+              : (_stablePlayerNoise('${p.player.id}:ev', 3) > 0.5 ? 1.0 : -1.0);
+          final push = (0.14 - nearDist) * 0.85;
+          x += push * 0.30;
+          y += side * push;
+        }
+      }
+
       if (p.player.id == carrierId) {
         final target = carrierTarget ?? ball;
         x = target.x;
@@ -2998,6 +3438,10 @@ class MatchSession {
 // Вспомогательные типы движка
 // ---------------------------------------------------------------------------
 
+/// Общее действие команды с мячом: пронести, короткий пас, длинный пас
+/// или короткий откат назад под давлением.
+enum BallAction { carry, shortPass, longPass, resetBack }
+
 /// Чистые правила визуальной хореографии матча (доступны для тестов).
 class MatchVisualRules {
   const MatchVisualRules._();
@@ -3015,32 +3459,86 @@ class MatchVisualRules {
     return dribbleAbility >= 0.55 + roll.clamp(0.0, 1.0) * 0.12;
   }
 
-  /// Пас назад в финальной трети разрешён, только если впереди нет
-  /// свободного партнёра (всё перекрыто соперниками); в остальных зонах
-  /// назад пасовать можно всегда.
+  /// Пас разрешён, только если адресат открыт (опекающий не рядом) и линия
+  /// передачи не перекрыта соперником. Допуск чуть шире для разрезающих
+  /// передач по указанию тренера.
+  static bool isPassOpen({
+    required double laneClearance,
+    required double receiverOpenness,
+    required bool longPass,
+    double tolerance = 0.0,
+  }) {
+    final laneMin = (longPass ? 0.042 : 0.034) - tolerance;
+    final openMin = (longPass ? 0.036 : 0.040) - tolerance;
+    return laneClearance >= laneMin && receiverOpenness >= openMin;
+  }
+
+  /// Пас назад — только крайний вариант: если есть открытый партнёр впереди,
+  /// мяч назад не отдаём (в любой трети поля).
   static bool backwardPassAllowed({
     required double attackingProgress,
     required bool hasViableForward,
     required bool backward,
   }) {
     if (!backward) return true;
-    if (attackingProgress <= 0.55) return true;
     return !hasViableForward;
   }
+
+  /// Единое правило команды: цель — забить и продвинуть мяч к чужим воротам.
+  ///
+  /// 1. Если впереди свободно и соперник не мешает — вести мяч самому.
+  /// 2. Если путь перекрыт или соперник близко — короткий пас ближайшему
+  ///    открытому партнёру (при длинном стиле паса — длинная передача вперёд).
+  /// 3. Если короткого открытого паса нет — длинный пас вперёд, если он
+  ///    доступен и разрешён стилем.
+  /// 4. Если впереди всё перекрыто — короткий откат назад/поперёк, а не
+  ///    пас через полполя.
+  static BallAction decideBallAction({
+    required bool canCarry,
+    required bool pathBlocked,
+    required bool underPressure,
+    required bool hasShortOpenPass,
+    required bool hasLongOpenPass,
+    required bool hasResetOption,
+    required int passingStyle,
+    bool dribbleMore = false,
+  }) {
+    if (!canCarry) {
+      if (passingStyle >= 2 && hasLongOpenPass) return BallAction.longPass;
+      if (hasShortOpenPass) return BallAction.shortPass;
+      if (hasLongOpenPass) return BallAction.longPass;
+      if (hasResetOption) return BallAction.resetBack;
+      return BallAction.carry;
+    }
+    if (!pathBlocked && !underPressure) return BallAction.carry;
+    // Указание «чаще идти в обыгрыш»: если соперник рядом, но путь не
+    // перекрыт, игрок может продолжить проход с изменением траектории.
+    if (dribbleMore && !pathBlocked) return BallAction.carry;
+    if (passingStyle >= 2 && hasLongOpenPass) return BallAction.longPass;
+    if (hasShortOpenPass) return BallAction.shortPass;
+    if (hasLongOpenPass) return BallAction.longPass;
+    if (hasResetOption) return BallAction.resetBack;
+    // Все передачи перекрыты — не врезаемся в соперника, а меняем траекторию.
+    return BallAction.carry;
+  }
 }
+
+enum _PassBand { any, shortForwardOrSide, longForward, resetBack }
 
 class _PassCandidate {
   const _PassCandidate({
     required this.player,
     required this.cost,
     required this.backward,
-    required this.viableForward,
+    required this.longPass,
+    required this.open,
   });
 
   final _TeamPlayer player;
   final double cost;
   final bool backward;
-  final bool viableForward;
+  final bool longPass;
+  final bool open;
 }
 
 enum _BeatOutcome { goal, shotSaved, shotBlocked, shotMissed, entryTurnover, turnover, foul }

@@ -529,15 +529,20 @@ void main() {
       expect(maxDisplacement, lessThan(0.24));
     });
 
-    test('скорость игроков сопоставима, есть забегания и нет пасов назад у чужих ворот', () {
+    test('скорость игроков сопоставима, есть забегания, а откаты короткие и без пасов через полполя', () {
       final session = MatchSession(data: data, state: newCareer(), fixture: leagueFixture());
       var maxTrackSpeed = 0.0;
       var forwardRuns = 0;
       var backwardPassesInFinalThird = 0;
+      var longBackwardInFinalThird = 0;
+      var preLossSegments = 0;
+      var preLossBackward = 0;
+      var maxBackwardX = 0.0;
       var beats = 0;
-      while (session.phase != MatchPhase.finished && beats < 260) {
+      while (session.phase != MatchPhase.finished && beats < 1000) {
         final beat = session.nextBeat();
         beats++;
+        if (beat.kind == BeatKind.halftime || beat.kind == BeatKind.fulltime) continue;
         for (final entry in beat.playerTracks.entries) {
           final keys = entry.value;
           for (var i = 1; i < keys.length; i++) {
@@ -558,24 +563,36 @@ void main() {
           final forward = attackSign * (entry.value.x - start.x);
           if (forward > 0.035) forwardRuns++;
         }
-        // Пас назад в финальной трети не делаем (исключаем отскоки после удара,
-        // потери и фолы — там мяч может двигаться назад естественно).
-        final hasShotEvent = beat.events.any((e) =>
-            e.type == BeatEventType.shot ||
-            e.type == BeatEventType.goal ||
-            e.type == BeatEventType.save ||
-            e.type == BeatEventType.miss ||
-            e.type == BeatEventType.block);
-        final turnoverOrFoul = beat.events.any((e) =>
-            e.type == BeatEventType.turnover || e.type == BeatEventType.foul);
-        if (!hasShotEvent && !turnoverOrFoul) {
-          for (var i = 1; i < beat.ballPath.length; i++) {
-            final a = beat.ballPath[i - 1];
-            final b = beat.ballPath[i];
+        // Смотрим движение мяча до потери/удара/фола: именно до них владеющая
+        // команда разыгрывает мяч, а после потери защитники естественно отходят.
+        var tLoss = 1.1;
+        for (final e in beat.events) {
+          final terminal = e.type == BeatEventType.turnover ||
+              e.type == BeatEventType.foul ||
+              e.type == BeatEventType.shot ||
+              e.type == BeatEventType.goal ||
+              e.type == BeatEventType.save ||
+              e.type == BeatEventType.miss ||
+              e.type == BeatEventType.block;
+          if (terminal && e.offset < tLoss) tLoss = e.offset;
+        }
+        for (var i = 1; i < beat.ballPath.length; i++) {
+          final a = beat.ballPath[i - 1];
+          final b = beat.ballPath[i];
+          if (b.offset >= tLoss - 1e-6) continue;
+          final dx = b.x - a.x;
+          final dy = b.y - a.y;
+          final d = math.sqrt(dx * dx + dy * dy).toDouble();
+          if (d < 1e-4) continue;
+          preLossSegments++;
+          final forward = attackSign * dx;
+          if (forward < -0.012) {
+            preLossBackward++;
+            if (-forward > maxBackwardX) maxBackwardX = -forward;
             final progress = attackSign > 0 ? a.x : 1 - a.x;
-            final forward = attackSign * (b.x - a.x);
-            if (progress > 0.60 && forward < -0.012 && (b.x - a.x).abs() > 0.01) {
+            if (progress > 0.60 && dx.abs() > 0.01) {
               backwardPassesInFinalThird++;
+              if (forward < -0.17) longBackwardInFinalThird++;
             }
           }
         }
@@ -584,18 +601,69 @@ void main() {
       // обычного бега (доля поля за полный такт).
       expect(maxTrackSpeed, lessThan(0.26), reason: 'самый быстрый отрезок: $maxTrackSpeed');
       expect(forwardRuns, greaterThan(120), reason: 'должны быть забегания вперёд');
-      // Без явного запрета назад в финальной трети: правило допускает откат,
-      // если все партнёры впереди перекрыты (проверяется в MatchVisualRules).
+      expect(preLossSegments, greaterThan(300));
+      // Откат в финальной трети допустим только короткий, когда все варианты
+      // впереди перекрыты; дальний пас назад через полполя запрещён.
+      expect(longBackwardInFinalThird, equals(0), reason: 'длинных откатов в финальной трети быть не должно');
+      expect(maxBackwardX, lessThanOrEqualTo(0.17),
+          reason: 'мяч не должен двигаться назад дальше короткого отката: $maxBackwardX');
+      expect(preLossBackward / preLossSegments, lessThan(0.25));
       expect(backwardPassesInFinalThird, greaterThanOrEqualTo(0));
     });
 
-    test('правила визуальной логики: дриблинг одного защитника и откат под давлением', () {
+    test('команда с мячом не откатывается систематически назад', () {
+      final session = MatchSession(data: data, state: newCareer(), fixture: leagueFixture());
+      MatchBeat? previous;
+      Set<String>? previousPossIds;
+      var previousAttackSign = 1.0;
+      var checks = 0;
+      var backward = 0;
+      var nonShotChecks = 0;
+      var nonShotBackward = 0;
+      while (session.phase != MatchPhase.finished) {
+        final beat = session.nextBeat();
+        if (beat.kind == BeatKind.halftime || beat.kind == BeatKind.fulltime) continue;
+        final snap = session.snapshot;
+        final possIsHome = beat.possessionClubId == snap.homeMetrics.clubId;
+        final possIds = (possIsHome ? snap.homePlayers : snap.awayPlayers).map((p) => p.playerId).toSet();
+        final isKickoff = beat.events.any((e) => e.type == BeatEventType.kickoff);
+        if (previous != null && !isKickoff && previous.possessionClubId == beat.possessionClubId) {
+          final prevIsShot = previous.kind == BeatKind.shot || previous.kind == BeatKind.goal;
+          for (final id in previousPossIds!) {
+            final start = previous.startAnchors[id];
+            final end = previous.endAnchors[id];
+            if (start == null || end == null) continue;
+            checks++;
+            final forward = previousAttackSign * (end.x - start.x);
+            if (forward < -0.01) {
+              backward++;
+              if (!prevIsShot) nonShotBackward++;
+            } else if (!prevIsShot) {
+              nonShotChecks++;
+            }
+          }
+        }
+        previous = beat;
+        previousPossIds = possIds;
+        previousAttackSign = beat.possessionClubId == session.userClub.id ? 1.0 : -1.0;
+      }
+      expect(checks, greaterThan(100));
+      expect(nonShotChecks, greaterThan(50));
+      // В розыгрыше никто из владеющей команды не должен систематически
+      // откатываться к своим воротам; откат возможен только как редкое
+      // исключение (например, отскок после удара).
+      expect(nonShotBackward, equals(0), reason: 'в розыгрыше владеющая команда не откатывается назад');
+      expect(backward / checks, lessThan(0.02));
+    });
+
+    test('правила визуальной логики: дриблинг, открытый пас, короткий откат и выбор действия', () {
       // Хороший дриблинг позволяет обыграть ровно одного защитника.
       expect(MatchVisualRules.canBeatOneDefender(dribbleAbility: 0.78, blockersOnPath: 1, roll: 0.5), isTrue);
       expect(MatchVisualRules.canBeatOneDefender(dribbleAbility: 0.50, blockersOnPath: 1, roll: 0.8), isFalse);
       expect(MatchVisualRules.canBeatOneDefender(dribbleAbility: 0.95, blockersOnPath: 2, roll: 0.1), isFalse);
       expect(MatchVisualRules.canBeatOneDefender(dribbleAbility: 0.30, blockersOnPath: 0, roll: 0.9), isTrue);
-      // В финальной трети пас назад разрешён только если впереди всё перекрыто.
+
+      // Пас назад разрешён только если впереди нет открытого продолжения.
       expect(
         MatchVisualRules.backwardPassAllowed(attackingProgress: 0.7, hasViableForward: true, backward: true),
         isFalse,
@@ -610,7 +678,150 @@ void main() {
       );
       expect(
         MatchVisualRules.backwardPassAllowed(attackingProgress: 0.4, hasViableForward: true, backward: true),
+        isFalse,
+      );
+
+      // Пас открыт только при свободной линии и открытом адресате.
+      expect(MatchVisualRules.isPassOpen(laneClearance: 0.06, receiverOpenness: 0.06, longPass: false), isTrue);
+      expect(MatchVisualRules.isPassOpen(laneClearance: 0.02, receiverOpenness: 0.06, longPass: false), isFalse);
+      expect(MatchVisualRules.isPassOpen(laneClearance: 0.06, receiverOpenness: 0.02, longPass: false), isFalse);
+      // Для длинной передачи линия должна быть свободнее, а для короткой — адресат.
+      expect(MatchVisualRules.isPassOpen(laneClearance: 0.038, receiverOpenness: 0.045, longPass: false), isTrue);
+      expect(MatchVisualRules.isPassOpen(laneClearance: 0.038, receiverOpenness: 0.045, longPass: true), isFalse);
+      expect(MatchVisualRules.isPassOpen(laneClearance: 0.045, receiverOpenness: 0.037, longPass: false), isFalse);
+      expect(MatchVisualRules.isPassOpen(laneClearance: 0.045, receiverOpenness: 0.037, longPass: true), isTrue);
+      // Указание «чаще резать» даёт небольшой допуск.
+      expect(
+        MatchVisualRules.isPassOpen(laneClearance: 0.028, receiverOpenness: 0.032, longPass: false, tolerance: 0.010),
         isTrue,
+      );
+
+      // Свободный путь и нет соперника рядом — ведём мяч сами.
+      expect(
+        MatchVisualRules.decideBallAction(
+          canCarry: true,
+          pathBlocked: false,
+          underPressure: false,
+          hasShortOpenPass: true,
+          hasLongOpenPass: true,
+          hasResetOption: true,
+          passingStyle: 1,
+        ),
+        BallAction.carry,
+      );
+      // Под давлением короткий открытый пас важнее длинного, но длинный стиль
+      // паса отдаёт приоритет длинной передаче вперёд.
+      expect(
+        MatchVisualRules.decideBallAction(
+          canCarry: true,
+          pathBlocked: false,
+          underPressure: true,
+          hasShortOpenPass: true,
+          hasLongOpenPass: true,
+          hasResetOption: true,
+          passingStyle: 1,
+        ),
+        BallAction.shortPass,
+      );
+      expect(
+        MatchVisualRules.decideBallAction(
+          canCarry: true,
+          pathBlocked: false,
+          underPressure: true,
+          hasShortOpenPass: true,
+          hasLongOpenPass: true,
+          hasResetOption: true,
+          passingStyle: 2,
+        ),
+        BallAction.longPass,
+      );
+      expect(
+        MatchVisualRules.decideBallAction(
+          canCarry: true,
+          pathBlocked: true,
+          underPressure: false,
+          hasShortOpenPass: false,
+          hasLongOpenPass: true,
+          hasResetOption: true,
+          passingStyle: 1,
+        ),
+        BallAction.longPass,
+      );
+      expect(
+        MatchVisualRules.decideBallAction(
+          canCarry: true,
+          pathBlocked: true,
+          underPressure: true,
+          hasShortOpenPass: false,
+          hasLongOpenPass: false,
+          hasResetOption: true,
+          passingStyle: 1,
+        ),
+        BallAction.resetBack,
+      );
+      // Все передачи перекрыты — меняем траекторию, а не врезаемся в соперника.
+      expect(
+        MatchVisualRules.decideBallAction(
+          canCarry: true,
+          pathBlocked: true,
+          underPressure: true,
+          hasShortOpenPass: false,
+          hasLongOpenPass: false,
+          hasResetOption: false,
+          passingStyle: 1,
+        ),
+        BallAction.carry,
+      );
+      // Указание dribbleMore позволяет продолжить проход при свободном пути.
+      expect(
+        MatchVisualRules.decideBallAction(
+          canCarry: true,
+          pathBlocked: false,
+          underPressure: true,
+          hasShortOpenPass: true,
+          hasLongOpenPass: false,
+          hasResetOption: false,
+          passingStyle: 1,
+          dribbleMore: true,
+        ),
+        BallAction.carry,
+      );
+      // Без возможности вести мяч (вратарь) сразу отдаём пас по установкам.
+      expect(
+        MatchVisualRules.decideBallAction(
+          canCarry: false,
+          pathBlocked: false,
+          underPressure: false,
+          hasShortOpenPass: true,
+          hasLongOpenPass: true,
+          hasResetOption: true,
+          passingStyle: 0,
+        ),
+        BallAction.shortPass,
+      );
+      expect(
+        MatchVisualRules.decideBallAction(
+          canCarry: false,
+          pathBlocked: false,
+          underPressure: false,
+          hasShortOpenPass: true,
+          hasLongOpenPass: true,
+          hasResetOption: true,
+          passingStyle: 2,
+        ),
+        BallAction.longPass,
+      );
+      expect(
+        MatchVisualRules.decideBallAction(
+          canCarry: false,
+          pathBlocked: false,
+          underPressure: false,
+          hasShortOpenPass: false,
+          hasLongOpenPass: false,
+          hasResetOption: true,
+          passingStyle: 0,
+        ),
+        BallAction.resetBack,
       );
     });
   });
@@ -666,6 +877,61 @@ void main() {
       expect(avgXg, closeTo(avgModelXg, 0.9));
       expect(homeWins, greaterThanOrEqualTo(4));
       expect(homeWins + draws, lessThanOrEqualTo(n));
+    });
+
+    test('стиль паса влияет на длину передач в розыгрыше', () {
+      final fixtures = data
+          .fixturesOfClub(arsenalId)
+          .where((f) => f.leagueId == 'league:eng_premier')
+          .take(5)
+          .toList();
+      ({int passes, int longPasses, double avgLength}) measure(int style) {
+        var passes = 0;
+        var longPasses = 0;
+        var lengthSum = 0.0;
+        for (final fixture in fixtures) {
+          final state = newCareer()..passingStyle = style;
+          final session = MatchSession(data: data, state: state, fixture: fixture);
+          while (session.phase != MatchPhase.finished) {
+            final beat = session.nextBeat();
+            if (beat.kind != BeatKind.buildUp && beat.kind != BeatKind.entry) continue;
+            var tLoss = 1.1;
+            for (final e in beat.events) {
+              final terminal = e.type == BeatEventType.turnover ||
+                  e.type == BeatEventType.foul ||
+                  e.type == BeatEventType.shot ||
+                  e.type == BeatEventType.goal ||
+                  e.type == BeatEventType.save ||
+                  e.type == BeatEventType.miss ||
+                  e.type == BeatEventType.block;
+              if (terminal && e.offset < tLoss) tLoss = e.offset;
+            }
+            for (var i = 1; i < beat.ballPath.length; i++) {
+              final a = beat.ballPath[i - 1];
+              final b = beat.ballPath[i];
+              if (b.offset >= tLoss - 1e-6) continue;
+              // Передача в хореографии длится 0.16–0.20 такта, ведение — короче.
+              final dt = b.offset - a.offset;
+              if (dt < 0.14 || dt > 0.25) continue;
+              final dx = b.x - a.x;
+              final dy = b.y - a.y;
+              final d = math.sqrt(dx * dx + dy * dy).toDouble();
+              if (d < 0.04) continue;
+              passes++;
+              lengthSum += d;
+              if (d > 0.22) longPasses++;
+            }
+          }
+        }
+        return (passes: passes, longPasses: longPasses, avgLength: lengthSum / math.max(1, passes));
+      }
+
+      final shortStyle = measure(0);
+      final longStyle = measure(2);
+      expect(shortStyle.passes, greaterThan(200));
+      expect(longStyle.passes, greaterThan(200));
+      expect(longStyle.longPasses, greaterThan(shortStyle.longPasses));
+      expect(longStyle.avgLength, greaterThan(shortStyle.avgLength + 0.01));
     });
   });
 }
