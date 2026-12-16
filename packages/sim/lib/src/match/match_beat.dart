@@ -269,6 +269,13 @@ class TeamLiveMetrics {
     required this.redCards,
     required this.injuries,
     required this.xg,
+    this.passes = 0,
+    this.completedPasses = 0,
+    this.longPasses = 0,
+    this.completedLongPasses = 0,
+    this.dribbles = 0,
+    this.successfulDribbles = 0,
+    this.interceptions = 0,
   });
 
   final String clubId;
@@ -290,6 +297,13 @@ class TeamLiveMetrics {
   final int redCards;
   final int injuries;
   final double xg;
+  final int passes;
+  final int completedPasses;
+  final int longPasses;
+  final int completedLongPasses;
+  final int dribbles;
+  final int successfulDribbles;
+  final int interceptions;
 
   int get finalThirdEntries => finalThirdEntriesByChannel.values.fold<int>(0, (a, b) => a + b);
 
@@ -309,6 +323,13 @@ class TeamLiveMetrics {
     int? redCards,
     int? injuries,
     double? xg,
+    int? passes,
+    int? completedPasses,
+    int? longPasses,
+    int? completedLongPasses,
+    int? dribbles,
+    int? successfulDribbles,
+    int? interceptions,
   }) {
     return TeamLiveMetrics(
       clubId: clubId ?? this.clubId,
@@ -326,6 +347,13 @@ class TeamLiveMetrics {
       redCards: redCards ?? this.redCards,
       injuries: injuries ?? this.injuries,
       xg: xg ?? this.xg,
+      passes: passes ?? this.passes,
+      completedPasses: completedPasses ?? this.completedPasses,
+      longPasses: longPasses ?? this.longPasses,
+      completedLongPasses: completedLongPasses ?? this.completedLongPasses,
+      dribbles: dribbles ?? this.dribbles,
+      successfulDribbles: successfulDribbles ?? this.successfulDribbles,
+      interceptions: interceptions ?? this.interceptions,
     );
   }
 

@@ -146,6 +146,16 @@ void main() {
       expect(stats.awayShots, greaterThan(0));
       expect(stats.homeXg, greaterThan(0));
       expect(stats.awayXg, greaterThan(0));
+      // Метрики действий: передачи, длинные передачи, дриблинг и перехваты.
+      expect(stats.homePasses, greaterThan(0));
+      expect(stats.awayPasses, greaterThan(0));
+      expect(stats.homeCompletedPasses, inInclusiveRange(0, stats.homePasses));
+      expect(stats.awayCompletedPasses, inInclusiveRange(0, stats.awayPasses));
+      expect(stats.homeLongPasses, inInclusiveRange(0, stats.homePasses));
+      expect(stats.awayLongPasses, inInclusiveRange(0, stats.awayPasses));
+      expect(stats.homeCompletedLongPasses, inInclusiveRange(0, stats.homeLongPasses));
+      expect(stats.homeDribbles, greaterThanOrEqualTo(stats.homeSuccessfulDribbles));
+      expect(stats.homeInterceptions + stats.awayInterceptions, greaterThan(0));
 
       final goals = report.events.where((e) => e.type == MatchEventType.goal).toList();
       expect(goals.where((e) => e.clubId == session.homeClub.id).length, report.homeScore);
@@ -682,19 +692,39 @@ void main() {
       );
 
       // Пас открыт только при свободной линии и открытом адресате.
-      expect(MatchVisualRules.isPassOpen(laneClearance: 0.06, receiverOpenness: 0.06, longPass: false), isTrue);
+      expect(MatchVisualRules.isPassOpen(laneClearance: 0.060, receiverOpenness: 0.060, longPass: false), isTrue);
       expect(MatchVisualRules.isPassOpen(laneClearance: 0.02, receiverOpenness: 0.06, longPass: false), isFalse);
       expect(MatchVisualRules.isPassOpen(laneClearance: 0.06, receiverOpenness: 0.02, longPass: false), isFalse);
-      // Для длинной передачи линия должна быть свободнее, а для короткой — адресат.
-      expect(MatchVisualRules.isPassOpen(laneClearance: 0.038, receiverOpenness: 0.045, longPass: false), isTrue);
-      expect(MatchVisualRules.isPassOpen(laneClearance: 0.038, receiverOpenness: 0.045, longPass: true), isFalse);
-      expect(MatchVisualRules.isPassOpen(laneClearance: 0.045, receiverOpenness: 0.037, longPass: false), isFalse);
-      expect(MatchVisualRules.isPassOpen(laneClearance: 0.045, receiverOpenness: 0.037, longPass: true), isTrue);
+      // Для длинной передачи пороги строже: линия свободнее, адресат один.
+      expect(MatchVisualRules.isPassOpen(laneClearance: 0.040, receiverOpenness: 0.050, longPass: false), isTrue);
+      expect(MatchVisualRules.isPassOpen(laneClearance: 0.040, receiverOpenness: 0.050, longPass: true), isFalse);
+      expect(MatchVisualRules.isPassOpen(laneClearance: 0.060, receiverOpenness: 0.060, longPass: false), isTrue);
+      expect(MatchVisualRules.isPassOpen(laneClearance: 0.060, receiverOpenness: 0.060, longPass: true), isFalse);
+      expect(MatchVisualRules.isPassOpen(laneClearance: 0.060, receiverOpenness: 0.080, longPass: true), isTrue);
       // Указание «чаще резать» даёт небольшой допуск.
       expect(
-        MatchVisualRules.isPassOpen(laneClearance: 0.028, receiverOpenness: 0.032, longPass: false, tolerance: 0.010),
+        MatchVisualRules.isPassOpen(laneClearance: 0.028, receiverOpenness: 0.036, longPass: false, tolerance: 0.010),
         isTrue,
       );
+      // Риск паса растёт при сужении линии/опеки и снижается при точном пасе.
+      final safeRisk = MatchVisualRules.passRisk(
+        laneClearance: 0.11,
+        receiverOpenness: 0.12,
+        longPass: false,
+        distance: 0.12,
+        passerAbility: 0.8,
+      );
+      final tightRisk = MatchVisualRules.passRisk(
+        laneClearance: 0.04,
+        receiverOpenness: 0.04,
+        longPass: false,
+        distance: 0.24,
+        passerAbility: 0.4,
+      );
+      expect(tightRisk, greaterThan(safeRisk));
+      expect(MatchVisualRules.passFailureChance(tightRisk),
+          greaterThan(MatchVisualRules.passFailureChance(safeRisk)));
+      expect(MatchVisualRules.passFailureChance(0.0), 0.0);
 
       // Свободный путь и нет соперника рядом — ведём мяч сами.
       expect(
@@ -932,6 +962,44 @@ void main() {
       expect(longStyle.passes, greaterThan(200));
       expect(longStyle.longPasses, greaterThan(shortStyle.longPasses));
       expect(longStyle.avgLength, greaterThan(shortStyle.avgLength + 0.01));
+    });
+
+    test('стиль паса меняет статистику длинных передач в отчёте матча', () {
+      final fixtures = data
+          .fixturesOfClub(arsenalId)
+          .where((f) => f.leagueId == 'league:eng_premier')
+          .take(5)
+          .toList();
+      ({int passes, int completed, int longPasses, int completedLong}) measure(int style) {
+        var passes = 0;
+        var completed = 0;
+        var longPasses = 0;
+        var completedLong = 0;
+        for (final fixture in fixtures) {
+          final state = newCareer()..passingStyle = style;
+          final session = MatchSession(data: data, state: state, fixture: fixture);
+          final report = playToEnd(session);
+          final userIsHome = session.userIsHome;
+          passes += userIsHome ? report.stats.homePasses : report.stats.awayPasses;
+          completed += userIsHome ? report.stats.homeCompletedPasses : report.stats.awayCompletedPasses;
+          longPasses += userIsHome ? report.stats.homeLongPasses : report.stats.awayLongPasses;
+          completedLong += userIsHome
+              ? report.stats.homeCompletedLongPasses
+              : report.stats.awayCompletedLongPasses;
+        }
+        return (passes: passes, completed: completed, longPasses: longPasses, completedLong: completedLong);
+      }
+
+      final shortStyle = measure(0);
+      final mixedStyle = measure(1);
+      final longStyle = measure(2);
+      expect(shortStyle.passes, greaterThan(0));
+      expect(shortStyle.completed, lessThanOrEqualTo(shortStyle.passes));
+      expect(longStyle.completed, lessThanOrEqualTo(longStyle.passes));
+      expect(longStyle.longPasses, greaterThan(shortStyle.longPasses));
+      expect(longStyle.longPasses, greaterThan(mixedStyle.longPasses));
+      expect(mixedStyle.longPasses, greaterThanOrEqualTo(shortStyle.longPasses));
+      expect(longStyle.completedLong, lessThanOrEqualTo(longStyle.longPasses));
     });
   });
 }

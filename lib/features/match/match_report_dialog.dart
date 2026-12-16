@@ -185,6 +185,28 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
                                       label: 'xG',
                                       home: formatMetricNumber(stats.homeXg),
                                       away: formatMetricNumber(stats.awayXg)),
+                                  if (stats.homePasses + stats.awayPasses > 0) ...[
+                                    _StatRow(
+                                      label: 'Передачи',
+                                      home: '${stats.homeCompletedPasses}/${stats.homePasses}',
+                                      away: '${stats.awayCompletedPasses}/${stats.awayPasses}',
+                                    ),
+                                    _StatRow(
+                                      label: 'Длинные передачи',
+                                      home: '${stats.homeCompletedLongPasses}/${stats.homeLongPasses}',
+                                      away: '${stats.awayCompletedLongPasses}/${stats.awayLongPasses}',
+                                    ),
+                                    _StatRow(
+                                      label: 'Дриблинг',
+                                      home: '${stats.homeSuccessfulDribbles}/${stats.homeDribbles}',
+                                      away: '${stats.awaySuccessfulDribbles}/${stats.awayDribbles}',
+                                    ),
+                                    _StatRow(
+                                      label: 'Перехваты',
+                                      home: '${stats.homeInterceptions}',
+                                      away: '${stats.awayInterceptions}',
+                                    ),
+                                  ],
                                   _StatRow(label: 'Угловые', home: '${stats.homeCorners}', away: '${stats.awayCorners}'),
                                   _StatRow(label: 'Фолы', home: '${stats.homeFouls}', away: '${stats.awayFouls}'),
                                   _StatRow(label: 'Жёлтые', home: '${stats.homeYellowCards}', away: '${stats.awayYellowCards}'),

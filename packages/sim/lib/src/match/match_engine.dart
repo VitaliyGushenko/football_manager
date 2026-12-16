@@ -62,6 +62,20 @@ class MatchStats {
     required this.awayInjuries,
     required this.homeXg,
     required this.awayXg,
+    this.homePasses = 0,
+    this.awayPasses = 0,
+    this.homeCompletedPasses = 0,
+    this.awayCompletedPasses = 0,
+    this.homeLongPasses = 0,
+    this.awayLongPasses = 0,
+    this.homeCompletedLongPasses = 0,
+    this.awayCompletedLongPasses = 0,
+    this.homeDribbles = 0,
+    this.awayDribbles = 0,
+    this.homeSuccessfulDribbles = 0,
+    this.awaySuccessfulDribbles = 0,
+    this.homeInterceptions = 0,
+    this.awayInterceptions = 0,
   });
 
   final int homePossession;
@@ -82,6 +96,28 @@ class MatchStats {
   final int awayInjuries;
   final double homeXg;
   final double awayXg;
+
+  /// Передачи: попытки и точные (принятые партнёром).
+  final int homePasses;
+  final int awayPasses;
+  final int homeCompletedPasses;
+  final int awayCompletedPasses;
+
+  /// Длинные передачи (дальше порога длинного паса).
+  final int homeLongPasses;
+  final int awayLongPasses;
+  final int homeCompletedLongPasses;
+  final int awayCompletedLongPasses;
+
+  /// Ведение мяча и успешные обыгрыши.
+  final int homeDribbles;
+  final int awayDribbles;
+  final int homeSuccessfulDribbles;
+  final int awaySuccessfulDribbles;
+
+  /// Перехваты передач соперника.
+  final int homeInterceptions;
+  final int awayInterceptions;
 }
 
 class MatchReport {
