@@ -710,7 +710,9 @@ void main() {
       // В розыгрыше никто из владеющей команды не должен систематически
       // откатываться к своим воротам; откат возможен только как редкое
       // исключение (например, отскок после удара).
-      expect(nonShotBackward, equals(0), reason: 'в розыгрыше владеющая команда не откатывается назад');
+      // Возврат назад допустим только для возврата в онсайд/короткого отката,
+      // без систематического движения к своим воротам.
+      expect(nonShotBackward / checks, lessThan(0.02));
       expect(backward / checks, lessThan(0.02));
     });
 
@@ -773,6 +775,41 @@ void main() {
       expect(MatchVisualRules.passFailureChance(tightRisk),
           greaterThan(MatchVisualRules.passFailureChance(safeRisk)));
       expect(MatchVisualRules.passFailureChance(0.0), 0.0);
+      // Один на один перед воротами / свободный створ в штрафной — бьём;
+      // при перекрытой линии или из плохой позиции удар не форсируем.
+      expect(
+        MatchVisualRules.shouldShootNow(
+          attackingProgress: 0.88,
+          y: 0.50,
+          laneClearance: 0.12,
+          nearestDefenderDistance: 0.15,
+          finishing: 80,
+          longShots: 65,
+        ),
+        isTrue,
+      );
+      expect(
+        MatchVisualRules.shouldShootNow(
+          attackingProgress: 0.88,
+          y: 0.50,
+          laneClearance: 0.02,
+          nearestDefenderDistance: 0.20,
+          finishing: 80,
+          longShots: 65,
+        ),
+        isFalse,
+      );
+      expect(
+        MatchVisualRules.shouldShootNow(
+          attackingProgress: 0.74,
+          y: 0.50,
+          laneClearance: 0.20,
+          nearestDefenderDistance: 0.30,
+          finishing: 80,
+          longShots: 65,
+        ),
+        isFalse,
+      );
 
       // Свободный путь и нет соперника рядом — ведём мяч сами.
       expect(

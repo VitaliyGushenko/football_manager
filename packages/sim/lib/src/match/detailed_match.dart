@@ -1692,29 +1692,40 @@ class MatchSession {
       return (player: best, clearance: bestClearance);
     }
 
-    double shotChanceFor(_TeamPlayer p, PitchPoint from) {
-      final own = _toDisplay(ownerHome: homePossesses, point: from);
-      final lane = nearestOutfieldDefenderToGoalLine(from)?.clearance ?? 1.0;
+    double shotLaneClearanceFor(PitchPoint from) =>
+        nearestOutfieldDefenderToGoalLine(from)?.clearance ?? 1.0;
+
+    bool shouldShootNowFor(_TeamPlayer p) {
+      if (p.slot == 'GK') return false;
+      final pos = posNow[p.player.id] ?? startDisplay[p.player.id]!;
+      final own = _toDisplay(ownerHome: homePossesses, point: pos);
+      final lane = shotLaneClearanceFor(pos);
+      final nearDef = nearestDefenderTo(pos);
+      final nearDist = nearDef == null ? 1.0 : dist(defPos(nearDef.player.id), pos);
       final finishing =
           ((p.player.attributeValue('finishing') ?? p.player.overall) / 100.0).clamp(0.0, 1.0).toDouble();
       final longShots =
           ((p.player.attributeValue('longShots') ?? p.player.overall) / 100.0).clamp(0.0, 1.0).toDouble();
       final shootMore =
           _effectiveInstructions(p).any((instruction) => instruction.type == IndividualInstruction.shootMore);
-      return MatchVisualRules.shotChance(
+      return MatchVisualRules.shouldShootNow(
         attackingProgress: own.x,
         y: own.y,
         laneClearance: lane,
+        nearestDefenderDistance: nearDist,
         finishing: finishing,
         longShots: longShots,
         shootMore: shootMore,
       );
     }
 
-    bool shouldShootNowFor(_TeamPlayer p) {
-      if (p.slot == 'GK') return false;
-      final pos = posNow[p.player.id] ?? startDisplay[p.player.id]!;
-      return shotChanceFor(p, pos) >= 0.70;
+    bool triggerShotIfAvailable() {
+      if (earlyLoss || shotTriggered) return shotTriggered;
+      if (shouldShootNowFor(current)) {
+        shotTriggered = true;
+        return true;
+      }
+      return false;
     }
 
     if (!wantShot && shouldShootNowFor(current)) {
@@ -1728,8 +1739,7 @@ class MatchSession {
       final shotCarrierStart = posNow[shotCarrier.player.id] ?? carrierStart;
       final shotCarrierPos = shotCarrierStart;
       final positionalShot = !modelPlannedShot;
-      final shotCarrierShouldShootNow =
-          shotCarrier.slot != 'GK' && shotChanceFor(shotCarrier, shotCarrierPos) >= 0.70;
+      final shotCarrierShouldShootNow = shotCarrier.slot != 'GK' && shouldShootNowFor(shotCarrier);
       final shotCarrierOwn = _toDisplay(ownerHome: homePossesses, point: shotCarrierPos);
       final lateShot = cursor > 0.01;
       primaryKind = BeatKind.shot;
@@ -1827,8 +1837,8 @@ class MatchSession {
       if (positionalShot) {
         // Дополнительный позиционный удар не должен раздувать баланс модели:
         // учитываем его как более рискованный/контестный шанс.
-        shotXg *= 0.68;
-        pGoal *= 0.60;
+        shotXg *= 0.45;
+        pGoal *= 0.30;
       }
 
       eventsExtra.add(BeatEvent(
@@ -2122,10 +2132,7 @@ class MatchSession {
         double passRecvStep = 0.05,
       }) {
         if (earlyLoss || shotTriggered) return;
-        if (shouldShootNowFor(current)) {
-          shotTriggered = true;
-          return;
-        }
+        if (triggerShotIfAvailable()) return;
         final from = current;
         final cp = posNow[from.player.id]!;
         final target = aimTarget(cp, targetDisplay);
@@ -2247,6 +2254,7 @@ class MatchSession {
             }
             break;
         }
+        if (!earlyLoss) triggerShotIfAvailable();
       }
 
       final entryStart = posNow[current.player.id] ?? carrierStart;
@@ -2281,6 +2289,7 @@ class MatchSession {
           );
         }
       }
+      triggerShotIfAvailable();
       final entryPasser = passCount > 0 ? lastPasser : carrier;
       final entryReceiver = passCount > 0 ? lastReceiver : current;
       if (!earlyLoss && !shotTriggered) {
@@ -2402,10 +2411,7 @@ class MatchSession {
       while (steps < 8 && cursor < 0.68) {
         if (earlyLoss) break;
         if (shotTriggered) break buildLoop;
-        if (shouldShootNowFor(current)) {
-          shotTriggered = true;
-          break buildLoop;
-        }
+        if (triggerShotIfAvailable()) break buildLoop;
         final cP = posNow[current.player.id]!;
         final currentOwnX = _toDisplay(ownerHome: homePossesses, point: cP).x;
         if (currentOwnX > 0.86 && passesInSequence >= 2 && steps >= 2) break;
@@ -2550,9 +2556,11 @@ class MatchSession {
             }
             break;
         }
+        if (triggerShotIfAvailable()) break buildLoop;
         if (didPass) passesInSequence++;
         steps++;
       }
+      triggerShotIfAvailable();
       if (shotTriggered) {
         runShotSequence();
       } else {
@@ -4039,6 +4047,38 @@ class MatchVisualRules {
     var value = range * (0.42 + 0.58 * central) * (0.33 + 0.67 * lane) * (0.75 + 0.35 * skill);
     if (shootMore) value *= 1.25;
     return value.clamp(0.0, 1.0).toDouble();
+  }
+
+  /// Решение бить сейчас: один на один / свободный створ в штрафной или
+  /// достаточно высокий позиционный шанс удара без близкого защитника.
+  static bool shouldShootNow({
+    required double attackingProgress,
+    required double y,
+    required double laneClearance,
+    required double nearestDefenderDistance,
+    required double finishing,
+    required double longShots,
+    bool shootMore = false,
+  }) {
+    final central = y >= 0.18 && y <= 0.82;
+    if (attackingProgress >= 0.86 && central) {
+      if (laneClearance >= 0.10 && nearestDefenderDistance >= 0.09) return true;
+      if (laneClearance >= 0.16 && nearestDefenderDistance >= 0.04) return true;
+    }
+    final chance = shotChance(
+      attackingProgress: attackingProgress,
+      y: y,
+      laneClearance: laneClearance,
+      finishing: finishing,
+      longShots: longShots,
+      shootMore: shootMore,
+    );
+    if (chance >= 0.62 && nearestDefenderDistance >= 0.09) return true;
+    return attackingProgress >= 0.80 &&
+        y >= 0.20 &&
+        y <= 0.80 &&
+        laneClearance >= 0.10 &&
+        nearestDefenderDistance >= 0.09;
   }
 
   /// Вероятность того, что защитник накрывает удар на линии.
