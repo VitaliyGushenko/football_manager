@@ -122,6 +122,11 @@ void main() {
       expect(beats.where((b) => b.kind == BeatKind.fulltime), hasLength(1));
       expect(beats.where((b) => b.kind == BeatKind.halftime).single.startSecond, greaterThan(45 * 60));
       expect(beats.length, greaterThan(150));
+      expect(
+        beats.expand((b) => b.events).where((e) => e.type == BeatEventType.block),
+        isNotEmpty,
+        reason: 'защитники должны перекрывать часть ударов',
+      );
 
       final totalDuration = beats.fold<int>(0, (sum, b) => sum + b.durationSeconds);
       expect(totalDuration, session.clockSeconds);
@@ -539,6 +544,49 @@ void main() {
       expect(maxDisplacement, lessThan(0.24));
     });
 
+    test('атакующие полевые игроки удерживаются в онсайде по фактическим защитникам', () {
+      final session = MatchSession(data: data, state: newCareer(), fixture: leagueFixture());
+      var checks = 0;
+      var violations = 0;
+      var maxExcess = 0.0;
+      while (session.phase != MatchPhase.finished) {
+        final before = session.snapshot;
+        final beat = session.nextBeat();
+        if (beat.kind == BeatKind.halftime || beat.kind == BeatKind.fulltime) continue;
+        if (beat.ballPath.isEmpty) continue;
+        final isHomePossession = beat.possessionClubId == session.homeClub.id;
+        final attack = isHomePossession ? before.homePlayers : before.awayPlayers;
+        final defend = isHomePossession ? before.awayPlayers : before.homePlayers;
+        final sign = beat.possessionClubId == session.userClub.id ? 1.0 : -1.0;
+        double progress(PitchPoint p) => sign == 1 ? p.x : 1.0 - p.x;
+        final opponentXs = <double>[];
+        for (final d in defend) {
+          final pos = beat.startAnchors[d.playerId];
+          if (pos != null) opponentXs.add(progress(pos));
+        }
+        if (opponentXs.isEmpty) continue;
+        final ballStart = beat.ballPath.first;
+        final line = MatchVisualRules.offsideLine(
+          ballX: progress(PitchPoint(ballStart.x, ballStart.y)),
+          opponentXs: opponentXs,
+        );
+        for (final a in attack) {
+          if (a.slot == 'GK') continue;
+          final pos = beat.startAnchors[a.playerId];
+          if (pos == null) continue;
+          checks++;
+          final excess = progress(pos) - line;
+          if (excess > 0.005) {
+            violations++;
+            if (excess > maxExcess) maxExcess = excess;
+          }
+        }
+      }
+      expect(checks, greaterThan(1000));
+      expect(violations / checks, lessThan(0.03));
+      expect(maxExcess, lessThan(0.18));
+    });
+
     test('скорость игроков сопоставима, есть забегания, а откаты короткие и без пасов через полполя', () {
       final session = MatchSession(data: data, state: newCareer(), fixture: leagueFixture());
       var maxTrackSpeed = 0.0;
@@ -852,6 +900,96 @@ void main() {
           passingStyle: 0,
         ),
         BallAction.resetBack,
+      );
+    });
+
+    test('правила оффсайда, позиционного удара и блока защитника', () {
+      // Линия оффсайда: предпоследний соперник, мяч или центральная линия.
+      expect(
+        MatchVisualRules.offsideLine(ballX: 0.60, opponentXs: const [0.92, 0.80, 0.72]),
+        closeTo(0.788, 1e-9),
+      );
+      expect(
+        MatchVisualRules.offsideLine(ballX: 0.85, opponentXs: const [0.92, 0.80, 0.72]),
+        closeTo(0.838, 1e-9),
+      );
+      expect(
+        MatchVisualRules.offsideLine(ballX: 0.30, opponentXs: const [0.40, 0.20]),
+        0.5,
+      );
+      expect(
+        MatchVisualRules.offsideLine(ballX: 0.45, opponentXs: const [0.90]),
+        closeTo(0.888, 1e-9),
+      );
+
+      // Удар из зоны: ближе к воротам и свободнее линия — выше шанс.
+      final nearClear = MatchVisualRules.shotChance(
+        attackingProgress: 0.88,
+        y: 0.5,
+        laneClearance: 0.12,
+        finishing: 85,
+        longShots: 70,
+      );
+      final nearBlocked = MatchVisualRules.shotChance(
+        attackingProgress: 0.88,
+        y: 0.5,
+        laneClearance: 0.01,
+        finishing: 85,
+        longShots: 70,
+      );
+      final far = MatchVisualRules.shotChance(
+        attackingProgress: 0.60,
+        y: 0.5,
+        laneClearance: 0.12,
+        finishing: 85,
+        longShots: 70,
+      );
+      final wide = MatchVisualRules.shotChance(
+        attackingProgress: 0.88,
+        y: 0.9,
+        laneClearance: 0.12,
+        finishing: 85,
+        longShots: 70,
+      );
+      final shootMore = MatchVisualRules.shotChance(
+        attackingProgress: 0.88,
+        y: 0.5,
+        laneClearance: 0.12,
+        finishing: 85,
+        longShots: 70,
+        shootMore: true,
+      );
+      expect(nearClear, greaterThan(nearBlocked));
+      expect(nearClear, greaterThan(far));
+      expect(nearClear, greaterThan(wide));
+      expect(shootMore, greaterThan(nearClear));
+      expect(far, 0.0);
+
+      // Блок защитника: ближе к линии и лучше защитник — выше шанс блока.
+      final closeBlock = MatchVisualRules.shotBlockChance(
+        laneClearance: 0.02,
+        defenderAbility: 0.85,
+        shooterDistance: 0.18,
+      );
+      final farBlock = MatchVisualRules.shotBlockChance(
+        laneClearance: 0.12,
+        defenderAbility: 0.85,
+        shooterDistance: 0.18,
+      );
+      final weakBlock = MatchVisualRules.shotBlockChance(
+        laneClearance: 0.02,
+        defenderAbility: 0.35,
+        shooterDistance: 0.18,
+      );
+      expect(closeBlock, greaterThan(farBlock));
+      expect(closeBlock, greaterThan(weakBlock));
+      expect(
+        MatchVisualRules.shotBlockChance(
+          laneClearance: 0.20,
+          defenderAbility: 0.85,
+          shooterDistance: 0.18,
+        ),
+        0.0,
       );
     });
   });
