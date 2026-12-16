@@ -7,6 +7,7 @@ import '../models/game_data.dart';
 import '../transfer/transfer_engine.dart';
 import 'board_engine.dart';
 import 'cup_engine.dart';
+import 'european_cup_engine.dart';
 import 'league_table.dart';
 import 'media_engine.dart';
 import 'player_stats_engine.dart';
@@ -88,6 +89,9 @@ class CareerEngine {
   }
 
   static FixtureResult recordResult(GameData data, CareerState state, Fixture fixture, int homeScore, int awayScore) {
+    if (EuropeanCupEngine.competitionForFixture(fixture) != null) {
+      return EuropeanCupEngine.recordResult(data, state, fixture, homeScore, awayScore);
+    }
     if (CupEngine.competitionForFixture(fixture) != null) {
       return CupEngine.recordResult(data, state, fixture, homeScore, awayScore);
     }
@@ -167,6 +171,7 @@ class CareerEngine {
 
     // Кубки: после завершения раунда достраиваем следующий.
     CupEngine.ensureNextRounds(data, state);
+    EuropeanCupEngine.ensureNextRounds(data, state);
 
     // По понедельникам: тренировки клуба пользователя, недельная оценка
     // остальных клубов его лиги и еженедельный обзор совета директоров.
@@ -288,6 +293,7 @@ class CareerEngine {
     final anotherToday = nextUserFixture(data, state)?.date == isoDate(date);
     if (anotherToday) {
       CupEngine.ensureNextRounds(data, state);
+      EuropeanCupEngine.ensureNextRounds(data, state);
     } else {
       _finishDay(data, state, date);
     }

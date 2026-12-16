@@ -19,6 +19,30 @@
     "ITA": {
       "nameRu": "Италия",
       "flag": "ITA"
+    },
+    "POR": {
+      "nameRu": "Португалия",
+      "flag": "PRT"
+    },
+    "NED": {
+      "nameRu": "Нидерланды",
+      "flag": "NLD"
+    },
+    "BEL": {
+      "nameRu": "Бельгия",
+      "flag": "BEL"
+    },
+    "TUR": {
+      "nameRu": "Турция",
+      "flag": "TUR"
+    },
+    "AUT": {
+      "nameRu": "Австрия",
+      "flag": "AUT"
+    },
+    "SCO": {
+      "nameRu": "Шотландия",
+      "flag": "GBR"
     }
   }
 }

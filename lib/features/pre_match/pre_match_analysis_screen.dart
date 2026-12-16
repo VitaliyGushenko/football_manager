@@ -348,7 +348,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                 ),
                 Text(
                   '${user?.shortName ?? ''} — ${opponent?.shortName ?? ''} · ${fixture.date}'
-                  '${league == null ? '' : ' · ${league.name}'} · '
+                  '${league == null ? (EuropeanCupEngine.competitionForFixture(fixture) == null ? '' : ' · ${EuropeanCupEngine.competitionForFixture(fixture)!.shortName}') : ' · ${league.name}'} · '
                   '${analysis.userResolved.formation} vs ${analysis.opponentResolved.formation} · ${analysis.lineupNote}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

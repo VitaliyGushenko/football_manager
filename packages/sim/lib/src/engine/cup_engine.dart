@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../models/career_state.dart';
 import '../models/cup_competition.dart';
+import '../models/european_competition.dart';
 import '../models/fixture.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
@@ -158,6 +159,12 @@ class CupEngine {
       final blocked = <String>{};
       for (final leagueId in cup.leagueIds) {
         for (final fixture in data.fixturesOfLeague(leagueId)) {
+          if (fixture.season == state.season) blocked.add(fixture.date);
+        }
+      }
+      // Национальный кубок не ставим на дни еврокубковых матчей.
+      for (final comp in europeanCompetitions) {
+        for (final fixture in data.fixturesOfLeague(comp.id)) {
           if (fixture.season == state.season) blocked.add(fixture.date);
         }
       }

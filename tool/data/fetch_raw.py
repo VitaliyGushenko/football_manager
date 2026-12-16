@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Скачивает сырые источники Coach Career в tool/data/raw/.
 
 Запуск:
@@ -26,7 +26,7 @@ FC26_DIR = RAW / 'fc26'
 FC26_CSV = FC26_DIR / 'FC26_20250921.csv'
 FIXTURES_DIR = RAW / 'fixtures'
 FC26_URL = 'https://www.kaggle.com/api/v1/datasets/download/rovnez/fc-26-fifa-26-player-data'
-FIXTURE_FILES = ['en.1.json', 'en.2.json', 'es.1.json', 'de.1.json', 'fr.1.json', 'it.1.json']
+FIXTURE_FILES = ['en.1.json', 'en.2.json', 'es.1.json', 'de.1.json', 'fr.1.json', 'it.1.json', 'pt.1.json', 'nl.1.json', 'be.1.json', 'tr.1.json', 'at.1.json', 'sco.1.json']
 FIXTURE_BASE = 'https://raw.githubusercontent.com/openfootball/football.json/master/2025-26/'
 
 

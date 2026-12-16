@@ -1,5 +1,6 @@
 import '../match/match_engine.dart' show MatchReport;
 import '../models/career_state.dart';
+import '../models/european_competition.dart';
 import '../models/fixture.dart';
 import '../models/game_data.dart';
 
@@ -34,7 +35,9 @@ class TeamTalkEngine {
     final isHome = fixture.homeClubId == state.clubId;
     final opponentId = isHome ? fixture.awayClubId : fixture.homeClubId;
     final opponentName = data.clubById(opponentId)?.name ?? 'соперник';
-    final competition = fixture.leagueId.startsWith('cup:') ? fixture.roundLabel : 'Тур ${fixture.round}';
+    final competition = fixture.leagueId.startsWith('cup:') || isEuropeanId(fixture.leagueId)
+        ? fixture.roundLabel
+        : 'Тур ${fixture.round}';
     return TeamTalk(
       title: 'Установка на матч',
       subtitle: '$opponentName · $competition',

@@ -43,6 +43,12 @@ EXPECTED = {
     'league:ger_bundesliga': (18, 306),
     'league:fra_ligue_1': (18, 306),
     'league:ita_serie_a': (20, 380),
+    'league:por_primeira': (18, 306),
+    'league:ned_eredivisie': (18, 306),
+    'league:bel_pro_league': (16, 240),
+    'league:tur_super_lig': (18, 306),
+    'league:aut_bundesliga': (12, 132),
+    'league:sco_premiership': (12, 198),
 }
 
 errors: list[str] = []
@@ -82,10 +88,11 @@ def main() -> None:
         if c['wageBillEur'] > c['wageBudgetEurPerWeek']:
             err(f'{c["id"]}: ведомость {c["wageBillEur"]} > бюджета {c["wageBudgetEurPerWeek"]}')
 
-    if len(leagues) != 6:
-        err(f'лиг {len(leagues)}, ожидалось 6')
-    if len(clubs) != 120:
-        err(f'клубов {len(clubs)}, ожидалось 120')
+    if len(leagues) != len(EXPECTED):
+        err(f'лиг {len(leagues)}, ожидалось {len(EXPECTED)}')
+    expected_clubs = sum(v[0] for v in EXPECTED.values())
+    if len(clubs) != expected_clubs:
+        err(f'клубов {len(clubs)}, ожидалось {expected_clubs}')
 
     all_players = []
     player_ids = set()
@@ -193,15 +200,17 @@ def main() -> None:
             if f['status'] != 'scheduled' or f['homeScore'] is not None:
                 err(f'{f["id"]}: стартовый статус/счёт')
         n = len(league['clubIds'])
+        games_per_club = 33 if lid == 'league:sco_premiership' else 2 * (n - 1)
         for cid in league['clubIds']:
-            if played[cid] != 2 * (n - 1):
-                err(f'{lid}: {cid} играет {played[cid]}, ожидалось {2 * (n - 1)}')
+            if played[cid] != games_per_club:
+                err(f'{lid}: {cid} играет {played[cid]}, ожидалось {games_per_club}')
         for rnd, items in rounds.items():
             if len(items) != n // 2:
                 err(f'{lid}: тур {rnd} — {len(items)} матчей, ожидалось {n // 2}')
 
-    if len(all_fixtures) != 2304:
-        err(f'матчей всего {len(all_fixtures)}, ожидалось 2304')
+    expected_fixtures = sum(v[1] for v in EXPECTED.values())
+    if len(all_fixtures) != expected_fixtures:
+        err(f'матчей всего {len(all_fixtures)}, ожидалось {expected_fixtures}')
     if len(all_players) != manifest['counts']['players']:
         err(f'игроков {len(all_players)}, в манифесте {manifest["counts"]["players"]}')
 

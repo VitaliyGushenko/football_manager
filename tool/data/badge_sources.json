@@ -718,5 +718,113 @@
     "packPage": "https://fclogo.top/pack/25-26-Serie-A",
     "slug": "us-cremonese",
     "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/1b342eafacc5e8fa5d1b8fc2734413a1ad79bf6e-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_ajax": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "amsterdamsche-football-club-ajax",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/67f2caf13f5968a2c7584d9ee8ff9ada63b855e9-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_az_alkmaar": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "alkmaar-zaanstreek",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/8ccb109c82807d3a4666d3332d8ae63bad247a83-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_excelsior": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "stichting-betaald-voetbal-excelsior",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/8a072ad83b52e0a64529320280308a1679cd5c5d-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_feyenoord": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "feyenoord-rotterdam",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/4f5970e0d63b891ea7bbcd9ebd051d2799ac1167-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_fortuna_sittard": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "fortuna-sittard",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/9cf35f9ef37c00b647592f2317cded706ddef71e-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_go_ahead_eagles": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "go-ahead-eagles",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/b9a07f8b3f53e08b27c4f8f52bb9ad55204d2aeb-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_fc_groningen": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "football-club-groningen",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/73d1e6c1b024deed6c8ee6ad6c1367706efd649f-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_sc_heerenveen": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "sportclub-heerenveen",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/fbc2bfee5d6be90e5e59beedb3db61295e852ef8-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_heracles_almelo": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "heracles-almelo",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/566bb9a9b3c0f1da5385aef10866bc4cc2281ba6-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_nac_breda": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "noad-advendo-combinatie-breda",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/fa36c12a100287e33857568e44638cf66437e3ba-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_nec_nijmegen": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "nijmegen-eendracht-combinatie",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/c5d743fd47dfde8e66d28e9a10148056170ff647-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_pec_zwolle": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "prins-hendrik-ende-desespereert-nimmer-combinatie-zwolle",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/851a0b179bc4cf50ea1e812efb50adef3b735a1f-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_psv": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "philips-sport-vereniging",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/80ad6f476d0f60710cb44774427d97ed4522a2ce-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_sparta_rotterdam": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "sparta-rotterdam",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/118b701e23529f45af9e4f7a2b846c5afd2f8dae-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_telstar": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "sportclub-telstar",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/86098d1f8ef7668073c021bbba8a186381694ccc-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_fc_twente": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "football-club-twente",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/51486efed5862716fe19c052e024decf7ea9d432-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_fc_utrecht": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "football-club-utrecht",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/b7c7735e3bdacfa2a3a6ccb7d6e8db39c660a759-800x800.png?w=256&fm=png&q=95"
+  },
+  "club:ned_fc_volendam": {
+    "pack": "eredivisie",
+    "packPage": "https://fclogo.top/pack/25-26-eredivisie",
+    "slug": "football-club-volendam",
+    "imageUrl": "https://cdn.sanity.io/images/11hmdf08/production/4d7f38698f08eb7094afe4042730753411bc0822-800x800.png?w=256&fm=png&q=95"
   }
 }

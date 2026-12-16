@@ -106,5 +106,20 @@
   "Burundi": {"iso3": "BDI", "nameRu": "Бурунди"},
   "Saudi Arabia": {"iso3": "SAU", "nameRu": "Саудовская Аравия"},
   "Jordan": {"iso3": "JOR", "nameRu": "Иордания"},
-  "Moldova": {"iso3": "MDA", "nameRu": "Молдова"}
+  "Moldova": {"iso3": "MDA", "nameRu": "Молдова"},
+  "Costa Rica": {"iso3": "CRI", "nameRu": "Коста-Рика"},
+  "Iran": {"iso3": "IRN", "nameRu": "Иран"},
+  "Madagascar": {"iso3": "MDG", "nameRu": "Мадагаскар"},
+  "Congo": {"iso3": "COG", "nameRu": "Конго"},
+  "Azerbaijan": {"iso3": "AZE", "nameRu": "Азербайджан"},
+  "Rwanda": {"iso3": "RWA", "nameRu": "Руанда"},
+  "Syria": {"iso3": "SYR", "nameRu": "Сирия"},
+  "Mauritania": {"iso3": "MTN", "nameRu": "Мавритания"},
+  "Iraq": {"iso3": "IRQ", "nameRu": "Ирак"},
+  "Belarus": {"iso3": "BLR", "nameRu": "Беларусь"},
+  "Chad": {"iso3": "TCD", "nameRu": "Чад"},
+  "Latvia": {"iso3": "LVA", "nameRu": "Латвия"},
+  "Uganda": {"iso3": "UGA", "nameRu": "Уганда"},
+  "Grenada": {"iso3": "GRD", "nameRu": "Гренада"},
+  "Antigua and Barbuda": {"iso3": "ATG", "nameRu": "Антигуа и Барбуда"}
 }

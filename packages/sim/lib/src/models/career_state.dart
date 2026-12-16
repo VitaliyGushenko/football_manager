@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../engine/european_cup_engine.dart';
 import '../tactics/player_instructions.dart';
 import '../tactics/tactical_plan.dart';
 import '../transfer/transfer_models.dart';
@@ -693,6 +694,22 @@ class CareerState {
         grouped.putIfAbsent(fixture.leagueId, () => <Fixture>[]).add(fixture);
       }
       data.mergeFixtures(grouped);
+    }
+
+    // Еврокубки: стартовый сезон — по репутации клубов, общий этап 36 команд.
+    final euroFixtures = EuropeanCupEngine.generateSeasonFixtures(
+      data,
+      state.season,
+      qualifiers: EuropeanCupEngine.qualifiersFromReputation(data),
+      existingFixtures: data.fixturesByLeague,
+      seed: state.careerSeed,
+    );
+    final euroFlat = <Fixture>[
+      for (final list in euroFixtures.values) ...list,
+    ];
+    if (euroFlat.isNotEmpty) {
+      state.fixtures.addAll(euroFlat);
+      data.mergeFixtures(euroFixtures);
     }
     return state;
   }

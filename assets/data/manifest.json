@@ -1,6 +1,6 @@
 {
-  "datasetVersion": "2025.26.2",
-  "generatedAt": "2026-12-14T18:54:03Z",
+  "datasetVersion": "2025.26.3",
+  "generatedAt": "2026-12-16T16:39:23Z",
   "season": "2025/26",
   "sources": {
     "players": "Kaggle rovnez/fc-26-fifa-26-player-data (CC BY 4.0), snapshot 2025-09-19",
@@ -8,12 +8,12 @@
     "badges": "football-logos.cc / FCLOGO 2025/26 packs (club trademarks)"
   },
   "counts": {
-    "leagues": 6,
-    "clubs": 120,
-    "players": 3384,
-    "realPlayers": 3317,
-    "generatedPlayers": 67,
-    "fixtures": 2304,
+    "leagues": 12,
+    "clubs": 214,
+    "players": 6039,
+    "realPlayers": 5915,
+    "generatedPlayers": 124,
+    "fixtures": 3792,
     "freeAgents": 89
   },
   "files": {
@@ -25,7 +25,13 @@
       "la_liga": "assets/data/players/la_liga.json",
       "bundesliga": "assets/data/players/bundesliga.json",
       "ligue_1": "assets/data/players/ligue_1.json",
-      "serie_a": "assets/data/players/serie_a.json"
+      "serie_a": "assets/data/players/serie_a.json",
+      "primeira_liga": "assets/data/players/primeira_liga.json",
+      "eredivisie": "assets/data/players/eredivisie.json",
+      "pro_league": "assets/data/players/pro_league.json",
+      "super_lig": "assets/data/players/super_lig.json",
+      "bundesliga_austria": "assets/data/players/bundesliga_austria.json",
+      "premiership": "assets/data/players/premiership.json"
     },
     "fixtures": {
       "premier_league": "assets/data/fixtures/premier_league.json",
@@ -33,7 +39,13 @@
       "la_liga": "assets/data/fixtures/la_liga.json",
       "bundesliga": "assets/data/fixtures/bundesliga.json",
       "ligue_1": "assets/data/fixtures/ligue_1.json",
-      "serie_a": "assets/data/fixtures/serie_a.json"
+      "serie_a": "assets/data/fixtures/serie_a.json",
+      "primeira_liga": "assets/data/fixtures/primeira_liga.json",
+      "eredivisie": "assets/data/fixtures/eredivisie.json",
+      "pro_league": "assets/data/fixtures/pro_league.json",
+      "super_lig": "assets/data/fixtures/super_lig.json",
+      "bundesliga_austria": "assets/data/fixtures/bundesliga_austria.json",
+      "premiership": "assets/data/fixtures/premiership.json"
     },
     "freeAgents": "assets/data/free_agents.json"
   }

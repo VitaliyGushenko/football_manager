@@ -11,6 +11,7 @@ import '../models/player.dart';
 import '../transfer/transfer_engine.dart';
 import 'board_engine.dart';
 import 'career_engine.dart';
+import 'european_cup_engine.dart';
 import 'job_offer_engine.dart';
 import 'league_table.dart';
 import 'value_estimator.dart';
@@ -94,6 +95,9 @@ class SeasonEngine {
     for (final league in data.leagues) {
       tables[league.id] = LeagueTable.compute(data, state, league.id);
     }
+    // Участники еврокубков следующего сезона определяются по итоговым таблицам
+    // высших дивизионов до изменения составов лиг (повышения/понижения).
+    final euroQualifiers = EuropeanCupEngine.qualifiersFromTables(tables);
     final userLeague = data.clubById(state.clubId)?.leagueId;
     int? userFinalPosition;
     if (userLeague != null && tables[userLeague] != null) {
@@ -462,6 +466,16 @@ class SeasonEngine {
     );
     for (final fixture in cupFixtures) {
       newFixturesByLeague.putIfAbsent(fixture.leagueId, () => <Fixture>[]).add(fixture);
+    }
+    final euroFixtures = EuropeanCupEngine.generateSeasonFixtures(
+      data,
+      newSeason,
+      qualifiers: euroQualifiers,
+      existingFixtures: newFixturesByLeague,
+      seed: state.careerSeed,
+    );
+    for (final entry in euroFixtures.entries) {
+      newFixturesByLeague[entry.key] = entry.value;
     }
     state.fixtures
       ..clear()

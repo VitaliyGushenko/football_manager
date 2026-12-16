@@ -130,5 +130,25 @@
     "us-sassuolo-calcio": "Sassuolo",
     "pisa-sc": "Pisa",
     "us-cremonese": "Cremonese"
+  },
+  "eredivisie": {
+    "amsterdamsche-football-club-ajax": "Ajax",
+    "alkmaar-zaanstreek": "AZ Alkmaar",
+    "stichting-betaald-voetbal-excelsior": "Excelsior",
+    "feyenoord-rotterdam": "Feyenoord",
+    "fortuna-sittard": "Fortuna Sittard",
+    "go-ahead-eagles": "Go Ahead Eagles",
+    "football-club-groningen": "FC Groningen",
+    "sportclub-heerenveen": "SC Heerenveen",
+    "heracles-almelo": "Heracles Almelo",
+    "noad-advendo-combinatie-breda": "NAC Breda",
+    "nijmegen-eendracht-combinatie": "NEC Nijmegen",
+    "prins-hendrik-ende-desespereert-nimmer-combinatie-zwolle": "PEC Zwolle",
+    "philips-sport-vereniging": "PSV",
+    "sparta-rotterdam": "Sparta Rotterdam",
+    "sportclub-telstar": "Telstar",
+    "football-club-twente": "FC Twente",
+    "football-club-utrecht": "FC Utrecht",
+    "football-club-volendam": "FC Volendam"
   }
 }

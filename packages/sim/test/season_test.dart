@@ -138,8 +138,9 @@ void main() {
     expect(state.transferListed, isEmpty);
     expect(state.loanListed, isEmpty);
     expect(state.incomingOffers, isEmpty);
-    // 2 304 матча лиг + 24 стартовых матча кубков (12 + 4 + 2 + 2 + 4).
-    expect(state.fixtures, hasLength(2328));
+    // 3 726 матчей лиг (сезоны 2+ — круговой календарь) + 46 стартовых матчей кубков
+    // + 432 матча общего этапа еврокубков (3 × 144).
+    expect(state.fixtures, hasLength(4204));
 
     // Выпускники академий добавлены в датасет и карьеру, ветераны 36+ завершили карьеру.
     expect(state.newPlayers, isNotEmpty);
@@ -194,9 +195,9 @@ void main() {
         reason: clubId,
       );
     }
-    // Кубки нового сезона перегенерированы: только стартовые раунды (12 + 4 + 2 + 2 + 4).
+    // Кубки нового сезона перегенерированы: только стартовые раунды 11 национальных кубков.
     final newCups = state.fixtures.where((f) => f.season == '2026/27' && isCupId(f.leagueId)).toList();
-    expect(newCups, hasLength(24));
+    expect(newCups, hasLength(46));
     expect(newCups.every((f) => f.round == 1), isTrue);
     expect(data.fixturesOfLeague('cup:eng_fa').where((f) => f.season == '2026/27'), hasLength(12));
     expect(CareerEngine.isSeasonFinished(data, state), isFalse);

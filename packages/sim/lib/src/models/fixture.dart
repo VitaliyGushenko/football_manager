@@ -12,6 +12,8 @@ class Fixture {
     required this.status,
     required this.homeScore,
     required this.awayScore,
+    this.stage,
+    this.leg,
   });
 
   final String id;
@@ -26,6 +28,12 @@ class Fixture {
   final String status;
   final int? homeScore;
   final int? awayScore;
+
+  /// Стадия еврокубка: league, playoff, r16, qf, sf, final (null для лиг и кубков).
+  final String? stage;
+
+  /// Номер матча двухклубной серии (1 или 2); null для однораундовых игр.
+  final int? leg;
 
   bool get isPlayed => status == 'played' && homeScore != null && awayScore != null;
 
@@ -43,6 +51,8 @@ class Fixture {
       status: json['status'] as String? ?? 'scheduled',
       homeScore: (json['homeScore'] as num?)?.toInt(),
       awayScore: (json['awayScore'] as num?)?.toInt(),
+      stage: json['stage'] as String?,
+      leg: (json['leg'] as num?)?.toInt(),
     );
   }
 
@@ -59,5 +69,7 @@ class Fixture {
         'status': status,
         'homeScore': homeScore,
         'awayScore': awayScore,
+        if (stage != null) 'stage': stage,
+        if (leg != null) 'leg': leg,
       };
 }

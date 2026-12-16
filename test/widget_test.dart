@@ -40,8 +40,8 @@ void main() {
   testWidgets('DatasetLoader читает реальные ассеты приложения', (tester) async {
     final data = await tester.runAsync(() => DatasetLoader.load());
     expect(data, isNotNull);
-    expect(data!.leagues.length, 6);
-    expect(data.clubs.length, 120);
+    expect(data!.leagues.length, 12);
+    expect(data.clubs.length, 214);
     expect(data.playersOfClub('club:eng_arsenal').length, inInclusiveRange(25, 30));
   });
 

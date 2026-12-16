@@ -8,6 +8,7 @@ import '../board/board_screen.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 import '../cup/cup_screen.dart';
+import '../europe/european_screen.dart';
 import '../finance/finance_screen.dart';
 import '../match/live_match_screen.dart';
 import '../match/match_report_dialog.dart';
@@ -413,6 +414,14 @@ class _HubScreenState extends State<HubScreen> {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => CupScreen(data: widget.data, career: _controller.state),
+      ),
+    );
+  }
+
+  Future<void> _openEurope() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => EuropeanScreen(data: widget.data, career: _controller.state),
       ),
     );
   }
@@ -837,7 +846,7 @@ class _HubScreenState extends State<HubScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 1150;
-        final gap = compact ? 4.0 : 6.0;
+        final gap = compact ? 3.0 : 6.0;
         return Row(
           children: [
             IconButton(
@@ -937,6 +946,13 @@ class _HubScreenState extends State<HubScreen> {
               label: 'Кубок',
               compact: compact,
               onTap: _openCup,
+            ),
+            SizedBox(width: gap),
+            _HeaderAction(
+              icon: Icons.public_rounded,
+              label: 'Еврокубки',
+              compact: compact,
+              onTap: _openEurope,
             ),
             SizedBox(width: gap),
             _HeaderAction(
@@ -1418,7 +1434,7 @@ class _HeaderAction extends StatelessWidget {
         onTap: onTap,
         child: Container(
           height: 36,
-          width: compact ? 34 : null,
+          width: compact ? 32 : null,
           padding: compact ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
@@ -1487,7 +1503,9 @@ class _NextMatchCard extends StatelessWidget {
     final opponentId = isHome ? fixture.awayClubId : fixture.homeClubId;
     final opponent = data.clubById(opponentId);
     final cup = CupEngine.competitionForFixture(fixture);
-    final competitionName = cup?.shortName ?? data.leagueById(fixture.leagueId)?.name ?? league?.name ?? '';
+    final euro = EuropeanCupEngine.competitionForFixture(fixture);
+    final competitionName =
+        cup?.shortName ?? euro?.shortName ?? data.leagueById(fixture.leagueId)?.name ?? league?.name ?? '';
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -1532,7 +1550,7 @@ class _NextMatchCard extends StatelessWidget {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        cup != null ? fixture.roundLabel : 'Тур ${fixture.round}',
+                        cup != null || euro != null ? fixture.roundLabel : 'Тур ${fixture.round}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),

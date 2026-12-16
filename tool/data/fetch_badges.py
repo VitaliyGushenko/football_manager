@@ -29,6 +29,7 @@ PACKS = [
     ('bundesliga', 'https://fclogo.top/pack/25-26-bundesliga', 18),
     ('ligue_1', 'https://fclogo.top/pack/25-26-ligue-1', 18),
     ('serie_a', 'https://fclogo.top/pack/25-26-Serie-A', 20),
+    ('eredivisie', 'https://fclogo.top/pack/25-26-eredivisie', 18),
 ]
 
 
@@ -48,7 +49,8 @@ def main() -> None:
     club_by_name = {c['name']: c for c in clubs}
     OUT.mkdir(parents=True, exist_ok=True)
     RAW.mkdir(parents=True, exist_ok=True)
-    sources = {}
+    sources_path = ROOT / 'tool' / 'data' / 'badge_sources.json'
+    sources = json.loads(sources_path.read_text(encoding='utf-8')) if sources_path.exists() else {}
     errors = []
 
     for pack, url, expected in PACKS:
@@ -94,7 +96,7 @@ def main() -> None:
             sources[club['id']] = {'pack': pack, 'packPage': url, 'slug': slug, 'imageUrl': png_url}
             time.sleep(0.05)
 
-    (ROOT / 'tool' / 'data' / 'badge_sources.json').write_text(json.dumps(sources, ensure_ascii=False, indent=2), encoding='utf-8')
+    sources_path.write_text(json.dumps(sources, ensure_ascii=False, indent=2), encoding='utf-8')
     files = list(OUT.glob('*.png'))
     print(f'эмблем скачано: {len(files)} / {len(clubs)}')
     print(f'ошибок: {len(errors)}')

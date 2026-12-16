@@ -93,8 +93,9 @@ void main() {
     final teamsBefore = data.allPlayers.length;
     final created = YouthEngine.conductIntake(data: data, state: state, season: '2026/27', startYear: 2026);
     // Клубы с заполненной заявкой (30 игроков) выпуск не получают.
+    // Клубы с заполненной заявкой (30 игроков) выпуск не получают.
     expect(created.length, greaterThanOrEqualTo(60));
-    expect(created.length, lessThanOrEqualTo(240));
+    expect(created.length, lessThanOrEqualTo(data.clubs.length * 2));
     expect(data.allPlayers.length, teamsBefore + created.length);
     expect(state.newPlayers, hasLength(created.length));
     expect(state.newPlayers.every((p) => p.id.startsWith('player:youth_202627_')), isTrue);
@@ -164,7 +165,7 @@ void main() {
       final result = CareerEngine.advanceToEndOfSeason(data, state);
       sw.stop();
       expect(result.seasonFinished, isTrue, reason: 'сезон ${state.season}');
-      expect(sw.elapsed, lessThan(const Duration(seconds: 30)), reason: 'слишком медленный сезон ${state.season}');
+      expect(sw.elapsed, lessThan(const Duration(seconds: 60)), reason: 'слишком медленный сезон ${state.season}');
       _expectValidSquads(data, state, context: 'конец ${state.season}');
 
       final transition = SeasonEngine.startNextSeason(data, state);
@@ -174,14 +175,14 @@ void main() {
 
       // Новая заявка и календарь нового сезона.
       expect(state.results, isEmpty);
-      expect(state.fixtures, hasLength(2328));
+      expect(state.fixtures, hasLength(4204));
       expect(state.incomingOffers, isEmpty);
       expect(state.clubs.values.every((cs) => cs.matchesPlayed == 0), isTrue);
       expect(state.players.values.where((ps) => ps.clubId != null).every((ps) => ps.appearances == 0 && ps.minutesPlayed == 0), isTrue);
 
       // Молодёжь появляется, средний возраст и сила лиг остаются в разумных пределах.
-      expect(state.newPlayers.length, greaterThan(60 * (seasonIndex + 1)));
-      expect(state.players.values.where((ps) => ps.clubId != null).length, inInclusiveRange(2400, 4200));
+      expect(state.newPlayers.length, greaterThan(100 * (seasonIndex + 1)));
+      expect(state.players.values.where((ps) => ps.clubId != null).length, inInclusiveRange(4500, 8500));
       final ages = <int>[];
       final top11Averages = <double>[];
       for (final club in data.clubs) {

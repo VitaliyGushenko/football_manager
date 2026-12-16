@@ -424,8 +424,12 @@ void main() {
     expect(CupEngine.cupForClub(data, laLigaClub)!.id, 'cup:esp_copa');
 
     final initialCups = state.fixtures.where((f) => isCupId(f.leagueId)).toList();
-    expect(initialCups, hasLength(24));
-    expect(initialCups.every((f) => f.round == 1 && f.roundLabel == 'Предварительный раунд'), isTrue);
+    expect(initialCups, hasLength(46));
+    expect(initialCups.every((f) => f.round == 1), isTrue);
+    expect(
+      initialCups.every((f) => f.roundLabel == 'Предварительный раунд' || f.roundLabel == '1/8 финала'),
+      isTrue,
+    );
     expect(initialCups.every((f) => f.season == '2025/26'), isTrue);
     expect(initialCups.every((f) => f.leagueId.startsWith('cup:')), isTrue);
     for (final cup in cupCompetitions) {
@@ -470,6 +474,12 @@ void main() {
       'cup:ger_pokal': 17,
       'cup:fra_coupe': 17,
       'cup:ita_coppa': 19,
+      'cup:por_taca': 17,
+      'cup:ned_knvb': 17,
+      'cup:bel_cup': 15,
+      'cup:tur_cup': 17,
+      'cup:aut_cup': 11,
+      'cup:sco_cup': 11,
     };
     var penalties = 0;
     for (final entry in expectedMatches.entries) {
@@ -493,7 +503,7 @@ void main() {
       }
     }
     expect(penalties, greaterThan(0));
-    expect(fullState.results, hasLength(2304 + 115));
+    expect(fullState.results, hasLength(3792 + 203 + 3 * 189));
 
     // Кубковые матчи не накладываются на матчи лиг тех же клубов.
     for (final league in fullData.leagues) {

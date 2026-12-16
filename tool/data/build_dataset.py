@@ -46,7 +46,7 @@ ALIASES = json.loads((ROOT / 'tool' / 'data' / 'club_aliases.json').read_text(en
 NATIONALITIES = json.loads((ROOT / 'tool' / 'data' / 'nationalities.json').read_text(encoding='utf-8'))
 
 SEASON = '2025/26'
-DATASET_VERSION = '2025.26.2'
+DATASET_VERSION = '2025.26.3'
 
 LEAGUES = [
     {
@@ -91,6 +91,48 @@ LEAGUES = [
         'promotionSpots': 0, 'relegationSpots': 0, 'tvRevenueEurPerSeason': 65_000_000,
         'budgetFactor': 0.09,
     },
+    {
+        'id': 'league:por_primeira', 'file': 'primeira_liga', 'fixture': 'pt.1.json',
+        'fc_league': 'Primeira Liga', 'fc_level': '1', 'country': 'POR',
+        'name': 'Примейра-лига', 'shortName': 'Примейра', 'tier': 1,
+        'promotionSpots': 0, 'relegationSpots': 0, 'tvRevenueEurPerSeason': 25_000_000,
+        'budgetFactor': 0.06,
+    },
+    {
+        'id': 'league:ned_eredivisie', 'file': 'eredivisie', 'fixture': 'nl.1.json',
+        'fc_league': 'Eredivisie', 'fc_level': '1', 'country': 'NED',
+        'name': 'Эредивизи', 'shortName': 'Эредивизи', 'tier': 1,
+        'promotionSpots': 0, 'relegationSpots': 0, 'tvRevenueEurPerSeason': 25_000_000,
+        'budgetFactor': 0.06,
+    },
+    {
+        'id': 'league:bel_pro_league', 'file': 'pro_league', 'fixture': 'be.1.json',
+        'fc_league': 'Pro League', 'fc_level': '1', 'country': 'BEL',
+        'name': 'Про-лига', 'shortName': 'Про-лига', 'tier': 1,
+        'promotionSpots': 0, 'relegationSpots': 0, 'tvRevenueEurPerSeason': 15_000_000,
+        'budgetFactor': 0.05,
+    },
+    {
+        'id': 'league:tur_super_lig', 'file': 'super_lig', 'fixture': 'tr.1.json',
+        'fc_league': 'Süper Lig', 'fc_level': '1', 'country': 'TUR',
+        'name': 'Суперлига Турции', 'shortName': 'Суперлига', 'tier': 1,
+        'promotionSpots': 0, 'relegationSpots': 0, 'tvRevenueEurPerSeason': 20_000_000,
+        'budgetFactor': 0.05,
+    },
+    {
+        'id': 'league:aut_bundesliga', 'file': 'bundesliga_austria', 'fixture': 'at.1.json',
+        'fc_league': 'Bundesliga', 'fc_level': '1', 'country': 'AUT',
+        'name': 'Бундеслига Австрии', 'shortName': 'Бундеслига Австрии', 'tier': 1,
+        'promotionSpots': 0, 'relegationSpots': 0, 'tvRevenueEurPerSeason': 8_000_000,
+        'budgetFactor': 0.04,
+    },
+    {
+        'id': 'league:sco_premiership', 'file': 'premiership', 'fixture': 'sco.1.json',
+        'fc_league': 'Premiership', 'fc_level': '1', 'country': 'SCO',
+        'name': 'Шотландский Премьершип', 'shortName': 'Премьершип', 'tier': 1,
+        'promotionSpots': 0, 'relegationSpots': 0, 'tvRevenueEurPerSeason': 6_000_000,
+        'budgetFactor': 0.04,
+    },
 ]
 
 COUNTRIES = {
@@ -99,6 +141,12 @@ COUNTRIES = {
     'GER': {'nameRu': 'Германия', 'flag': 'DEU'},
     'FRA': {'nameRu': 'Франция', 'flag': 'FRA'},
     'ITA': {'nameRu': 'Италия', 'flag': 'ITA'},
+    'POR': {'nameRu': 'Португалия', 'flag': 'PRT'},
+    'NED': {'nameRu': 'Нидерланды', 'flag': 'NLD'},
+    'BEL': {'nameRu': 'Бельгия', 'flag': 'BEL'},
+    'TUR': {'nameRu': 'Турция', 'flag': 'TUR'},
+    'AUT': {'nameRu': 'Австрия', 'flag': 'AUT'},
+    'SCO': {'nameRu': 'Шотландия', 'flag': 'GBR'},
 }
 
 CLUB_COLORS = {
@@ -182,6 +230,21 @@ CLUB_COLORS = {
     'Sheffield Wednesday': ('#0067B1', '#FFFFFF'),
     'Swansea City': ('#FFFFFF', '#000000'),
     'Birmingham City': ('#0000FF', '#FFFFFF'),
+    'FC Porto': ('#003DA5', '#FFFFFF'),
+    'SL Benfica': ('#E00000', '#FFFFFF'),
+    'Sporting CP': ('#008047', '#FFFFFF'),
+    'Ajax': ('#D2122E', '#FFFFFF'),
+    'PSV': ('#ED1C24', '#FFFFFF'),
+    'Feyenoord': ('#E32219', '#FFFFFF'),
+    'Club Brugge KV': ('#0055A4', '#000000'),
+    'RSC Anderlecht': ('#5E2B97', '#FFFFFF'),
+    'Galatasaray SK': ('#A90432', '#FDB912'),
+    'Fenerbahçe SK': ('#163A6B', '#FFED00'),
+    'Beşiktaş JK': ('#000000', '#FFFFFF'),
+    'Celtic': ('#018749', '#FFFFFF'),
+    'Rangers FC': ('#1B458F', '#E4002B'),
+    'FC Red Bull Salzburg': ('#D2001E', '#FFFFFF'),
+    'SK Rapid': ('#007A3D', '#FFFFFF'),
 }
 
 FALLBACK_COLORS = [
@@ -213,6 +276,12 @@ REPUTATION_OVERRIDES = {
     'Bristol City': 64, 'Millwall FC': 63, 'Queens Park Rangers': 62,
     'Charlton Athletic': 61, 'Blackburn Rovers': 62, 'Oxford United': 61,
     'Sheffield Wednesday': 62, 'Swansea City': 63,
+    'FC Porto': 84, 'SL Benfica': 84, 'Sporting CP': 82, 'Sporting Clube de Braga': 75,
+    'Ajax': 82, 'PSV': 81, 'Feyenoord': 80, 'AZ Alkmaar': 74, 'FC Twente': 72, 'FC Utrecht': 70,
+    'Club Brugge KV': 79, 'RSC Anderlecht': 74, 'KRC Genk': 73, 'KAA Gent': 72, 'Union Saint-Gilloise': 74,
+    'Galatasaray SK': 82, 'Fenerbahçe SK': 81, 'Beşiktaş JK': 78, 'Trabzonspor': 74, 'Medipol Başakşehir FK': 70,
+    'FC Red Bull Salzburg': 78, 'SK Rapid': 73, 'SK Sturm Graz': 72, 'FK Austria Wien': 71, 'LASK Linz': 70,
+    'Celtic': 79, 'Rangers FC': 76, 'Hearts': 68, 'Hibernian': 67, 'Aberdeen': 67,
 }
 
 POSITION_MAP = {
@@ -242,6 +311,12 @@ FIRST_NAMES = {
     'GER': ['Lukas', 'Leon', 'Finn', 'Jonas', 'Paul', 'Max', 'Felix', 'Tim', 'Nico', 'Jan', 'Moritz', 'Elias'],
     'FRA': ['Lucas', 'Hugo', 'Théo', 'Nathan', 'Louis', 'Gabriel', 'Adam', 'Raphaël', 'Jules', 'Léo', 'Enzo', 'Mathis'],
     'ITA': ['Lorenzo', 'Matteo', 'Alessandro', 'Andrea', 'Davide', 'Simone', 'Federico', 'Riccardo', 'Tommaso', 'Marco', 'Luca', 'Nicolò'],
+    'POR': ['João', 'Tiago', 'Diogo', 'Rúben', 'Francisco', 'Pedro', 'André', 'Gonçalo', 'Rafael', 'Bruno', 'Miguel', 'Duarte'],
+    'NED': ['Daan', 'Sem', 'Lars', 'Bram', 'Thijs', 'Jesse', 'Luuk', 'Stijn', 'Finn', 'Milan', 'Ruben', 'Noah'],
+    'BEL': ['Arthur', 'Noah', 'Louis', 'Lucas', 'Liam', 'Milan', 'Victor', 'Hugo', 'Emile', 'Jules', 'Wout', 'Senne'],
+    'TUR': ['Mehmet', 'Emre', 'Mert', 'Kerem', 'Yusuf', 'Berkay', 'Cengiz', 'Hakan', 'Arda', 'Ozan', 'Umut', 'Furkan'],
+    'AUT': ['Lukas', 'David', 'Philipp', 'Christoph', 'Marcel', 'Stefan', 'Leon', 'Florian', 'Fabian', 'Tobias', 'Julian', 'Maximilian'],
+    'SCO': ['Callum', 'Lewis', 'Ryan', 'Finlay', 'Scott', 'Euan', 'Kieran', 'Fraser', 'Jamie', 'Liam', 'Ross', 'Grant'],
 }
 LAST_NAMES = {
     'ENG': ['Smith', 'Johnson', 'Williams', 'Brown', 'Taylor', 'Davies', 'Wilson', 'Evans', 'Thomas', 'Roberts', 'Walker', 'Wright'],
@@ -249,6 +324,12 @@ LAST_NAMES = {
     'GER': ['Müller', 'Schmidt', 'Schneider', 'Fischer', 'Weber', 'Meyer', 'Wagner', 'Becker', 'Schulz', 'Hoffmann', 'Koch', 'Richter'],
     'FRA': ['Martin', 'Bernard', 'Dubois', 'Thomas', 'Robert', 'Richard', 'Petit', 'Durand', 'Leroy', 'Moreau', 'Simon', 'Laurent'],
     'ITA': ['Rossi', 'Russo', 'Ferrari', 'Esposito', 'Bianchi', 'Romano', 'Colombo', 'Ricci', 'Marino', 'Greco', 'Bruno', 'Gallo'],
+    'POR': ['Silva', 'Santos', 'Ferreira', 'Pereira', 'Oliveira', 'Costa', 'Rodrigues', 'Martins', 'Sousa', 'Fernandes', 'Gonçalves', 'Gomes'],
+    'NED': ['de Vries', 'van Dijk', 'Bakker', 'Janssen', 'Visser', 'Smit', 'Meijer', 'de Boer', 'Mulder', 'de Groot', 'Bos', 'Vos'],
+    'BEL': ['Peeters', 'Janssens', 'Maes', 'Jacobs', 'Mertens', 'Willems', 'Claes', 'Goossens', 'Wouters', 'De Smet', 'Lambert', 'Dupont'],
+    'TUR': ['Yılmaz', 'Kaya', 'Demir', 'Şahin', 'Çelik', 'Yıldız', 'Yıldırım', 'Öztürk', 'Aydın', 'Özdemir', 'Arslan', 'Doğan'],
+    'AUT': ['Gruber', 'Huber', 'Bauer', 'Wagner', 'Müller', 'Pichler', 'Steiner', 'Moser', 'Mayer', 'Hofer', 'Leitner', 'Berger'],
+    'SCO': ['Smith', 'Brown', 'Wilson', 'Campbell', 'Stewart', 'Robertson', 'Thomson', 'Anderson', 'Murray', 'MacDonald', 'Fraser', 'Reid'],
 }
 
 OUTFIELD_ATTRS = [
@@ -398,7 +479,7 @@ def contract_until(row: dict[str, str]) -> str:
 
 
 def nationality_info(name: str) -> dict[str, str]:
-    info = NATIONALITIES.get(name)
+    info = NATIONALITIES.get(name) or NATIONALITIES.get(name.replace('ü', 'u'))
     if info:
         return {'name': name, 'nameRu': info['nameRu'], 'iso3': info['iso3']}
     return {'name': name or 'Unknown', 'nameRu': name or 'Неизвестно', 'iso3': ''}
@@ -559,7 +640,11 @@ def generate_youth(club: dict, position: str, index: int, rng: random.Random) ->
 
 
 def club_country_name(country: str) -> str:
-    return {'ENG': 'England', 'ESP': 'Spain', 'GER': 'Germany', 'FRA': 'France', 'ITA': 'Italy'}[country]
+    return {
+        'ENG': 'England', 'ESP': 'Spain', 'GER': 'Germany', 'FRA': 'France', 'ITA': 'Italy',
+        'POR': 'Portugal', 'NED': 'Netherlands', 'BEL': 'Belgium',
+        'TUR': 'Türkiye', 'AUT': 'Austria', 'SCO': 'Scotland',
+    }[country]
 
 
 def trim_squad(players: list[dict], max_size: int = 30) -> list[dict]:
@@ -786,17 +871,19 @@ def main() -> None:
             if not home or not away:
                 raise SystemExit(f'Не сопоставлена команда в {league["fixture"]}: {m["team1"]} / {m["team2"]}')
             raw_matches.append((rnd, m.get('date'), m.get('time'), home, away))
-        # проверка: каждый клуб 2*(N-1)
+        # проверка: каждый клуб играет одинаковое число матчей.
+        # Шотландский Премьершип проводит 33 тура (6 матчей на 12 клубов) из-за сплита.
         n = len(league_club_ids)
-        expected_matches = n * (n - 1)
+        games_per_club = 33 if league['file'] == 'premiership' else 2 * (n - 1)
+        expected_matches = n * games_per_club // 2
         if len(raw_matches) != expected_matches:
             raise SystemExit(f'{league["id"]}: матчей {len(raw_matches)}, ожидалось {expected_matches}')
         played = Counter()
         for _, _, _, home, away in raw_matches:
             played[home] += 1
             played[away] += 1
-        if any(played[cid] != 2 * (n - 1) for cid in league_club_ids):
-            raise SystemExit(f'{league["id"]}: не у всех клубов по {2 * (n - 1)} матчей')
+        if any(played[cid] != games_per_club for cid in league_club_ids):
+            raise SystemExit(f'{league["id"]}: не у всех клубов по {games_per_club} матчей')
         # сортировка по дате/времени/кругу
         raw_matches.sort(key=lambda x: (x[1] or '', x[2] or '', parse_round(x[0])))
         league_fixtures: list[dict] = []

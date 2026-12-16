@@ -56,6 +56,48 @@ const List<CupCompetition> cupCompetitions = [
     country: 'Италия',
     leagueIds: ['league:ita_serie_a'],
   ),
+  CupCompetition(
+    id: 'cup:por_taca',
+    name: 'Кубок Португалии',
+    shortName: 'Кубок Португалии',
+    country: 'Португалия',
+    leagueIds: ['league:por_primeira'],
+  ),
+  CupCompetition(
+    id: 'cup:ned_knvb',
+    name: 'Кубок Нидерландов',
+    shortName: 'Кубок Нидерландов',
+    country: 'Нидерланды',
+    leagueIds: ['league:ned_eredivisie'],
+  ),
+  CupCompetition(
+    id: 'cup:bel_cup',
+    name: 'Кубок Бельгии',
+    shortName: 'Кубок Бельгии',
+    country: 'Бельгия',
+    leagueIds: ['league:bel_pro_league'],
+  ),
+  CupCompetition(
+    id: 'cup:tur_cup',
+    name: 'Кубок Турции',
+    shortName: 'Кубок Турции',
+    country: 'Турция',
+    leagueIds: ['league:tur_super_lig'],
+  ),
+  CupCompetition(
+    id: 'cup:aut_cup',
+    name: 'Кубок Австрии',
+    shortName: 'Кубок Австрии',
+    country: 'Австрия',
+    leagueIds: ['league:aut_bundesliga'],
+  ),
+  CupCompetition(
+    id: 'cup:sco_cup',
+    name: 'Кубок Шотландии',
+    shortName: 'Кубок Шотландии',
+    country: 'Шотландия',
+    leagueIds: ['league:sco_premiership'],
+  ),
 ];
 
 CupCompetition? cupCompetitionById(String id) {

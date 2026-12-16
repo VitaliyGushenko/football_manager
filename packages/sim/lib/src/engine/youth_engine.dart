@@ -64,6 +64,30 @@ class YouthEngine {
       ['Lorenzo', 'Francesco', 'Alessandro', 'Matteo', 'Leonardo', 'Tommaso', 'Riccardo', 'Gabriele', 'Edoardo', 'Nicolo', 'Pietro', 'Marco', 'Luca', 'Davide', 'Andrea', 'Simone'],
       ['Rossi', 'Russo', 'Ferrari', 'Esposito', 'Bianchi', 'Romano', 'Colombo', 'Ricci', 'Marino', 'Greco', 'Bruno', 'Gallo', 'Conti', 'Costa', 'Mancini', 'Lombardi'],
     ),
+    'POR': (
+      ['Joao', 'Tiago', 'Diogo', 'Ruben', 'Francisco', 'Pedro', 'Andre', 'Goncalo', 'Rafael', 'Bruno', 'Miguel', 'Duarte', 'Vasco', 'Nuno', 'Afonso', 'Martim'],
+      ['Silva', 'Santos', 'Ferreira', 'Pereira', 'Oliveira', 'Costa', 'Rodrigues', 'Martins', 'Sousa', 'Fernandes', 'Goncalves', 'Gomes', 'Lopes', 'Marques', 'Almeida', 'Ribeiro'],
+    ),
+    'NED': (
+      ['Daan', 'Sem', 'Lars', 'Bram', 'Thijs', 'Jesse', 'Luuk', 'Stijn', 'Finn', 'Milan', 'Ruben', 'Noah', 'Jens', 'Ties', 'Teun', 'Joris'],
+      ['de Vries', 'van Dijk', 'Bakker', 'Janssen', 'Visser', 'Smit', 'Meijer', 'de Boer', 'Mulder', 'de Groot', 'Bos', 'Vos', 'Peters', 'Hendriks', 'van Leeuwen', 'Dekker'],
+    ),
+    'BEL': (
+      ['Arthur', 'Noah', 'Louis', 'Lucas', 'Liam', 'Milan', 'Victor', 'Hugo', 'Emile', 'Jules', 'Wout', 'Senne', 'Lars', 'Matteo', 'Niels', 'Thibaut'],
+      ['Peeters', 'Janssens', 'Maes', 'Jacobs', 'Mertens', 'Willems', 'Claes', 'Goossens', 'Wouters', 'De Smet', 'Lambert', 'Dupont', 'Martens', 'Claessens', 'Vermeulen', 'Verhoeven'],
+    ),
+    'TUR': (
+      ['Mehmet', 'Emre', 'Mert', 'Kerem', 'Yusuf', 'Berkay', 'Cengiz', 'Hakan', 'Arda', 'Ozan', 'Umut', 'Furkan', 'Efe', 'Baran', 'Kaan', 'Ege'],
+      ['Yilmaz', 'Kaya', 'Demir', 'Sahin', 'Celik', 'Yildiz', 'Yildirim', 'Ozturk', 'Aydin', 'Ozdemir', 'Arslan', 'Dogan', 'Kilic', 'Aslan', 'Cetin', 'Kara'],
+    ),
+    'AUT': (
+      ['Lukas', 'David', 'Philipp', 'Christoph', 'Marcel', 'Stefan', 'Leon', 'Florian', 'Fabian', 'Tobias', 'Julian', 'Maximilian', 'Elias', 'Paul', 'Matthias', 'Manuel'],
+      ['Gruber', 'Huber', 'Bauer', 'Wagner', 'Muller', 'Pichler', 'Steiner', 'Moser', 'Mayer', 'Hofer', 'Leitner', 'Berger', 'Fuchs', 'Eder', 'Fischer', 'Schmid'],
+    ),
+    'SCO': (
+      ['Callum', 'Lewis', 'Ryan', 'Finlay', 'Scott', 'Euan', 'Kieran', 'Fraser', 'Jamie', 'Liam', 'Ross', 'Grant', 'Callan', 'Robbie', 'Duncan', 'Angus'],
+      ['Smith', 'Brown', 'Wilson', 'Campbell', 'Stewart', 'Robertson', 'Thomson', 'Anderson', 'Murray', 'MacDonald', 'Fraser', 'Reid', 'Clark', 'Paterson', 'Morrison', 'Watson'],
+    ),
   };
 
   static const Map<String, (String, String)> _nationalityNames = {
@@ -72,6 +96,17 @@ class YouthEngine {
     'GER': ('Germany', 'Германия'),
     'FRA': ('France', 'Франция'),
     'ITA': ('Italy', 'Италия'),
+    'POR': ('Portugal', 'Португалия'),
+    'NED': ('Netherlands', 'Нидерланды'),
+    'BEL': ('Belgium', 'Бельгия'),
+    'TUR': ('Türkiye', 'Турция'),
+    'AUT': ('Austria', 'Австрия'),
+    'SCO': ('Scotland', 'Шотландия'),
+  };
+
+  static const Map<String, String> _nationalityIso3 = {
+    'ENG': 'GBR',
+    'SCO': 'GBR',
   };
 
   /// Проводит выпуск академий перед стартом нового сезона.
@@ -119,7 +154,8 @@ class YouthEngine {
         final first = firstNames[rng.nextInt(firstNames.length)];
         final last = lastNames[rng.nextInt(lastNames.length)];
         final (natName, natNameRu) = _nationalityNames[countryCode]!;
-        final nationality = Nationality(name: natName, nameRu: natNameRu, iso3: countryCode);
+        final natIso3 = _nationalityIso3[countryCode] ?? countryCode;
+        final nationality = Nationality(name: natName, nameRu: natNameRu, iso3: natIso3);
 
         final isGoalkeeper = primaryPosition == 'GK';
         final heightCm = isGoalkeeper

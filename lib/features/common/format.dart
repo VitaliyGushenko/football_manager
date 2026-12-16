@@ -4,6 +4,12 @@ const Map<String, String> _countryNamesRu = {
   'GER': 'Германия',
   'FRA': 'Франция',
   'ITA': 'Италия',
+  'POR': 'Португалия',
+  'NED': 'Нидерланды',
+  'BEL': 'Бельгия',
+  'TUR': 'Турция',
+  'AUT': 'Австрия',
+  'SCO': 'Шотландия',
 };
 
 String countryNameRu(String code) => _countryNamesRu[code] ?? code;

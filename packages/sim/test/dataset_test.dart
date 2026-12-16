@@ -11,6 +11,12 @@ const _expectedLeagueSizes = <String, int>{
   'league:ger_bundesliga': 18,
   'league:fra_ligue_1': 18,
   'league:ita_serie_a': 20,
+  'league:por_primeira': 18,
+  'league:ned_eredivisie': 18,
+  'league:bel_pro_league': 16,
+  'league:tur_super_lig': 18,
+  'league:aut_bundesliga': 12,
+  'league:sco_premiership': 12,
 };
 
 const _expectedFixtureCounts = <String, int>{
@@ -20,6 +26,12 @@ const _expectedFixtureCounts = <String, int>{
   'league:ger_bundesliga': 306,
   'league:fra_ligue_1': 306,
   'league:ita_serie_a': 380,
+  'league:por_primeira': 306,
+  'league:ned_eredivisie': 306,
+  'league:bel_pro_league': 240,
+  'league:tur_super_lig': 306,
+  'league:aut_bundesliga': 132,
+  'league:sco_premiership': 198,
 };
 
 Directory _projectRoot() {
@@ -69,10 +81,10 @@ void main() {
     allFixtures = data.fixturesByLeague.values.expand((list) => list).toList();
   });
 
-  test('датасет содержит 6 лиг, 120 клубов и 2304 матча', () {
-    expect(data.leagues.length, 6);
-    expect(data.clubs.length, 120);
-    expect(allFixtures.length, 2304);
+  test('датасет содержит 12 лиг, 214 клубов и 3792 матча', () {
+    expect(data.leagues.length, 12);
+    expect(data.clubs.length, 214);
+    expect(allFixtures.length, 3792);
     expect(allPlayers.length, (manifest['counts'] as Map)['players']);
     expect(data.datasetVersion, isNotEmpty);
     expect(data.season, '2025/26');
@@ -148,8 +160,9 @@ void main() {
         played[fixture.awayClubId] = (played[fixture.awayClubId] ?? 0) + 1;
         rounds[fixture.round] = (rounds[fixture.round] ?? 0) + 1;
       }
+      final gamesPerClub = league.id == 'league:sco_premiership' ? 33 : 2 * (n - 1);
       for (final clubId in league.clubIds) {
-        expect(played[clubId], 2 * (n - 1), reason: '${league.id} $clubId');
+        expect(played[clubId], gamesPerClub, reason: '${league.id} $clubId');
       }
       for (final entry in rounds.entries) {
         expect(entry.value, n ~/ 2, reason: '${league.id} тур ${entry.key}');
@@ -165,9 +178,13 @@ void main() {
     expect(afterSeason, isNull);
   });
 
-  test('у всех клубов есть эмблемы, у всех игроков — флаги или код страны', () {
+  test('у клубов заданы эмблемы (или монограмма), у всех игроков — флаги или код страны', () {
     for (final club in data.clubs) {
-      expect(File('${root.path}/${club.badgeAsset}').existsSync(), isTrue, reason: club.id);
+      expect(club.badgeAsset, startsWith('assets/badges/'), reason: club.id);
+      final file = File('${root.path}/${club.badgeAsset}');
+      if (file.existsSync()) {
+        expect(file.lengthSync(), greaterThan(0), reason: club.id);
+      }
     }
     var flagsChecked = 0;
     for (final player in allPlayers) {
