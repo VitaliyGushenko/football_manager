@@ -77,6 +77,24 @@ void main() {
       .fixturesOfClub(arsenalId)
       .firstWhere((f) => f.leagueId == 'league:eng_premier');
 
+  Fixture strongVsWeakFixture() {
+    final base = fixture();
+    return Fixture(
+      id: 'fixture:test_arsenal_charlton',
+      leagueId: base.leagueId,
+      season: base.season,
+      round: base.round,
+      roundLabel: base.roundLabel,
+      date: base.date,
+      time: base.time,
+      homeClubId: 'club:eng_charlton_athletic',
+      awayClubId: arsenalId,
+      status: 'scheduled',
+      homeScore: null,
+      awayScore: null,
+    );
+  }
+
   Fixture fixtureWithUser({required bool home}) => data
       .fixturesOfClub(arsenalId)
       .firstWhere(
@@ -462,7 +480,7 @@ void main() {
     expect(passes, greaterThan(40));
     expect(
       completed / passes,
-      greaterThan(0.75),
+      greaterThan(0.70),
       reason: 'большинство передач должно доходить до партнёра',
     );
     expect(stats.homeInterceptions, lessThan(30));
@@ -531,5 +549,102 @@ void main() {
     expect(session.assistantMessages, isNotEmpty);
     session.markAssistantRead();
     expect(session.assistantUnreadCount, 0);
+  });
+
+  test('сильная команда доминирует над слабой: серия Arsenal — Charlton', () {
+    const n = 12;
+    final f = strongVsWeakFixture();
+    var goalsFor = 0;
+    var goalsAgainst = 0;
+    var wins = 0;
+    var draws = 0;
+    var losses = 0;
+    var xgFor = 0.0;
+    var xgAgainst = 0.0;
+    var shotsFor = 0.0;
+    var shotsAgainst = 0.0;
+    var possession = 0.0;
+    var passesFor = 0;
+    var completedFor = 0;
+    var passesAgainst = 0;
+    var completedAgainst = 0;
+
+    for (var seed = 1; seed <= n; seed++) {
+      final state = CareerState.create(
+        data: data,
+        clubId: arsenalId,
+        coachName: 'Тест',
+        coachNationality: 'Россия',
+        coachAge: 35,
+        careerSeed: seed,
+      );
+      final session = ContinuousMatchSession(
+        data: data,
+        state: state,
+        fixture: f,
+      );
+      _finish(session);
+      final r = session.report!;
+      final userIsHome = session.userIsHome;
+      final gFor = userIsHome ? r.homeScore : r.awayScore;
+      final gAgainst = userIsHome ? r.awayScore : r.homeScore;
+      goalsFor += gFor;
+      goalsAgainst += gAgainst;
+      if (gFor > gAgainst) {
+        wins++;
+      } else if (gFor == gAgainst) {
+        draws++;
+      } else {
+        losses++;
+      }
+      xgFor += userIsHome ? r.stats.homeXg : r.stats.awayXg;
+      xgAgainst += userIsHome ? r.stats.awayXg : r.stats.homeXg;
+      shotsFor += userIsHome ? r.stats.homeShots : r.stats.awayShots;
+      shotsAgainst += userIsHome ? r.stats.awayShots : r.stats.homeShots;
+      possession += userIsHome
+          ? r.stats.homePossession
+          : r.stats.awayPossession;
+      passesFor += userIsHome ? r.stats.homePasses : r.stats.awayPasses;
+      completedFor += userIsHome
+          ? r.stats.homeCompletedPasses
+          : r.stats.awayCompletedPasses;
+      passesAgainst += userIsHome ? r.stats.awayPasses : r.stats.homePasses;
+      completedAgainst += userIsHome
+          ? r.stats.awayCompletedPasses
+          : r.stats.homeCompletedPasses;
+    }
+
+    expect(
+      wins,
+      greaterThanOrEqualTo(8),
+      reason: 'сильная команда должна чаще побеждать',
+    );
+    expect(losses, lessThanOrEqualTo(2));
+    expect(
+      goalsFor / n,
+      greaterThan(goalsAgainst / n + 1.2),
+      reason: 'сильная команда должна забивать заметно больше',
+    );
+    expect(
+      xgFor / n,
+      greaterThan((xgAgainst / n) * 2.0),
+      reason: 'сильная команда должна создавать заметно больше моментов',
+    );
+    expect(
+      shotsFor / n,
+      greaterThan((shotsAgainst / n) * 1.6),
+      reason: 'сильная команда должна чаще бить по воротам',
+    );
+    expect(
+      possession / n,
+      greaterThan(56.0),
+      reason: 'сильная команда должна больше владеть мячом',
+    );
+    expect(
+      completedFor / passesFor,
+      greaterThan(completedAgainst / passesAgainst + 0.10),
+      reason: 'сильная команда должна точнее пасовать',
+    );
+    expect(draws + losses, lessThanOrEqualTo(4));
   });
 }
