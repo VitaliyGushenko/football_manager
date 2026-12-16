@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import 'match_flow_controller.dart';
+import 'match_replay_screen.dart';
 import 'match_report_dialog.dart';
 import 'pitch_view.dart';
 
@@ -1602,6 +1603,11 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
         const Text(
           'Матч завершён',
           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.accent),
@@ -1643,7 +1649,26 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
             label: const Text('Разбор матча', style: TextStyle(fontSize: 11.5)),
           ),
         ),
-        const Spacer(),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 32,
+          child: OutlinedButton.icon(
+            key: const ValueKey('fulltime-replay'),
+            onPressed: c.replayFrames.isEmpty ? null : _openReplay,
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              minimumSize: const Size(0, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: const Icon(Icons.replay_rounded, size: 15),
+            label: const Text('Повтор матча', style: TextStyle(fontSize: 11.5)),
+          ),
+        ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
         InkWell(
           key: const ValueKey('save-plan-toggle'),
           onTap: () => setState(() => _saveTactics = !_saveTactics),
@@ -1814,6 +1839,22 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
     if (leave == true && mounted) {
       Navigator.of(context).pop();
     }
+  }
+
+  Future<void> _openReplay() async {
+    if (_dialogOpen) return;
+    final frames = _controller.replayFrames;
+    if (frames.isEmpty) return;
+    _dialogOpen = true;
+    await showMatchReplayScreen(
+      context,
+      frames: frames,
+      homeClub: _homeClub,
+      awayClub: _awayClub,
+      userClub: _controller.userClub,
+      firstHalfEnd: 45 * 60 + _controller.session.firstHalfStoppageSeconds,
+    );
+    if (mounted) _dialogOpen = false;
   }
 
   void _finish() {

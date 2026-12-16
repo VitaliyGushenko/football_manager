@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 
+import 'match_replay.dart';
+
 /// Строка ленты матча с привязкой ко времени и счёту.
 class FeedEntry {
   const FeedEntry({
@@ -37,7 +39,7 @@ extension PauseReasonLabel on PauseReason {
 
 /// Управляет проигрыванием потока тактов: часы, скорость, пауза, лента,
 /// пропуск и постановка приказов в очередь. Не содержит UI-логики.
-class MatchFlowController extends ChangeNotifier {
+class MatchFlowController extends ChangeNotifier implements MatchPlayback {
   MatchFlowController({
     required this.data,
     required this.career,
@@ -96,13 +98,20 @@ class MatchFlowController extends ChangeNotifier {
   /// Отдельный поток кадрового прогресса: поле перерисовывается каждый кадр,
   /// а боковая панель — только при смене состояния/такта.
   final ValueNotifier<double> _progressNotifier = ValueNotifier<double>(0);
+  @override
   ValueListenable<double> get progressListenable => _progressNotifier;
 
   final List<FeedEntry> _feed = [];
+  final List<MatchReplayFrame> _replayFrames = [];
+
+  /// Все сыгранные и пропущенные такты матча для повтора.
+  List<MatchReplayFrame> get replayFrames => List<MatchReplayFrame>.unmodifiable(_replayFrames);
 
   static const List<double> availableSpeeds = [0.5, 1.0, 2.0, 4.0];
 
+  @override
   MatchBeat? get currentBeat => _currentBeat;
+  @override
   double get progress => _progress;
   double get speed => _speed;
 
@@ -119,6 +128,7 @@ class MatchFlowController extends ChangeNotifier {
   List<FeedEntry> get feed => List<FeedEntry>.unmodifiable(_feed);
 
   bool get userIsHome => session.userIsHome;
+  @override
   Club get userClub => session.userClub;
   Club get opponentClub => session.opponentClub;
   String get homeClubId => session.homeClub.id;
@@ -126,6 +136,7 @@ class MatchFlowController extends ChangeNotifier {
   int get homeScore => _displayHomeScore;
   int get awayScore => _displayAwayScore;
 
+  @override
   MatchPhase get phase => session.phase;
 
   /// Пользовательская пауза, пауза из-за открытого меню или ожидания перерыва.
@@ -147,6 +158,7 @@ class MatchFlowController extends ChangeNotifier {
     return session.clockLabelAt(beat, _progress);
   }
 
+  @override
   MatchSnapshot get snapshot => session.snapshot;
 
   // --- Помощник -------------------------------------------------------------
@@ -217,9 +229,20 @@ class MatchFlowController extends ChangeNotifier {
     if (_feed.length != beforeFeed || _progress >= 1.0) notifyListeners();
   }
 
+  MatchBeat _nextRecordedBeat() {
+    final snapshotBefore = session.snapshot;
+    final beat = session.nextBeat();
+    _replayFrames.add(MatchReplayFrame(
+      beat: beat,
+      snapshotBefore: snapshotBefore,
+      phaseAfter: session.phase,
+    ));
+    return beat;
+  }
+
   void _beginNextBeat({bool notify = true}) {
     if (session.phase == MatchPhase.finished) return;
-    final beat = session.nextBeat();
+    final beat = _nextRecordedBeat();
     _beginBeat(beat);
     if (notify) notifyListeners();
   }
@@ -404,7 +427,7 @@ class MatchFlowController extends ChangeNotifier {
     final wasFirstHalf = session.phase == MatchPhase.firstHalf;
     var guard = 0;
     while (session.phase != MatchPhase.finished) {
-      final beat = session.nextBeat();
+      final beat = _nextRecordedBeat();
       _consumeBeatSilently(beat);
       if (wasFirstHalf && beat.kind == BeatKind.halftime) break;
       if (!wasFirstHalf && beat.kind == BeatKind.fulltime) break;
@@ -430,7 +453,7 @@ class MatchFlowController extends ChangeNotifier {
     _completeCurrentSilently();
     var guard = 0;
     while (session.phase != MatchPhase.finished) {
-      final beat = session.nextBeat();
+      final beat = _nextRecordedBeat();
       _consumeBeatSilently(beat);
       if (++guard > 2000) break;
     }
@@ -455,7 +478,7 @@ class MatchFlowController extends ChangeNotifier {
     _completeCurrentSilently();
     var guard = 0;
     while (session.phase != MatchPhase.finished && session.phase != MatchPhase.halfTime) {
-      final beat = session.nextBeat();
+      final beat = _nextRecordedBeat();
       _consumeBeatSilently(beat);
       if (_isHighlight(beat)) {
         if (beat.kind == BeatKind.halftime || beat.kind == BeatKind.fulltime || session.phase == MatchPhase.finished) {

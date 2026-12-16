@@ -315,6 +315,29 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
     expect(find.text('Матч завершён'), findsWidgets);
+
+    // Повтор матча: пауза, шаг по тактам и возврат к матчу.
+    expect(find.byKey(const ValueKey('fulltime-replay')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('fulltime-replay')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('replay-screen')), findsOneWidget);
+    expect(find.byKey(const ValueKey('replay-play-pause')), findsOneWidget);
+    expect(find.byKey(const ValueKey('replay-timeline')), findsOneWidget);
+    expect(find.byKey(const ValueKey('replay-progress')), findsOneWidget);
+    expect(find.byKey(const ValueKey('replay-step-next')), findsOneWidget);
+    expect(find.byKey(const ValueKey('replay-step-prev')), findsOneWidget);
+    expect(find.byKey(const ValueKey('replay-event-next')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('replay-step-next')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Такт 2/'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('replay-play-pause')));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byKey(const ValueKey('replay-play-pause')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('replay-back')));
+    await tester.pumpAndSettle();
+    expect(find.text('Матч завершён'), findsWidgets);
+
     await tester.tap(find.byKey(const ValueKey('live-continue')));
     await tester.pumpAndSettle();
     expect(result, isNotNull);

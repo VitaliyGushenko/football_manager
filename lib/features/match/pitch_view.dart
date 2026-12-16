@@ -4,7 +4,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
-import 'match_flow_controller.dart';
+import 'match_replay.dart';
 
 /// Стиль следа мяча в такте.
 enum BallTrailStyle { none, shortPass, longPass, shot }
@@ -151,7 +151,7 @@ class LivePitchView extends StatefulWidget {
     this.showZones = false,
   });
 
-  final MatchFlowController controller;
+  final MatchPlayback controller;
   final Club homeClub;
   final Club awayClub;
   final bool showZones;
@@ -396,7 +396,7 @@ class LivePitchPainter extends CustomPainter {
     required this.selectedId,
   });
 
-  final MatchFlowController controller;
+  final MatchPlayback controller;
   final Club homeClub;
   final Club awayClub;
   final MatchSnapshot snapshot;
