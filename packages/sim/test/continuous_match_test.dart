@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:test/test.dart';
@@ -14,7 +15,8 @@ Directory _projectRoot() {
 }
 
 Map<String, dynamic> _readJson(Directory root, String path) =>
-    (jsonDecode(File('${root.path}/$path').readAsStringSync()) as Map).cast<String, dynamic>();
+    (jsonDecode(File('${root.path}/$path').readAsStringSync()) as Map)
+        .cast<String, dynamic>();
 
 GameData _loadData(Directory root) {
   final manifest = _readJson(root, 'assets/data/manifest.json');
@@ -33,7 +35,9 @@ GameData _loadData(Directory root) {
     clubsJson: _readJson(root, 'assets/data/clubs.json'),
     playersJsonByFile: playersFiles,
     fixturesJsonByFile: fixturesFiles,
-    freeAgentsJson: files['freeAgents'] == null ? null : _readJson(root, files['freeAgents'] as String),
+    freeAgentsJson: files['freeAgents'] == null
+        ? null
+        : _readJson(root, files['freeAgents'] as String),
   );
 }
 
@@ -69,10 +73,24 @@ void main() {
     return state;
   }
 
-  Fixture fixture() => data.fixturesOfClub(arsenalId).firstWhere((f) => f.leagueId == 'league:eng_premier');
+  Fixture fixture() => data
+      .fixturesOfClub(arsenalId)
+      .firstWhere((f) => f.leagueId == 'league:eng_premier');
+
+  Fixture fixtureWithUser({required bool home}) => data
+      .fixturesOfClub(arsenalId)
+      .firstWhere(
+        (f) =>
+            f.leagueId == 'league:eng_premier' &&
+            (home ? f.homeClubId == arsenalId : f.awayClubId == arsenalId),
+      );
 
   test('непрерывный матч: завершение, отчёт, события и повтор', () {
-    final session = ContinuousMatchSession(data: data, state: newCareer(), fixture: fixture());
+    final session = ContinuousMatchSession(
+      data: data,
+      state: newCareer(),
+      fixture: fixture(),
+    );
     expect(session.phase, MatchPhase.firstHalf);
     expect(session.snapshot.homePlayers, hasLength(11));
     expect(session.snapshot.awayPlayers, hasLength(11));
@@ -84,7 +102,8 @@ void main() {
     for (final entry in moved.entries) {
       final old = startPositions[entry.key];
       if (old == null) continue;
-      if ((old.x - entry.value.x).abs() + (old.y - entry.value.y).abs() > 0.005) changed++;
+      if ((old.x - entry.value.x).abs() + (old.y - entry.value.y).abs() > 0.005)
+        changed++;
     }
     expect(changed, greaterThan(5), reason: 'игроки двигаются непрерывно');
     expect(session.debugPlayerStates, isNotEmpty);
@@ -97,22 +116,31 @@ void main() {
     expect(report!.fixtureId, session.fixture.id);
     expect(report.homeScore, session.snapshot.homeScore);
     expect(report.stats.homePossession + report.stats.awayPossession, 100);
-    expect(report.stats.homeShotsOnTarget, lessThanOrEqualTo(report.stats.homeShots));
-    expect(report.stats.awayShotsOnTarget, lessThanOrEqualTo(report.stats.awayShots));
+    expect(
+      report.stats.homeShotsOnTarget,
+      lessThanOrEqualTo(report.stats.homeShots),
+    );
+    expect(
+      report.stats.awayShotsOnTarget,
+      lessThanOrEqualTo(report.stats.awayShots),
+    );
     expect(report.stats.homeShots, greaterThanOrEqualTo(report.homeScore));
     expect(report.stats.awayShots, greaterThanOrEqualTo(report.awayScore));
     expect(report.stats.homePasses, greaterThan(0));
     expect(report.stats.awayPasses, greaterThan(0));
     expect(session.replayFrames.length, greaterThan(50));
-    expect(session.replayFrames.every((f) => f.beat.durationSeconds > 0), isTrue);
+    expect(
+      session.replayFrames.every((f) => f.beat.durationSeconds > 0),
+      isTrue,
+    );
   });
 
   test('непрерывный матч детерминирован при одинаковом сиде', () {
     ContinuousMatchSession build() => ContinuousMatchSession(
-          data: data,
-          state: newCareer(),
-          fixture: fixture(),
-        );
+      data: data,
+      state: newCareer(),
+      fixture: fixture(),
+    );
     final a = build();
     final b = build();
     _finish(a);
@@ -122,14 +150,26 @@ void main() {
     expect(a.report!.stats.homeShots, b.report!.stats.homeShots);
     expect(a.report!.stats.homePasses, b.report!.stats.homePasses);
     expect(
-      a.allEvents.map((e) => '${e.simTime.toStringAsFixed(2)}|${e.type.name}|${e.text}').toList(),
-      b.allEvents.map((e) => '${e.simTime.toStringAsFixed(2)}|${e.type.name}|${e.text}').toList(),
+      a.allEvents
+          .map(
+            (e) => '${e.simTime.toStringAsFixed(2)}|${e.type.name}|${e.text}',
+          )
+          .toList(),
+      b.allEvents
+          .map(
+            (e) => '${e.simTime.toStringAsFixed(2)}|${e.type.name}|${e.text}',
+          )
+          .toList(),
     );
   });
 
   test('непрерывный матч: замены и тактические приказы применяются', () async {
     final state = newCareer();
-    final session = ContinuousMatchSession(data: data, state: state, fixture: fixture());
+    final session = ContinuousMatchSession(
+      data: data,
+      state: state,
+      fixture: fixture(),
+    );
     session.advance(10.0);
     final snap = session.snapshot;
     final userIsHome = session.userIsHome;
@@ -137,18 +177,240 @@ void main() {
         ? snap.homePlayers.firstWhere((p) => p.slot != 'GK')
         : snap.awayPlayers.firstWhere((p) => p.slot != 'GK');
     final inPlayer = userIsHome ? snap.homeBench.first : snap.awayBench.first;
-    session.queueOrders(CoachOrders(
-      tempo: 2,
-      passingStyle: 2,
-      substitutions: [MatchSubstitution(outPlayerId: outPlayer.playerId, inPlayerId: inPlayer.playerId)],
-    ));
+    session.queueOrders(
+      CoachOrders(
+        tempo: 2,
+        passingStyle: 2,
+        substitutions: [
+          MatchSubstitution(
+            outPlayerId: outPlayer.playerId,
+            inPlayerId: inPlayer.playerId,
+          ),
+        ],
+      ),
+    );
     session.advance(2.0);
     final after = session.snapshot;
     expect(after.userTempo, 2);
     expect(after.userPassingStyle, 2);
-    final userPlayers = session.userIsHome ? after.homePlayers : after.awayPlayers;
+    final userPlayers = session.userIsHome
+        ? after.homePlayers
+        : after.awayPlayers;
     expect(userPlayers.any((p) => p.playerId == inPlayer.playerId), isTrue);
     expect(userPlayers.any((p) => p.playerId == outPlayer.playerId), isFalse);
     expect(session.changes, isNotEmpty);
+  });
+
+  test('вратарь обеих команд держится своих ворот, включая гостевой матч', () {
+    for (final home in [true, false]) {
+      final session = ContinuousMatchSession(
+        data: data,
+        state: newCareer(),
+        fixture: fixtureWithUser(home: home),
+      );
+      expect(session.userIsHome, home);
+      for (var i = 0; i < 80; i++) {
+        if (session.phase == MatchPhase.halfTime) {
+          session.startSecondHalf();
+        }
+        session.advance(0.5);
+        if (session.phase == MatchPhase.finished) break;
+        final snap = session.snapshot;
+        final pos = session.debugPositionsMeters;
+        final userGK =
+            (session.userIsHome ? snap.homePlayers : snap.awayPlayers)
+                .firstWhere((p) => p.slot == 'GK');
+        final oppGK = (session.userIsHome ? snap.awayPlayers : snap.homePlayers)
+            .firstWhere((p) => p.slot == 'GK');
+        final userGkPos = pos[userGK.playerId]!;
+        final oppGkPos = pos[oppGK.playerId]!;
+        expect(
+          userGkPos.x,
+          lessThan(20),
+          reason: 'вратарь пользователя у своих ворот',
+        );
+        expect(
+          oppGkPos.x,
+          greaterThan(85),
+          reason: 'вратарь соперника у своих ворот',
+        );
+      }
+    }
+  });
+
+  test(
+    'вратарь не спасает, находясь вне створа: удар в пустые ворота — гол',
+    () {
+      var goals = 0;
+      var farSaves = 0;
+      for (var seed = 1; seed <= 30; seed++) {
+        final state = CareerState.create(
+          data: data,
+          clubId: arsenalId,
+          coachName: 'Тест',
+          coachNationality: 'Россия',
+          coachAge: 35,
+          careerSeed: seed,
+        )..formation = '4-3-3';
+        final session = ContinuousMatchSession(
+          data: data,
+          state: state,
+          fixture: fixtureWithUser(home: true),
+        );
+        final snap = session.snapshot;
+        final userStriker = snap.homePlayers.firstWhere((p) => p.slot == 'ST');
+        final oppGk = snap.awayPlayers.firstWhere((p) => p.slot == 'GK');
+        for (final p in snap.awayPlayers) {
+          if (p.slot == 'GK') continue;
+          session.debugPlacePlayer(
+            p.playerId,
+            6.0 + (p.slotIndex % 3) * 2.0,
+            6.0,
+          );
+        }
+        session.debugPlacePlayer(oppGk.playerId, 42.0, 10.0);
+        session.debugPlacePlayer(userStriker.playerId, 92.0, 34.0);
+        session.debugGiveBallTo(userStriker.playerId);
+        session.advance(2.0);
+        final userScore =
+            snap.homeScore; // snap до сценария; берём актуальный ниже
+        final after = session.snapshot;
+        expect(after.homeScore, greaterThanOrEqualTo(userScore));
+        goals += after.homeScore;
+        final events = session.drainEvents();
+        farSaves += events.where((e) => e.type == BeatEventType.save).length;
+      }
+      expect(
+        goals,
+        greaterThanOrEqualTo(8),
+        reason: 'пустые ворота должны приводить к голам',
+      );
+      expect(
+        farSaves,
+        0,
+        reason: 'вратарь далеко от ворот не должен записывать сейв',
+      );
+    },
+  );
+
+  test('структура: нет кучи у мяча, партнёры держат дистанцию', () {
+    final session = ContinuousMatchSession(
+      data: data,
+      state: newCareer(),
+      fixture: fixture(),
+    );
+    var nearBallSum = 0.0;
+    var pairDistSum = 0.0;
+    var samples = 0;
+    var maxNear = 0;
+    var savesChecked = 0;
+    var guard = 0;
+    while (session.phase != MatchPhase.finished && guard++ < 5000) {
+      if (session.phase == MatchPhase.halfTime) {
+        session.startSecondHalf();
+        continue;
+      }
+      session.advance(0.5);
+      if (session.phase == MatchPhase.finished) break;
+      final snap = session.snapshot;
+      final pos = session.debugPositionsMeters;
+      final ball = session.debugBallMeters;
+      final homeIds = snap.homePlayers
+          .map((p) => p.playerId)
+          .where(pos.containsKey)
+          .toList();
+      final awayIds = snap.awayPlayers
+          .map((p) => p.playerId)
+          .where(pos.containsKey)
+          .toList();
+      nearBallSum += pos.values
+          .where(
+            (p) =>
+                math.sqrt(
+                  math.pow(p.x - ball['x']!, 2) + math.pow(p.y - ball['y']!, 2),
+                ) <
+                8.0,
+          )
+          .length;
+      if (pos.values
+              .where(
+                (p) =>
+                    math.sqrt(
+                      math.pow(p.x - ball['x']!, 2) +
+                          math.pow(p.y - ball['y']!, 2),
+                    ) <
+                    8.0,
+              )
+              .length >
+          maxNear) {
+        maxNear = pos.values
+            .where(
+              (p) =>
+                  math.sqrt(
+                    math.pow(p.x - ball['x']!, 2) +
+                        math.pow(p.y - ball['y']!, 2),
+                  ) <
+                  8.0,
+            )
+            .length;
+      }
+      double avgPair(List<String> ids) {
+        var sum = 0.0;
+        var n = 0;
+        for (var a = 0; a < ids.length; a++) {
+          for (var b = a + 1; b < ids.length; b++) {
+            final pa = pos[ids[a]]!;
+            final pb = pos[ids[b]]!;
+            sum += math.sqrt(
+              math.pow(pa.x - pb.x, 2) + math.pow(pa.y - pb.y, 2),
+            );
+            n++;
+          }
+        }
+        return n == 0 ? 0 : sum / n;
+      }
+
+      pairDistSum += avgPair(homeIds) + avgPair(awayIds);
+      samples++;
+      final events = session.drainEvents();
+      for (final e in events) {
+        if (e.type != BeatEventType.save) continue;
+        savesChecked++;
+        final shooterIsUser = e.clubId == session.userClub.id;
+        final defendingIsUser = !shooterIsUser;
+        final defendingGoalX = defendingIsUser ? 0.0 : 105.0;
+        final defIds = defendingIsUser
+            ? (session.userIsHome ? snap.homePlayers : snap.awayPlayers)
+            : (session.userIsHome ? snap.awayPlayers : snap.homePlayers);
+        final gk = defIds.firstWhere((p) => p.slot == 'GK');
+        final gkPos = pos[gk.playerId]!;
+        final d = math.sqrt(
+          math.pow(gkPos.x - defendingGoalX, 2) + math.pow(gkPos.y - 34.0, 2),
+        );
+        expect(
+          d,
+          lessThan(18.0),
+          reason: 'сейв только когда вратарь у своих ворот',
+        );
+      }
+    }
+    expect(samples, greaterThan(100));
+    expect(savesChecked, greaterThan(0));
+    final avgNear = nearBallSum / samples;
+    expect(
+      avgNear,
+      lessThan(3.5),
+      reason: 'в среднем у мяча не должно быть кучи игроков',
+    );
+    expect(
+      maxNear,
+      lessThanOrEqualTo(7),
+      reason: 'в кадре не более 7 игроков в 8 м от мяча',
+    );
+    expect(
+      pairDistSum / samples,
+      greaterThan(55.0),
+      reason: 'команды держат структуру',
+    );
   });
 }
