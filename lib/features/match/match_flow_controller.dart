@@ -305,6 +305,18 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
       _paused = true;
       _pauseReason = PauseReason.redCard;
     }
+    final alert = session.activeAssistantAlert;
+    if (alert != null && alert.id != _lastSeenAssistantAlertId) {
+      _lastSeenAssistantAlertId = alert.id;
+      if (alert.severity == AssistantSeverity.urgent) {
+        _paused = true;
+        _pauseReason = PauseReason.assistantUrgent;
+      } else if (alert.severity == AssistantSeverity.important &&
+          autoPauseOnImportant) {
+        _paused = true;
+        _pauseReason = PauseReason.assistantImportant;
+      }
+    }
     if (c.phase == MatchPhase.halfTime || c.phase == MatchPhase.finished) {
       _waitingForUser = true;
       _paused = false;

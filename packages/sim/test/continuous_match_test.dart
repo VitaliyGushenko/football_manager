@@ -413,4 +413,123 @@ void main() {
       reason: 'команды держат структуру',
     );
   });
+
+  test(
+    'усталость: к концу матча силы снижаются, высокий темп расходует больше',
+    () {
+      double endEnergy(int tempo) {
+        final state = newCareer()..tempo = tempo;
+        final session = ContinuousMatchSession(
+          data: data,
+          state: state,
+          fixture: fixture(),
+        );
+        _finish(session);
+        final snap = session.snapshot;
+        final energies = [
+          for (final p in [...snap.homePlayers, ...snap.awayPlayers])
+            if (p.slot != 'GK') p.energy,
+        ];
+        return energies.reduce((a, b) => a + b) / energies.length;
+      }
+
+      final lowTempo = endEnergy(0);
+      final highTempo = endEnergy(2);
+      expect(
+        lowTempo,
+        lessThan(80),
+        reason: 'к концу матча не должно быть свежих',
+      );
+      expect(lowTempo, greaterThan(35));
+      expect(
+        highTempo,
+        lessThan(lowTempo - 2.0),
+        reason: 'высокий темп должен расходовать больше сил',
+      );
+    },
+  );
+
+  test('передачи точнее, перехватов меньше', () {
+    final session = ContinuousMatchSession(
+      data: data,
+      state: newCareer(),
+      fixture: fixture(),
+    );
+    _finish(session);
+    final stats = session.report!.stats;
+    final passes = stats.homePasses + stats.awayPasses;
+    final completed = stats.homeCompletedPasses + stats.awayCompletedPasses;
+    expect(passes, greaterThan(40));
+    expect(
+      completed / passes,
+      greaterThan(0.75),
+      reason: 'большинство передач должно доходить до партнёра',
+    );
+    expect(stats.homeInterceptions, lessThan(30));
+    expect(stats.awayInterceptions, lessThan(30));
+  });
+
+  test('помощник работает в процессе матча, в перерыве и в ручном разборе', () {
+    final session = ContinuousMatchSession(
+      data: data,
+      state: newCareer(),
+      fixture: fixture(),
+    );
+    var sawAlert = false;
+    var guard = 0;
+    while (session.phase != MatchPhase.finished && guard++ < 5000) {
+      if (session.phase == MatchPhase.halfTime) {
+        final summary = session.halfTimeSummary;
+        expect(summary, isNotNull);
+        expect(summary!.userShots + summary.opponentShots, greaterThan(0));
+        expect(session.assistantMessages, isNotEmpty);
+        expect(
+          session.assistantMessages.any(
+            (m) => m.title.contains('Сводка первого тайма'),
+          ),
+          isTrue,
+        );
+        final ctx = session.assistantContext;
+        expect(ctx.minute, 45);
+        final snap = session.snapshot;
+        expect(
+          ctx.userScore,
+          session.userIsHome ? snap.homeScore : snap.awayScore,
+        );
+        expect(ctx.userMetrics.passes, greaterThan(0));
+        final review = session.manualAssistantReview();
+        expect(review.title, contains('Разбор'));
+        expect(review.body, contains('Счёт'));
+        expect(review.body, contains('xG'));
+        session.startSecondHalf();
+        continue;
+      }
+      session.advance(0.5);
+      if (!sawAlert && session.activeAssistantAlert != null) {
+        sawAlert = true;
+        final alert = session.activeAssistantAlert!;
+        expect(alert.title, isNotEmpty);
+        session.queueAssistantAction(alert, alert.primary);
+        session.advance(0.2);
+        expect(session.pendingAssistantEvaluation, isNotNull);
+        expect(
+          session.changes.any((c) => c.note.startsWith('assistant:')),
+          isTrue,
+        );
+      }
+    }
+    expect(guard, lessThan(5000));
+    expect(
+      sawAlert,
+      isTrue,
+      reason: 'помощник должен выдать сигнал по ходу матча',
+    );
+    expect(session.halfTimeSummary, isNotNull);
+    final finalReview = session.manualAssistantReview();
+    expect(finalReview.title, contains('90'));
+    expect(finalReview.body, contains('Счёт'));
+    expect(session.assistantMessages, isNotEmpty);
+    session.markAssistantRead();
+    expect(session.assistantUnreadCount, 0);
+  });
 }
