@@ -51,17 +51,38 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     this.autoPauseOnRedCard = true,
     this.autoPauseOnImportant = false,
   }) {
-    session = MatchSession(
-      data: data,
-      state: career,
-      fixture: fixture,
-      userPlan: userPlan,
-      opponentPlan: opponentPlan,
-      expectation: expectation,
-    );
-    _lastTick = DateTime.now();
-    _beginNextBeat(notify: false);
-    _timer = Timer.periodic(const Duration(milliseconds: 16), (_) => _onTick());
+    final useContinuous =
+        kReleaseMode || const bool.fromEnvironment('CONTINUOUS_MATCH');
+    if (useContinuous) {
+      final continuous = ContinuousMatchSession(
+        data: data,
+        state: career,
+        fixture: fixture,
+        userPlan: userPlan,
+        opponentPlan: opponentPlan,
+        expectation: expectation,
+        secondsPerMatchMinute: secondsPerMatchMinute,
+      );
+      _continuous = continuous;
+      session = continuous;
+      _lastTick = DateTime.now();
+      _refreshContinuousBeat();
+      _timer = Timer.periodic(const Duration(milliseconds: 16), (_) => _onTick());
+    } else {
+      final legacy = MatchSession(
+        data: data,
+        state: career,
+        fixture: fixture,
+        userPlan: userPlan,
+        opponentPlan: opponentPlan,
+        expectation: expectation,
+      );
+      _legacy = legacy;
+      session = legacy;
+      _lastTick = DateTime.now();
+      _beginNextBeat(notify: false);
+      _timer = Timer.periodic(const Duration(milliseconds: 16), (_) => _onTick());
+    }
   }
 
   final GameData data;
@@ -77,7 +98,10 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
   /// Ставить ли паузу при важных (не срочных) сигналах помощника.
   bool autoPauseOnImportant;
 
-  late final MatchSession session;
+  late final MatchSessionPort session;
+  MatchSession? _legacy;
+  ContinuousMatchSession? _continuous;
+  bool get _isContinuous => _continuous != null;
   Timer? _timer;
   bool _disposed = false;
   DateTime _lastTick = DateTime.now();
@@ -105,7 +129,19 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
   final List<MatchReplayFrame> _replayFrames = [];
 
   /// Все сыгранные и пропущенные такты матча для повтора.
-  List<MatchReplayFrame> get replayFrames => List<MatchReplayFrame>.unmodifiable(_replayFrames);
+  List<MatchReplayFrame> get replayFrames {
+    if (_continuous != null) {
+      return [
+        for (final f in _continuous!.replayFrames)
+          MatchReplayFrame(
+            beat: f.beat,
+            snapshotBefore: f.snapshotBefore,
+            phaseAfter: f.phaseAfter,
+          ),
+      ];
+    }
+    return List<MatchReplayFrame>.unmodifiable(_replayFrames);
+  }
 
   static const List<double> availableSpeeds = [0.5, 1.0, 2.0, 4.0];
 
@@ -153,6 +189,7 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
   int get menuDepth => _menuDepth;
 
   String get clockLabel {
+    if (_isContinuous) return session.displayClock;
     final beat = _currentBeat;
     if (beat == null) return session.displayClock;
     return session.clockLabelAt(beat, _progress);
@@ -204,6 +241,10 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     final now = DateTime.now();
     final elapsedMs = now.difference(_lastTick).inMicroseconds / 1000.0;
     _lastTick = now;
+    if (_continuous != null) {
+      _onContinuousTick(elapsedMs);
+      return;
+    }
     if (_waitingForUser || session.phase == MatchPhase.finished) return;
     if (_paused || _menuDepth > 0) return;
     if (_currentBeat == null) return;
@@ -230,14 +271,83 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
   }
 
   MatchBeat _nextRecordedBeat() {
-    final snapshotBefore = session.snapshot;
-    final beat = session.nextBeat();
+    final legacy = _legacy!;
+    final snapshotBefore = legacy.snapshot;
+    final beat = legacy.nextBeat();
     _replayFrames.add(MatchReplayFrame(
       beat: beat,
       snapshotBefore: snapshotBefore,
-      phaseAfter: session.phase,
+      phaseAfter: legacy.phase,
     ));
     return beat;
+  }
+
+  void _onContinuousTick(double elapsedMs) {
+    final c = _continuous!;
+    if (_waitingForUser ||
+        c.phase == MatchPhase.finished ||
+        c.phase == MatchPhase.halfTime) {
+      return;
+    }
+    if (_paused || _menuDepth > 0) return;
+    final effectiveMs = elapsedMs < 12.0 ? 16.0 : elapsedMs.clamp(0.0, 120.0);
+    final simDelta = effectiveMs / 1000.0 * _speed;
+    c.advance(simDelta);
+    final events = _drainContinuousEvents();
+    _progress = (_progress + 0.07) % 1.0;
+    _progressNotifier.value = _progress;
+    _refreshContinuousBeat();
+    final snap = session.snapshot;
+    _displayHomeScore = snap.homeScore;
+    _displayAwayScore = snap.awayScore;
+    if (autoPauseOnRedCard &&
+        events.any((e) => e.type == BeatEventType.redCard)) {
+      _paused = true;
+      _pauseReason = PauseReason.redCard;
+    }
+    if (c.phase == MatchPhase.halfTime || c.phase == MatchPhase.finished) {
+      _waitingForUser = true;
+      _paused = false;
+      _pauseReason = null;
+    }
+    notifyListeners();
+  }
+
+  void _refreshContinuousBeat() {
+    final c = _continuous;
+    if (c == null) return;
+    _currentBeat = c.renderBeat();
+    _beatRealDuration = 1.0;
+  }
+
+  List<ContinuousEvent> _drainContinuousEvents() {
+    final c = _continuous;
+    if (c == null) return const [];
+    final events = c.drainEvents();
+    if (events.isEmpty) return events;
+    final snap = session.snapshot;
+    for (final e in events) {
+      _feed.add(FeedEntry(
+        clockLabel: c.clockLabelForSimTime(e.simTime),
+        event: BeatEvent(
+          offset: 0.5,
+          type: e.type,
+          text: e.text,
+          clubId: e.clubId,
+          playerId: e.playerId,
+          playerName: e.playerName,
+        ),
+        homeScore: snap.homeScore,
+        awayScore: snap.awayScore,
+        beatIndex: _currentBeat?.index ?? 0,
+      ));
+    }
+    if (_feed.length > 500) {
+      _feed.removeRange(0, _feed.length - 450);
+    }
+    _displayHomeScore = snap.homeScore;
+    _displayAwayScore = snap.awayScore;
+    return events;
   }
 
   void _beginNextBeat({bool notify = true}) {
@@ -245,6 +355,57 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     final beat = _nextRecordedBeat();
     _beginBeat(beat);
     if (notify) notifyListeners();
+  }
+
+  void _advanceContinuousTo(double targetSim, {bool waitIfBoundary = true}) {
+    final c = _continuous!;
+    final delta = targetSim - c.simTimeSeconds;
+    if (delta > 0) c.advance(delta + 0.02);
+    _drainContinuousEvents();
+    _refreshContinuousBeat();
+    _progress = 0.0;
+    _progressNotifier.value = 0.0;
+    final snap = session.snapshot;
+    _displayHomeScore = snap.homeScore;
+    _displayAwayScore = snap.awayScore;
+    if (waitIfBoundary &&
+        (c.phase == MatchPhase.halfTime || c.phase == MatchPhase.finished)) {
+      _waitingForUser = true;
+      _paused = false;
+      _pauseReason = null;
+    }
+    notifyListeners();
+  }
+
+  void _skipContinuousHalf() {
+    final c = _continuous!;
+    if (c.phase == MatchPhase.firstHalf) {
+      _advanceContinuousTo(c.firstHalfEndSimulation);
+    } else if (c.phase == MatchPhase.secondHalf) {
+      _advanceContinuousTo(c.matchEndSimulation);
+    }
+  }
+
+  void _skipContinuousToEnd() {
+    final c = _continuous!;
+    var guard = 0;
+    while (c.phase != MatchPhase.finished && guard++ < 20) {
+      if (c.phase == MatchPhase.halfTime) {
+        _waitingForUser = false;
+        c.startSecondHalf();
+        _drainContinuousEvents();
+        continue;
+      }
+      final target = c.phase == MatchPhase.firstHalf
+          ? c.firstHalfEndSimulation
+          : c.matchEndSimulation;
+      _advanceContinuousTo(target, waitIfBoundary: false);
+    }
+    _waitingForUser = c.phase == MatchPhase.finished;
+    _paused = false;
+    _pauseReason = null;
+    _refreshContinuousBeat();
+    notifyListeners();
   }
 
   void _beginBeat(MatchBeat beat) {
@@ -392,6 +553,15 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     _waitingForUser = false;
     _paused = false;
     _pauseReason = null;
+    if (_continuous != null) {
+      _continuous!.startSecondHalf();
+      _drainContinuousEvents();
+      _refreshContinuousBeat();
+      _progress = 0.0;
+      _progressNotifier.value = 0.0;
+      notifyListeners();
+      return;
+    }
     _beginNextBeat();
     notifyListeners();
   }
@@ -423,6 +593,10 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
   /// Пропустить текущий тайм до перерыва или финального свистка.
   void skipCurrentHalf() {
     if (session.phase == MatchPhase.finished || session.phase == MatchPhase.halfTime) return;
+    if (_continuous != null) {
+      _skipContinuousHalf();
+      return;
+    }
     _completeCurrentSilently();
     final wasFirstHalf = session.phase == MatchPhase.firstHalf;
     var guard = 0;
@@ -450,6 +624,10 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
   /// Пропустить матч целиком (включая перерыв).
   void skipToEnd() {
     if (session.phase == MatchPhase.finished) return;
+    if (_continuous != null) {
+      _skipContinuousToEnd();
+      return;
+    }
     _completeCurrentSilently();
     var guard = 0;
     while (session.phase != MatchPhase.finished) {
@@ -475,6 +653,41 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
   /// конец матча) и остановиться на нём с паузой.
   void skipToNextHighlight() {
     if (session.phase == MatchPhase.finished || session.phase == MatchPhase.halfTime) return;
+    if (_continuous != null) {
+      final c = _continuous!;
+      _paused = false;
+      _pauseReason = null;
+      var guard = 0;
+      while (guard++ < 4000 &&
+          c.phase != MatchPhase.halfTime &&
+          c.phase != MatchPhase.finished) {
+        c.advance(0.4);
+        final events = _drainContinuousEvents();
+        _refreshContinuousBeat();
+        if (events.any((e) =>
+            e.type == BeatEventType.goal ||
+            e.type == BeatEventType.save ||
+            e.type == BeatEventType.block ||
+            e.type == BeatEventType.redCard)) {
+          break;
+        }
+      }
+      if (c.phase == MatchPhase.halfTime || c.phase == MatchPhase.finished) {
+        _waitingForUser = true;
+        _paused = false;
+        _pauseReason = null;
+      } else {
+        _paused = true;
+        _pauseReason = PauseReason.highlight;
+      }
+      _progress = 0.0;
+      _progressNotifier.value = 0.0;
+      final snap = session.snapshot;
+      _displayHomeScore = snap.homeScore;
+      _displayAwayScore = snap.awayScore;
+      notifyListeners();
+      return;
+    }
     _completeCurrentSilently();
     var guard = 0;
     while (session.phase != MatchPhase.finished && session.phase != MatchPhase.halfTime) {

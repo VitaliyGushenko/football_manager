@@ -1,0 +1,1925 @@
+import 'dart:math' as math;
+
+import '../analysis/assistant_engine.dart';
+import '../analysis/pre_match_analysis.dart';
+import '../models/career_state.dart';
+import '../models/club.dart';
+import '../models/fixture.dart';
+import '../models/formations.dart';
+import '../models/game_data.dart';
+import '../models/hash.dart';
+import '../models/player.dart';
+import '../tactics/opponent_plan.dart';
+import '../tactics/pitch_zones.dart';
+import '../tactics/player_instructions.dart';
+import '../tactics/tactical_plan.dart';
+import '../tactics/tactical_resolver.dart';
+import '../match/match_beat.dart';
+import '../match/match_engine.dart';
+import '../match/session_port.dart';
+
+/// Событие непрерывного матча с точным временем симуляции.
+class ContinuousEvent {
+  const ContinuousEvent({
+    required this.simTime,
+    required this.type,
+    required this.text,
+    this.clubId,
+    this.playerId,
+    this.playerName,
+  });
+
+  final double simTime;
+  final BeatEventType type;
+  final String text;
+  final String? clubId;
+  final String? playerId;
+  final String? playerName;
+}
+
+/// Сохранённый визуальный интервал для непрерывного повтора.
+class ContinuousReplayFrame {
+  const ContinuousReplayFrame({
+    required this.beat,
+    required this.snapshotBefore,
+    required this.phaseAfter,
+  });
+
+  final MatchBeat beat;
+  final MatchSnapshot snapshotBefore;
+  final MatchPhase phaseAfter;
+}
+
+class _CPlayer {
+  _CPlayer({
+    required this.player,
+    required this.team,
+    required this.slot,
+    required this.slotIndex,
+    required this.duty,
+    required this.instructions,
+  });
+
+  final Player player;
+  final _CTeam team;
+  final String slot;
+  final int slotIndex;
+  final PlayerDuty duty;
+  final List<PlayerInstruction> instructions;
+  double x = 52.5;
+  double y = 34;
+  double vx = 0;
+  double vy = 0;
+  double tx = 52.5;
+  double ty = 34;
+  double energy = 100;
+  double decisionTimer = 0;
+  double tackleCooldown = 0;
+  double dribbleTime = 0;
+  String intent = 'shape';
+  bool onPitch = true;
+  bool sentOff = false;
+  bool injured = false;
+  int yellowCards = 0;
+  int goals = 0;
+  int assists = 0;
+
+  bool get active => onPitch && !sentOff && !injured;
+  double attr(String key) => (player.attributes[key] ?? player.overall) / 100.0;
+  String get id => player.id;
+}
+
+class _CBench {
+  _CBench(this.player, this.slot);
+
+  final Player player;
+  final String slot;
+  bool used = false;
+}
+
+class _CTeam {
+  _CTeam({
+    required this.club,
+    required this.isHome,
+    required this.isUser,
+    required this.plan,
+    required this.players,
+    required this.bench,
+  });
+
+  final Club club;
+  final bool isHome;
+  final bool isUser;
+  TacticalPlan plan;
+  final List<_CPlayer> players;
+  final List<_CBench> bench;
+  int subsMade = 0;
+  int goals = 0;
+  double possessionSeconds = 0;
+  int possessions = 0;
+  int turnoversOwnThird = 0;
+  int passes = 0;
+  int completedPasses = 0;
+  int longPasses = 0;
+  int completedLongPasses = 0;
+  int dribbles = 0;
+  int successfulDribbles = 0;
+  int interceptions = 0;
+  int shots = 0;
+  int shotsOnTarget = 0;
+  int corners = 0;
+  int fouls = 0;
+  int yellow = 0;
+  int red = 0;
+  int injuries = 0;
+  double xg = 0;
+  double momentum = 0;
+  final Map<PitchChannel, int> entries = {};
+  final Map<PitchChannel, int> shotsByChannel = {};
+
+  double get attackSign => isUser ? 1.0 : -1.0;
+  double get goalX => isUser ? 105.0 : 0.0;
+  double get ownGoalX => isUser ? 0.0 : 105.0;
+  List<_CPlayer> get activePlayers =>
+      players.where((p) => p.active).toList(growable: false)
+        ..sort((a, b) => a.slotIndex.compareTo(b.slotIndex));
+}
+
+class _CFlight {
+  _CFlight({
+    required this.startX,
+    required this.startY,
+    required this.endX,
+    required this.endY,
+    required this.startTime,
+    required this.endTime,
+    required this.kind,
+    this.team,
+    this.receiver,
+    this.shooter,
+    this.outcome = 'none',
+    this.defender,
+  });
+
+  final double startX, startY, endX, endY, startTime, endTime;
+  final String kind; // pass | shot | clear
+  final _CTeam? team;
+  final _CPlayer? receiver;
+  final _CPlayer? shooter;
+  final _CPlayer? defender;
+  final String outcome;
+}
+
+/// Полная непрерывная симуляция матча.
+///
+/// Мир живёт в реальных секундах симуляции (`dt = 0.05` с), а игровые часы
+/// сжимаются тем же коэффициентом, что и в живом матче: 90 игровых минут
+/// занимают ~7 реальных минут при 1×.
+class ContinuousMatchSession implements MatchSessionPort {
+  ContinuousMatchSession({
+    required this.data,
+    required this.state,
+    required this.fixture,
+    TacticalPlan? userPlan,
+    TacticalPlan? opponentPlan,
+    this.expectation,
+    this.secondsPerMatchMinute = 4.5,
+  }) {
+    final home = data.clubById(fixture.homeClubId);
+    final away = data.clubById(fixture.awayClubId);
+    if (home == null || away == null) {
+      throw ArgumentError('Клуб из матча ${fixture.id} не найден в датасете');
+    }
+    homeClub = home;
+    awayClub = away;
+    final homeIsUser = home.id == state.clubId;
+    final userTeam = homeIsUser ? home : away;
+    final oppTeam = homeIsUser ? away : home;
+    final resolvedUser = ResolvedTacticalPlan.resolve(
+      data: data,
+      state: state,
+      clubId: userTeam.id,
+      plan: userPlan ?? state.tacticalPlan,
+      useUserSelection: true,
+    );
+    final resolvedOpponent = ResolvedTacticalPlan.resolve(
+      data: data,
+      state: state,
+      clubId: oppTeam.id,
+      plan: opponentPlan ?? OpponentPlanBuilder.forClub(oppTeam),
+      useUserSelection: false,
+    );
+    _rng = math.Random(stableHash('continuous|${fixture.id}|${state.season}|${state.careerSeed}'));
+    _homeStarters = [for (final slot in (homeIsUser ? resolvedUser : resolvedOpponent).slots) slot.player.id];
+    _awayStarters = [for (final slot in (homeIsUser ? resolvedOpponent : resolvedUser).slots) slot.player.id];
+    _home = _buildTeam(
+      club: home,
+      isHome: true,
+      isUser: homeIsUser,
+      resolved: homeIsUser ? resolvedUser : resolvedOpponent,
+    );
+    _away = _buildTeam(
+      club: away,
+      isHome: false,
+      isUser: !homeIsUser,
+      resolved: homeIsUser ? resolvedOpponent : resolvedUser,
+    );
+    _firstHalfStoppage = 60 + _rng.nextInt(121);
+    _secondHalfStoppage = 90 + _rng.nextInt(151);
+    _firstHalfEndSim = (45 * 60 + _firstHalfStoppage) * secondsPerMatchMinute / 60.0;
+    _totalSimEnd = (90 * 60 + _firstHalfStoppage + _secondHalfStoppage) * secondsPerMatchMinute / 60.0;
+    _placeFormation(_home);
+    _placeFormation(_away);
+    _setKickoff(_rng.nextBool() ? _home : _away);
+    _snapshotDirty = true;
+  }
+
+  final GameData data;
+  final CareerState state;
+  final Fixture fixture;
+  final PreMatchExpectation? expectation;
+  final double secondsPerMatchMinute;
+
+  late final Club homeClub;
+  late final Club awayClub;
+  late final math.Random _rng;
+  late final List<String> _homeStarters;
+  late final List<String> _awayStarters;
+  late final _CTeam _home;
+  late final _CTeam _away;
+  late final int _firstHalfStoppage;
+  late final int _secondHalfStoppage;
+  late final double _firstHalfEndSim;
+  late final double _totalSimEnd;
+
+  static const double _dt = 0.05;
+  double _simTime = 0;
+  double _acc = 0;
+  MatchPhase _phase = MatchPhase.firstHalf;
+  String? _ownerId;
+  _CTeam? _ownerTeam;
+  double _ballX = 52.5;
+  double _ballY = 34;
+  _CFlight? _flight;
+  final List<ContinuousEvent> _events = [];
+  final List<ContinuousEvent> _pendingUiEvents = [];
+  final List<MatchEvent> _reportEvents = [];
+  final List<MatchChangeRecord> _changes = [];
+  final List<CoachOrders> _pendingOrders = [];
+  MatchReport? _report;
+  bool _snapshotDirty = true;
+  MatchSnapshot? _cachedSnapshot;
+  double _snapshotTimer = 0;
+  double _lastReplaySim = 0;
+  Map<String, PitchPoint> _lastReplayPositions = {};
+  double _lastReplayBallX = 52.5;
+  double _lastReplayBallY = 34;
+  MatchSnapshot? _replaySnapshot;
+  final List<ContinuousEvent> _replayEvents = [];
+  final List<ContinuousReplayFrame> replayFrames = [];
+
+  _CTeam get _userTeam => _home.isUser ? _home : _away;
+  _CTeam get _oppTeam => _home.isUser ? _away : _home;
+  _CTeam _opponentOf(_CTeam team) => identical(team, _home) ? _away : _home;
+
+  bool get userIsHome => _home.isUser;
+  Club get userClub => _userTeam.club;
+  Club get opponentClub => _oppTeam.club;
+  MatchPhase get phase => _phase;
+  int get firstHalfStoppageSeconds => _firstHalfStoppage;
+
+  List<MatchChangeRecord> get changes => List.unmodifiable(_changes);
+  TacticalPlan get userCurrentPlan => _userTeam.plan;
+  MatchReport? get report => _report;
+
+  HalfTimeSummary? get halfTimeSummary => null;
+  List<AssistantMessage> get assistantMessages => const [];
+  AssistantRecommendation? get activeAssistantAlert => null;
+  AssistantEvaluationInfo? get pendingAssistantEvaluation => null;
+  int get assistantUnreadCount => 0;
+  void markAssistantRead() {}
+  void queueAssistantAction(AssistantRecommendation recommendation, AssistantAction action) {
+    _pendingOrders.add(action.orders);
+  }
+
+  void dismissAssistantAlert() {}
+
+  AssistantManualReview manualAssistantReview() {
+    final minute = _minute;
+    return AssistantManualReview(
+      title: 'Разбор на $minute-й минуте',
+      body: 'Непрерывная симуляция: владение ${(_userTeam.possessionSeconds).round()} с, '
+          'удары ${_userTeam.shots}–${_oppTeam.shots}, входы в треть '
+          '${_userTeam.entries.values.fold<int>(0, (a, b) => a + b)}–'
+          '${_oppTeam.entries.values.fold<int>(0, (a, b) => a + b)}.',
+      evaluationInProgress: false,
+    );
+  }
+
+  void queueOrders(CoachOrders orders) {
+    if (orders.isEmpty) return;
+    _pendingOrders.add(orders);
+  }
+
+  String get displayClock => _clockLabel(gameSeconds.round(), secondHalf: _phase == MatchPhase.secondHalf || _phase == MatchPhase.finished);
+
+  String clockLabelAt(MatchBeat beat, double progress) {
+    final second = (beat.startSecond + (beat.endSecond - beat.startSecond) * progress).round();
+    final secondHalf = beat.kind == BeatKind.fulltime ||
+        (beat.kind != BeatKind.halftime && beat.startSecond >= _firstHalfEndSim * 60 / secondsPerMatchMinute);
+    return _clockLabel(second, secondHalf: secondHalf);
+  }
+
+  double get gameSeconds => _simTime * 60.0 / secondsPerMatchMinute;
+  double get simTimeSeconds => _simTime;
+  double get firstHalfEndSimulation => _firstHalfEndSim;
+  double get matchEndSimulation => _totalSimEnd;
+
+  String clockLabelForSimTime(double simTime) {
+    final game = simTime * 60.0 / secondsPerMatchMinute;
+    final secondHalf = simTime >= _firstHalfEndSim;
+    return _clockLabel(game.round(), secondHalf: secondHalf);
+  }
+
+  String _clockLabel(int second, {required bool secondHalf}) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    String reg(int total) => '${two(total ~/ 60)}:${two(total % 60)}';
+    if (!secondHalf) {
+      if (second <= 45 * 60) return reg(second);
+      final extra = second - 45 * 60;
+      return '45+${two(extra ~/ 60)}:${two(extra % 60)}';
+    }
+    final firstEnd = 45 * 60 + _firstHalfStoppage;
+    final halfElapsed = second - firstEnd;
+    if (halfElapsed <= 45 * 60) return reg(45 * 60 + halfElapsed);
+    final extra = halfElapsed - 45 * 60;
+    return '90+${two(extra ~/ 60)}:${two(extra % 60)}';
+  }
+
+  int get _minute => (gameSeconds / 60).floor().clamp(1, 90);
+
+  List<ContinuousEvent> drainEvents() {
+    final out = List<ContinuousEvent>.of(_pendingUiEvents);
+    _pendingUiEvents.clear();
+    return out;
+  }
+
+  List<ContinuousEvent> get allEvents => List.unmodifiable(_events);
+
+  void startSecondHalf() {
+    if (_phase != MatchPhase.halfTime) return;
+    _phase = MatchPhase.secondHalf;
+    _simTime = _firstHalfEndSim + 0.01;
+    _placeFormation(_home);
+    _placeFormation(_away);
+    _setKickoff(_home.isUser ? _away : _home);
+    _emit(BeatEventType.kickoff, 'Второй тайм начался!', important: true);
+    _captureReplayIfDue(force: true);
+    _snapshotDirty = true;
+  }
+
+  /// Продвинуть симуляцию на [simSeconds] секунд симуляционного времени.
+  void advance(double simSeconds) {
+    if (_phase == MatchPhase.finished || _phase == MatchPhase.halfTime) return;
+    _acc += simSeconds;
+    var guard = 0;
+    while (_acc >= _dt && _phase != MatchPhase.halfTime && _phase != MatchPhase.finished && guard++ < 50000) {
+      _acc -= _dt;
+      _step(_dt);
+    }
+  }
+
+  MatchBeat renderBeat() {
+    final anchors = renderAnchors();
+    final ball = renderBall();
+    return MatchBeat(
+      index: (_simTime / 3).floor(),
+      startSecond: gameSeconds.round(),
+      endSecond: (gameSeconds + 0.1).round(),
+      kind: _phase == MatchPhase.halfTime
+          ? BeatKind.halftime
+          : _phase == MatchPhase.finished
+              ? BeatKind.fulltime
+              : BeatKind.buildUp,
+      homePossession: (_ownerTeam ?? _home).isHome,
+      possessionClubId: (_ownerTeam ?? _home).club.id,
+      ballPath: [BallKeyframe(0, ball.x, ball.y), BallKeyframe(1, ball.x, ball.y)],
+      startAnchors: anchors,
+      endAnchors: anchors,
+      events: const [],
+      homeScore: _home.goals,
+      awayScore: _away.goals,
+    );
+  }
+
+  Map<String, PitchPoint> renderAnchors() {
+    final result = <String, PitchPoint>{};
+    for (final team in [_home, _away]) {
+      for (final p in team.players) {
+        if (!p.active) continue;
+        result[p.id] = PitchPoint((p.x / 105.0).clamp(0.0, 1.0), (p.y / 68.0).clamp(0.0, 1.0));
+      }
+    }
+    return result;
+  }
+
+  PitchPoint renderBall() =>
+      PitchPoint((_ballX / 105.0).clamp(0.0, 1.0), (_ballY / 68.0).clamp(0.0, 1.0));
+
+  Map<String, PitchPoint> get debugPositionsMeters => {
+        for (final team in [_home, _away])
+          for (final p in team.players)
+            if (p.active) p.id: PitchPoint(p.x, p.y),
+      };
+
+  Map<String, double> get debugBallMeters => {'x': _ballX, 'y': _ballY};
+
+  List<Map<String, dynamic>> get debugPlayerStates => [
+        for (final team in [_home, _away])
+          for (final p in team.players)
+            if (p.active)
+              {
+                'id': p.id,
+                'name': p.player.shortName,
+                'intent': p.intent,
+                'x': double.parse(p.x.toStringAsFixed(2)),
+                'y': double.parse(p.y.toStringAsFixed(2)),
+                'targetX': double.parse(p.tx.toStringAsFixed(2)),
+                'targetY': double.parse(p.ty.toStringAsFixed(2)),
+                'energy': double.parse(p.energy.toStringAsFixed(1)),
+              },
+      ];
+
+  MatchSnapshot get snapshot {
+    if (!_snapshotDirty && _cachedSnapshot != null) return _cachedSnapshot!;
+    _cachedSnapshot = _buildSnapshot();
+    _snapshotDirty = false;
+    return _cachedSnapshot!;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Инициализация команд
+  // ---------------------------------------------------------------------------
+
+  _CTeam _buildTeam({
+    required Club club,
+    required bool isHome,
+    required bool isUser,
+    required ResolvedTacticalPlan resolved,
+  }) {
+    final players = <_CPlayer>[];
+    final team = _CTeam(
+      club: club,
+      isHome: isHome,
+      isUser: isUser,
+      plan: resolved.plan,
+      players: players,
+      bench: [
+        for (final p in resolved.bench) _CBench(p, p.primaryPosition),
+      ],
+    );
+    for (final slot in resolved.slots) {
+      final p = _CPlayer(
+        player: slot.player,
+        team: team,
+        slot: slot.slot,
+        slotIndex: slot.index,
+        duty: slot.duty,
+        instructions: List<PlayerInstruction>.of(slot.instructions),
+      );
+      players.add(p);
+    }
+    return team;
+  }
+
+  Map<String, PitchPoint> _formationDisplay(_CTeam team, {required bool inPossession, _CPlayer? carrier}) {
+    final anchors = anchorsForFormation(team.plan.formation);
+    final result = <String, PitchPoint>{};
+    final ballOwnX = team.isUser ? _ballX : 105 - _ballX;
+    final ballOwnY = team.isUser ? _ballY : 68 - _ballY;
+    final active = team.activePlayers;
+    final sortedDef = [
+      for (final p in (team.isUser ? _away : _home).activePlayers)
+        if (p.slot != 'GK') (team.isUser ? p.x : 105 - p.x),
+    ]..sort((a, b) => b.compareTo(a));
+    final secondLast = sortedDef.length >= 2 ? sortedDef[1] : (sortedDef.isNotEmpty ? sortedDef.first : 52.5);
+    final offsideLine = math.max(math.max(52.5, ballOwnX), secondLast) - 1.2;
+    for (final p in active) {
+      final base = p.slotIndex < anchors.length ? anchors[p.slotIndex] : const PitchPoint(0.5, 0.5);
+      var ownX = base.x * 105;
+      var ownY = base.y * 68;
+      if (p.slot == 'GK') {
+        ownX = 5.0 + (ballOwnX / 105.0) * 9.0;
+        ownY = 34.0 + (ballOwnY - 34.0) * 0.18;
+      } else if (team.isUser == inPossession) {
+        // владеет этой командой
+      }
+      if (inPossession) {
+        final phasePush = switch (p.slot) {
+          'ST' || 'LW' || 'RW' || 'AM' => 10.0,
+          'CM' || 'LM' || 'RM' => 5.0,
+          'LB' || 'RB' => 4.0,
+          _ => 0.0,
+        };
+        ownX += (ballOwnX - 52.5) * 0.28 + phasePush;
+        if (p.instructions.any((i) => i.type == IndividualInstruction.runsBehind) &&
+            p.slot != 'GK') {
+          ownX += 4.0;
+        }
+        if (p.slot != 'GK' && p != carrier) {
+          ownX = math.min(ownX, offsideLine);
+        }
+      } else {
+        final danger = ((52.5 - ballOwnX) / 52.5).clamp(0.0, 1.0);
+        ownX = ownX * (1.0 - 0.28 * danger) + (ballOwnX - 52.5) * 0.10;
+        ownY += (ballOwnY - ownY) * (0.10 + 0.15 * danger);
+      }
+      if (p.slot != 'GK') {
+        ownX = ownX.clamp(3.0, 102.0);
+        ownY = ownY.clamp(3.0, 65.0);
+      }
+      final displayX = team.isUser ? ownX : 105 - ownX;
+      final displayY = team.isUser ? ownY : 68 - ownY;
+      result[p.id] = PitchPoint(displayX, displayY);
+    }
+    return result;
+  }
+
+  void _placeFormation(_CTeam team) {
+    final poss = (_ownerTeam == team);
+    final targets = _formationDisplay(team, inPossession: poss);
+    for (final p in team.activePlayers) {
+      final t = targets[p.id];
+      if (t == null) continue;
+      p.x = t.x;
+      p.y = t.y;
+      p.tx = t.x;
+      p.ty = t.y;
+      p.vx = 0;
+      p.vy = 0;
+      p.intent = 'shape';
+    }
+  }
+
+  void _setKickoff(_CTeam team) {
+    _ownerTeam = team;
+    _ownerId = null;
+    _flight = null;
+    _ballX = 52.5;
+    _ballY = 34;
+    _placeFormation(_home);
+    _placeFormation(_away);
+    _CPlayer? kicker;
+    var best = double.infinity;
+    for (final p in team.activePlayers) {
+      if (p.slot == 'GK') continue;
+      final d = _dist(p.x, p.y, 52.5, 34);
+      if (d < best) {
+        best = d;
+        kicker = p;
+      }
+    }
+    if (kicker != null) {
+      _ownerId = kicker.id;
+      _ownerTeam = team;
+      kicker.x = 51.5;
+      kicker.y = 34;
+      _ballX = 51.1;
+      _ballY = 34;
+      kicker.intent = 'kickoff';
+    }
+    _snapshotDirty = true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Шаг непрерывной симуляции
+  // ---------------------------------------------------------------------------
+
+  void _step(double dt) {
+    _simTime += dt;
+    _snapshotTimer += dt;
+    if (_snapshotTimer >= 0.5) {
+      _snapshotTimer = 0;
+      _snapshotDirty = true;
+    }
+    if (_pendingOrders.isNotEmpty) _applyOrders();
+
+    if (_phase == MatchPhase.firstHalf && _simTime >= _firstHalfEndSim) {
+      _phase = MatchPhase.halfTime;
+      _emit(BeatEventType.halftime, 'Перерыв: ${homeClub.name} ${_home.goals}–${_away.goals} ${awayClub.name}', important: true);
+      _reportEvents.add(MatchEvent(minute: 45, type: MatchEventType.halftime, text: "45' Перерыв"));
+      _captureReplayIfDue(force: true);
+      _snapshotDirty = true;
+      return;
+    }
+    if (_phase == MatchPhase.secondHalf && _simTime >= _totalSimEnd) {
+      _phase = MatchPhase.finished;
+      _emit(BeatEventType.fulltime, 'Финальный свисток! ${homeClub.name} ${_home.goals}–${_away.goals} ${awayClub.name}', important: true);
+      _reportEvents.add(MatchEvent(minute: 90, type: MatchEventType.fulltime, text: "90' Финальный свисток"));
+      _report = _buildReport();
+      _captureReplayIfDue(force: true);
+      _snapshotDirty = true;
+      return;
+    }
+
+    // Усталость.
+    for (final team in [_home, _away]) {
+      for (final p in team.activePlayers) {
+        final speed = math.sqrt(p.vx * p.vx + p.vy * p.vy);
+        final drain = (0.015 + (speed / 8.0).clamp(0.0, 1.0) * 0.055) * dt * 60 / 60;
+        p.energy = (p.energy - drain).clamp(8.0, 100.0);
+      }
+    }
+
+    // Полёт мяча.
+    if (_flight != null) {
+      _updateFlight();
+    }
+
+    // Решения игроков.
+    for (final team in [_home, _away]) {
+      for (final p in team.activePlayers) {
+        p.decisionTimer -= dt;
+        p.tackleCooldown = math.max(0, p.tackleCooldown - dt);
+        if (p.decisionTimer > 0) continue;
+        p.decisionTimer = 0.16 + _stableNoise(p.id, _simTime) * 0.18;
+        _decide(p, team, team == _home ? _away : _home);
+      }
+    }
+
+    // Движение.
+    for (final team in [_home, _away]) {
+      for (final p in team.activePlayers) {
+        _movePlayer(p, dt);
+      }
+    }
+
+    // Мяч у владельца или свободный.
+    if (_ownerId != null) {
+      final p = _findPlayer(_ownerId!);
+      if (p != null && p.active) {
+        _ballX = p.x + p.team.attackSign * 0.55;
+        _ballY = p.y;
+        _ownerTeam = p.team;
+      } else {
+        _ownerId = null;
+        _ownerTeam = null;
+      }
+    } else if (_flight == null) {
+      _ballX += 0;
+      _ballY += 0;
+      _tryLooseBallPickup();
+    }
+
+    // Владение.
+    if (_ownerTeam != null) {
+      _ownerTeam!.possessionSeconds += dt * 60 / secondsPerMatchMinute;
+    } else if (_flight?.team != null) {
+      _flight!.team!.possessionSeconds += dt * 60 / secondsPerMatchMinute;
+    }
+
+    _captureReplayIfDue();
+  }
+
+  _CPlayer? _findPlayer(String id) {
+    for (final team in [_home, _away]) {
+      for (final p in team.players) {
+        if (p.id == id && p.active) return p;
+      }
+    }
+    return null;
+  }
+
+  List<_CPlayer> _allActive() => [
+        ..._home.activePlayers,
+        ..._away.activePlayers,
+      ];
+
+  double _dist(double x1, double y1, double x2, double y2) {
+    final dx = x1 - x2;
+    final dy = y1 - y2;
+    return math.sqrt(dx * dx + dy * dy);
+  }
+
+  double _stableNoise(String id, double salt) {
+    final h = stableHash('$id:${(salt * 100).round()}:${state.careerSeed}');
+    return (h & 0x7fffffff) / 0x7fffffff;
+  }
+
+  double _pointSegmentDistance(double px, double py, double ax, double ay, double bx, double by) {
+    final abx = bx - ax;
+    final aby = by - ay;
+    final len2 = abx * abx + aby * aby;
+    if (len2 < 1e-9) return _dist(px, py, ax, ay);
+    final t = (((px - ax) * abx + (py - ay) * aby) / len2).clamp(0.0, 1.0);
+    return _dist(px, py, ax + abx * t, ay + aby * t);
+  }
+
+  void _movePlayer(_CPlayer p, double dt) {
+    final ownGoalX = p.team.ownGoalX;
+    if (p.slot == 'GK') {
+      p.tx = p.tx.clamp(2.0, 18.0);
+      p.ty = p.ty.clamp(21.0, 47.0);
+    } else {
+      p.tx = p.tx.clamp(2.0, 103.0);
+      p.ty = p.ty.clamp(2.0, 66.0);
+    }
+    final dx = p.tx - p.x;
+    final dy = p.ty - p.y;
+    final d = math.sqrt(dx * dx + dy * dy);
+    final energyFactor = 0.70 + 0.30 * (p.energy / 100.0);
+    final maxSpeed = (p.slot == 'GK' ? 6.0 : 6.4 + p.attr('pace') * 2.2) * energyFactor;
+    var desiredX = 0.0;
+    var desiredY = 0.0;
+    if (d > 0.35) {
+      final speed = math.min(maxSpeed, d / dt * 0.75);
+      desiredX = dx / d * speed;
+      desiredY = dy / d * speed;
+    }
+    p.vx += (desiredX - p.vx) * math.min(1.0, dt * 6.0);
+    p.vy += (desiredY - p.vy) * math.min(1.0, dt * 6.0);
+    p.x = (p.x + p.vx * dt).clamp(0.8, 104.2);
+    p.y = (p.y + p.vy * dt).clamp(0.8, 67.2);
+    if (p.team == _ownerTeam && _ownerId == p.id) {
+      p.dribbleTime += dt;
+    } else {
+      p.dribbleTime = 0;
+    }
+    // Мяч не должен уходить за пределы поля свободно.
+    if ((p.x - ownGoalX).abs() < 0.01) {
+      p.vx = 0;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Решения игроков
+  // ---------------------------------------------------------------------------
+
+  void _decide(_CPlayer p, _CTeam team, _CTeam opp) {
+    final owner = _ownerId == null ? null : _findPlayer(_ownerId!);
+
+    if (owner == null) {
+      if (_flight != null) {
+        if (_flight!.receiver == p) {
+          p.tx = _flight!.endX;
+          p.ty = _flight!.endY;
+          p.intent = 'receive';
+        } else if (_flight!.kind == 'pass') {
+          // Защитники могут выдвинуться к линии паса.
+          if (p.team != _flight!.team && p.slot != 'GK') {
+            final end = _flight!;
+            p.tx = (p.x + end.endX) / 2;
+            p.ty = (p.y + end.endY) / 2;
+          }
+        } else if (p.team == _flight!.team && p.slot != 'GK') {
+          _offBallAttack(p, team, _flight!.endX, _flight!.endY);
+        }
+      } else {
+        // Свободный мяч: ближайшие игроки идут на подбор.
+        final d = _dist(p.x, p.y, _ballX, _ballY);
+        if (p.slot != 'GK' && d < 30) {
+          p.tx = _ballX;
+          p.ty = _ballY;
+          p.intent = 'pressBall';
+        } else {
+          _setTeamTarget(p, team, opp, owner: null);
+        }
+      }
+      return;
+    }
+
+    if (p.id == owner.id) {
+      _decideCarrier(p, team, opp);
+      return;
+    }
+
+    if (p.team == owner.team) {
+      _offBallAttack(p, team, owner.x, owner.y);
+      if (_flight?.receiver == p) {
+        p.tx = _flight!.endX;
+        p.ty = _flight!.endY;
+        p.intent = 'receive';
+      }
+    } else {
+      _decideDefender(p, team, opp, owner);
+    }
+  }
+
+  void _setTeamTarget(_CPlayer p, _CTeam team, _CTeam opp, {_CPlayer? owner}) {
+    final targets = _formationDisplay(team, inPossession: team == _ownerTeam);
+    final t = targets[p.id];
+    if (t != null) {
+      p.tx = t.x;
+      p.ty = t.y;
+    }
+    p.intent = 'shape';
+  }
+
+  void _offBallAttack(_CPlayer p, _CTeam team, double ballX, double ballY) {
+    if (p.slot == 'GK') {
+      p.tx = team.ownGoalX == 0 ? 8 : 97;
+      p.ty = 34;
+      p.intent = 'goalkeeperPosition';
+      return;
+    }
+    final targets = _formationDisplay(team, inPossession: true);
+    final base = targets[p.id];
+    var tx = base?.x ?? p.x;
+    var ty = base?.y ?? p.y;
+    // Открывание от ближайшего соперника.
+    _CPlayer? marker;
+    var markerDist = 8.0;
+    for (final op in (team.isUser ? _away : _home).activePlayers) {
+      if (op.slot == 'GK') continue;
+      final d = _dist(p.x, p.y, op.x, op.y);
+      if (d < markerDist) {
+        markerDist = d;
+        marker = op;
+      }
+    }
+    if (marker != null && markerDist < 6.0) {
+      final dx = p.x - marker.x;
+      final dy = p.y - marker.y;
+      final d = math.max(0.001, math.sqrt(dx * dx + dy * dy));
+      tx += dx / d * 4.0;
+      ty += dy / d * 4.0;
+    }
+    // Забегание вперёд для атакующих.
+    if (p.instructions.any((i) => i.type == IndividualInstruction.runsBehind) ||
+        p.slot == 'ST' ||
+        p.slot == 'LW' ||
+        p.slot == 'RW') {
+      final dir = team.attackSign;
+      final candidateX = p.x + dir * (p.slot == 'ST' ? 7.0 : 5.0);
+      // Оффсайд-линия: не заходить за предпоследнего соперника.
+      final defTeam = _opponentOf(team);
+      final defXs = [
+        for (final op in defTeam.activePlayers)
+          if (op.slot != 'GK') (team.isUser ? op.x : 105 - op.x),
+      ]..sort((a, b) => b.compareTo(a));
+      final secondLast = defXs.length >= 2 ? defXs[1] : (defXs.isNotEmpty ? defXs.first : 52.5);
+      final ballOwnX = team.isUser ? _ballX : 105 - _ballX;
+      final line = math.max(math.max(52.5, ballOwnX), secondLast) - 1.2;
+      final ownX = team.isUser ? candidateX : 105 - candidateX;
+      if (ownX <= line) tx = team.isUser ? candidateX : 105 - candidateX;
+    }
+    p.tx = tx;
+    p.ty = ty;
+    p.intent = marker != null && markerDist < 7 ? 'openForPass' : 'supportCarrier';
+  }
+
+  void _decideDefender(_CPlayer p, _CTeam team, _CTeam opp, _CPlayer carrier) {
+    if (p.slot == 'GK') {
+      // Вратарь на линии между мячом и центром ворот.
+      final goalX = team.ownGoalX;
+      final ballOwnX = team.isUser ? _ballX : 105 - _ballX;
+      final toward = (ballOwnX / 52.5).clamp(0.0, 1.0);
+      p.tx = goalX == 0 ? 3.0 + toward * 7.0 : 102.0 - toward * 7.0;
+      final centerY = 34 + ((_ballY - 34) * 0.20).clamp(-8.0, 8.0);
+      p.ty = centerY;
+      p.intent = 'goalkeeperPosition';
+      return;
+    }
+    final distBall = _dist(p.x, p.y, carrier.x, carrier.y);
+    // Ближайший защитник прессингует, остальные держат линию/опекают.
+    _CPlayer? nearestDef;
+    var nearest = double.infinity;
+    for (final d in team.activePlayers) {
+      if (d == p || d.slot == 'GK') continue;
+      final dd = _dist(d.x, d.y, carrier.x, carrier.y);
+      if (dd < nearest) {
+        nearest = dd;
+        nearestDef = d;
+      }
+    }
+    if (nearestDef == p || distBall < 9.0) {
+      p.tx = carrier.x - carrier.team.attackSign * 1.2;
+      p.ty = carrier.y;
+      p.intent = 'pressBall';
+    } else {
+      // Опека опасного соперника / зона.
+      _CPlayer? mark;
+      var markDist = 14.0;
+      for (final op in opp.activePlayers) {
+        if (op.slot == 'GK' || op == carrier) continue;
+        final d = _dist(p.x, p.y, op.x, op.y);
+        if (d < markDist) {
+          markDist = d;
+          mark = op;
+        }
+      }
+      if (mark != null) {
+        final goalX = team.ownGoalX;
+        p.tx = (mark.x * 0.78 + goalX * 0.22);
+        p.ty = (mark.y * 0.85 + 34 * 0.15);
+        p.intent = 'markOpponent';
+      } else {
+        _setTeamTarget(p, team, opp);
+      }
+    }
+    // Перекрытие линии удара, если соперник в зоне удара.
+    final carrierOwnX = carrier.team.isUser ? carrier.x : 105 - carrier.x;
+    if (carrierOwnX > 76 && carrierOwnX < 104) {
+      final gx = carrier.team.goalX;
+      final dToLine = _pointSegmentDistance(p.x, p.y, carrier.x, carrier.y, gx, 34);
+      if (dToLine < 8.0 && distBall < 14.0) {
+        final t = 0.55;
+        p.tx = carrier.x + (gx - carrier.x) * t;
+        p.ty = carrier.y + (34 - carrier.y) * t;
+        p.intent = 'blockShotLine';
+      }
+    }
+    // Отбор вблизи владельца.
+    if (distBall <= 2.2 && p.tackleCooldown <= 0) {
+      p.tackleCooldown = 0.7 + _stableNoise(p.id, _simTime) * 0.5;
+      final tackleChance = (0.25 + (p.attr('tackling') - carrier.attr('dribbling')) * 0.55).clamp(0.06, 0.75);
+      final roll = _stableNoise('tackle:${p.id}:${carrier.id}', _simTime);
+      if (roll < tackleChance) {
+        _turnover(p, team, carrier, team.attackSign * 0.55, 34);
+        _emit(
+          BeatEventType.turnover,
+          '${p.player.shortName} (${team.club.shortName}) отбирает мяч у ${carrier.player.shortName} (${carrier.team.club.shortName}).',
+          clubId: team.club.id,
+          playerId: p.id,
+          playerName: p.player.shortName,
+        );
+        _ownerId = p.id;
+        _ownerTeam = team;
+        _ballX = p.x;
+        _ballY = p.y;
+        _snapshotDirty = true;
+      } else if (roll > 0.88) {
+        // Фол.
+        team.fouls++;
+        final yellowChance = 0.10 + (team.plan.pressing * 0.04);
+        if (_rng.nextDouble() < yellowChance) {
+          p.yellowCards++;
+          team.yellow++;
+          _emit(BeatEventType.yellowCard, 'Жёлтая карточка: ${p.player.shortName} (${team.club.shortName}).', clubId: team.club.id, playerId: p.id, playerName: p.player.shortName);
+          _reportEvents.add(MatchEvent(minute: _minute, type: MatchEventType.yellowCard, clubId: team.club.id, playerId: p.id, playerName: p.player.shortName, text: "${_minute}' Жёлтая карточка: ${p.player.shortName}"));
+        }
+        _emit(BeatEventType.foul, 'Фол: ${p.player.shortName} (${team.club.shortName}) останавливает ${carrier.player.shortName}.', clubId: team.club.id, playerId: p.id, playerName: p.player.shortName);
+        // Свободный удар упрощённо: мяч остаётся у пострадавшего.
+        _ownerId = carrier.id;
+        _ownerTeam = carrier.team;
+        _ballX = carrier.x;
+        _ballY = carrier.y;
+        _snapshotDirty = true;
+      }
+    }
+  }
+
+  void _turnover(_CPlayer tackler, _CTeam team, _CPlayer victim, double bx, double by) {
+    final lostTeam = victim.team;
+    final victimOwnX = lostTeam.isUser ? victim.x : 105 - victim.x;
+    if (victimOwnX < 35) lostTeam.turnoversOwnThird++;
+    tackler.team.interceptions++;
+    _ownerId = tackler.id;
+    _ownerTeam = team;
+    _ballX = bx;
+    _ballY = by;
+    _snapshotDirty = true;
+  }
+
+  void _decideCarrier(_CPlayer p, _CTeam team, _CTeam opp) {
+    final goalX = team.goalX;
+    final ownProg = team.isUser ? p.x : 105 - p.x;
+    final goalDist = _dist(p.x, p.y, goalX, 34);
+    final defenders = opp.activePlayers.where((q) => q.slot != 'GK').toList();
+    var nearestOpp = double.infinity;
+    for (final d in defenders) {
+      final dd = _dist(p.x, p.y, d.x, d.y);
+      if (dd < nearestOpp) nearestOpp = dd;
+    }
+    final laneClear = defenders.isEmpty
+        ? 99.0
+        : defenders
+            .map((d) => _pointSegmentDistance(d.x, d.y, p.x, p.y, goalX, 34))
+            .reduce(math.min);
+
+    if (p.slot == 'GK') {
+      p.intent = 'goalkeeperDistribute';
+      final target = _bestPass(p, team, opp, safeOnly: true);
+      if (target != null) {
+        _pass(p, team, target.$1, target.$2);
+        return;
+      }
+      _clearBall(p, team);
+      return;
+    }
+
+    // Удар.
+    final centralAngle = (p.y - 34).abs() <= 26;
+    final shotChance = ((ownProg - 68) / 30.0).clamp(0.0, 1.0);
+    final canShoot = ownProg >= 70 &&
+        goalDist <= 34 &&
+        centralAngle &&
+        laneClear >= 0.8 &&
+        nearestOpp >= 0.8;
+    if (canShoot &&
+        (_stableNoise('shot:${p.id}', _simTime) < 0.52 + shotChance * 0.40 ||
+            ownProg >= 86)) {
+      _shoot(p, team, opp, goalDist, laneClear, nearestOpp);
+      return;
+    }
+
+    // Оценка свободного пространства впереди.
+    var spaceAhead = true;
+    for (final d in defenders) {
+      final dx = (d.x - p.x) * team.attackSign;
+      final dy = (d.y - p.y).abs();
+      if (dx > 0 && dx < 13 && dy < 4.5) {
+        spaceAhead = false;
+        break;
+      }
+    }
+
+    final pressure = nearestOpp < 2.8;
+    if (spaceAhead && !pressure) {
+      // Ведение в свободную зону.
+      p.intent = 'dribbleForward';
+      p.tx = (p.x + team.attackSign * 8.0).clamp(3.0, 102.0);
+      p.ty = (p.y + (34 - p.y) * 0.08).clamp(4.0, 64.0);
+      if (p.dribbleTime > 0.5 && _stableNoise('drib:${p.id}', _simTime) < 0.08) {
+        team.dribbles++;
+        team.successfulDribbles++;
+      }
+      return;
+    }
+
+    final safe = _bestPass(p, team, opp, safeOnly: true);
+    if (safe != null) {
+      _pass(p, team, safe.$1, safe.$2);
+      return;
+    }
+    if (pressure && ownProg < 35) {
+      _clearBall(p, team);
+      return;
+    }
+    final risky = _bestPass(p, team, opp, safeOnly: false);
+    if (risky != null) {
+      _pass(p, team, risky.$1, risky.$2);
+      return;
+    }
+    // Нет паса — укрываем мяч/уходим в сторону.
+    p.intent = 'dribbleForward';
+    p.tx = (p.x + team.attackSign * 5.0).clamp(3.0, 102.0);
+    p.ty = (p.y + (_stableNoise('evade:${p.id}', _simTime) - 0.5) * 7.0).clamp(4.0, 64.0);
+  }
+
+  (_CPlayer, bool, bool)? _bestPass(_CPlayer from, _CTeam team, _CTeam opp, {required bool safeOnly}) {
+    _CPlayer? best;
+    double bestScore = double.negativeInfinity;
+    var bestLong = false;
+    final opponents = _opponentOf(team).activePlayers.where((q) => q.slot != 'GK').toList();
+    for (final r in team.activePlayers) {
+      if (r == from || r.slot == 'GK') continue;
+      final d = _dist(from.x, from.y, r.x, r.y);
+      if (d < 4.0 || d > 48.0) continue;
+      if (r.team.attackSign * (r.x - from.x) < -16.0) continue;
+      var lane = 99.0;
+      var open = 99.0;
+      for (final o in opponents) {
+        lane = math.min(lane, _pointSegmentDistance(o.x, o.y, from.x, from.y, r.x, r.y));
+        open = math.min(open, _dist(o.x, o.y, r.x, r.y));
+      }
+      final forward = team.attackSign * (r.x - from.x);
+      final safe = lane >= 1.7 && open >= 1.7;
+      if (safeOnly && !safe) continue;
+      final longPass = d > 25.0;
+      var score = forward * 0.07 + math.min(open, 12) * 0.25 + math.min(lane, 10) * 0.18 - d * 0.03;
+      if (longPass) {
+        if (team.plan.passingStyle == 0) score -= 3.0;
+        if (team.plan.passingStyle == 2) score += 1.8;
+      } else if (team.plan.passingStyle == 0) {
+        score += 0.7;
+      }
+      if (r.instructions.any((i) => i.type == IndividualInstruction.runsBehind) && forward > 0) score += 0.4;
+      if (team.plan.tempo >= 2 && forward > 0) score += 0.3;
+      if (longPass && open < 4.0) score -= 2.5;
+      if (score > bestScore) {
+        bestScore = score;
+        best = r;
+        bestLong = longPass;
+      }
+    }
+    if (best == null) return null;
+    return (best, bestLong, bestLong);
+  }
+
+  void _pass(_CPlayer from, _CTeam team, _CPlayer receiver, bool long) {
+    _CPlayer? interceptor;
+    var bestT = double.infinity;
+    var intX = receiver.x;
+    var intY = receiver.y;
+    final passSpeed = long ? 21.0 : 16.0;
+    final distance = _dist(from.x, from.y, receiver.x, receiver.y);
+    final passTime = math.max(0.18, distance / passSpeed);
+    for (final o in _opponentOf(team).activePlayers) {
+      if (o == receiver || o.slot == 'GK') continue;
+      final laneDist = _pointSegmentDistance(o.x, o.y, from.x, from.y, receiver.x, receiver.y);
+      if (laneDist > 1.45) continue;
+      final abx = receiver.x - from.x;
+      final aby = receiver.y - from.y;
+      final len2 = abx * abx + aby * aby;
+      final t = (((o.x - from.x) * abx + (o.y - from.y) * aby) / len2).clamp(0.15, 0.9);
+      final px = from.x + abx * t;
+      final py = from.y + aby * t;
+      final dToPoint = _dist(o.x, o.y, px, py);
+      final speed = 6.2 + o.attr('pace') * 1.8;
+      final timeToPoint = dToPoint / speed + t * 0.05;
+      if (timeToPoint < passTime * 0.85 && timeToPoint < bestT) {
+        bestT = timeToPoint;
+        interceptor = o;
+        intX = px;
+        intY = py;
+      }
+    }
+
+    // Оффсайд в момент паса.
+    final defTeam = _opponentOf(team);
+    final defXs = [
+      for (final op in defTeam.activePlayers)
+        if (op.slot != 'GK') (team.isUser ? op.x : 105 - op.x),
+    ]..sort((a, b) => b.compareTo(a));
+    final secondLast = defXs.length >= 2 ? defXs[1] : (defXs.isNotEmpty ? defXs.first : 52.5);
+    final ballOwnX = team.isUser ? from.x : 105 - from.x;
+    final offsideLine = math.max(math.max(52.5, ballOwnX), secondLast);
+    final receiverOwnX = team.isUser ? receiver.x : 105 - receiver.x;
+    final offside = receiverOwnX > offsideLine + 0.8;
+
+    team.passes++;
+    if (long) team.longPasses++;
+    final startX = from.x;
+    final startY = from.y;
+    if (interceptor != null) {
+      _flight = _CFlight(
+        startX: startX,
+        startY: startY,
+        endX: intX,
+        endY: intY,
+        startTime: _simTime,
+        endTime: _simTime + math.max(0.12, bestT),
+        kind: 'pass',
+        team: team,
+        receiver: interceptor,
+        defender: interceptor,
+        outcome: 'intercept',
+      );
+      _ownerId = null;
+      _ownerTeam = null;
+    } else {
+      _flight = _CFlight(
+        startX: startX,
+        startY: startY,
+        endX: receiver.x,
+        endY: receiver.y,
+        startTime: _simTime,
+        endTime: _simTime + passTime,
+        kind: 'pass',
+        team: team,
+        receiver: receiver,
+        outcome: offside ? 'offside' : 'receive',
+      );
+      _ownerId = null;
+      _ownerTeam = team;
+    }
+    _emit(
+      BeatEventType.commentary,
+      long
+          ? '${from.player.shortName} (${team.club.shortName}) отдаёт длинную передачу вперёд.'
+          : '${from.player.shortName} (${team.club.shortName}) отдаёт короткий пас.',
+      clubId: team.club.id,
+      playerId: from.id,
+      playerName: from.player.shortName,
+    );
+    _snapshotDirty = true;
+  }
+
+  void _clearBall(_CPlayer from, _CTeam team) {
+    final targetX = (from.x + team.attackSign * 38.0).clamp(5.0, 100.0);
+    final targetY = (34 + (_stableNoise('clear:${from.id}', _simTime) - 0.5) * 35.0).clamp(8.0, 60.0);
+    final startX = from.x;
+    final startY = from.y;
+    _ownerId = null;
+    _ownerTeam = team;
+    _flight = _CFlight(
+      startX: startX,
+      startY: startY,
+      endX: targetX,
+      endY: targetY,
+      startTime: _simTime,
+      endTime: _simTime + 1.1,
+      kind: 'clear',
+      team: team,
+      outcome: 'loose',
+    );
+    from.intent = 'clear';
+    _emit(BeatEventType.commentary, '${from.player.shortName} (${team.club.shortName}) выносит мяч вперёд.', clubId: team.club.id, playerId: from.id, playerName: from.player.shortName);
+  }
+
+  void _shoot(_CPlayer shooter, _CTeam team, _CTeam opp, double goalDist, double laneClear, double nearestOpp) {
+    final goalX = team.goalX;
+    final central = (shooter.y - 34).abs();
+    final angleFactor = (1.0 - (central / 34.0)).clamp(0.2, 1.0);
+    final distanceFactor = (1.0 - (goalDist / 40.0)).clamp(0.0, 1.0);
+    final finishing = shooter.attr('finishing');
+    final gk = opp.activePlayers.firstWhere((p) => p.slot == 'GK', orElse: () => opp.activePlayers.first);
+    final gkDist = _dist(gk.x, gk.y, goalX, 34);
+    final xg = (0.04 + 0.50 * angleFactor * distanceFactor * (0.6 + finishing * 0.45) *
+        (laneClear >= 2.5 ? 1.0 : 0.72)).clamp(0.02, 0.6);
+    team.shots++;
+    team.xg += xg;
+    final channel = channelForY(shooter.y / 68.0);
+    team.shotsByChannel.update(channel, (v) => v + 1, ifAbsent: () => 1);
+    final goalY = (34 + (_stableNoise('shotY:${shooter.id}', _simTime) - 0.5) * 9.0).clamp(27.5, 40.5);
+    // Геометрия блока/сейва.
+    _CPlayer? blocker;
+    var bestBlock = 99.0;
+    for (final d in opp.activePlayers) {
+      if (d.slot == 'GK') continue;
+      final clearance = _pointSegmentDistance(d.x, d.y, shooter.x, shooter.y, goalX, goalY);
+      final along = ((d.x - shooter.x) * (goalX - shooter.x) + (d.y - shooter.y) * (goalY - shooter.y)) /
+          math.max(1.0, (goalX - shooter.x) * (goalX - shooter.x) + (goalY - shooter.y) * (goalY - shooter.y));
+      if (along < 0.08 || along > 0.94) continue;
+      final timeToBlock = clearance / (6.0 + d.attr('pace') * 2.0);
+      final ballTime = goalDist / 26.0 * along;
+      if (clearance < 1.3 && timeToBlock < ballTime && clearance < bestBlock) {
+        bestBlock = clearance;
+        blocker = d;
+      }
+    }
+    final shotEventText = '${shooter.player.shortName} (${team.club.shortName}) бьёт по воротам — удар ${xg.toStringAsFixed(2)} xG.';
+    _emit(
+      BeatEventType.commentary,
+      shotEventText,
+      clubId: team.club.id,
+      playerId: shooter.id,
+      playerName: shooter.player.shortName,
+    );
+    shooter.intent = 'shoot';
+    final dist = math.max(6.0, goalDist);
+    final flightTime = (dist / 26.0).clamp(0.20, 1.2);
+    String outcome;
+    if (blocker != null && _rng.nextDouble() < 0.72) {
+      outcome = 'block';
+      _flight = _CFlight(
+        startX: shooter.x,
+        startY: shooter.y,
+        endX: blocker.x,
+        endY: blocker.y,
+        startTime: _simTime,
+        endTime: _simTime + flightTime * 0.55,
+        kind: 'shot',
+        team: team,
+        shooter: shooter,
+        defender: blocker,
+        outcome: outcome,
+      );
+    } else {
+      final pOnTarget = (0.62 - goalDist * 0.005 + finishing * 0.15).clamp(0.35, 0.85);
+      final roll = _rng.nextDouble();
+      if (roll < pOnTarget) {
+        team.shotsOnTarget++;
+        final saveAbility = (0.35 + gk.attr('reflexes') * 0.35 + gk.attr('positioning') * 0.25).clamp(0.3, 0.92);
+        final pGoal = ((xg / pOnTarget) * (0.88 + (1.0 - saveAbility) * 0.25) +
+                (gkDist > 7 ? 0.03 : 0.0))
+            .clamp(0.04, 0.78);
+        if (_rng.nextDouble() < pGoal) {
+          outcome = 'goal';
+        } else {
+          outcome = 'save';
+        }
+      } else {
+        outcome = _rng.nextDouble() < 0.48 ? 'block' : 'miss';
+      }
+      _flight = _CFlight(
+        startX: shooter.x,
+        startY: shooter.y,
+        endX: goalX,
+        endY: goalY,
+        startTime: _simTime,
+        endTime: _simTime + flightTime,
+        kind: 'shot',
+        team: team,
+        shooter: shooter,
+        defender: blocker,
+        outcome: outcome,
+      );
+    }
+    _ownerId = null;
+    _ownerTeam = team;
+    _snapshotDirty = true;
+  }
+
+  void _updateFlight() {
+    final f = _flight!;
+    if (_simTime >= f.endTime) {
+      _resolveFlight(f);
+      return;
+    }
+    final total = math.max(0.001, f.endTime - f.startTime);
+    final t = ((_simTime - f.startTime) / total).clamp(0.0, 1.0);
+    _ballX = f.startX + (f.endX - f.startX) * t;
+    _ballY = f.startY + (f.endY - f.startY) * t;
+  }
+
+  void _resolveFlight(_CFlight f) {
+    _flight = null;
+    _ballX = f.endX;
+    _ballY = f.endY;
+    if (f.kind == 'pass') {
+      if (f.outcome == 'intercept' && f.receiver != null) {
+        final team = f.receiver!.team;
+        team.interceptions++;
+        _ownerId = f.receiver!.id;
+        _ownerTeam = team;
+        _emit(
+          BeatEventType.turnover,
+          '${f.receiver!.player.shortName} (${team.club.shortName}) перехватывает передачу.',
+          clubId: team.club.id,
+          playerId: f.receiver!.id,
+          playerName: f.receiver!.player.shortName,
+        );
+        _snapshotDirty = true;
+        return;
+      }
+      if (f.team != null) {
+        if (f.outcome == 'offside') {
+          final opp = _opponentOf(f.team!);
+          _ownerId = opp.activePlayers.isNotEmpty ? opp.activePlayers.first.id : null;
+          _ownerTeam = opp;
+          _emit(BeatEventType.info, 'Оффсайд: ${f.receiver?.player.shortName ?? ''} (${f.team!.club.shortName}) вне игры.', clubId: opp.club.id);
+          _ballX = leagueClamp(_ballX, 3, 102);
+          _ballY = leagueClamp(_ballY, 3, 65);
+          _snapshotDirty = true;
+          return;
+        }
+        f.team!.completedPasses++;
+        if (f.endX - f.startX != 0 && f.team!.completedLongPasses >= 0) {
+          if (_dist(f.startX, f.startY, f.endX, f.endY) > 25) f.team!.completedLongPasses++;
+        }
+        if (f.receiver != null && f.receiver!.active) {
+          _ownerId = f.receiver!.id;
+          _ownerTeam = f.team;
+          _ballX = f.receiver!.x;
+          _ballY = f.receiver!.y;
+          f.receiver!.intent = 'receive';
+          _checkEntry(f.team!, f.receiver!.x, f.receiver!.y);
+          _snapshotDirty = true;
+        }
+        return;
+      }
+      return;
+    }
+    if (f.kind == 'clear') {
+      _ownerId = null;
+      _ownerTeam = f.team;
+      _ballX = f.endX;
+      _ballY = f.endY;
+      return;
+    }
+    // Удар.
+    final team = f.team!;
+    final shooter = f.shooter!;
+    if (f.outcome == 'goal') {
+      team.goals++;
+      if (team.isHome) {
+        _home.goals = team.goals;
+      } else {
+        _away.goals = team.goals;
+      }
+      shooter.goals++;
+      final assist = _nearestTeammate(shooter);
+      if (assist != null) assist.assists++;
+      _emit(
+        BeatEventType.goal,
+        'ГОЛ! ${shooter.player.shortName} (${team.club.shortName}) — мяч в сетке! Счёт ${_home.goals}:${_away.goals}.',
+        clubId: team.club.id,
+        playerId: shooter.id,
+        playerName: shooter.player.shortName,
+        important: true,
+      );
+      _reportEvents.add(MatchEvent(
+        minute: _minute,
+        type: MatchEventType.goal,
+        clubId: team.club.id,
+        playerId: shooter.id,
+        playerName: shooter.player.shortName,
+        assistPlayerId: assist?.id,
+        assistName: assist?.player.shortName,
+        text: "${_minute}' ГОЛ! ${shooter.player.shortName} (${team.club.name})",
+      ));
+      _setKickoff(team.isHome ? _away : _home);
+      return;
+    }
+    if (f.outcome == 'save') {
+      final opp = _opponentOf(team);
+      final gk = opp.activePlayers.firstWhere((p) => p.slot == 'GK', orElse: () => opp.activePlayers.first);
+      _emit(
+        BeatEventType.save,
+        '${shooter.player.shortName} бьёт — ${gk.player.shortName} (${opp.club.shortName}) спасает!',
+        clubId: team.club.id,
+        playerId: shooter.id,
+        playerName: shooter.player.shortName,
+      );
+      _ownerId = gk.id;
+      _ownerTeam = opp;
+      _ballX = gk.x;
+      _ballY = gk.y;
+      gk.intent = 'goalkeeperSave';
+      _snapshotDirty = true;
+      return;
+    }
+    if (f.outcome == 'block') {
+      final blocker = f.defender;
+      if (blocker != null && blocker.active) {
+        _emit(
+          BeatEventType.block,
+          '${shooter.player.shortName} бьёт — ${blocker.player.shortName} (${blocker.team.club.shortName}) успевает накрыть удар!',
+          clubId: team.club.id,
+          playerId: shooter.id,
+          playerName: shooter.player.shortName,
+        );
+        team.corners++;
+        _ownerId = null;
+        _ownerTeam = blocker.team;
+        _flight = _CFlight(
+          startX: f.endX,
+          startY: f.endY,
+          endX: (f.endX - team.attackSign * 6.0).clamp(3.0, 102.0),
+          endY: (f.endY + (_stableNoise('reb:${blocker.id}', _simTime) - 0.5) * 8.0).clamp(4.0, 64.0),
+          startTime: _simTime,
+          endTime: _simTime + 0.45,
+          kind: 'clear',
+          team: blocker.team,
+          outcome: 'loose',
+        );
+      }
+      _snapshotDirty = true;
+      return;
+    }
+    // Мимо / штанга / перекладина.
+    _emit(
+      BeatEventType.miss,
+      '${shooter.player.shortName} бьёт — мяч проходит мимо ворот.',
+      clubId: team.club.id,
+      playerId: shooter.id,
+      playerName: shooter.player.shortName,
+    );
+    final goalKickTeam = _opponentOf(team);
+    _ownerId = goalKickTeam.activePlayers
+        .where((p) => p.slot == 'GK')
+        .map((p) => p.id)
+        .firstOrNull;
+    _ownerTeam = goalKickTeam;
+    if (_ownerId != null) {
+      final gk = _findPlayer(_ownerId!);
+      if (gk != null) {
+        _ballX = gk.x;
+        _ballY = gk.y;
+      }
+    }
+    _snapshotDirty = true;
+  }
+
+  _CPlayer? _nearestTeammate(_CPlayer p) {
+    _CPlayer? best;
+    var bestD = double.infinity;
+    for (final t in p.team.activePlayers) {
+      if (t == p || t.slot == 'GK') continue;
+      final d = _dist(p.x, p.y, t.x, t.y);
+      if (d < bestD) {
+        bestD = d;
+        best = t;
+      }
+    }
+    return best;
+  }
+
+  double leagueClamp(double v, double minV, double maxV) => v.clamp(minV, maxV);
+
+  void _checkEntry(_CTeam team, double x, double y) {
+    final ownProg = team.isUser ? x : 105 - x;
+    if (ownProg >= 70 && _lastEntryTeam != team) {
+      _lastEntryTeam = team;
+      final channel = channelForY(y / 68.0);
+      team.entries.update(channel, (v) => v + 1, ifAbsent: () => 1);
+    }
+  }
+
+  _CTeam? _lastEntryTeam;
+
+  void _tryLooseBallPickup() {
+    _CPlayer? best;
+    var bestD = 2.0;
+    for (final p in _allActive()) {
+      if (p.slot == 'GK' && _flight != null) continue;
+      final d = _dist(p.x, p.y, _ballX, _ballY);
+      if (d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    if (best != null) {
+      _ownerId = best.id;
+      _ownerTeam = best.team;
+      best.intent = 'carry';
+      _ballX = best.x;
+      _ballY = best.y;
+      _snapshotDirty = true;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Приказы тренера
+  // ---------------------------------------------------------------------------
+
+  void _applyOrders() {
+    final orders = List<CoachOrders>.of(_pendingOrders);
+    _pendingOrders.clear();
+    for (final order in orders) {
+      final team = _userTeam;
+      final changes = <String>[];
+      final appliedSubs = <MatchSubstitution>[];
+      if (order.formation != null &&
+          formationSlots.containsKey(order.formation) &&
+          order.formation != team.plan.formation) {
+        team.plan = team.plan.copyWith(formation: order.formation);
+        changes.add('схема: ${order.formation}');
+      }
+      if (order.mentality != null && order.mentality != team.plan.mentality) {
+        team.plan = team.plan.copyWith(mentality: order.mentality);
+        changes.add('ментальность: ${mentalityLabelsRu[order.mentality] ?? order.mentality}');
+      }
+      if (order.pressing != null && order.pressing!.clamp(0, 2) != team.plan.pressing) {
+        team.plan = team.plan.copyWith(pressing: order.pressing!.clamp(0, 2));
+        changes.add('прессинг: ${pressingLabelsRu[team.plan.pressing]}');
+      }
+      if (order.tempo != null && order.tempo!.clamp(0, 2) != team.plan.tempo) {
+        team.plan = team.plan.copyWith(tempo: order.tempo!.clamp(0, 2));
+        changes.add('темп: ${tempoLabelsRu[team.plan.tempo]}');
+      }
+      if (order.width != null && order.width!.clamp(0, 2) != team.plan.width) {
+        team.plan = team.plan.copyWith(width: order.width!.clamp(0, 2));
+        changes.add('ширина: ${widthLabelsRu[team.plan.width]}');
+      }
+      if (order.passingStyle != null && order.passingStyle!.clamp(0, 2) != team.plan.passingStyle) {
+        team.plan = team.plan.copyWith(passingStyle: order.passingStyle!.clamp(0, 2));
+        changes.add('стиль паса: ${passingStyleLabelsRu[team.plan.passingStyle]}');
+      }
+      if (order.defensiveLine != null && order.defensiveLine!.clamp(0, 2) != team.plan.defensiveLine) {
+        team.plan = team.plan.copyWith(defensiveLine: order.defensiveLine!.clamp(0, 2));
+        const lineLabelsRu = ['низкая', 'средняя', 'высокая'];
+        changes.add('линия обороны: ${lineLabelsRu[team.plan.defensiveLine]}');
+      }
+      if (order.attackFocus != null && order.attackFocus != team.plan.attackFocus) {
+        team.plan = team.plan.copyWith(attackFocus: order.attackFocus);
+        changes.add('акцент атаки: ${attackFocusLabelsRu[order.attackFocus] ?? order.attackFocus}');
+      }
+      if (order.playerInstructions != null) {
+        final instr = Map<String, List<PlayerInstruction>>.of(team.plan.playerInstructions);
+        instr.addAll(order.playerInstructions!);
+        team.plan = team.plan.copyWith(playerInstructions: instr);
+      }
+      if (order.playerDuties != null) {
+        final duties = Map<String, PlayerDuty>.of(team.plan.playerDuties);
+        duties.addAll(order.playerDuties!);
+        team.plan = team.plan.copyWith(playerDuties: duties);
+      }
+      for (final sub in order.substitutions) {
+        if (team.subsMade >= 5) break;
+        final out = team.players.where((p) => p.id == sub.outPlayerId && p.active).firstOrNull;
+        if (out == null) continue;
+        final benchIndex = team.bench.indexWhere((b) => b.player.id == sub.inPlayerId && !b.used);
+        if (benchIndex < 0) continue;
+        final incoming = team.bench[benchIndex];
+        incoming.used = true;
+        team.subsMade++;
+        final newPlayer = _CPlayer(
+          player: incoming.player,
+          team: team,
+          slot: out.slot,
+          slotIndex: out.slotIndex,
+          duty: out.duty,
+          instructions: const [],
+        );
+        // Новый игрок выходит на позицию заменённого.
+        newPlayer.x = out.x;
+        newPlayer.y = out.y;
+        newPlayer.tx = out.tx;
+        newPlayer.ty = out.ty;
+        newPlayer.energy = 100;
+        out.onPitch = false;
+        team.players.add(newPlayer);
+        appliedSubs.add(MatchSubstitution(outPlayerId: out.id, inPlayerId: newPlayer.id));
+        _emit(
+          BeatEventType.substitution,
+          'Замена: ${out.player.shortName} → ${newPlayer.player.shortName} (${team.club.shortName})',
+          clubId: team.club.id,
+          playerId: out.id,
+          playerName: out.player.shortName,
+          playerInId: newPlayer.id,
+          playerInName: newPlayer.player.shortName,
+        );
+        _reportEvents.add(MatchEvent(
+          minute: _minute,
+          type: MatchEventType.substitution,
+          clubId: team.club.id,
+          playerId: out.id,
+          playerName: out.player.shortName,
+          playerInId: newPlayer.id,
+          playerInName: newPlayer.player.shortName,
+          text: "${_minute}' Замена: ${out.player.shortName} → ${newPlayer.player.shortName}",
+        ));
+      }
+      if (changes.isEmpty && appliedSubs.isEmpty) continue;
+      if (changes.isNotEmpty) {
+        _emit(BeatEventType.tactical, 'Тренерский штаб (${team.club.shortName}): ${changes.join('; ')}.', clubId: team.club.id, important: true);
+      }
+      _changes.add(MatchChangeRecord(
+        minute: _minute,
+        clubId: team.club.id,
+        changes: List.unmodifiable(changes),
+        substitutions: List.unmodifiable(appliedSubs),
+      ));
+      if (changes.isNotEmpty || appliedSubs.isNotEmpty) _placeFormation(team);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // События, снимки, отчёт
+  // ---------------------------------------------------------------------------
+
+  void _emit(
+    BeatEventType type,
+    String text, {
+    String? clubId,
+    String? playerId,
+    String? playerName,
+    String? playerInId,
+    String? playerInName,
+    bool important = false,
+  }) {
+    final event = ContinuousEvent(
+      simTime: _simTime,
+      type: type,
+      text: text,
+      clubId: clubId,
+      playerId: playerId,
+      playerName: playerName,
+    );
+    _events.add(event);
+    _pendingUiEvents.add(event);
+    _replayEvents.add(event);
+    _snapshotDirty = true;
+  }
+
+  TeamLiveMetrics _metricsOf(_CTeam team, int goals) => TeamLiveMetrics(
+        clubId: team.club.id,
+        possessionSeconds: team.possessionSeconds,
+        possessions: math.max(1, (team.possessionSeconds / 18).round()),
+        turnoversOwnThird: team.turnoversOwnThird,
+        finalThirdEntriesByChannel: Map.unmodifiable(team.entries),
+        shotsByChannel: Map.unmodifiable(team.shotsByChannel),
+        shots: team.shots,
+        shotsOnTarget: team.shotsOnTarget,
+        goals: goals,
+        corners: team.corners,
+        fouls: team.fouls,
+        yellowCards: team.yellow,
+        redCards: team.red,
+        injuries: team.injuries,
+        xg: double.parse(team.xg.toStringAsFixed(2)),
+        passes: team.passes,
+        completedPasses: team.completedPasses,
+        longPasses: team.longPasses,
+        completedLongPasses: team.completedLongPasses,
+        dribbles: team.dribbles,
+        successfulDribbles: team.successfulDribbles,
+        interceptions: team.interceptions,
+      );
+
+  MatchSnapshot _buildSnapshot() {
+    List<MatchPlayerInfo> infos(_CTeam team) => [
+          for (final p in team.activePlayers)
+            MatchPlayerInfo(
+              playerId: p.id,
+              name: p.player.name,
+              shortName: p.player.shortName,
+              squadNumber: p.player.squadNumber,
+              positionGroup: slotGroup(p.slot),
+              slot: p.slot,
+              slotIndex: p.slotIndex,
+              energy: p.energy,
+              yellowCards: p.yellowCards,
+              sentOff: p.sentOff,
+              injured: p.injured,
+              duty: p.duty,
+            ),
+        ];
+    List<MatchBenchInfo> benches(_CTeam team) => [
+          for (final b in team.bench)
+            if (!b.used)
+              MatchBenchInfo(
+                playerId: b.player.id,
+                name: b.player.name,
+                shortName: b.player.shortName,
+                squadNumber: b.player.squadNumber,
+                positionGroup: b.player.positionGroup,
+                primaryPosition: b.player.primaryPosition,
+              ),
+        ];
+    final user = _userTeam;
+    return MatchSnapshot(
+      phase: _phase,
+      clockSeconds: gameSeconds.round(),
+      homeScore: _home.goals,
+      awayScore: _away.goals,
+      homePlayers: infos(_home),
+      awayPlayers: infos(_away),
+      homeBench: benches(_home),
+      awayBench: benches(_away),
+      homeMetrics: _metricsOf(_home, _home.goals),
+      awayMetrics: _metricsOf(_away, _away.goals),
+      homeFormation: _home.plan.formation,
+      awayFormation: _away.plan.formation,
+      userFormation: user.plan.formation,
+      homeSubsMade: _home.subsMade,
+      awaySubsMade: _away.subsMade,
+      userSubsRemaining: math.max(0, 5 - user.subsMade),
+      userMentality: user.plan.mentality,
+      userPressing: user.plan.pressing,
+      userTempo: user.plan.tempo,
+      userWidth: user.plan.width,
+      userPassingStyle: user.plan.passingStyle,
+      userDefensiveLine: user.plan.defensiveLine,
+      userAttackFocus: user.plan.attackFocus,
+    );
+  }
+
+  MatchReport _buildReport() {
+    final totalPoss = _home.possessionSeconds + _away.possessionSeconds;
+    final homePct = totalPoss <= 0 ? 50 : ((_home.possessionSeconds / totalPoss) * 100).round().clamp(30, 70);
+    final awayPct = 100 - homePct;
+    final stats = MatchStats(
+      homePossession: homePct,
+      awayPossession: awayPct,
+      homeShots: _home.shots,
+      awayShots: _away.shots,
+      homeShotsOnTarget: _home.shotsOnTarget,
+      awayShotsOnTarget: _away.shotsOnTarget,
+      homeCorners: _home.corners,
+      awayCorners: _away.corners,
+      homeFouls: _home.fouls,
+      awayFouls: _away.fouls,
+      homeYellowCards: _home.yellow,
+      awayYellowCards: _away.yellow,
+      homeRedCards: _home.red,
+      awayRedCards: _away.red,
+      homeInjuries: _home.injuries,
+      awayInjuries: _away.injuries,
+      homeXg: double.parse(_home.xg.toStringAsFixed(2)),
+      awayXg: double.parse(_away.xg.toStringAsFixed(2)),
+      homePasses: _home.passes,
+      awayPasses: _away.passes,
+      homeCompletedPasses: _home.completedPasses,
+      awayCompletedPasses: _away.completedPasses,
+      homeLongPasses: _home.longPasses,
+      awayLongPasses: _away.longPasses,
+      homeCompletedLongPasses: _home.completedLongPasses,
+      awayCompletedLongPasses: _away.completedLongPasses,
+      homeDribbles: _home.dribbles,
+      awayDribbles: _away.dribbles,
+      homeSuccessfulDribbles: _home.successfulDribbles,
+      awaySuccessfulDribbles: _away.successfulDribbles,
+      homeInterceptions: _home.interceptions,
+      awayInterceptions: _away.interceptions,
+    );
+    final ratings = <String, double>{};
+    String? motmId;
+    var bestRating = -1.0;
+    void rate(_CTeam team, int gf, int ga) {
+      final bonus = gf > ga ? 0.4 : (gf == ga ? 0.0 : -0.35);
+      for (final p in team.players) {
+        if (p.slot == 'GK') continue;
+        var v = 6.2 + bonus + p.goals * 1.1 + p.assists * 0.55 - p.yellowCards * 0.2;
+        if (p.slot == 'GK') continue;
+        final rating = (v.clamp(4.5, 9.9) * 10).round() / 10.0;
+        ratings[p.id] = rating;
+        if (rating > bestRating) {
+          bestRating = rating;
+          motmId = p.id;
+        }
+      }
+      for (final p in team.players.where((p) => p.slot == 'GK')) {
+        var v = 6.2 + bonus;
+        if (ga == 0) v += 0.5;
+        v -= ga * 0.15;
+        final rating = (v.clamp(4.5, 9.9) * 10).round() / 10.0;
+        ratings[p.id] = rating;
+        if (rating > bestRating) {
+          bestRating = rating;
+          motmId = p.id;
+        }
+      }
+    }
+
+    rate(_home, _home.goals, _away.goals);
+    rate(_away, _away.goals, _home.goals);
+    final sortedEvents = List<MatchEvent>.of(_reportEvents)..sort((a, b) => a.minute.compareTo(b.minute));
+    final motmName = motmId == null ? null : data.playerById(motmId!)?.shortName;
+    return MatchReport(
+      fixtureId: fixture.id,
+      homeClubId: homeClub.id,
+      awayClubId: awayClub.id,
+      homeClubName: homeClub.name,
+      awayClubName: awayClub.name,
+      homeScore: _home.goals,
+      awayScore: _away.goals,
+      events: List.unmodifiable(sortedEvents),
+      stats: stats,
+      ratings: Map.unmodifiable(ratings),
+      homeLineup: List.unmodifiable(_homeStarters),
+      awayLineup: List.unmodifiable(_awayStarters),
+      motmPlayerId: motmId,
+      motmPlayerName: motmName,
+      detailed: true,
+      expectation: expectation,
+    );
+  }
+
+  void _captureReplayIfDue({bool force = false}) {
+    if (!force && _simTime - _lastReplaySim < 3.0) return;
+    final positions = renderAnchors();
+    final ball = renderBall();
+    if (_replaySnapshot == null) {
+      _replaySnapshot = _buildSnapshot();
+      _lastReplaySim = _simTime;
+      _lastReplayPositions = positions;
+      _lastReplayBallX = ball.x;
+      _lastReplayBallY = ball.y;
+      _replayEvents.clear();
+      return;
+    }
+    final durationSim = math.max(0.1, _simTime - _lastReplaySim);
+    final durationGame = math.max(1, (durationSim * 60 / secondsPerMatchMinute).round());
+    final startGame = _lastReplaySim * 60 / secondsPerMatchMinute;
+    final endGame = startGame + durationGame;
+    final events = <BeatEvent>[];
+    for (final e in _replayEvents) {
+      final offset = ((e.simTime - _lastReplaySim) / durationSim).clamp(0.0, 1.0);
+      events.add(BeatEvent(
+        offset: offset,
+        type: e.type,
+        text: e.text,
+        clubId: e.clubId,
+        playerId: e.playerId,
+        playerName: e.playerName,
+      ));
+    }
+    final tracks = <String, List<BallKeyframe>>{};
+    for (final entry in positions.entries) {
+      final s = _lastReplayPositions[entry.key] ?? entry.value;
+      tracks[entry.key] = [
+        BallKeyframe(0, s.x, s.y),
+        BallKeyframe(1, entry.value.x, entry.value.y),
+      ];
+    }
+    final beat = MatchBeat(
+      index: replayFrames.length + 1,
+      startSecond: startGame.round(),
+      endSecond: endGame.round(),
+      kind: events.any((e) => e.type == BeatEventType.goal)
+          ? BeatKind.goal
+          : _phase == MatchPhase.halfTime
+              ? BeatKind.halftime
+              : _phase == MatchPhase.finished
+                  ? BeatKind.fulltime
+                  : BeatKind.buildUp,
+      homePossession: (_ownerTeam ?? _home).isHome,
+      possessionClubId: (_ownerTeam ?? _home).club.id,
+      ballPath: [
+        BallKeyframe(0, _lastReplayBallX, _lastReplayBallY),
+        BallKeyframe(1, ball.x, ball.y),
+      ],
+      startAnchors: Map.unmodifiable(_lastReplayPositions),
+      endAnchors: Map.unmodifiable(positions),
+      events: List.unmodifiable(events),
+      homeScore: _home.goals,
+      awayScore: _away.goals,
+      playerTracks: Map.unmodifiable(tracks),
+    );
+    replayFrames.add(ContinuousReplayFrame(
+      beat: beat,
+      snapshotBefore: _replaySnapshot!,
+      phaseAfter: _phase,
+    ));
+    _lastReplayPositions = positions;
+    _lastReplayBallX = ball.x;
+    _lastReplayBallY = ball.y;
+    _lastReplaySim = _simTime;
+    _replayEvents.clear();
+    _replaySnapshot = _phase == MatchPhase.finished ? null : _buildSnapshot();
+  }
+}

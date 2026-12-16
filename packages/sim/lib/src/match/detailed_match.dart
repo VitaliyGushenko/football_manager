@@ -19,13 +19,14 @@ import '../tactics/tactical_plan.dart';
 import '../tactics/tactical_resolver.dart';
 import 'match_beat.dart';
 import 'match_engine.dart';
+import 'session_port.dart';
 
 /// Потоковый детальный матч: каждый такт рассчитывается по текущему состоянию,
 /// поэтому изменения тренера влияют только на будущее и не пересчитывают прошлое.
 ///
 /// Один экземпляр ведёт один матч. Методы синхронные и детерминированные: сид
 /// карьеры + фикстура + последовательность действий дают одинаковый матч.
-class MatchSession {
+class MatchSession implements MatchSessionPort {
   MatchSession({
     required this.data,
     required this.state,
