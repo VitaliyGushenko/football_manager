@@ -178,38 +178,48 @@ class _NewsScreenState extends State<NewsScreen> {
           ],
           SizedBox(
             height: 30,
-            child: ListView.separated(
+            child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: EdgeInsets.zero,
-              itemCount: _filters.length,
-              separatorBuilder: (_, index) => const SizedBox(width: 6),
-              itemBuilder: (context, index) {
-                final filter = _filters[index];
-                final active = _filter == filter.$1;
-                return InkWell(
-                  borderRadius: BorderRadius.circular(9),
-                  onTap: () => setState(() => _filter = filter.$1),
-                  child: Container(
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: active ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(
-                        color: active ? AppColors.accent.withValues(alpha: 0.5) : AppColors.border,
-                      ),
+              child: Row(
+                children: [
+                  for (var index = 0; index < _filters.length; index++) ...[
+                    if (index > 0) const SizedBox(width: 6),
+                    Builder(
+                      builder: (context) {
+                        final filter = _filters[index];
+                        final active = _filter == filter.$1;
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(9),
+                          onTap: () => setState(() => _filter = filter.$1),
+                          child: Container(
+                            height: 30,
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? AppColors.accent.withValues(alpha: 0.16)
+                                  : AppColors.surfaceHigh,
+                              borderRadius: BorderRadius.circular(9),
+                              border: Border.all(
+                                color: active ? AppColors.accent.withValues(alpha: 0.5) : AppColors.border,
+                              ),
+                            ),
+                            child: Text(
+                              filter.$2,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: active ? AppColors.accent : AppColors.textMuted,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                    child: Text(
-                      filter.$2,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        color: active ? AppColors.accent : AppColors.textMuted,
-                      ),
-                    ),
-                  ),
-                );
-              },
+                  ],
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 8),
