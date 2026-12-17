@@ -316,10 +316,11 @@ class TacticalBoardPitch extends StatelessWidget {
     );
 
     if (onDropOnSlot != null) {
+      final baseContent = content;
       final dropTarget = DragTarget<String>(
         onWillAcceptWithDetails: (details) => details.data != node.playerId,
         onAcceptWithDetails: (details) => onDropOnSlot!(node.slotIndex, details.data),
-        builder: (context, candidate, rejected) => _hoverWrapper(content, candidate.isNotEmpty),
+        builder: (context, candidate, rejected) => _hoverWrapper(baseContent, candidate.isNotEmpty),
       );
       content = Draggable<String>(
         data: node.playerId,
@@ -338,7 +339,7 @@ class TacticalBoardPitch extends StatelessWidget {
             ),
           ),
         ),
-        childWhenDragging: Opacity(opacity: 0.3, child: content),
+        childWhenDragging: Opacity(opacity: 0.3, child: baseContent),
         child: dropTarget,
       );
     }
