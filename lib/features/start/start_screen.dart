@@ -222,9 +222,13 @@ class _StartScreenState extends State<StartScreen> {
             ),
             const SizedBox(width: 9),
             if (compact)
-              const Text(
+              Text(
                 'COACH CAREER',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 1.1),
+                style: TextStyle(
+                  fontSize: compact && constraints.maxWidth < 700 ? 11 : 13,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: compact && constraints.maxWidth < 700 ? 0.6 : 1.1,
+                ),
               )
             else
               Expanded(
@@ -245,7 +249,7 @@ class _StartScreenState extends State<StartScreen> {
               ),
             if (compact) const Spacer(),
             SizedBox(
-              width: compact ? 104 : 132,
+              width: compact ? 84 : 132,
               child: TextField(
                 controller: _nameController,
                 maxLength: 22,
@@ -259,9 +263,9 @@ class _StartScreenState extends State<StartScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 6),
+            SizedBox(width: compact ? 4 : 6),
             Container(
-              width: compact ? 118 : 138,
+              width: compact ? 98 : 138,
               height: 38,
               padding: const EdgeInsets.symmetric(horizontal: 8),
               decoration: BoxDecoration(
@@ -303,9 +307,9 @@ class _StartScreenState extends State<StartScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 6),
+            SizedBox(width: compact ? 4 : 6),
             Container(
-              width: compact ? 56 : 60,
+              width: compact ? 48 : 60,
               height: 38,
               padding: const EdgeInsets.symmetric(horizontal: 8),
               decoration: BoxDecoration(
@@ -334,7 +338,7 @@ class _StartScreenState extends State<StartScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 6),
+            SizedBox(width: compact ? 4 : 6),
             IconButton(
               onPressed: _randomClub,
               tooltip: 'Случайный клуб',
@@ -342,13 +346,13 @@ class _StartScreenState extends State<StartScreen> {
                 backgroundColor: AppColors.surfaceHigh,
                 side: BorderSide(color: AppColors.border),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                minimumSize: const Size(38, 38),
-                maximumSize: const Size(38, 38),
+                minimumSize: Size.square(compact ? 34 : 38),
+                maximumSize: Size.square(compact ? 34 : 38),
                 padding: EdgeInsets.zero,
               ),
-              icon: Icon(Icons.casino_outlined, size: 18, color: AppColors.accent),
+              icon: Icon(Icons.casino_outlined, size: compact ? 16 : 18, color: AppColors.accent),
             ),
-            const SizedBox(width: 6),
+            SizedBox(width: compact ? 4 : 6),
             IconButton(
               key: const ValueKey('start-theme-button'),
               onPressed: _openThemePicker,
@@ -357,13 +361,13 @@ class _StartScreenState extends State<StartScreen> {
                 backgroundColor: AppColors.surfaceHigh,
                 side: BorderSide(color: AppColors.border),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                minimumSize: const Size(38, 38),
-                maximumSize: const Size(38, 38),
+                minimumSize: Size.square(compact ? 34 : 38),
+                maximumSize: Size.square(compact ? 34 : 38),
                 padding: EdgeInsets.zero,
               ),
-              icon: Icon(Icons.palette_outlined, size: 18, color: AppColors.accent),
+              icon: Icon(Icons.palette_outlined, size: compact ? 16 : 18, color: AppColors.accent),
             ),
-            const SizedBox(width: 6),
+            SizedBox(width: compact ? 4 : 6),
             IconButton(
               onPressed: _openAbout,
               tooltip: 'О программе и обновления',
@@ -371,11 +375,11 @@ class _StartScreenState extends State<StartScreen> {
                 backgroundColor: AppColors.surfaceHigh,
                 side: BorderSide(color: AppColors.border),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                minimumSize: const Size(38, 38),
-                maximumSize: const Size(38, 38),
+                minimumSize: Size.square(compact ? 34 : 38),
+                maximumSize: Size.square(compact ? 34 : 38),
                 padding: EdgeInsets.zero,
               ),
-              icon: Icon(Icons.info_outline_rounded, size: 18, color: AppColors.textMuted),
+              icon: Icon(Icons.info_outline_rounded, size: compact ? 16 : 18, color: AppColors.textMuted),
             ),
           ],
         );
