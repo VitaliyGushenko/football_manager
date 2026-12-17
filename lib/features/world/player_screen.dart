@@ -601,7 +601,7 @@ class _StatsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: AppColors.textDim);
-    return const Padding(
+    return Padding(
       padding: EdgeInsets.only(bottom: 2, left: 4, right: 4),
       child: Row(
         children: [

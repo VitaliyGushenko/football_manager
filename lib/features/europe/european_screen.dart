@@ -372,7 +372,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
           child: Row(
-            children: const [
+            children: [
               SizedBox(width: 24, child: Text('#', style: _headerStyle)),
               Expanded(child: Text('Клуб', style: _headerStyle)),
               SizedBox(width: 24, child: Text('И', textAlign: TextAlign.center, style: _headerStyle)),

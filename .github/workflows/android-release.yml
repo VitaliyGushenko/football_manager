@@ -116,13 +116,6 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Test simulation package
-        working-directory: packages/sim
-        run: |
-          dart pub get
-          dart analyze
-          dart test
-
       - name: Analyze app
         shell: bash
         run: |
@@ -130,13 +123,22 @@ jobs:
           flutter analyze lib test > analyze.log 2>&1
           code=$?
           cat analyze.log
-          grep -E ' (error|warning|info) ' analyze.log | while IFS= read -r line; do
-            echo "::error title=flutter-analyze::$line"
-          done
+          lines=$(grep -E ' (error|warning|info) ' analyze.log | head -n 40)
+          escaped=$(printf '%s' "$lines" | sed ':a;N;$!ba;s/\n/%0A/g')
+          if [ -n "$escaped" ]; then
+            echo "::error title=flutter-analyze::$escaped"
+          fi
           exit $code
 
       - name: Test app
         run: flutter test --no-pub
+
+      - name: Test simulation package
+        working-directory: packages/sim
+        run: |
+          dart pub get
+          dart analyze
+          dart test
 
       - name: Configure Gradle mirrors
         shell: bash
