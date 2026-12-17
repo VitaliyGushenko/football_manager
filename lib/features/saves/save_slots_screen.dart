@@ -52,7 +52,7 @@ class _SaveSlotsScreenState extends State<SaveSlotsScreen> {
       builder: (context) => AlertDialog(
         backgroundColor: AppColors.surface,
         title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-        content: Text(message, style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
+        content: Text(message, style: TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Подтвердить')),
@@ -130,7 +130,7 @@ class _SaveSlotsScreenState extends State<SaveSlotsScreen> {
                     tooltip: 'Назад',
                     style: IconButton.styleFrom(
                       backgroundColor: AppColors.surfaceHigh,
-                      side: const BorderSide(color: AppColors.border),
+                      side: BorderSide(color: AppColors.border),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       minimumSize: const Size(38, 38),
                       maximumSize: const Size(38, 38),
@@ -149,7 +149,7 @@ class _SaveSlotsScreenState extends State<SaveSlotsScreen> {
                           isSaveMode
                               ? 'Выберите слот для сохранения текущей карьеры'
                               : 'Выберите карьеру для продолжения',
-                          style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                          style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                         ),
                       ],
                     ),
@@ -157,14 +157,14 @@ class _SaveSlotsScreenState extends State<SaveSlotsScreen> {
                   IconButton(
                     onPressed: _busy ? null : _reload,
                     tooltip: 'Обновить',
-                    icon: const Icon(Icons.refresh_rounded, size: 18, color: AppColors.textMuted),
+                    icon: Icon(Icons.refresh_rounded, size: 18, color: AppColors.textMuted),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
               Expanded(
                 child: _slots == null
-                    ? const Center(child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.accent))
+                    ? Center(child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.accent))
                     : ListView.separated(
                         padding: EdgeInsets.zero,
                         itemCount: SaveRepository.slots.length,
@@ -248,13 +248,13 @@ class _SlotRow extends StatelessWidget {
                     Text(title, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: accent)),
                     if (isAuto) ...[
                       const SizedBox(width: 8),
-                      const Text('обновляется автоматически', style: TextStyle(fontSize: 10, color: AppColors.textDim)),
+                      Text('обновляется автоматически', style: TextStyle(fontSize: 10, color: AppColors.textDim)),
                     ],
                   ],
                 ),
                 const SizedBox(height: 2),
                 if (info == null)
-                  const Text('Пусто', style: TextStyle(fontSize: 12, color: AppColors.textMuted))
+                  Text('Пусто', style: TextStyle(fontSize: 12, color: AppColors.textMuted))
                 else ...[
                   Text(
                     '${info!.clubName} · ${info!.coachName}',
@@ -267,7 +267,7 @@ class _SlotRow extends StatelessWidget {
                     'Сезон ${info!.season} · ${formatDateRu(info!.date)} · сохранено ${formatDateTimeShort(info!.savedAt)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                    style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                   ),
                 ],
               ],
@@ -300,13 +300,13 @@ class _SlotRow extends StatelessWidget {
             IconButton(
               onPressed: busy ? null : onLoad,
               tooltip: 'Загрузить сохранение',
-              icon: const Icon(Icons.play_circle_outline_rounded, size: 20, color: AppColors.accent),
+              icon: Icon(Icons.play_circle_outline_rounded, size: 20, color: AppColors.accent),
             ),
           if (onDelete != null)
             IconButton(
               onPressed: busy ? null : onDelete,
               tooltip: 'Удалить сохранение',
-              icon: const Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.danger),
+              icon: Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.danger),
             ),
         ],
       ),

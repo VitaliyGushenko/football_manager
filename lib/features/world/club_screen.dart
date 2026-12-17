@@ -1,0 +1,693 @@
+import 'package:footballmanager_sim/coach_career_sim.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/theme.dart';
+import '../common/format.dart';
+import '../common/widgets.dart';
+import 'match_centre_dialog.dart';
+import 'player_screen.dart';
+import 'world_helpers.dart';
+import 'world_widgets.dart';
+
+/// Страница любого клуба: состав, календарь, статистика, трансферы и история.
+class ClubScreen extends StatefulWidget {
+  const ClubScreen({
+    super.key,
+    required this.data,
+    required this.career,
+    required this.clubId,
+    this.onChanged,
+  });
+
+  final GameData data;
+  final CareerState career;
+  final String clubId;
+  final Future<void> Function()? onChanged;
+
+  @override
+  State<ClubScreen> createState() => _ClubScreenState();
+}
+
+class _ClubScreenState extends State<ClubScreen> {
+  int _tab = 0;
+  String _positionFilter = 'ALL';
+
+  static const List<String> _tabs = ['Состав', 'Календарь', 'Статистика', 'Трансферы', 'История'];
+
+  Future<void> _openClub(BuildContext context, String clubId) async {
+    if (clubId == widget.clubId) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ClubScreen(
+          data: widget.data,
+          career: widget.career,
+          clubId: clubId,
+          onChanged: widget.onChanged,
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openPlayer(BuildContext context, String playerId) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PlayerScreen(
+          data: widget.data,
+          career: widget.career,
+          playerId: playerId,
+          onChanged: widget.onChanged,
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  void _openMatch(BuildContext context, String fixtureId) {
+    showMatchCentreDialog(
+      context,
+      data: widget.data,
+      career: widget.career,
+      fixtureId: fixtureId,
+      onChanged: widget.onChanged,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = widget.data;
+    final career = widget.career;
+    final club = data.clubById(widget.clubId);
+    if (club == null) {
+      return Scaffold(
+        key: ValueKey('club-screen-${widget.clubId}'),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const WorldHeader(title: 'Клуб', subtitle: 'Клуб не найден', icon: Icons.shield_outlined),
+                Expanded(
+                  child: Center(
+                    child: Text('Клуб не найден', style: TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    final league = data.leagueById(club.leagueId);
+    final table = LeagueTable.compute(data, career, club.leagueId);
+    final positionIndex = table.indexWhere((row) => row.clubId == club.id);
+    final row = positionIndex >= 0 ? table[positionIndex] : null;
+    final strength = dynamicSquadOverall(data, career, club.id);
+    final roster = clubRoster(data, career, club.id);
+    final clubState = career.clubState(club.id);
+    final primary = colorFromHex(club.colors.primary);
+    final secondary = colorFromHex(club.colors.secondary);
+    return Scaffold(
+      key: ValueKey('club-screen-${club.id}'),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              WorldHeader(
+                title: club.name,
+                subtitle: '${league?.name ?? ''} · ${countryNameRu(club.country)} · сезон ${career.season}',
+                icon: Icons.shield_outlined,
+                trailing: club.id == career.clubId
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.accent.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppColors.accent.withValues(alpha: 0.4)),
+                        ),
+                        child: Text(
+                          'МОЙ КЛУБ',
+                          style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: AppColors.accent, letterSpacing: 0.4),
+                        ),
+                      )
+                    : null,
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  ClubBadge(asset: club.badgeAsset, name: club.name, primary: primary, secondary: secondary, size: 44),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          MetricPill(label: 'Место', value: row == null ? '—' : '${positionIndex + 1}-е', valueColor: AppColors.accent),
+                          const SizedBox(width: 6),
+                          MetricPill(label: 'Очки', value: row == null ? '0' : '${row.points}'),
+                          const SizedBox(width: 6),
+                          MetricPill(label: 'Игры', value: row == null ? '0' : '${row.played}'),
+                          const SizedBox(width: 6),
+                          MetricPill(label: 'Сила состава', value: '$strength', valueColor: ratingColor(strength)),
+                          const SizedBox(width: 6),
+                          MetricPill(label: 'Игроков', value: '${roster.length}'),
+                          const SizedBox(width: 6),
+                          MetricPill(label: 'Репутация', value: '${club.reputation}'),
+                          if (club.id == career.clubId && clubState != null) ...[
+                            const SizedBox(width: 6),
+                            MetricPill(label: 'Трансферы', value: formatEuro(clubState.transferBudgetEur), valueColor: AppColors.accent),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              WorldTabBar(
+                tabs: _tabs,
+                selected: _tab,
+                onSelected: (index) => setState(() => _tab = index),
+                keyPrefix: 'club',
+              ),
+              const SizedBox(height: 6),
+              Expanded(child: _buildTabBody(context, club)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTabBody(BuildContext context, Club club) {
+    switch (_tab) {
+      case 1:
+        return _buildCalendar(context, club);
+      case 2:
+        return _buildStats(context, club);
+      case 3:
+        return _buildTransfers(context, club);
+      case 4:
+        return _buildHistory(context, club);
+      default:
+        return _buildSquad(context, club);
+    }
+  }
+
+  Widget _buildSquad(BuildContext context, Club club) {
+    final data = widget.data;
+    final career = widget.career;
+    final all = clubRoster(data, career, club.id);
+    final players = _positionFilter == 'ALL'
+        ? all
+        : all.where((player) => player.positionGroup == _positionFilter).toList();
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionTitle('Состав · ${players.length}', icon: Icons.groups_2_outlined),
+          const SizedBox(height: 5),
+          SizedBox(
+            height: 28,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                _filterChip('ALL', 'Все'),
+                _filterChip('GK', 'Вратари'),
+                _filterChip('DEF', 'Защита'),
+                _filterChip('MID', 'Полузащита'),
+                _filterChip('FWD', 'Атака'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 5),
+          const _SquadHeader(),
+          const SizedBox(height: 2),
+          Expanded(
+            child: players.isEmpty
+                ? Center(
+                    child: Text('Нет игроков по фильтру', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                  )
+                : ListView.builder(
+                    padding: EdgeInsets.zero,
+                    itemCount: players.length,
+                    itemBuilder: (context, index) {
+                      final player = players[index];
+                      final ps = career.playerState(player.id);
+                      return _SquadRow(
+                        key: ValueKey('club-player-${player.id}'),
+                        player: player,
+                        ps: ps,
+                        onTap: () => _openPlayer(context, player.id),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _filterChip(String key, String label) {
+    final selected = _positionFilter == key;
+    return Padding(
+      padding: const EdgeInsets.only(right: 5),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => setState(() => _positionFilter = key),
+        child: Container(
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 9),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: selected ? AppColors.accent.withValues(alpha: 0.55) : AppColors.border),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              color: selected ? AppColors.accent : AppColors.textMuted,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCalendar(BuildContext context, Club club) {
+    final fixtures = clubFixtures(widget.data, widget.career, club.id);
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionTitle('Календарь и результаты · ${fixtures.length}', icon: Icons.calendar_month_outlined),
+          const SizedBox(height: 4),
+          Expanded(
+            child: fixtures.isEmpty
+                ? Center(
+                    child: Text('Матчей в этом сезоне нет', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                  )
+                : ListView.builder(
+                    padding: EdgeInsets.zero,
+                    itemCount: fixtures.length,
+                    itemBuilder: (context, index) {
+                      final fixture = fixtures[index];
+                      return WorldFixtureTile(
+                        data: widget.data,
+                        career: widget.career,
+                        fixture: fixture,
+                        showCompetition: true,
+                        onClubTap: (clubId) => _openClub(context, clubId),
+                        onMatchTap: () => _openMatch(context, fixture.id),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStats(BuildContext context, Club club) {
+    final data = widget.data;
+    final career = widget.career;
+    final stats = StatisticsEngine.clubSeasonStats(data, career, club.id);
+    final players = StatisticsEngine.clubPlayerStats(data, career, club.id)
+        .where((entry) => entry.appearances > 0)
+        .toList();
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionTitle('Статистика клуба за сезон', icon: Icons.bar_chart_rounded),
+          const SizedBox(height: 5),
+          Wrap(
+            spacing: 6,
+            runSpacing: 5,
+            children: [
+              MetricPill(label: 'Игроков с матчами', value: '${stats.players}'),
+              MetricPill(label: 'Выходов', value: '${stats.appearances}'),
+              MetricPill(label: 'Голы', value: '${stats.goals}', valueColor: AppColors.accent),
+              MetricPill(label: 'Ассисты', value: '${stats.assists}', valueColor: AppColors.teal),
+              MetricPill(label: 'ЖК', value: '${stats.yellowCards}', valueColor: AppColors.warning),
+              MetricPill(label: 'КК', value: '${stats.redCards}', valueColor: AppColors.danger),
+              MetricPill(
+                label: 'Ср. рейтинг',
+                value: stats.averageRating > 0 ? stats.averageRating.toStringAsFixed(2) : '—',
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          const SectionTitle('Лучшие игроки по среднему рейтингу', icon: Icons.star_outline_rounded),
+          const SizedBox(height: 4),
+          Expanded(
+            child: players.isEmpty
+                ? Center(
+                    child: Text(
+                      'Игроки ещё не выходили на поле в этом сезоне',
+                      style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: EdgeInsets.zero,
+                    itemCount: players.length,
+                    itemBuilder: (context, index) {
+                      final entry = players[index];
+                      final player = data.playerById(entry.playerId);
+                      if (player == null) return const SizedBox.shrink();
+                      return WorldPlayerTile(
+                        leadingNumber: index + 1,
+                        player: player,
+                        subtitle: '${entry.appearances} матчей · ${entry.goals} ${_goalsWord(entry.goals)} · '
+                            '${entry.assists} ${_assistsWord(entry.assists)}',
+                        trailing: Text(
+                          entry.averageRating > 0 ? entry.averageRating.toStringAsFixed(2) : '—',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w900,
+                            color: ratingColor((entry.averageRating * 10).round()),
+                          ),
+                        ),
+                        onTap: () => _openPlayer(context, entry.playerId),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTransfers(BuildContext context, Club club) {
+    final data = widget.data;
+    final career = widget.career;
+    final records = career.transferHistory
+        .where((record) => record.fromClubId == club.id || record.toClubId == club.id)
+        .toList()
+        .reversed
+        .toList();
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionTitle('Трансферы клуба · ${records.length}', icon: Icons.swap_horiz_rounded),
+          const SizedBox(height: 4),
+          Expanded(
+            child: records.isEmpty
+                ? Center(
+                    child: Text('Сделок в этой карьере не было', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                  )
+                : ListView.builder(
+                    padding: EdgeInsets.zero,
+                    itemCount: records.length,
+                    itemBuilder: (context, index) {
+                      final record = records[index];
+                      final player = data.playerById(record.playerId);
+                      final incoming = record.toClubId == club.id;
+                      final fromName = record.fromClubId == null
+                          ? 'Свободный агент'
+                          : (data.clubById(record.fromClubId!)?.shortName ?? '—');
+                      final toName = data.clubById(record.toClubId)?.shortName ?? '—';
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 3),
+                        child: Material(
+                          color: AppColors.surfaceHigh,
+                          borderRadius: BorderRadius.circular(8),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: player == null ? null : () => _openPlayer(context, player.id),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 64,
+                                    child: Text(
+                                      formatDateRu(record.date),
+                                      style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+                                    ),
+                                  ),
+                                  Icon(
+                                    record.isLoan
+                                        ? Icons.swap_horiz_rounded
+                                        : (incoming ? Icons.login_rounded : Icons.logout_rounded),
+                                    size: 15,
+                                    color: record.isLoan ? AppColors.info : (incoming ? AppColors.accent : AppColors.danger),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          player?.shortName ?? 'Игрок',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                                        ),
+                                        Text(
+                                          '$fromName → $toName',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    record.isLoan
+                                        ? 'Аренда'
+                                        : (record.fromClubId == null ? 'Свободный агент' : formatEuro(record.feeEur)),
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: record.isLoan ? AppColors.info : AppColors.accent,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHistory(BuildContext context, Club club) {
+    final archives = widget.career.seasonHistory.reversed.toList();
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionTitle('История клуба · ${archives.length} сезонов', icon: Icons.emoji_events_outlined),
+          const SizedBox(height: 4),
+          Expanded(
+            child: archives.isEmpty
+                ? Center(
+                    child: Text(
+                      'История появится после завершения первого сезона.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: EdgeInsets.zero,
+                    itemCount: archives.length,
+                    itemBuilder: (context, index) {
+                      final archive = archives[index];
+                      final lines = <String>[];
+                      for (final comp in archive.competitions.values) {
+                        for (final row in comp.standings) {
+                          if (row.clubId == club.id) {
+                            lines.add('${comp.name}: ${row.position}-е место, ${row.points} очк. '
+                                '(${row.won}–${row.drawn}–${row.lost}, мячи ${row.goalsFor}:${row.goalsAgainst})');
+                            break;
+                          }
+                        }
+                        if (comp.winnerClubId == club.id) {
+                          lines.add('Победитель: ${comp.name}');
+                        }
+                      }
+                      final awards = archive.awards;
+                      if (awards.playerOfSeasonClubId == club.id && awards.playerOfSeasonName.isNotEmpty) {
+                        lines.add('Игрок сезона: ${awards.playerOfSeasonName}');
+                      }
+                      if (awards.topScorerClubId == club.id && awards.topScorerName.isNotEmpty) {
+                        lines.add('Лучший бомбардир сезона: ${awards.topScorerName} (${awards.topScorerGoals})');
+                      }
+                      if (awards.youngPlayerClubId == club.id && awards.youngPlayerName.isNotEmpty) {
+                        lines.add('Молодой игрок сезона: ${awards.youngPlayerName}');
+                      }
+                      if (lines.isEmpty) lines.add('Клуб не попал в призовые строки архива.');
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 5),
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceHigh,
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              archive.season,
+                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: AppColors.accent),
+                            ),
+                            for (final line in lines)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(line, style: TextStyle(fontSize: 10.5, height: 1.25, color: AppColors.text)),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _goalsWord(int value) {
+  final mod10 = value % 10;
+  final mod100 = value % 100;
+  if (mod10 == 1 && mod100 != 11) return 'гол';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'гола';
+  return 'голов';
+}
+
+String _assistsWord(int value) {
+  final mod10 = value % 10;
+  final mod100 = value % 100;
+  if (mod10 == 1 && mod100 != 11) return 'ассист';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'ассиста';
+  return 'ассистов';
+}
+
+class _SquadHeader extends StatelessWidget {
+  const _SquadHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: AppColors.textDim);
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 5),
+      child: Row(
+        children: [
+          SizedBox(width: 36, child: Text('ПОЗ', style: style)),
+          Expanded(child: Text('ИГРОК', style: style)),
+          SizedBox(width: 30, child: Text('РЕЙТ', textAlign: TextAlign.center, style: style)),
+          SizedBox(width: 28, child: Text('И', textAlign: TextAlign.center, style: style)),
+          SizedBox(width: 28, child: Text('Г', textAlign: TextAlign.center, style: style)),
+          SizedBox(width: 28, child: Text('А', textAlign: TextAlign.center, style: style)),
+          SizedBox(width: 16),
+        ],
+      ),
+    );
+  }
+}
+
+class _SquadRow extends StatelessWidget {
+  const _SquadRow({super.key, required this.player, required this.ps, required this.onTap});
+
+  final Player player;
+  final PlayerState? ps;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final injured = (ps?.injuryWeeks ?? 0) > 0;
+    final suspended = (ps?.suspensionMatches ?? 0) > 0;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Material(
+        color: AppColors.surfaceHigh,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                PositionPill(position: player.primaryPosition, width: 36),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        player.shortName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                      ),
+                      Text(
+                        '${ageText(player.age)} · ${player.nationality.nameRu}'
+                        '${injured ? ' · травма' : ''}${suspended ? ' · дисквал.' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 9,
+                          color: injured || suspended ? AppColors.danger : AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  width: 30,
+                  child: Text(
+                    '${player.overall}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: ratingColor(player.overall)),
+                  ),
+                ),
+                SizedBox(width: 28, child: _num('${ps?.appearances ?? 0}')),
+                SizedBox(width: 28, child: _num('${ps?.goals ?? 0}')),
+                SizedBox(width: 28, child: _num('${ps?.assists ?? 0}')),
+                const SizedBox(width: 12),
+                Icon(Icons.chevron_right_rounded, size: 15, color: AppColors.textDim),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _num(String text) => Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+      );
+}

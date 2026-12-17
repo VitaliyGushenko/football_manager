@@ -2,9 +2,12 @@ import 'dart:math';
 
 import '../match/match_engine.dart';
 import '../models/career_state.dart';
+import '../models/fixture.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/news_models.dart';
+import '../models/statistics.dart';
+import 'cohesion_engine.dart';
 
 /// Послематчевые последствия для игроков обеих команд (пользователя и ИИ):
 /// статистика (выходы, старты, минуты, голы, ассисты, карточки, рейтинг),
@@ -18,7 +21,10 @@ class PlayerStatsEngine {
     MatchReport report, {
     List<InboxMessage>? inbox,
     DateTime? date,
+    Fixture? fixture,
   }) {
+    final competitionId = fixture?.leagueId;
+    if (fixture != null) _recordSummary(state, report, fixture);
     final homeState = state.clubState(report.homeClubId);
     if (homeState != null) homeState.matchesPlayed += 1;
     final awayState = state.clubState(report.awayClubId);
@@ -47,6 +53,8 @@ class PlayerStatsEngine {
       goalsFor: report.homeScore,
       goalsAgainst: report.awayScore,
       suspendedBefore: suspendedBefore[report.homeClubId] ?? const <String>[],
+      competitionId: competitionId,
+      recordCohesion: fixture != null,
     );
     _applyTeam(
       data: data,
@@ -60,6 +68,53 @@ class PlayerStatsEngine {
       goalsFor: report.awayScore,
       goalsAgainst: report.homeScore,
       suspendedBefore: suspendedBefore[report.awayClubId] ?? const <String>[],
+      competitionId: competitionId,
+      recordCohesion: fixture != null,
+    );
+    if (fixture != null && (state.clubId == report.homeClubId || state.clubId == report.awayClubId)) {
+      CohesionEngine.recordTacticUse(state);
+    }
+  }
+
+  /// Сохраняет компактную сводку матча (счёт, авторы голов, карточки, составы
+  /// матчей пользователя) для истории, журнала игрока и матч-центра.
+  static void _recordSummary(CareerState state, MatchReport report, Fixture fixture) {
+    final result = state.results[report.fixtureId];
+    final goals = <MatchGoal>[];
+    final cards = <MatchCard>[];
+    for (final event in report.events) {
+      final clubId = event.clubId;
+      if (clubId == null) continue;
+      if (event.type == MatchEventType.goal) {
+        goals.add(MatchGoal(
+          minute: event.minute,
+          clubId: clubId,
+          playerId: event.playerId,
+          assistPlayerId: event.assistPlayerId,
+        ));
+      } else if (event.type == MatchEventType.yellowCard || event.type == MatchEventType.redCard) {
+        cards.add(MatchCard(
+          minute: event.minute,
+          clubId: clubId,
+          playerId: event.playerId,
+          red: event.type == MatchEventType.redCard,
+        ));
+      }
+    }
+    state.matchSummaries[report.fixtureId] = MatchSummary(
+      fixtureId: report.fixtureId,
+      competitionId: fixture.leagueId,
+      date: fixture.date,
+      homeClubId: report.homeClubId,
+      awayClubId: report.awayClubId,
+      homeScore: report.homeScore,
+      awayScore: report.awayScore,
+      shootoutHome: result?.shootoutHome,
+      shootoutAway: result?.shootoutAway,
+      goals: List.unmodifiable(goals),
+      cards: List.unmodifiable(cards),
+      homeLineup: report.detailed ? List.unmodifiable(report.homeLineup) : const [],
+      awayLineup: report.detailed ? List.unmodifiable(report.awayLineup) : const [],
     );
   }
 
@@ -75,6 +130,8 @@ class PlayerStatsEngine {
     required int goalsFor,
     required int goalsAgainst,
     required List<String> suspendedBefore,
+    String? competitionId,
+    bool recordCohesion = false,
   }) {
     final goals = <String, int>{};
     final assists = <String, int>{};
@@ -156,11 +213,19 @@ class PlayerStatsEngine {
       if (ps == null) continue;
       final rating = ratings[playerId]!;
       final played = appeared.contains(playerId);
+      final compLine = competitionId == null
+          ? null
+          : ps.competitionStats.putIfAbsent(competitionId, CompStatLine.new);
       if (played) {
         final mins = (minutes[playerId] ?? 0).clamp(0, 90);
         ps.appearances += 1;
         ps.starts += started.contains(playerId) ? 1 : 0;
         ps.minutesPlayed += mins;
+        if (compLine != null) {
+          compLine.appearances += 1;
+          if (started.contains(playerId)) compLine.starts += 1;
+          compLine.minutes += mins;
+        }
         // Усталость: тем больше, чем больше минут сыграно.
         final drain = 2.0 + mins * (0.14 + rng.nextDouble() * 0.06);
         ps.addFitness(-drain);
@@ -169,6 +234,10 @@ class PlayerStatsEngine {
       }
       ps.ratingSum += rating;
       ps.ratingCount += 1;
+      if (compLine != null) {
+        compLine.ratingSum += rating;
+        compLine.ratingCount += 1;
+      }
     }
 
     for (final event in report.events) {
@@ -177,14 +246,19 @@ class PlayerStatsEngine {
       if (pid != null) {
         final ps = state.players[pid];
         if (ps != null) {
+          final compLine = competitionId == null
+              ? null
+              : ps.competitionStats.putIfAbsent(competitionId, CompStatLine.new);
           switch (event.type) {
             case MatchEventType.goal:
               ps.goals += 1;
+              if (compLine != null) compLine.goals += 1;
               ps.addMorale(2);
               ps.addForm(0.08);
               break;
             case MatchEventType.yellowCard:
               ps.yellowCards += 1;
+              if (compLine != null) compLine.yellowCards += 1;
               while (ps.yellowCards >= 5) {
                 ps.yellowCards -= 5;
                 ps.suspensionMatches += 1;
@@ -203,6 +277,7 @@ class PlayerStatsEngine {
               break;
             case MatchEventType.redCard:
               ps.redCards += 1;
+              if (compLine != null) compLine.redCards += 1;
               ps.suspensionMatches += 2;
               ps.addMorale(-5);
               if (isUserClub && inbox != null) {
@@ -244,6 +319,9 @@ class PlayerStatsEngine {
           final assistPs = state.players[assistId];
           if (assistPs != null) {
             assistPs.assists += 1;
+            if (competitionId != null) {
+              assistPs.competitionStats.putIfAbsent(competitionId, CompStatLine.new).assists += 1;
+            }
             assistPs.addMorale(1);
             assistPs.addForm(0.04);
           }
@@ -254,6 +332,17 @@ class PlayerStatsEngine {
     for (final playerId in suspendedBefore) {
       final ps = state.players[playerId];
       if (ps != null && ps.suspensionMatches > 0) ps.suspensionMatches -= 1;
+    }
+
+    if (recordCohesion) {
+      final teamMinutes = <String, int>{};
+      for (final playerId in appeared) {
+        final mins = (minutes[playerId] ?? 0).clamp(0, 90);
+        if (mins > 0) teamMinutes[playerId] = mins;
+      }
+      if (teamMinutes.length >= 2) {
+        CohesionEngine.recordTeamMatch(state, clubId, teamMinutes);
+      }
     }
   }
 

@@ -9,20 +9,32 @@ Future<void> showMatchReportDialog(
   required GameData data,
   required MatchReport report,
   required String userClubId,
+  String closeLabel = 'Продолжить',
 }) {
   return showDialog<void>(
     context: context,
     barrierDismissible: true,
-    builder: (_) => _MatchReportDialog(data: data, report: report, userClubId: userClubId),
+    builder: (_) => _MatchReportDialog(
+      data: data,
+      report: report,
+      userClubId: userClubId,
+      closeLabel: closeLabel,
+    ),
   );
 }
 
 class _MatchReportDialog extends StatefulWidget {
-  const _MatchReportDialog({required this.data, required this.report, required this.userClubId});
+  const _MatchReportDialog({
+    required this.data,
+    required this.report,
+    required this.userClubId,
+    this.closeLabel = 'Продолжить',
+  });
 
   final GameData data;
   final MatchReport report;
   final String userClubId;
+  final String closeLabel;
 
   @override
   State<_MatchReportDialog> createState() => _MatchReportDialogState();
@@ -127,7 +139,7 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
               Text(
                 'Матч завершён${report.motmPlayerName != null ? ' · Лучший игрок: ${report.motmPlayerName}' : ''}',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
               ),
               if (review != null) ...[
                 const SizedBox(height: 5),
@@ -234,7 +246,7 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
                   height: 36,
                   child: FilledButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Продолжить'),
+                    child: Text(widget.closeLabel),
                   ),
                 ),
               ),
@@ -285,7 +297,7 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
               const SizedBox(height: 3),
               Expanded(
                 child: review.timeline.isEmpty
-                    ? const Center(
+                    ? Center(
                         child: Padding(
                           padding: EdgeInsets.all(10),
                           child: Text(
@@ -383,17 +395,17 @@ class _EpisodeRow extends StatelessWidget {
                 episode.endMinute > episode.startMinute
                     ? '${episode.startMinute}\'–${episode.endMinute}\''
                     : '${episode.startMinute}\'',
-                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted),
               ),
               const SizedBox(width: 5),
-              const Icon(Icons.auto_awesome_rounded, size: 12, color: AppColors.teal),
+              Icon(Icons.auto_awesome_rounded, size: 12, color: AppColors.teal),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
                   episode.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.teal, height: 1.15),
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.teal, height: 1.15),
                 ),
               ),
             ],
@@ -401,7 +413,7 @@ class _EpisodeRow extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             episode.detail,
-            style: const TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.22),
+            style: TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.22),
           ),
           if (verdict != null && episode.verdictDetail != null) ...[
             const SizedBox(height: 3),
@@ -428,7 +440,7 @@ class _EpisodeRow extends StatelessWidget {
                         const SizedBox(height: 1),
                         Text(
                           episode.verdictDetail!,
-                          style: const TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.22),
+                          style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.22),
                         ),
                       ],
                     ),
@@ -438,7 +450,7 @@ class _EpisodeRow extends StatelessWidget {
             ),
           ] else if (verdict == null) ...[
             const SizedBox(height: 2),
-            const Text(
+            Text(
               'Изменение внесено вручную — без автоматической проверки эффекта.',
               style: TextStyle(fontSize: 10, color: AppColors.textDim, height: 1.2),
             ),
@@ -516,7 +528,7 @@ class _ReviewRow extends StatelessWidget {
             width: 28,
             child: Text(
               '${entry.minute}\'',
-              style: const TextStyle(fontSize: 8.6, fontWeight: FontWeight.w800, color: AppColors.textMuted, height: 1.3),
+              style: TextStyle(fontSize: 8.6, fontWeight: FontWeight.w800, color: AppColors.textMuted, height: 1.3),
             ),
           ),
           Padding(
@@ -545,7 +557,7 @@ class _ReviewRow extends StatelessWidget {
                     entry.detail!,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 8.8, color: AppColors.textMuted, height: 1.2),
+                    style: TextStyle(fontSize: 8.8, color: AppColors.textMuted, height: 1.2),
                   ),
                 ],
               ],
@@ -642,7 +654,7 @@ class _StatRow extends StatelessWidget {
             child: Text(
               label,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+              style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
             ),
           ),
           SizedBox(

@@ -148,7 +148,7 @@ class _AboutUpdatesDialogState extends State<_AboutUpdatesDialog> {
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: AppColors.accent.withValues(alpha: 0.4)),
                       ),
-                      child: const Icon(Icons.sports_soccer, color: AppColors.accent, size: 22),
+                      child: Icon(Icons.sports_soccer, color: AppColors.accent, size: 22),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -161,7 +161,7 @@ class _AboutUpdatesDialogState extends State<_AboutUpdatesDialog> {
                             'Версия ${_current?.name ?? '…'} · датасет ${widget.datasetVersion} · сезон ${widget.season}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                            style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                           ),
                         ],
                       ),
@@ -187,12 +187,12 @@ class _AboutUpdatesDialogState extends State<_AboutUpdatesDialog> {
                       children: [
                         Text(
                           'Доступно обновление ${update.versionName}',
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.accent),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.accent),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           '${update.isBeta ? 'Бета-канал' : 'Стабильный релиз'} · ${_formatSize(update.sizeBytes)}',
-                          style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                         ),
                         if (update.changelog.trim().isNotEmpty) ...[
                           const SizedBox(height: 5),
@@ -200,7 +200,7 @@ class _AboutUpdatesDialogState extends State<_AboutUpdatesDialog> {
                             update.changelog.trim(),
                             maxLines: 5,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 11.5, color: AppColors.text, height: 1.3),
+                            style: TextStyle(fontSize: 11.5, color: AppColors.text, height: 1.3),
                           ),
                         ],
                       ],
@@ -222,7 +222,7 @@ class _AboutUpdatesDialogState extends State<_AboutUpdatesDialog> {
                       _progress > 0 && _progress < 1
                           ? 'Загрузка APK… ${(_progress * 100).round()}%'
                           : 'Подготовка обновления…',
-                      style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                      style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                     ),
                   ],
                   if (_message != null) ...[
@@ -247,7 +247,7 @@ class _AboutUpdatesDialogState extends State<_AboutUpdatesDialog> {
                     ],
                   ),
                 ] else ...[
-                  const Text(
+                  Text(
                     'Проверьте наличие новой версии на GitHub Releases. APK загружается с проверкой размера и SHA-256.',
                     style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.3),
                   ),
@@ -274,7 +274,7 @@ class _AboutUpdatesDialogState extends State<_AboutUpdatesDialog> {
                   ),
                 ],
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Coach Career — неофициальный фанатский проект. Не связан с EA Sports, клубами и лигами. '
                   'Данные: FC 26 (CC BY 4.0), календарь openfootball (CC0), эмблемы — товарные знаки клубов.',
                   style: TextStyle(fontSize: 9.5, color: AppColors.textDim, height: 1.3),

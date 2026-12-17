@@ -9,8 +9,10 @@ import '../models/job_offer.dart';
 import '../models/league.dart';
 import '../models/player.dart';
 import '../transfer/transfer_engine.dart';
+import 'archive_engine.dart';
 import 'board_engine.dart';
 import 'career_engine.dart';
+import 'cohesion_engine.dart';
 import 'european_cup_engine.dart';
 import 'job_offer_engine.dart';
 import 'league_table.dart';
@@ -124,6 +126,13 @@ class SeasonEngine {
       );
     }
     final dismissed = boardEvaluation?.dismissed ?? false;
+
+    // 1c. Архив сезона: фиксируем таблицы, победителей, бомбардиров и награды
+    // до изменения составов лиг и сброса статистики.
+    state.seasonHistory.add(ArchiveEngine.build(data, state, tables));
+    if (state.seasonHistory.length > CareerState.maxSeasonHistory) {
+      state.seasonHistory.removeRange(0, state.seasonHistory.length - CareerState.maxSeasonHistory);
+    }
 
     // 2. Повышение/понижение АПЛ ↔ Чемпионшип (3 вверх / 3 вниз).
     final newLeagueClubs = <String, List<String>>{
@@ -427,6 +436,7 @@ class SeasonEngine {
       ps.ratingSum = 0;
       ps.ratingCount = 0;
       ps.redCards = 0;
+      ps.competitionStats.clear();
       ps.declineProgress = 0;
       ps.declineAttributeLosses = 0;
       ps.morale = (ps.morale * 0.65 + 65 * 0.35).clamp(35.0, 92.0).toDouble();
@@ -489,6 +499,9 @@ class SeasonEngine {
     state.season = newSeason;
     state.date = newDate;
     state.results.clear();
+    state.matchSummaries.clear();
+    CohesionEngine.prune(state);
+    state.lastMatchReport = null;
     state.incomingOffers.clear();
     state.transferListed.clear();
     state.loanListed.clear();

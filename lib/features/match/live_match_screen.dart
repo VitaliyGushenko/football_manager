@@ -5,6 +5,8 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../common/widgets.dart';
+import '../tactics/tactical_board.dart';
 import 'match_flow_controller.dart';
 import 'match_replay_screen.dart';
 import 'match_report_dialog.dart';
@@ -230,18 +232,18 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
         color: AppColors.warning.withValues(alpha: 0.14),
-        border: const Border(top: BorderSide(color: AppColors.border)),
+        border: Border(top: BorderSide(color: AppColors.border)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.pause_circle_outline_rounded, size: 15, color: AppColors.warning),
+          Icon(Icons.pause_circle_outline_rounded, size: 15, color: AppColors.warning),
           const SizedBox(width: 5),
           Expanded(
             child: Text(
               'Пауза: ${reason.label}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.text),
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.text),
             ),
           ),
           SizedBox(
@@ -270,7 +272,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
     return Container(
       height: 42,
       padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surface,
         border: Border(bottom: BorderSide(color: AppColors.border)),
       ),
@@ -304,7 +306,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                 const SizedBox(height: 1),
                 Text(
                   _phaseLabel(c.phase),
-                  style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppColors.textMuted, height: 1.0),
+                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppColors.textMuted, height: 1.0),
                 ),
               ],
             ),
@@ -556,14 +558,14 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'КОММЕНТАРИЙ',
           style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: AppColors.textMuted),
         ),
         const SizedBox(height: 3),
         Expanded(
           child: feed.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text('Матч начинается…', style: TextStyle(fontSize: 10.5, color: AppColors.textDim)),
                 )
               : ListView.builder(
@@ -595,7 +597,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
           'ДАННЫЕ ДВИЖКА · ${_homeClub.shortName} — ${_awayClub.shortName}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: AppColors.textMuted),
+          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: AppColors.textMuted),
         ),
         const SizedBox(height: 3),
         Expanded(
@@ -628,7 +630,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                           textAlign: TextAlign.center,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.1),
+                          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.1),
                         ),
                       ),
                       SizedBox(
@@ -645,7 +647,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               const SizedBox(height: 4),
               _buildActivityMap(home, away, highlightCorridor),
               const SizedBox(height: 2),
-              const Text(
+              Text(
                 'xG — ожидаемые голы (качество моментов). Цифры берутся из метрик движка после завершённых тактов.',
                 style: TextStyle(fontSize: 9.5, color: AppColors.textDim, height: 1.2),
               ),
@@ -702,7 +704,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'КАРТА АКТИВНОСТИ · 5 КАНАЛОВ × 3 ТРЕТИ',
             style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.textMuted),
           ),
@@ -716,7 +718,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                     width: 46,
                     child: Text(
                       third == 0 ? 'Чужая' : (third == 1 ? 'Средняя' : 'Своя'),
-                      style: const TextStyle(fontSize: 9, color: AppColors.textDim),
+                      style: TextStyle(fontSize: 9, color: AppColors.textDim),
                     ),
                   ),
                   for (var ch = 0; ch < 5; ch++)
@@ -741,12 +743,12 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
             maxEntries > 0
                 ? 'Соперник чаще входит в финальную треть через ${corridorLabelRu(oppEntries.indexOf(maxEntries))} (${oppEntries[maxEntries == 0 ? 0 : oppEntries.indexOf(maxEntries)]} раз).'
                 : 'Соперник пока не входил в финальную треть.',
-            style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
+            style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
           ),
           if (homeMax > 0)
             Text(
               'Мы чаще входим через ${corridorLabelRu(homeEntries.indexOf(homeMax))}.',
-              style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
+              style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
             ),
         ],
       ),
@@ -782,7 +784,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
           'СОСТАВ · $formation · ЗАМЕНЫ ${5 - snap.userSubsRemaining}/5',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: AppColors.textMuted),
+          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: AppColors.textMuted),
         ),
         const SizedBox(height: 3),
         Expanded(
@@ -806,7 +808,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                       ),
                       child: Text(
                         positionLabel(p.slot),
-                        style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+                        style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.textMuted),
                       ),
                     ),
                     const SizedBox(width: 5),
@@ -818,7 +820,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                         style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                       ),
                     ),
-                    if (p.yellowCards > 0) const Padding(
+                    if (p.yellowCards > 0) Padding(
                       padding: EdgeInsets.only(right: 3),
                       child: Icon(Icons.square_rounded, size: 7, color: AppColors.gold),
                     ),
@@ -955,7 +957,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(top: 1),
                   child: Icon(Icons.hourglass_top_rounded, size: 13, color: AppColors.teal),
                 ),
@@ -966,13 +968,13 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                     children: [
                       Text(
                         'ПРОВЕРЯЕМ ЭФФЕКТ · ${pending.startMinute}\'–${pending.endMinute}\'',
-                        style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: AppColors.teal),
+                        style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: AppColors.teal),
                       ),
                       Text(
                         '${pending.actionTitle} · ${pending.metricLabel}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 10, color: AppColors.text, height: 1.18),
+                        style: TextStyle(fontSize: 10, color: AppColors.text, height: 1.18),
                       ),
                     ],
                   ),
@@ -986,7 +988,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
             children: [
               if (pinnedAlert != null) _assistantCard(c, pinnedAlert),
               if (listMessages.isEmpty && pinnedAlert == null)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.all(10),
                   child: Text(
                     'Помощник пока не видит устойчивых проблем. Он сообщит, если заметит провал зоны, слабый фланг соперника, усталость или риск карточки.',
@@ -1019,7 +1021,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
         content: SizedBox(
           width: 360,
           child: SingleChildScrollView(
-            child: Text(review.body, style: const TextStyle(fontSize: 11, height: 1.35, color: AppColors.text)),
+            child: Text(review.body, style: TextStyle(fontSize: 11, height: 1.35, color: AppColors.text)),
           ),
         ),
         actions: [
@@ -1079,13 +1081,13 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                 'Основание (${message.minute}\'): ${message.evidence}',
                 maxLines: 4,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.textMuted, height: 1.2),
+                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.textMuted, height: 1.2),
               ),
             ],
             const SizedBox(height: 2),
             Text(
               message.body,
-              style: const TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.22),
+              style: TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.22),
             ),
             if (recommendation != null && active) ...[
               const SizedBox(height: 5),
@@ -1130,7 +1132,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                     key: const ValueKey('assistant-dismiss'),
                     onTap: c.dismissAssistantAlert,
                     borderRadius: BorderRadius.circular(6),
-                    child: const Padding(
+                    child: Padding(
                       padding: EdgeInsets.symmetric(horizontal: 7, vertical: 5),
                       child: Text('Позже', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.textMuted)),
                     ),
@@ -1184,7 +1186,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
           const SizedBox(height: 2),
           Text(
             message.body,
-            style: const TextStyle(fontSize: 10, color: AppColors.text, height: 1.22),
+            style: TextStyle(fontSize: 10, color: AppColors.text, height: 1.22),
           ),
         ],
       ),
@@ -1202,7 +1204,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       ),
       child: Text(
         '$minute\'',
-        style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.textMuted, height: 1.0),
+        style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.textMuted, height: 1.0),
       ),
     );
   }
@@ -1231,7 +1233,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               onPressed: () => _confirmAssistantAction(c, recommendation, action),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.text,
-                side: const BorderSide(color: AppColors.border),
+                side: BorderSide(color: AppColors.border),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 minimumSize: const Size(0, 28),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1269,7 +1271,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                         : '${action.expectedEffect ?? ''} ${action.changes.join(' · ')}',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: AppColors.teal, height: 1.15),
+                    style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: AppColors.teal, height: 1.15),
                   ),
                 ],
               ),
@@ -1294,7 +1296,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
           children: [
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'ОСНОВНОЙ ВАРИАНТ',
                     style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: AppColors.accent),
@@ -1315,7 +1317,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               action.changes.join(' · '),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 9.8, fontWeight: FontWeight.w700, color: AppColors.accent, height: 1.16),
+              style: TextStyle(fontSize: 9.8, fontWeight: FontWeight.w700, color: AppColors.accent, height: 1.16),
             ),
             if (action.expectedEffect != null) ...[
               const SizedBox(height: 2),
@@ -1323,7 +1325,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                 action.expectedEffect!,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: AppColors.teal, height: 1.18),
+                style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: AppColors.teal, height: 1.18),
               ),
             ],
             if (action.riskSummary != null) ...[
@@ -1332,7 +1334,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                 action.riskSummary!,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 9.5, color: AppColors.warning, height: 1.18),
+                style: TextStyle(fontSize: 9.5, color: AppColors.warning, height: 1.18),
               ),
             ],
           ],
@@ -1361,9 +1363,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(action.rationale, style: const TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.3)),
+                Text(action.rationale, style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.3)),
                 const SizedBox(height: 7),
-                const Text(
+                Text(
                   'ЧТО ИЗМЕНИТСЯ',
                   style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: AppColors.textMuted),
                 ),
@@ -1371,33 +1373,33 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                 for (final change in action.changes)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 2),
-                    child: Text('• $change', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.accent)),
+                    child: Text('• $change', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.accent)),
                   ),
                 if (action.expectedEffect != null) ...[
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'ОЖИДАЕМЫЙ ЭФФЕКТ',
                     style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: AppColors.textMuted),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     action.expertEstimate ? action.expectedEffect! : action.expectedEffect!,
-                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.teal, height: 1.25),
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.teal, height: 1.25),
                   ),
                 ],
                 if (action.riskSummary != null) ...[
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'ЧЕМ РИСКУЕМ',
                     style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: AppColors.textMuted),
                   ),
                   const SizedBox(height: 2),
-                  Text(action.riskSummary!, style: const TextStyle(fontSize: 11.5, color: AppColors.warning, height: 1.25)),
+                  Text(action.riskSummary!, style: TextStyle(fontSize: 11.5, color: AppColors.warning, height: 1.25)),
                 ],
                 const SizedBox(height: 6),
                 Text(
                   'Изменение вступит в силу с ближайшего возобновления. Через ${action.evaluation.windowMinutes} минут помощник проверит эффект по метрике: ${action.evaluation.metricLabel}.',
-                  style: const TextStyle(fontSize: 10.5, color: AppColors.textDim, height: 1.25),
+                  style: TextStyle(fontSize: 10.5, color: AppColors.textDim, height: 1.25),
                 ),
               ],
             ),
@@ -1439,7 +1441,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       children: [
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
                 'ПЕРЕРЫВ',
                 maxLines: 1,
@@ -1460,7 +1462,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               ),
             ),
             const SizedBox(width: 2),
-            Text(c.clockLabel, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted)),
+            Text(c.clockLabel, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted)),
           ],
         ),
         Center(
@@ -1497,7 +1499,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                   for (final line in summary.comparisonLines) _halftimeLine(line),
                   if (summary.suggestions.isNotEmpty) ...[
                     const SizedBox(height: 3),
-                    const Text(
+                    Text(
                       'ПРЕДЛОЖЕНИЯ НА ВТОРОЙ ТАЙМ',
                       style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted),
                     ),
@@ -1522,7 +1524,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                               '${summary.suggestions[i].primary.title}: ${summary.suggestions[i].primary.changes.join(' · ')}',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 10, color: AppColors.accent, fontWeight: FontWeight.w600),
+                              style: TextStyle(fontSize: 10, color: AppColors.accent, fontWeight: FontWeight.w600),
                             ),
                             Align(
                               alignment: Alignment.centerRight,
@@ -1549,7 +1551,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                       ),
                   ],
                 ] else
-                  const Text(
+                  Text(
                     'Внесите коррективы в тактику или сделайте замены, затем начните второй тайм.',
                     style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.25),
                   ),
@@ -1594,7 +1596,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
 
   Widget _halftimeLine(String text) => Padding(
         padding: const EdgeInsets.only(bottom: 2),
-        child: Text(text, style: const TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.22)),
+        child: Text(text, style: TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.22)),
       );
 
   Widget _buildFullTimePanel(MatchFlowController c, MatchSnapshot snap) {
@@ -1608,7 +1610,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-        const Text(
+        Text(
           'Матч завершён',
           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.accent),
         ),
@@ -1625,7 +1627,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
           changes == 0
               ? 'Тактика по ходу матча не менялась.'
               : 'По ходу матча тактика менялась: $changes ${pluralRu(changes, 'раз', 'раза', 'раз')}.',
-          style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
         ),
         const SizedBox(height: 8),
         SizedBox(
@@ -1725,7 +1727,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
     return Container(
       height: 40,
       padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surface,
         border: Border(top: BorderSide(color: AppColors.border)),
       ),
@@ -1785,6 +1787,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       builder: (_) => InMatchTacticsDialog(
         initial: _controller.snapshot,
         club: _controller.userClub,
+        data: widget.data,
+        career: widget.career,
+        userIsHome: _controller.userIsHome,
       ),
     );
     _controller.popMenuPause();
@@ -1818,7 +1823,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.surface,
         title: const Text('Выйти из матча?', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
-        content: const Text(
+        content: Text(
           'Матч не будет доигран, а результат не засчитается в карьере.',
           style: TextStyle(fontSize: 11, color: AppColors.textMuted, height: 1.3),
         ),
@@ -2211,7 +2216,7 @@ class _FeedTile extends StatelessWidget {
             width: 40,
             child: Text(
               entry.clockLabel,
-              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.textDim, height: 1.35),
+              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.textDim, height: 1.35),
             ),
           ),
           Expanded(
@@ -2286,10 +2291,20 @@ List<LiveAnalysisRow> liveAnalysisRows(MatchSnapshot snap) {
 // ---------------------------------------------------------------------------
 
 class InMatchTacticsDialog extends StatefulWidget {
-  const InMatchTacticsDialog({super.key, required this.initial, required this.club});
+  const InMatchTacticsDialog({
+    super.key,
+    required this.initial,
+    required this.club,
+    required this.data,
+    required this.career,
+    required this.userIsHome,
+  });
 
   final MatchSnapshot initial;
   final Club club;
+  final GameData data;
+  final CareerState career;
+  final bool userIsHome;
 
   @override
   State<InMatchTacticsDialog> createState() => _InMatchTacticsDialogState();
@@ -2304,106 +2319,292 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
   late int _passingStyle;
   late int _defensiveLine;
   late String _attackFocus;
+  bool _showArrows = true;
+  bool _showLinks = true;
+  String? _comparisonKey;
+  TacticalComparison? _comparisonResult;
+
+  String _planSignature(TacticalPlan plan) {
+    final duties = plan.playerDuties.entries.map((entry) => '${entry.key}=${entry.value.key}').toList()..sort();
+    return '${plan.formation}|${plan.mentality}|${plan.pressing}|${plan.tempo}|${plan.width}|'
+        '${plan.passingStyle}|${plan.defensiveLine}|${plan.attackFocus}|${duties.join(';')}';
+  }
+
+  List<MatchPlayerInfo> get _userPlayers =>
+      widget.userIsHome ? widget.initial.homePlayers : widget.initial.awayPlayers;
 
   @override
   void initState() {
     super.initState();
     final s = widget.initial;
-    _formation = s.userFormation;
-    _mentality = s.userMentality;
-    _pressing = s.userPressing;
-    _tempo = s.userTempo;
-    _width = s.userWidth;
-    _passingStyle = s.userPassingStyle;
-    _defensiveLine = s.userDefensiveLine;
-    _attackFocus = s.userAttackFocus;
+    _formation = formationSlots.containsKey(s.userFormation) ? s.userFormation : '4-3-3';
+    _mentality = mentalityKeys.contains(s.userMentality) ? s.userMentality : 'balanced';
+    _pressing = s.userPressing.clamp(0, 2);
+    _tempo = s.userTempo.clamp(0, 2);
+    _width = s.userWidth.clamp(0, 2);
+    _passingStyle = s.userPassingStyle.clamp(0, 2);
+    _defensiveLine = s.userDefensiveLine.clamp(0, 2);
+    _attackFocus = attackFocusKeys.contains(s.userAttackFocus) ? s.userAttackFocus : 'balanced';
+  }
+
+  TacticalPlan _basePlan() {
+    final s = widget.initial;
+    return _plan(
+      formation: formationSlots.containsKey(s.userFormation) ? s.userFormation : '4-3-3',
+      mentality: mentalityKeys.contains(s.userMentality) ? s.userMentality : 'balanced',
+      pressing: s.userPressing.clamp(0, 2),
+      tempo: s.userTempo.clamp(0, 2),
+      width: s.userWidth.clamp(0, 2),
+      passingStyle: s.userPassingStyle.clamp(0, 2),
+      defensiveLine: s.userDefensiveLine.clamp(0, 2),
+      attackFocus: attackFocusKeys.contains(s.userAttackFocus) ? s.userAttackFocus : 'balanced',
+    );
+  }
+
+  TacticalPlan _candidatePlan() => _plan(
+        formation: _formation,
+        mentality: _mentality,
+        pressing: _pressing,
+        tempo: _tempo,
+        width: _width,
+        passingStyle: _passingStyle,
+        defensiveLine: _defensiveLine,
+        attackFocus: _attackFocus,
+      );
+
+  TacticalPlan _plan({
+    required String formation,
+    required String mentality,
+    required int pressing,
+    required int tempo,
+    required int width,
+    required int passingStyle,
+    required int defensiveLine,
+    required String attackFocus,
+  }) {
+    return TacticalPlan(
+      formation: formation,
+      mentality: mentality,
+      pressing: pressing,
+      tempo: tempo,
+      width: width,
+      passingStyle: passingStyle,
+      defensiveLine: defensiveLine,
+      attackFocus: attackFocus,
+      playerDuties: {for (final p in _userPlayers) p.playerId: p.duty},
+    );
+  }
+
+  List<String?> _lineupFor(String formation) {
+    final players = [..._userPlayers]..sort((a, b) => a.slotIndex.compareTo(b.slotIndex));
+    final lineup = List<String?>.filled(11, null);
+    for (var i = 0; i < players.length && i < 11; i++) {
+      lineup[i] = players[i].playerId;
+    }
+    return lineup;
+  }
+
+  TacticalBoardData _boardFor(TacticalPlan plan) {
+    final players = _userPlayers;
+    return TacticalBoardData.buildFromLineup(
+      data: widget.data,
+      state: widget.career,
+      plan: plan,
+      lineup: _lineupFor(plan.formation),
+      energyOverride: {for (final p in players) p.playerId: (p.energy / 100.0).clamp(0.0, 1.0)},
+      yellowOverride: {for (final p in players) p.playerId: p.yellowCards},
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final height = math.min(MediaQuery.sizeOf(context).height * 0.88, 340.0);
-    final width = math.min(MediaQuery.sizeOf(context).width - 24, 620.0);
+    final height = math.min(MediaQuery.sizeOf(context).height * 0.92, 560.0);
+    final width = math.min(MediaQuery.sizeOf(context).width - 20, 920.0);
+    final basePlan = _basePlan();
+    final candidatePlan = _candidatePlan();
+    final board = _boardFor(candidatePlan);
+    final comparisonKey = '${widget.career.season}|${widget.career.isoDateValue}|'
+        '${widget.career.results.length}|${_planSignature(basePlan)}|${_planSignature(candidatePlan)}';
+    if (_comparisonResult == null || _comparisonKey != comparisonKey) {
+      _comparisonResult = TacticalComparison.compare(
+        widget.data,
+        widget.career,
+        base: basePlan,
+        candidate: candidatePlan,
+      );
+      _comparisonKey = comparisonKey;
+    }
+    final comparison = _comparisonResult!;
+    final verdictColor = comparison.improves
+        ? AppColors.teal
+        : (comparison.worsens ? AppColors.danger : AppColors.warning);
     return Dialog(
       backgroundColor: AppColors.surface,
-      insetPadding: const EdgeInsets.all(10),
+      insetPadding: const EdgeInsets.all(8),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: AppColors.border),
       ),
       child: SizedBox(
         width: width,
         height: height,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  const Icon(Icons.tune_rounded, size: 16, color: AppColors.accent),
+                  Icon(Icons.tune_rounded, size: 16, color: AppColors.accent),
                   const SizedBox(width: 6),
                   const Expanded(
-                    child: Text(
-                      'Тактика на матч',
-                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900),
-                    ),
+                    child: Text('Тактика на матч', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900)),
                   ),
-                  Text(
-                    widget.club.shortName,
-                    style: const TextStyle(fontSize: 10, color: AppColors.textMuted, fontWeight: FontWeight.w700),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      '${widget.club.shortName} · ${comparison.baseLabel}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: 5),
               Expanded(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _group('СХЕМА', [
-                        for (final f in formationNames)
-                          _chip(f, _formation == f, () => setState(() => _formation = f)),
-                      ]),
-                      _group('МЕНТАЛЬНОСТЬ', [
-                        for (final key in mentalityKeys)
-                          _chip(mentalityLabelsRu[key] ?? key, _mentality == key, () => setState(() => _mentality = key)),
-                      ]),
-                      _group('ЛИНИЯ ОБОРОНЫ', [
-                        for (var i = 0; i < defensiveLineLabelsRu.length; i++)
-                          _chip(defensiveLineLabelsRu[i], _defensiveLine == i, () => setState(() => _defensiveLine = i)),
-                      ]),
-                      _group('АКЦЕНТ АТАКИ', [
-                        for (final key in attackFocusKeys)
-                          _chip(attackFocusLabelsRu[key] ?? key, _attackFocus == key, () => setState(() => _attackFocus = key)),
-                      ]),
-                      _group('ПРЕССИНГ', [
-                        for (var i = 0; i < pressingLabelsRu.length; i++)
-                          _chip(pressingLabelsRu[i], _pressing == i, () => setState(() => _pressing = i)),
-                      ]),
-                      _group('ТЕМП', [
-                        for (var i = 0; i < tempoLabelsRu.length; i++)
-                          _chip(tempoLabelsRu[i], _tempo == i, () => setState(() => _tempo = i)),
-                      ]),
-                      _group('ШИРИНА', [
-                        for (var i = 0; i < widthLabelsRu.length; i++)
-                          _chip(widthLabelsRu[i], _width == i, () => setState(() => _width = i)),
-                      ]),
-                      _group('СТИЛЬ ПАСА', [
-                        for (var i = 0; i < passingStyleLabelsRu.length; i++)
-                          _chip(passingStyleLabelsRu[i], _passingStyle == i, () => setState(() => _passingStyle = i)),
-                      ]),
-                    ],
-                  ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(
+                            height: 22,
+                            child: Row(
+                              children: [
+                                Text(
+                                  'АТАКА ↑',
+                                  style: TextStyle(
+                                    fontSize: 8,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.4,
+                                    color: AppColors.accent,
+                                  ),
+                                ),
+                                const Spacer(),
+                                _layerToggle('Стрелки', _showArrows, () => setState(() => _showArrows = !_showArrows)),
+                                const SizedBox(width: 4),
+                                _layerToggle('Связи', _showLinks, () => setState(() => _showLinks = !_showLinks)),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    'Сыгранность ${(board.averageCohesion * 100).round()}%',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 8.2, fontWeight: FontWeight.w800, color: AppColors.teal),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Expanded(
+                            child: TacticalBoardPitch(
+                              data: board,
+                              showArrows: _showArrows,
+                              showLinks: _showLinks,
+                              showEmptySlots: false,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 6,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ExplainCard(
+                            title: comparison.improves
+                                ? 'Модель: новое лучше'
+                                : (comparison.worsens ? 'Модель: новое хуже' : 'Модель: без заметной разницы'),
+                            icon: Icons.compare_arrows_rounded,
+                            color: verdictColor,
+                            evidence: [
+                              'xG: ${formatMetricNumber(comparison.baseXg)} → ${formatMetricNumber(comparison.candidateXg)} '
+                                  '(${comparison.deltaXg >= 0 ? '+' : ''}${formatMetricNumber(comparison.deltaXg)})',
+                              'xG соперника: ${formatMetricNumber(comparison.baseOpponentXg)} → '
+                                  '${formatMetricNumber(comparison.candidateOpponentXg)}',
+                              'Владение: ${(comparison.basePossession * 100).round()}% → '
+                                  '${(comparison.candidatePossession * 100).round()}% · победа: '
+                                  '${(comparison.baseWinProbability * 100).round()}% → '
+                                  '${(comparison.candidateWinProbability * 100).round()}%',
+                              for (final warning in comparison.warnings.take(2)) warning,
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              padding: EdgeInsets.zero,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _group('СХЕМА', [
+                                    for (final f in formationNames)
+                                      _chip(f, _formation == f, () => setState(() => _formation = f)),
+                                  ]),
+                                  _group('МЕНТАЛЬНОСТЬ', [
+                                    for (final key in mentalityKeys)
+                                      _chip(mentalityLabelsRu[key] ?? key, _mentality == key, () => setState(() => _mentality = key)),
+                                  ]),
+                                  _group('ЛИНИЯ ОБОРОНЫ', [
+                                    for (var i = 0; i < defensiveLineLabelsRu.length; i++)
+                                      _chip(defensiveLineLabelsRu[i], _defensiveLine == i, () => setState(() => _defensiveLine = i)),
+                                  ]),
+                                  _group('АКЦЕНТ АТАКИ', [
+                                    for (final key in attackFocusKeys)
+                                      _chip(attackFocusLabelsRu[key] ?? key, _attackFocus == key, () => setState(() => _attackFocus = key)),
+                                  ]),
+                                  _group('ПРЕССИНГ', [
+                                    for (var i = 0; i < pressingLabelsRu.length; i++)
+                                      _chip(pressingLabelsRu[i], _pressing == i, () => setState(() => _pressing = i)),
+                                  ]),
+                                  _group('ТЕМП', [
+                                    for (var i = 0; i < tempoLabelsRu.length; i++)
+                                      _chip(tempoLabelsRu[i], _tempo == i, () => setState(() => _tempo = i)),
+                                  ]),
+                                  _group('ШИРИНА', [
+                                    for (var i = 0; i < widthLabelsRu.length; i++)
+                                      _chip(widthLabelsRu[i], _width == i, () => setState(() => _width = i)),
+                                  ]),
+                                  _group('СТИЛЬ ПАСА', [
+                                    for (var i = 0; i < passingStyleLabelsRu.length; i++)
+                                      _chip(passingStyleLabelsRu[i], _passingStyle == i, () => setState(() => _passingStyle = i)),
+                                  ]),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 4),
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Изменения вступят в силу с ближайшего возобновления.',
-                      style: TextStyle(fontSize: 8.8, color: AppColors.textDim, height: 1.2),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 8.5, color: AppColors.textDim, height: 1.2),
                     ),
                   ),
                   TextButton(
@@ -2435,6 +2636,29 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
     );
   }
 
+  Widget _layerToggle(String label, bool active, VoidCallback onTap) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        decoration: BoxDecoration(
+          color: active ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: active ? AppColors.accent.withValues(alpha: 0.55) : AppColors.border),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 8.2,
+            fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+            color: active ? AppColors.accent : AppColors.textMuted,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _group(String title, List<Widget> chips) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
@@ -2443,7 +2667,7 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
         children: [
           Text(
             title,
-            style: const TextStyle(fontSize: 8.1, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: AppColors.textMuted),
+            style: TextStyle(fontSize: 8.1, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: AppColors.textMuted),
           ),
           const SizedBox(height: 3),
           Wrap(spacing: 4, runSpacing: 4, children: chips),
@@ -2476,16 +2700,16 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
   }
 
   void _apply() {
-    final s = widget.initial;
+    final base = _basePlan();
     final orders = CoachOrders(
-      formation: _formation != s.userFormation ? _formation : null,
-      mentality: _mentality != s.userMentality ? _mentality : null,
-      pressing: _pressing != s.userPressing ? _pressing : null,
-      tempo: _tempo != s.userTempo ? _tempo : null,
-      width: _width != s.userWidth ? _width : null,
-      passingStyle: _passingStyle != s.userPassingStyle ? _passingStyle : null,
-      defensiveLine: _defensiveLine != s.userDefensiveLine ? _defensiveLine : null,
-      attackFocus: _attackFocus != s.userAttackFocus ? _attackFocus : null,
+      formation: _formation != base.formation ? _formation : null,
+      mentality: _mentality != base.mentality ? _mentality : null,
+      pressing: _pressing != base.pressing ? _pressing : null,
+      tempo: _tempo != base.tempo ? _tempo : null,
+      width: _width != base.width ? _width : null,
+      passingStyle: _passingStyle != base.passingStyle ? _passingStyle : null,
+      defensiveLine: _defensiveLine != base.defensiveLine ? _defensiveLine : null,
+      attackFocus: _attackFocus != base.attackFocus ? _attackFocus : null,
     );
     Navigator.of(context).pop(orders.isEmpty ? null : orders);
   }
@@ -2531,7 +2755,7 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
       insetPadding: const EdgeInsets.all(10),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: AppColors.border),
       ),
       child: SizedBox(
         width: width,
@@ -2543,20 +2767,20 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.swap_horiz_rounded, size: 16, color: AppColors.accent),
+                  Icon(Icons.swap_horiz_rounded, size: 16, color: AppColors.accent),
                   const SizedBox(width: 6),
                   const Expanded(
                     child: Text('Замена', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900)),
                   ),
                   Text(
                     'Осталось замен: $remaining · ${widget.club.shortName}',
-                    style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted, fontWeight: FontWeight.w700),
+                    style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, fontWeight: FontWeight.w700),
                   ),
                 ],
               ),
               const SizedBox(height: 6),
               if (remaining <= 0 || bench.isEmpty)
-                const Expanded(
+                Expanded(
                   child: Center(
                     child: Text(
                       'Замены недоступны: лимит исчерпан или скамейка пуста.',
@@ -2572,7 +2796,7 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Text(
+                            Text(
                               'НА ПОЛЕ — КОГО ЗАМЕНИТЬ',
                               style: TextStyle(fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: AppColors.textMuted),
                             ),
@@ -2607,7 +2831,7 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Text(
+                            Text(
                               'СКАМЕЙКА — КТО ВЫЙДЕТ',
                               style: TextStyle(fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: AppColors.textMuted),
                             ),
@@ -2647,7 +2871,7 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
                               : '${out.shortName} → ${incoming.shortName}. Замена вступит в силу при возобновлении.',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 9, color: AppColors.textMuted, height: 1.2),
+                      style: TextStyle(fontSize: 9, color: AppColors.textMuted, height: 1.2),
                     ),
                   ),
                   TextButton(
@@ -2716,7 +2940,7 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 8.5, color: AppColors.textMuted, height: 1.15),
+              style: TextStyle(fontSize: 8.5, color: AppColors.textMuted, height: 1.15),
             ),
           ],
         ),

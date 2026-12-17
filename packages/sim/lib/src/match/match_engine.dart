@@ -6,6 +6,7 @@ import '../models/formations.dart';
 import '../models/game_data.dart';
 import '../analysis/match_review.dart';
 import '../analysis/pre_match_analysis.dart';
+import '../engine/cohesion_engine.dart';
 import '../models/hash.dart';
 import '../models/player.dart';
 import '../tactics/opponent_plan.dart';
@@ -40,6 +41,41 @@ class MatchEvent {
   final String? playerInId;
   final String? playerInName;
   final int? weeks;
+
+  Map<String, dynamic> toJson() => {
+        'minute': minute,
+        'type': type.name,
+        'text': text,
+        if (clubId != null) 'clubId': clubId,
+        if (playerId != null) 'playerId': playerId,
+        if (playerName != null) 'playerName': playerName,
+        if (assistPlayerId != null) 'assistPlayerId': assistPlayerId,
+        if (assistName != null) 'assistName': assistName,
+        if (playerInId != null) 'playerInId': playerInId,
+        if (playerInName != null) 'playerInName': playerInName,
+        if (weeks != null) 'weeks': weeks,
+      };
+
+  factory MatchEvent.fromJson(Map<String, dynamic> json) {
+    final typeName = json['type'] as String? ?? '';
+    final type = MatchEventType.values.firstWhere(
+      (value) => value.name == typeName,
+      orElse: () => MatchEventType.fulltime,
+    );
+    return MatchEvent(
+      minute: (json['minute'] as num?)?.toInt() ?? 0,
+      type: type,
+      text: json['text'] as String? ?? '',
+      clubId: json['clubId'] as String?,
+      playerId: json['playerId'] as String?,
+      playerName: json['playerName'] as String?,
+      assistPlayerId: json['assistPlayerId'] as String?,
+      assistName: json['assistName'] as String?,
+      playerInId: json['playerInId'] as String?,
+      playerInName: json['playerInName'] as String?,
+      weeks: (json['weeks'] as num?)?.toInt(),
+    );
+  }
 }
 
 class MatchStats {
@@ -118,6 +154,80 @@ class MatchStats {
   /// Перехваты передач соперника.
   final int homeInterceptions;
   final int awayInterceptions;
+
+  Map<String, dynamic> toJson() => {
+        'homePossession': homePossession,
+        'awayPossession': awayPossession,
+        'homeShots': homeShots,
+        'awayShots': awayShots,
+        'homeShotsOnTarget': homeShotsOnTarget,
+        'awayShotsOnTarget': awayShotsOnTarget,
+        'homeCorners': homeCorners,
+        'awayCorners': awayCorners,
+        'homeFouls': homeFouls,
+        'awayFouls': awayFouls,
+        'homeYellowCards': homeYellowCards,
+        'awayYellowCards': awayYellowCards,
+        'homeRedCards': homeRedCards,
+        'awayRedCards': awayRedCards,
+        'homeInjuries': homeInjuries,
+        'awayInjuries': awayInjuries,
+        'homeXg': homeXg,
+        'awayXg': awayXg,
+        'homePasses': homePasses,
+        'awayPasses': awayPasses,
+        'homeCompletedPasses': homeCompletedPasses,
+        'awayCompletedPasses': awayCompletedPasses,
+        'homeLongPasses': homeLongPasses,
+        'awayLongPasses': awayLongPasses,
+        'homeCompletedLongPasses': homeCompletedLongPasses,
+        'awayCompletedLongPasses': awayCompletedLongPasses,
+        'homeDribbles': homeDribbles,
+        'awayDribbles': awayDribbles,
+        'homeSuccessfulDribbles': homeSuccessfulDribbles,
+        'awaySuccessfulDribbles': awaySuccessfulDribbles,
+        'homeInterceptions': homeInterceptions,
+        'awayInterceptions': awayInterceptions,
+      };
+
+  factory MatchStats.fromJson(Map<String, dynamic> json) {
+    int readInt(String key) => (json[key] as num?)?.toInt() ?? 0;
+    double readDouble(String key) => (json[key] as num?)?.toDouble() ?? 0;
+    return MatchStats(
+      homePossession: readInt('homePossession'),
+      awayPossession: readInt('awayPossession'),
+      homeShots: readInt('homeShots'),
+      awayShots: readInt('awayShots'),
+      homeShotsOnTarget: readInt('homeShotsOnTarget'),
+      awayShotsOnTarget: readInt('awayShotsOnTarget'),
+      homeCorners: readInt('homeCorners'),
+      awayCorners: readInt('awayCorners'),
+      homeFouls: readInt('homeFouls'),
+      awayFouls: readInt('awayFouls'),
+      homeYellowCards: readInt('homeYellowCards'),
+      awayYellowCards: readInt('awayYellowCards'),
+      homeRedCards: readInt('homeRedCards'),
+      awayRedCards: readInt('awayRedCards'),
+      homeInjuries: readInt('homeInjuries'),
+      awayInjuries: readInt('awayInjuries'),
+      homeXg: readDouble('homeXg'),
+      awayXg: readDouble('awayXg'),
+      homePasses: readInt('homePasses'),
+      awayPasses: readInt('awayPasses'),
+      homeCompletedPasses: readInt('homeCompletedPasses'),
+      awayCompletedPasses: readInt('awayCompletedPasses'),
+      homeLongPasses: readInt('homeLongPasses'),
+      awayLongPasses: readInt('awayLongPasses'),
+      homeCompletedLongPasses: readInt('homeCompletedLongPasses'),
+      awayCompletedLongPasses: readInt('awayCompletedLongPasses'),
+      homeDribbles: readInt('homeDribbles'),
+      awayDribbles: readInt('awayDribbles'),
+      homeSuccessfulDribbles: readInt('homeSuccessfulDribbles'),
+      awaySuccessfulDribbles: readInt('awaySuccessfulDribbles'),
+      homeInterceptions: readInt('homeInterceptions'),
+      awayInterceptions: readInt('awayInterceptions'),
+    );
+  }
 }
 
 class MatchReport {
@@ -162,6 +272,62 @@ class MatchReport {
 
   /// Предматчевый прогноз (экран подготовки) для сравнения с фактом.
   final PreMatchExpectation? expectation;
+
+  /// Сериализация для сохранения последнего матча в сейве.
+  Map<String, dynamic> toJson() => {
+        'fixtureId': fixtureId,
+        'homeClubId': homeClubId,
+        'awayClubId': awayClubId,
+        'homeClubName': homeClubName,
+        'awayClubName': awayClubName,
+        'homeScore': homeScore,
+        'awayScore': awayScore,
+        'events': events.map((event) => event.toJson()).toList(growable: false),
+        'stats': stats.toJson(),
+        'ratings': ratings,
+        'homeLineup': homeLineup,
+        'awayLineup': awayLineup,
+        if (motmPlayerId != null) 'motmPlayerId': motmPlayerId,
+        if (motmPlayerName != null) 'motmPlayerName': motmPlayerName,
+        'detailed': detailed,
+        if (review != null) 'review': review!.toJson(),
+        if (expectation != null) 'expectation': expectation!.toJson(),
+      };
+
+  factory MatchReport.fromJson(Map<String, dynamic> json) {
+    final ratings = <String, double>{};
+    (json['ratings'] as Map?)?.forEach((key, value) {
+      if (value is num) ratings[key.toString()] = value.toDouble();
+    });
+    return MatchReport(
+      fixtureId: json['fixtureId'] as String? ?? '',
+      homeClubId: json['homeClubId'] as String? ?? '',
+      awayClubId: json['awayClubId'] as String? ?? '',
+      homeClubName: json['homeClubName'] as String? ?? '',
+      awayClubName: json['awayClubName'] as String? ?? '',
+      homeScore: (json['homeScore'] as num?)?.toInt() ?? 0,
+      awayScore: (json['awayScore'] as num?)?.toInt() ?? 0,
+      events: [
+        for (final raw in (json['events'] as List?) ?? const [])
+          if (raw is Map) MatchEvent.fromJson(raw.cast<String, dynamic>()),
+      ],
+      stats: json['stats'] is Map
+          ? MatchStats.fromJson((json['stats'] as Map).cast<String, dynamic>())
+          : MatchStats.fromJson(const {}),
+      ratings: ratings,
+      homeLineup: ((json['homeLineup'] as List?) ?? const []).map((e) => e.toString()).toList(),
+      awayLineup: ((json['awayLineup'] as List?) ?? const []).map((e) => e.toString()).toList(),
+      motmPlayerId: json['motmPlayerId'] as String?,
+      motmPlayerName: json['motmPlayerName'] as String?,
+      detailed: json['detailed'] == true,
+      review: json['review'] is Map
+          ? MatchReview.fromJson((json['review'] as Map).cast<String, dynamic>())
+          : null,
+      expectation: json['expectation'] is Map
+          ? PreMatchExpectation.fromJson((json['expectation'] as Map).cast<String, dynamic>())
+          : null,
+    );
+  }
 }
 
 class _LineupPlayer {
@@ -215,7 +381,20 @@ class MatchEngine {
       plan: awayIsUser ? state.tacticalPlan : OpponentPlanBuilder.forClub(awayClub),
       useUserSelection: awayIsUser,
     );
-    final expected = TacticalModel.expected(home: homeResolved, away: awayResolved);
+    final homeCohesion = CohesionEngine.teamCohesion(
+      state,
+      homeResolved.slots.map((slot) => slot.player.id),
+    );
+    final awayCohesion = CohesionEngine.teamCohesion(
+      state,
+      awayResolved.slots.map((slot) => slot.player.id),
+    );
+    final expected = TacticalModel.expected(
+      home: homeResolved,
+      away: awayResolved,
+      homeCohesion: homeCohesion,
+      awayCohesion: awayCohesion,
+    );
 
     _Lineup toLineup(ResolvedTacticalPlan plan) => _Lineup([
           for (final slot in plan.slots) _LineupPlayer(slot.player, slotGroup(slot.slot)),

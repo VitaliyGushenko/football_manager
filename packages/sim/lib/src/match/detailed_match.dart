@@ -3,6 +3,7 @@ import 'dart:math';
 import '../analysis/assistant_engine.dart';
 import '../analysis/match_review.dart';
 import '../analysis/pre_match_analysis.dart';
+import '../engine/cohesion_engine.dart';
 import '../models/career_state.dart';
 import '../models/club.dart';
 import '../models/fixture.dart';
@@ -3067,15 +3068,27 @@ class MatchSession implements MatchSessionPort {
   // -------------------------------------------------------------------------
 
   ExpectedMatch _computeExpected() {
+    final homeResolved = _home.toResolved();
+    final awayResolved = _away.toResolved();
+    final homeCohesion = CohesionEngine.teamCohesion(
+      state,
+      homeResolved.slots.map((slot) => slot.player.id),
+    );
+    final awayCohesion = CohesionEngine.teamCohesion(
+      state,
+      awayResolved.slots.map((slot) => slot.player.id),
+    );
     return TacticalModel.expected(
-      home: _home.toResolved(),
-      away: _away.toResolved(),
+      home: homeResolved,
+      away: awayResolved,
       context: MatchContext(
         includeHomeAdvantage: true,
         minute: _currentMinute,
         homeScore: _home.goals,
         awayScore: _away.goals,
       ),
+      homeCohesion: homeCohesion,
+      awayCohesion: awayCohesion,
     );
   }
 

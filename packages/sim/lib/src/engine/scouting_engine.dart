@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../advisor/squad_profile.dart';
 import '../models/career_state.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
@@ -44,45 +45,18 @@ class ScoutingEngine {
     'ST': 'Нападающий',
   };
 
-  static String slotOf(Player p) {
-    switch (p.primaryPosition) {
-      case 'GK':
-        return 'GK';
-      case 'CB':
-        return 'CB';
-      case 'LB':
-        return 'LB';
-      case 'RB':
-        return 'RB';
-      case 'DM':
-        return 'DM';
-      case 'CM':
-        return 'CM';
-      case 'AM':
-        return 'AM';
-      case 'LW':
-      case 'RW':
-        return 'W';
-      default:
-        return 'ST';
-    }
-  }
+  static String slotOf(Player p) => SquadProfile.slotOf(p);
 
   static List<ScoutRecommendation> recommendations(GameData data, CareerState state, {int limit = 8}) {
     final club = data.clubById(state.clubId);
     final clubState = state.clubState(state.clubId);
     if (club == null || clubState == null) return const [];
-    final roster = <Player>[];
-    for (final entry in state.players.entries) {
-      if (entry.value.clubId != state.clubId) continue;
-      final player = data.playerById(entry.key);
-      if (player != null) roster.add(player);
-    }
-    if (roster.isEmpty) return const [];
-
-    final overalls = roster.map((p) => p.overall).toList()..sort((a, b) => b.compareTo(a));
-    final top = overalls.take(11).toList();
-    final teamLevel = top.fold<int>(0, (sum, value) => sum + value) / top.length;
+    final profile = SquadProfile.build(data, state, state.clubId);
+    if (profile.roster.isEmpty) return const [];
+    final teamLevel = profile.teamLevel;
+    if (profile.needs.isEmpty) return const [];
+    final needSlots = {for (final need in profile.needs.take(5)) need.slot: need.priority};
+    final needBySlot = {for (final need in profile.needs) need.slot: need};
 
     final countsByClub = <String, int>{};
     final groupCounts = <String, Map<String, int>>{};
@@ -97,30 +71,9 @@ class ScoutingEngine {
       groups[player.positionGroup] = (groups[player.positionGroup] ?? 0) + 1;
     }
 
-    // Потребности по слотам: нехватка глубины или качества.
-    final needs = <(String, double)>[];
-    for (final entry in TransferEngine.slotTargets.entries) {
-      final slot = entry.key;
-      final target = entry.value;
-      final inSlot = roster.where((p) => slotOf(p) == slot).toList()
-        ..sort((a, b) => b.overall.compareTo(a.overall));
-      final count = inSlot.length;
-      final topCount = min(2, count);
-      final topQuality = topCount == 0
-          ? 40.0
-          : inSlot.take(topCount).fold<double>(0, (sum, p) => sum + p.overall) / topCount;
-      final depthNeed = max(0, target - count) * 2.5;
-      final qualityNeed = max(0.0, teamLevel - 2.5 - topQuality) * 0.8;
-      final priority = depthNeed + qualityNeed;
-      if (priority >= 1.0) needs.add((slot, priority));
-    }
-    needs.sort((a, b) => b.$2.compareTo(a.$2));
-    if (needs.isEmpty) return const [];
-    final needSlots = {for (final need in needs.take(5)) need.$1: need.$2};
-
-    final transferBudget = clubState.transferBudgetEur;
-    final wageBill = TransferEngine.wageBill(state, state.clubId);
-    final wageBudget = clubState.wageBudgetEurPerWeek;
+    final transferBudget = profile.transferBudgetEur;
+    final wageBill = profile.wageBillEur;
+    final wageBudget = profile.wageBudgetEurPerWeek;
     final rng = Random(stableHash('scouting|${state.season}|${isoDate(state.date)}|${state.careerSeed}'));
 
     final candidates = <(ScoutRecommendation, double)>[];
@@ -164,9 +117,10 @@ class ScoutingEngine {
       score += rng.nextDouble() * 1.5;
 
       final positionLabel = slotNamesRu[slot] ?? slot;
+      final needReason = needBySlot[slot]?.reason ?? 'закрывает проблемную позицию.';
       final reason = isFreeAgent
-          ? '$positionLabel · свободный агент, закрывает проблемную позицию'
-          : '$positionLabel · усилит позицию «${positionLabel.toLowerCase()}»';
+          ? '$positionLabel · свободный агент; $needReason'
+          : '$positionLabel · $needReason';
       final recommendation = ScoutRecommendation(
         playerId: entry.key,
         slot: slot,

@@ -5,6 +5,8 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../app/theme_controller.dart';
+import '../../app/theme_picker.dart';
 import '../../services/save/save_repository.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
@@ -39,14 +41,22 @@ class _StartScreenState extends State<StartScreen> {
   void initState() {
     super.initState();
     _repository = widget.repository ?? SaveRepository(data: widget.data);
+    AppThemeController.instance.addListener(_onThemeChanged);
   }
 
   @override
   void dispose() {
+    AppThemeController.instance.removeListener(_onThemeChanged);
     _nameController.dispose();
     _searchController.dispose();
     super.dispose();
   }
+
+  void _onThemeChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openThemePicker() => showThemePickerDialog(context);
 
   League get _league => widget.data.leagues[_leagueIndex];
 
@@ -208,7 +218,7 @@ class _StartScreenState extends State<StartScreen> {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: AppColors.accent.withValues(alpha: 0.4)),
               ),
-              child: const Icon(Icons.sports_soccer, color: AppColors.accent, size: 20),
+              child: Icon(Icons.sports_soccer, color: AppColors.accent, size: 20),
             ),
             const SizedBox(width: 9),
             if (compact)
@@ -228,7 +238,7 @@ class _StartScreenState extends State<StartScreen> {
                     ),
                     Text(
                       'Сезон ${widget.data.season} · ${widget.data.leagues.length} лиг · ${widget.data.clubs.length} клубов',
-                      style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                      style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                     ),
                   ],
                 ),
@@ -240,7 +250,7 @@ class _StartScreenState extends State<StartScreen> {
                 controller: _nameController,
                 maxLength: 22,
                 style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   hintText: 'Имя тренера',
                   counterText: '',
                   prefixIcon: Icon(Icons.person_outline, size: 15, color: AppColors.textMuted),
@@ -265,8 +275,8 @@ class _StartScreenState extends State<StartScreen> {
                   isDense: true,
                   isExpanded: true,
                   dropdownColor: AppColors.surfaceHigh,
-                  icon: const Icon(Icons.expand_more, size: 16, color: AppColors.textMuted),
-                  style: const TextStyle(fontSize: 12, color: AppColors.text, fontWeight: FontWeight.w600),
+                  icon: Icon(Icons.expand_more, size: 16, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 12, color: AppColors.text, fontWeight: FontWeight.w600),
                   items: [
                     for (final item in coachNationalities)
                       DropdownMenuItem<String>(
@@ -280,7 +290,7 @@ class _StartScreenState extends State<StartScreen> {
                                 item.nameRu,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 12, color: AppColors.text),
+                                style: TextStyle(fontSize: 12, color: AppColors.text),
                               ),
                             ),
                           ],
@@ -309,13 +319,13 @@ class _StartScreenState extends State<StartScreen> {
                   isDense: true,
                   isExpanded: true,
                   dropdownColor: AppColors.surfaceHigh,
-                  icon: const Icon(Icons.expand_more, size: 15, color: AppColors.textMuted),
-                  style: const TextStyle(fontSize: 12, color: AppColors.text, fontWeight: FontWeight.w600),
+                  icon: Icon(Icons.expand_more, size: 15, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 12, color: AppColors.text, fontWeight: FontWeight.w600),
                   items: [
                     for (var value = 25; value <= 65; value += 5)
                       DropdownMenuItem<int>(
                         value: value,
-                        child: Text('$value', style: const TextStyle(fontSize: 12, color: AppColors.text)),
+                        child: Text('$value', style: TextStyle(fontSize: 12, color: AppColors.text)),
                       ),
                   ],
                   onChanged: (value) {
@@ -330,13 +340,28 @@ class _StartScreenState extends State<StartScreen> {
               tooltip: 'Случайный клуб',
               style: IconButton.styleFrom(
                 backgroundColor: AppColors.surfaceHigh,
-                side: const BorderSide(color: AppColors.border),
+                side: BorderSide(color: AppColors.border),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 minimumSize: const Size(38, 38),
                 maximumSize: const Size(38, 38),
                 padding: EdgeInsets.zero,
               ),
-              icon: const Icon(Icons.casino_outlined, size: 18, color: AppColors.accent),
+              icon: Icon(Icons.casino_outlined, size: 18, color: AppColors.accent),
+            ),
+            const SizedBox(width: 6),
+            IconButton(
+              key: const ValueKey('start-theme-button'),
+              onPressed: _openThemePicker,
+              tooltip: 'Тема оформления',
+              style: IconButton.styleFrom(
+                backgroundColor: AppColors.surfaceHigh,
+                side: BorderSide(color: AppColors.border),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                minimumSize: const Size(38, 38),
+                maximumSize: const Size(38, 38),
+                padding: EdgeInsets.zero,
+              ),
+              icon: Icon(Icons.palette_outlined, size: 18, color: AppColors.accent),
             ),
             const SizedBox(width: 6),
             IconButton(
@@ -344,13 +369,13 @@ class _StartScreenState extends State<StartScreen> {
               tooltip: 'О программе и обновления',
               style: IconButton.styleFrom(
                 backgroundColor: AppColors.surfaceHigh,
-                side: const BorderSide(color: AppColors.border),
+                side: BorderSide(color: AppColors.border),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 minimumSize: const Size(38, 38),
                 maximumSize: const Size(38, 38),
                 padding: EdgeInsets.zero,
               ),
-              icon: const Icon(Icons.info_outline_rounded, size: 18, color: AppColors.textMuted),
+              icon: Icon(Icons.info_outline_rounded, size: 18, color: AppColors.textMuted),
             ),
           ],
         );
@@ -411,7 +436,7 @@ class _StartScreenState extends State<StartScreen> {
                     controller: _searchController,
                     onChanged: (value) => setState(() => _search = value),
                     style: const TextStyle(fontSize: 12.5),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       hintText: 'Поиск клуба',
                       prefixIcon: Icon(Icons.search, size: 16, color: AppColors.textMuted),
                       prefixIconConstraints: BoxConstraints(minWidth: 30, minHeight: 30),
@@ -436,8 +461,8 @@ class _StartScreenState extends State<StartScreen> {
                     isDense: true,
                     isExpanded: true,
                     dropdownColor: AppColors.surfaceHigh,
-                    icon: const Icon(Icons.swap_vert, size: 15, color: AppColors.textMuted),
-                    style: const TextStyle(fontSize: 11.5, color: AppColors.text, fontWeight: FontWeight.w600),
+                    icon: Icon(Icons.swap_vert, size: 15, color: AppColors.textMuted),
+                    style: TextStyle(fontSize: 11.5, color: AppColors.text, fontWeight: FontWeight.w600),
                     items: const [
                       DropdownMenuItem(value: 'reputation', child: Text('По репутации', overflow: TextOverflow.ellipsis)),
                       DropdownMenuItem(value: 'overall', child: Text('По составу', overflow: TextOverflow.ellipsis)),
@@ -456,7 +481,7 @@ class _StartScreenState extends State<StartScreen> {
           const SizedBox(height: 8),
           Expanded(
             child: clubs.isEmpty
-                ? const Center(
+                ? Center(
                     child: Text(
                       'Клубы не найдены',
                       style: TextStyle(color: AppColors.textMuted, fontSize: 12),
@@ -484,14 +509,14 @@ class _StartScreenState extends State<StartScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.touch_app_outlined, size: 34, color: AppColors.textDim),
+              Icon(Icons.touch_app_outlined, size: 34, color: AppColors.textDim),
               const SizedBox(height: 6),
               const Text(
                 'Выберите клуб',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 3),
-              const Text(
+              Text(
                 'Любой из 120 клубов — старт карьеры без ограничений',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
@@ -501,7 +526,7 @@ class _StartScreenState extends State<StartScreen> {
                 height: 34,
                 child: OutlinedButton.icon(
                   onPressed: _loadCareer,
-                  icon: const Icon(Icons.folder_open_rounded, size: 16, color: AppColors.accent),
+                  icon: Icon(Icons.folder_open_rounded, size: 16, color: AppColors.accent),
                   label: const Text('Загрузить сохранение', style: TextStyle(fontSize: 12)),
                 ),
               ),
@@ -549,7 +574,7 @@ class _StartScreenState extends State<StartScreen> {
                       '${league?.name ?? ''} · ${countryNameRu(club.country)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                      style: TextStyle(fontSize: 11, color: AppColors.textMuted),
                     ),
                   ],
                 ),
@@ -567,9 +592,9 @@ class _StartScreenState extends State<StartScreen> {
                   children: [
                     Text(
                       '${club.reputation}',
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.accent, height: 1),
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.accent, height: 1),
                     ),
-                    const Text('репутация', style: TextStyle(fontSize: 8.5, color: AppColors.textMuted)),
+                    Text('репутация', style: TextStyle(fontSize: 8.5, color: AppColors.textMuted)),
                   ],
                 ),
               ),
@@ -648,7 +673,7 @@ class _StartScreenState extends State<StartScreen> {
                           ),
                           Text(
                             ageText(player.age),
-                            style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                            style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                           ),
                         ],
                       ),
@@ -676,13 +701,13 @@ class _StartScreenState extends State<StartScreen> {
                 tooltip: 'Загрузить сохранение',
                 style: IconButton.styleFrom(
                   backgroundColor: AppColors.surfaceHigh,
-                  side: const BorderSide(color: AppColors.border),
+                  side: BorderSide(color: AppColors.border),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   minimumSize: const Size(38, 38),
                   maximumSize: const Size(38, 38),
                   padding: EdgeInsets.zero,
                 ),
-                icon: const Icon(Icons.folder_open_rounded, size: 18, color: AppColors.accent),
+                icon: Icon(Icons.folder_open_rounded, size: 18, color: AppColors.accent),
               ),
             ],
           ),
@@ -747,7 +772,7 @@ class _ClubRow extends StatelessWidget {
                         'Состав ${club.squadOverall} · Реп. ${club.reputation} · ${formatEuro(club.squadValueEur)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                        style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                       ),
                     ],
                   ),
@@ -759,13 +784,13 @@ class _ClubRow extends StatelessWidget {
                   children: [
                     Text(
                       formatEuro(club.transferBudgetEur),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800,
                         color: AppColors.accent,
                       ),
                     ),
-                    const Text(
+                    Text(
                       'бюджет',
                       style: TextStyle(fontSize: 9, color: AppColors.textDim),
                     ),

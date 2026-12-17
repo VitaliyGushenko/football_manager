@@ -1,11 +1,13 @@
 import 'dart:math';
 
 import '../engine/european_cup_engine.dart';
+import '../match/match_engine.dart';
 import '../press/press_models.dart';
 import '../tactics/player_instructions.dart';
 import '../tactics/tactical_plan.dart';
 import '../transfer/transfer_models.dart';
 import 'board_objective.dart';
+import 'cohesion.dart';
 import 'cup_competition.dart';
 import 'fixture.dart';
 import 'formations.dart';
@@ -13,6 +15,9 @@ import 'game_data.dart';
 import 'job_offer.dart';
 import 'news_models.dart';
 import 'player.dart';
+import 'saved_plan.dart';
+import 'season_archive.dart';
+import 'statistics.dart';
 
 String isoDate(DateTime date) {
   final y = date.year.toString().padLeft(4, '0');
@@ -91,7 +96,8 @@ class PlayerState {
     this.redCards = 0,
     this.declineProgress = 0,
     this.declineAttributeLosses = 0,
-  });
+    Map<String, CompStatLine>? competitionStats,
+  }) : competitionStats = competitionStats ?? <String, CompStatLine>{};
 
   String? clubId;
   int? squadNumber;
@@ -130,6 +136,9 @@ class PlayerState {
   /// Накопленный прогресс возрастного спада (0..10) и счётчик потерь атрибутов до снижения overall.
   double declineProgress;
   int declineAttributeLosses;
+
+  /// Статистика по соревнованиям текущего сезона (ключ — id лиги, кубка или еврокубка).
+  final Map<String, CompStatLine> competitionStats;
 
   /// Средний оценочный рейтинг за сезон (0 — матчей не было).
   double get averageRating => ratingCount > 0 ? ratingSum / ratingCount : 0.0;
@@ -180,6 +189,11 @@ class PlayerState {
         redCards: (json['redCards'] as num?)?.toInt() ?? 0,
         declineProgress: (json['declineProgress'] as num?)?.toDouble() ?? 0,
         declineAttributeLosses: (json['declineAttributeLosses'] as num?)?.toInt() ?? 0,
+        competitionStats: {
+          for (final entry in ((json['competitionStats'] as Map?) ?? const {}).entries)
+            if (entry.value is Map)
+              entry.key.toString(): CompStatLine.fromJson((entry.value as Map).cast<String, dynamic>()),
+        },
       );
 
   Map<String, dynamic> toJson() => {
@@ -212,6 +226,10 @@ class PlayerState {
         'redCards': redCards,
         'declineProgress': declineProgress,
         'declineAttributeLosses': declineAttributeLosses,
+        if (competitionStats.isNotEmpty)
+          'competitionStats': {
+            for (final entry in competitionStats.entries) entry.key: entry.value.toJson(),
+          },
       };
 }
 
@@ -383,6 +401,15 @@ class CareerState {
     this.lastPreMatchFormation = '',
     this.lastPreMatchPlanModified = false,
     this.lastMatchWatermark = 0,
+    this.lastMatchReport,
+    Map<String, MatchSummary>? matchSummaries,
+    List<SeasonArchive>? seasonHistory,
+    List<BoardConfidenceEvent>? boardConfidenceLog,
+    Map<String, PairCohesion>? pairCohesion,
+    Map<String, int>? tacticUsage,
+    List<SavedTacticalPlan>? savedPlans,
+    this.nextPlanId = 1,
+    List<String>? watchlist,
   })  : newsFeed = newsFeed ?? <NewsArticle>[],
         mediaMemory = mediaMemory ?? MediaMemory(),
         pressHistory = pressHistory ?? <PressConferenceRecord>[],
@@ -405,10 +432,20 @@ class CareerState {
         leagueClubs = leagueClubs ?? <String, List<String>>{},
         fixtures = fixtures ?? <Fixture>[],
         playerDevelopment = playerDevelopment ?? <String, PlayerDevelopment>{},
-        ledger = ledger ?? <FinanceEntry>[];
+        ledger = ledger ?? <FinanceEntry>[],
+        matchSummaries = matchSummaries ?? <String, MatchSummary>{},
+        seasonHistory = seasonHistory ?? <SeasonArchive>[],
+        boardConfidenceLog = boardConfidenceLog ?? <BoardConfidenceEvent>[],
+        pairCohesion = pairCohesion ?? <String, PairCohesion>{},
+        tacticUsage = tacticUsage ?? <String, int>{},
+        savedPlans = savedPlans ?? <SavedTacticalPlan>[],
+        watchlist = watchlist ?? <String>[];
 
-  static const int schemaVersion = 14;
+  static const int schemaVersion = 19;
   static const int maxPressHistory = 20;
+  static const int maxSeasonHistory = 30;
+  static const int maxBoardConfidenceLog = 50;
+  static const int maxSavedPlans = 10;
 
   /// Индивидуальный сид карьеры: от него зависят исходы матчей, жеребьёвки,
   /// трансферы и развитие игроков. Разные карьеры дают разные результаты.
@@ -513,6 +550,78 @@ class CareerState {
   String lastPreMatchFormation;
   bool lastPreMatchPlanModified;
   int lastMatchWatermark;
+
+  /// Последний матч пользователя (отчёт, статистика и разбор) — хранится в сейве,
+  /// чтобы разбор был доступен до следующего матча и после перезапуска.
+  MatchReport? lastMatchReport;
+
+  /// Сводки всех сыгранных матчей текущего сезона (ключ — id фикстура).
+  final Map<String, MatchSummary> matchSummaries;
+
+  /// Архив завершённых сезонов: таблицы, победители, бомбардиры и награды.
+  final List<SeasonArchive> seasonHistory;
+
+  /// Журнал изменений доверия совета директоров (последние записи).
+  final List<BoardConfidenceEvent> boardConfidenceLog;
+
+  /// Сыгранность пар игроков: ключ `idA|idB` (отсортированные id).
+  final Map<String, PairCohesion> pairCohesion;
+
+  /// Сколько матчей команда провела в каждой тактике (подпись → число матчей).
+  final Map<String, int> tacticUsage;
+
+  /// Сохранённые пользователем варианты тактики.
+  final List<SavedTacticalPlan> savedPlans;
+  int nextPlanId;
+
+  SavedTacticalPlan addSavedPlan(String name, TacticalPlan plan) {
+    final trimmed = name.trim();
+    final item = SavedTacticalPlan(
+      id: 'plan:${nextPlanId++}',
+      name: trimmed.isEmpty ? 'Вариант ${savedPlans.length + 1}' : trimmed,
+      plan: plan,
+    );
+    savedPlans.add(item);
+    if (savedPlans.length > maxSavedPlans) {
+      savedPlans.removeRange(0, savedPlans.length - maxSavedPlans);
+    }
+    return item;
+  }
+
+  void removeSavedPlan(String id) {
+    savedPlans.removeWhere((item) => item.id == id);
+  }
+
+  /// Список наблюдения: игроки, за которыми следит тренер (для рынка и скаутов).
+  final List<String> watchlist;
+
+  bool isWatched(String playerId) => watchlist.contains(playerId);
+
+  void toggleWatchlist(String playerId) {
+    if (!watchlist.remove(playerId)) {
+      watchlist.add(playerId);
+      if (watchlist.length > 50) watchlist.removeAt(0);
+    }
+  }
+
+  void recordBoardConfidenceEvent({
+    required int delta,
+    required int confidenceAfter,
+    required String reason,
+    DateTime? date,
+  }) {
+    if (delta == 0) return;
+    final entry = BoardConfidenceEvent(
+      date: isoDate(date ?? this.date),
+      delta: delta,
+      confidenceAfter: confidenceAfter,
+      reason: reason,
+    );
+    boardConfidenceLog.add(entry);
+    if (boardConfidenceLog.length > maxBoardConfidenceLog) {
+      boardConfidenceLog.removeRange(0, boardConfidenceLog.length - maxBoardConfidenceLog);
+    }
+  }
 
   void recordMatchLessons(List<String> lessons) {
     for (final lesson in lessons.reversed) {
@@ -1053,6 +1162,37 @@ class CareerState {
       lastPreMatchFormation: json['lastPreMatchFormation'] as String? ?? '',
       lastPreMatchPlanModified: json['lastPreMatchPlanModified'] == true,
       lastMatchWatermark: (json['lastMatchWatermark'] as num?)?.toInt() ?? 0,
+      lastMatchReport: json['lastMatchReport'] is Map
+          ? MatchReport.fromJson((json['lastMatchReport'] as Map).cast<String, dynamic>())
+          : null,
+      matchSummaries: {
+        for (final entry in ((json['matchSummaries'] as Map?) ?? const {}).entries)
+          if (entry.value is Map)
+            entry.key.toString(): MatchSummary.fromJson((entry.value as Map).cast<String, dynamic>()),
+      },
+      seasonHistory: [
+        for (final raw in (json['seasonHistory'] as List?) ?? const [])
+          if (raw is Map) SeasonArchive.fromJson(raw.cast<String, dynamic>()),
+      ],
+      boardConfidenceLog: [
+        for (final raw in (json['boardConfidenceLog'] as List?) ?? const [])
+          if (raw is Map) BoardConfidenceEvent.fromJson(raw.cast<String, dynamic>()),
+      ],
+      pairCohesion: {
+        for (final entry in ((json['pairCohesion'] as Map?) ?? const {}).entries)
+          if (entry.value is Map)
+            entry.key.toString(): PairCohesion.fromJson((entry.value as Map).cast<String, dynamic>()),
+      },
+      tacticUsage: {
+        for (final entry in ((json['tacticUsage'] as Map?) ?? const {}).entries)
+          if (entry.value is num) entry.key.toString(): (entry.value as num).toInt(),
+      },
+      savedPlans: [
+        for (final raw in (json['savedPlans'] as List?) ?? const [])
+          if (raw is Map) SavedTacticalPlan.fromJson(raw.cast<String, dynamic>()),
+      ],
+      nextPlanId: (json['nextPlanId'] as num?)?.toInt() ?? 1,
+      watchlist: ((json['watchlist'] as List?) ?? const []).map((e) => e.toString()).toList(),
     );
   }
 
@@ -1134,6 +1274,25 @@ class CareerState {
         if (lastPreMatchFormation.isNotEmpty) 'lastPreMatchFormation': lastPreMatchFormation,
         if (lastPreMatchPlanModified) 'lastPreMatchPlanModified': true,
         if (lastMatchWatermark > 0) 'lastMatchWatermark': lastMatchWatermark,
+        if (lastMatchReport != null) 'lastMatchReport': lastMatchReport!.toJson(),
+        if (matchSummaries.isNotEmpty)
+          'matchSummaries': {
+            for (final entry in matchSummaries.entries) entry.key: entry.value.toJson(),
+          },
+        if (seasonHistory.isNotEmpty)
+          'seasonHistory': seasonHistory.map((archive) => archive.toJson()).toList(growable: false),
+        if (boardConfidenceLog.isNotEmpty)
+          'boardConfidenceLog': boardConfidenceLog.map((event) => event.toJson()).toList(growable: false),
+        if (pairCohesion.isNotEmpty)
+          'pairCohesion': {
+            for (final entry in pairCohesion.entries) entry.key: entry.value.toJson(),
+          },
+        if (tacticUsage.isNotEmpty) 'tacticUsage': tacticUsage,
+        if (savedPlans.isNotEmpty || nextPlanId > 1) ...{
+          'savedPlans': savedPlans.map((item) => item.toJson()).toList(growable: false),
+          'nextPlanId': nextPlanId,
+        },
+        if (watchlist.isNotEmpty) 'watchlist': watchlist,
       };
 }
 

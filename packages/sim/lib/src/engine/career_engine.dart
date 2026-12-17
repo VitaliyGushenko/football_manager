@@ -1,5 +1,4 @@
-import 'dart:math';
-
+import '../advisor/board_advisor.dart';
 import '../match/match_engine.dart';
 import '../models/career_state.dart';
 import '../models/fixture.dart';
@@ -142,7 +141,7 @@ class CareerEngine {
         detailed: isUserMatch,
       );
       state.results[fixture.id] = recordResult(data, state, fixture, report.homeScore, report.awayScore);
-      PlayerStatsEngine.applyMatch(data, state, report, inbox: inboxMessages, date: nextDate);
+      PlayerStatsEngine.applyMatch(data, state, report, inbox: inboxMessages, date: nextDate, fixture: fixture);
       dayMatches.add(MatchDayResult(fixture: fixture, report: report));
       played++;
       if (isUserMatch) {
@@ -192,19 +191,53 @@ class CareerEngine {
       ProgressionEngine.weekly(data, state, date);
       BoardEngine.weeklyReview(data, state, date);
       MediaEngine.weekly(data, state, date);
+      _checkPlayerUnhappiness(data, state, date);
+    }
+  }
+
+  /// Игроки с низкой моралью и без игрового времени просят внимания тренера.
+  static void _checkPlayerUnhappiness(GameData data, CareerState state, DateTime date) {
+    if (state.clubId.isEmpty) return;
+    final clubState = state.clubState(state.clubId);
+    if (clubState == null || clubState.matchesPlayed < 6) return;
+    var added = 0;
+    for (final entry in state.players.entries) {
+      if (added >= 2) break;
+      final ps = entry.value;
+      if (ps.clubId != state.clubId) continue;
+      if (ps.promisedRole != null) continue;
+      if (ps.morale >= 45) continue;
+      if (ps.appearances * 3 >= clubState.matchesPlayed) continue;
+      final player = data.playerById(entry.key);
+      if (player == null) continue;
+      final already = state.inbox.any(
+        (message) =>
+            message.actionType == 'squad' &&
+            message.targetId == entry.key &&
+            message.title.startsWith('Недовольство'),
+      );
+      if (already) continue;
+      state.addInboxMessage(
+        category: 'squad',
+        title: 'Недовольство: ${player.shortName}',
+        body: '${player.shortName} недоволен игровым временем: ${ps.appearances} матчей при '
+            '${clubState.matchesPlayed} играх клуба, мораль ${ps.morale.round()}%. '
+            'Поговорите с игроком или выставьте его на трансфер.',
+        requiresAction: true,
+        actionType: 'squad',
+        targetId: entry.key,
+        date: date,
+      );
+      added++;
     }
   }
 
   static void _applyMonthlyFinances(GameData data, CareerState state, DateTime date) {
     final clubState = state.clubState(state.clubId);
     if (clubState == null) return;
-    final club = data.clubById(state.clubId);
-    final league = club == null ? null : data.leagueById(club.leagueId);
-    final wages = (TransferEngine.wageBill(state, state.clubId) * 52 / 12).round();
-    final reputation = club?.reputation ?? 60;
-    final tv = (league?.tvRevenueEurPerSeason ?? 0) / 12;
-    final commercial = reputation * reputation * 300;
-    final revenue = max((tv + commercial).round(), (wages * 1.15).round());
+    final forecast = BoardAdvisor.forecast(data, state);
+    final wages = forecast.monthlyWagesEur;
+    final revenue = forecast.monthlyRevenueEur;
     clubState.balanceEur += revenue - wages;
     state.addLedgerEntry(
       category: 'revenue',
@@ -263,7 +296,7 @@ class CareerEngine {
         if (state.results.containsKey(other.id)) continue;
         final report = MatchEngine.simulate(data: data, state: state, fixture: other, detailed: false);
         state.results[other.id] = recordResult(data, state, other, report.homeScore, report.awayScore);
-        PlayerStatsEngine.applyMatch(data, state, report);
+        PlayerStatsEngine.applyMatch(data, state, report, fixture: other);
         otherMatches.add(MatchDayResult(fixture: other, report: report));
         played++;
       }
@@ -313,7 +346,7 @@ class CareerEngine {
         .toSet();
 
     state.results[fixture.id] = recordResult(data, state, fixture, report.homeScore, report.awayScore);
-    PlayerStatsEngine.applyMatch(data, state, report, inbox: inboxMessages, date: date);
+    PlayerStatsEngine.applyMatch(data, state, report, inbox: inboxMessages, date: date, fixture: fixture);
     _applyUserMatchEffects(data, state, report, inboxMessages, date, availableBefore);
 
     // Если у клуба в этот же день есть ещё один матч, завершение дня выполним после него.

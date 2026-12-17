@@ -1,6 +1,35 @@
 import 'game_data.dart';
 import 'league.dart';
 
+/// Запись журнала доверия совета директоров: когда, на сколько и почему изменилось.
+class BoardConfidenceEvent {
+  const BoardConfidenceEvent({
+    required this.date,
+    required this.delta,
+    required this.confidenceAfter,
+    required this.reason,
+  });
+
+  final String date;
+  final int delta;
+  final int confidenceAfter;
+  final String reason;
+
+  Map<String, dynamic> toJson() => {
+        'date': date,
+        'delta': delta,
+        'confidenceAfter': confidenceAfter,
+        'reason': reason,
+      };
+
+  factory BoardConfidenceEvent.fromJson(Map<String, dynamic> json) => BoardConfidenceEvent(
+        date: json['date'] as String? ?? '',
+        delta: (json['delta'] as num?)?.toInt() ?? 0,
+        confidenceAfter: (json['confidenceAfter'] as num?)?.toInt() ?? 0,
+        reason: json['reason'] as String? ?? '',
+      );
+}
+
 /// Цель совета директоров на сезон.
 class BoardObjective {
   const BoardObjective({required this.type, required this.text, required this.target});

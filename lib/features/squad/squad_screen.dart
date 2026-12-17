@@ -154,11 +154,35 @@ class _SquadScreenState extends State<SquadScreen> {
     );
   }
 
+  /// Динамическая сила состава: средний рейтинг лучших 11 игроков клуба
+  /// по текущему состоянию карьеры (с учётом трансферов и развития).
+  int _squadOverall(Club club) {
+    final career = widget.career;
+    if (career == null) return club.squadOverall;
+    final players = <Player>[];
+    for (final entry in career.players.entries) {
+      if (entry.value.clubId != club.id) continue;
+      final player = widget.data.playerById(entry.key);
+      if (player != null) players.add(player);
+    }
+    if (players.isEmpty) return club.squadOverall;
+    players.sort((a, b) => b.overall.compareTo(a.overall));
+    final top = players.take(11).toList();
+    return (top.fold<int>(0, (sum, p) => sum + p.overall) / top.length).round();
+  }
+
   Widget _buildHeader(BuildContext context) {
     final club = widget.club;
     final league = widget.data.leagueById(club.leagueId);
     final primary = colorFromHex(club.colors.primary);
     final secondary = colorFromHex(club.colors.secondary);
+    final career = widget.career;
+    final clubState = career?.clubState(club.id);
+    final transferBudget = clubState?.transferBudgetEur ?? club.transferBudgetEur;
+    final wageBudget = clubState?.wageBudgetEurPerWeek ?? club.wageBudgetEurPerWeek;
+    final wageBill = career == null ? null : TransferEngine.wageBill(career, club.id);
+    final squadOverall = _squadOverall(club);
+    final coachName = career?.coachName ?? widget.coach.name;
     return Row(
       children: [
         IconButton(
@@ -166,7 +190,7 @@ class _SquadScreenState extends State<SquadScreen> {
           tooltip: 'Назад',
           style: IconButton.styleFrom(
             backgroundColor: AppColors.surfaceHigh,
-            side: const BorderSide(color: AppColors.border),
+            side: BorderSide(color: AppColors.border),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             minimumSize: const Size(38, 38),
             maximumSize: const Size(38, 38),
@@ -197,10 +221,10 @@ class _SquadScreenState extends State<SquadScreen> {
               ),
               const SizedBox(height: 2),
               Text(
-                '${league?.name ?? ''} · Тренер: ${widget.coach.name}',
+                '${league?.name ?? ''} · Тренер: $coachName',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                style: TextStyle(fontSize: 11, color: AppColors.textMuted),
               ),
             ],
           ),
@@ -215,21 +239,23 @@ class _SquadScreenState extends State<SquadScreen> {
               children: [
                 MetricPill(
                   label: 'Состав',
-                  value: '${club.squadOverall}',
+                  value: '$squadOverall',
                   icon: Icons.groups_outlined,
-                  valueColor: ratingColor(club.squadOverall),
+                  valueColor: ratingColor(squadOverall),
                 ),
                 const SizedBox(width: 6),
                 MetricPill(
                   label: 'Трансферы',
-                  value: formatEuro(club.transferBudgetEur),
+                  value: formatEuro(transferBudget),
                   icon: Icons.swap_horiz_rounded,
                   valueColor: AppColors.accent,
                 ),
                 const SizedBox(width: 6),
                 MetricPill(
                   label: 'Зарплаты',
-                  value: '${formatEuro(club.wageBudgetEurPerWeek)}/нед',
+                  value: wageBill == null
+                      ? '${formatEuro(wageBudget)}/нед'
+                      : '${formatEuro(wageBill)}/${formatEuro(wageBudget)}',
                   icon: Icons.payments_outlined,
                 ),
               ],
@@ -278,7 +304,7 @@ class _SquadScreenState extends State<SquadScreen> {
                       });
                     },
                     style: const TextStyle(fontSize: 12.5),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       hintText: 'Поиск игрока',
                       prefixIcon: Icon(Icons.search, size: 16, color: AppColors.textMuted),
                       prefixIconConstraints: BoxConstraints(minWidth: 30, minHeight: 30),
@@ -303,8 +329,8 @@ class _SquadScreenState extends State<SquadScreen> {
                     isDense: true,
                     isExpanded: true,
                     dropdownColor: AppColors.surfaceHigh,
-                    icon: const Icon(Icons.swap_vert, size: 15, color: AppColors.textMuted),
-                    style: const TextStyle(fontSize: 11.5, color: AppColors.text, fontWeight: FontWeight.w600),
+                    icon: Icon(Icons.swap_vert, size: 15, color: AppColors.textMuted),
+                    style: TextStyle(fontSize: 11.5, color: AppColors.text, fontWeight: FontWeight.w600),
                     items: const [
                       DropdownMenuItem(value: 'overall', child: Text('По рейтингу', overflow: TextOverflow.ellipsis)),
                       DropdownMenuItem(value: 'name', child: Text('По имени', overflow: TextOverflow.ellipsis)),
@@ -343,7 +369,7 @@ class _SquadScreenState extends State<SquadScreen> {
           const SizedBox(height: 2),
           Expanded(
             child: players.isEmpty
-                ? const Center(
+                ? Center(
                     child: Text(
                       'Нет игроков по фильтру',
                       style: TextStyle(color: AppColors.textMuted, fontSize: 12),
@@ -402,7 +428,7 @@ class _SquadScreenState extends State<SquadScreen> {
 
   Widget _buildPlayerPanel(BuildContext context, Player? player) {
     if (player == null) {
-      return const Panel(
+      return Panel(
         child: Center(
           child: Text(
             'Выберите игрока',
@@ -469,7 +495,7 @@ class _SquadScreenState extends State<SquadScreen> {
                           player.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 10.5, color: AppColors.textDim),
+                          style: TextStyle(fontSize: 10.5, color: AppColors.textDim),
                         ),
                       ],
                       const SizedBox(height: 3),
@@ -482,7 +508,7 @@ class _SquadScreenState extends State<SquadScreen> {
                               '${player.nationality.nameRu} · ${ageText(player.age)}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                              style: TextStyle(fontSize: 11, color: AppColors.textMuted),
                             ),
                           ),
                         ],
@@ -498,7 +524,7 @@ class _SquadScreenState extends State<SquadScreen> {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('Потенциал', style: TextStyle(fontSize: 9, color: AppColors.textDim)),
+                              Text('Потенциал', style: TextStyle(fontSize: 9, color: AppColors.textDim)),
                               Text(
                                 '${player.potential}',
                                 style: TextStyle(
@@ -514,11 +540,11 @@ class _SquadScreenState extends State<SquadScreen> {
                           if (ps?.loanParentClubId != null)
                             _Tag(text: 'В аренде', color: AppColors.info),
                           if (ps?.promisedRole == 'starter')
-                            const _Tag(text: 'Обещание: основа', color: AppColors.accent),
+                            _Tag(text: 'Обещание: основа', color: AppColors.accent),
                           if ((ps?.injuryWeeks ?? 0) > 0)
-                            const _Tag(text: 'Травма', color: AppColors.danger),
+                            _Tag(text: 'Травма', color: AppColors.danger),
                           if ((ps?.suspensionMatches ?? 0) > 0)
-                            const _Tag(text: 'Дисквал.', color: AppColors.danger),
+                            _Tag(text: 'Дисквал.', color: AppColors.danger),
                         ],
                       ),
                     ],
@@ -583,7 +609,7 @@ class _SquadScreenState extends State<SquadScreen> {
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
                     ),
-                    icon: const Icon(Icons.forum_outlined, size: 15, color: AppColors.accent),
+                    icon: Icon(Icons.forum_outlined, size: 15, color: AppColors.accent),
                     label: const Text('Действия'),
                   ),
                 ),
@@ -661,7 +687,7 @@ class _HeaderCell extends StatelessWidget {
       textAlign: center ? TextAlign.center : (right ? TextAlign.right : TextAlign.left),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 9,
         fontWeight: FontWeight.w800,
         letterSpacing: 0.6,
@@ -710,7 +736,7 @@ class _PlayerRow extends StatelessWidget {
                   child: Text(
                     '${player.squadNumber ?? '—'}',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, fontWeight: FontWeight.w600),
                   ),
                 ),
                 SizedBox(
@@ -754,7 +780,7 @@ class _PlayerRow extends StatelessWidget {
                   child: Text(
                     '${player.age}',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                    style: TextStyle(fontSize: 11, color: AppColors.textMuted),
                   ),
                 ),
                 SizedBox(
@@ -774,7 +800,7 @@ class _PlayerRow extends StatelessWidget {
                   child: Text(
                     formatEuro(player.weeklyWageEur),
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                    style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                   ),
                 ),
               ],

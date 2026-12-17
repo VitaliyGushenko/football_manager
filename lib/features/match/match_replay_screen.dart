@@ -180,7 +180,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
     return Container(
       height: 42,
       padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surface,
         border: Border(bottom: BorderSide(color: AppColors.border)),
       ),
@@ -195,7 +195,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
             onPressed: () => Navigator.of(context).pop(),
           ),
           const SizedBox(width: 2),
-          const Text(
+          Text(
             'ПОВТОР МАТЧА',
             style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 0.4, color: AppColors.textMuted),
           ),
@@ -226,7 +226,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
                 const SizedBox(height: 1),
                 Text(
                   'Такт ${c.frameIndex + 1}/${c.frameCount}',
-                  style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppColors.textMuted, height: 1.0),
+                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppColors.textMuted, height: 1.0),
                 ),
               ],
             ),
@@ -301,7 +301,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
           children: [
             Text(
               'ТАКТ ${c.frameIndex + 1} · ${beat == null ? '—' : _beatKindLabel(beat.kind).toUpperCase()}',
-              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 0.3, color: AppColors.textMuted),
+              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 0.3, color: AppColors.textMuted),
             ),
             const SizedBox(height: 2),
             Text(
@@ -311,12 +311,12 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
             const SizedBox(height: 4),
             Text(
               'Перетаскивайте таймлайн или прогресс такта, чтобы остановить нужный кадр.',
-              style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
+              style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
             ),
             const SizedBox(height: 5),
             Expanded(
               child: events.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Text(
                         'В этом такте нет текстовых событий',
                         textAlign: TextAlign.center,
@@ -371,7 +371,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
     final maxFrame = math.max(1, c.frameCount - 1).toDouble();
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surface,
         border: Border(top: BorderSide(color: AppColors.border)),
       ),
@@ -384,7 +384,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
                 width: 78,
                 child: Text(
                   'Такт ${c.frameIndex + 1}/${c.frameCount}',
-                  style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.textMuted),
                 ),
               ),
               Expanded(
@@ -401,7 +401,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
           ),
           Row(
             children: [
-              const SizedBox(
+              SizedBox(
                 width: 78,
                 child: Text(
                   'Прогресс такта',

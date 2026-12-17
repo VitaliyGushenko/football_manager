@@ -5,6 +5,8 @@ import '../../app/theme.dart';
 import '../../controllers/career_controller.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
+import '../world/club_screen.dart';
+import '../world/player_screen.dart';
 
 /// Полноценный раздел «Новости»: главная публикация, фильтры, лента по датам,
 /// статья целиком и другие взгляды на тот же сюжет.
@@ -47,6 +49,32 @@ class _NewsScreenState extends State<NewsScreen> {
     setState(() => _selectedArticleId = null);
   }
 
+  void _openClub(String clubId) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ClubScreen(
+          data: widget.controller.data,
+          career: widget.controller.state,
+          clubId: clubId,
+          onChanged: widget.controller.commitExternalChange,
+        ),
+      ),
+    );
+  }
+
+  void _openPlayer(String playerId) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PlayerScreen(
+          data: widget.controller.data,
+          career: widget.controller.state,
+          playerId: playerId,
+          onChanged: widget.controller.commitExternalChange,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -76,7 +104,7 @@ class _NewsScreenState extends State<NewsScreen> {
                         tooltip: selected != null ? 'К списку новостей' : 'Назад',
                         style: IconButton.styleFrom(
                           backgroundColor: AppColors.surfaceHigh,
-                          side: const BorderSide(color: AppColors.border),
+                          side: BorderSide(color: AppColors.border),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           minimumSize: const Size(36, 36),
                           maximumSize: const Size(36, 36),
@@ -98,7 +126,7 @@ class _NewsScreenState extends State<NewsScreen> {
                           ),
                           child: Text(
                             '${state.unreadNewsCount} новых',
-                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accent),
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accent),
                           ),
                         ),
                     ],
@@ -128,7 +156,7 @@ class _NewsScreenState extends State<NewsScreen> {
   Widget _buildFeed(CareerState state) {
     final feed = state.newsFeed;
     if (feed.isEmpty) {
-      return const Center(
+      return Center(
         child: Text('Новостей пока нет', style: TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
       );
     }
@@ -191,7 +219,7 @@ class _NewsScreenState extends State<NewsScreen> {
               child: Center(
                 child: Text(
                   'В этой рубрике пока нет материалов',
-                  style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                 ),
               ),
             )
@@ -202,7 +230,7 @@ class _NewsScreenState extends State<NewsScreen> {
                   padding: EdgeInsets.only(top: i == 0 ? 0 : 8, bottom: 4),
                   child: Text(
                     formatDateRu(filtered[i].date),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
                       color: AppColors.textDim,
@@ -234,6 +262,15 @@ class _NewsScreenState extends State<NewsScreen> {
         .map((paragraph) => paragraph.trim())
         .where((paragraph) => paragraph.isNotEmpty)
         .toList(growable: false);
+    final data = widget.controller.data;
+    final relatedClubs = <Club>[
+      for (final id in article.relatedClubIds.toSet())
+        if (data.clubById(id) != null) data.clubById(id)!,
+    ];
+    final relatedPlayers = <Player>[
+      for (final id in article.relatedPlayerIds.toSet())
+        if (data.playerById(id) != null) data.playerById(id)!,
+    ];
     return SingleChildScrollView(
       key: ValueKey(article.id),
       padding: EdgeInsets.zero,
@@ -267,7 +304,7 @@ class _NewsScreenState extends State<NewsScreen> {
                     article.confidence == null
                         ? 'СЛУХ'
                         : 'СЛУХ · ${(article.confidence! * 100).round()}%',
-                    style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: AppColors.warning),
+                    style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: AppColors.warning),
                   ),
                 ),
             ],
@@ -290,13 +327,13 @@ class _NewsScreenState extends State<NewsScreen> {
                         outlet.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: AppColors.accent),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: AppColors.accent),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Text(
                       formatDateRu(article.date),
-                      style: const TextStyle(fontSize: 10, color: AppColors.textDim),
+                      style: TextStyle(fontSize: 10, color: AppColors.textDim),
                     ),
                   ],
                 ),
@@ -307,7 +344,7 @@ class _NewsScreenState extends State<NewsScreen> {
                     if (article.authorName.isNotEmpty) article.authorName,
                     categoryLabel(article.category),
                   ].join(' · '),
-                  style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -318,7 +355,7 @@ class _NewsScreenState extends State<NewsScreen> {
                   const SizedBox(height: 8),
                   Text(
                     article.lead,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                       height: 1.35,
@@ -333,6 +370,47 @@ class _NewsScreenState extends State<NewsScreen> {
                   Text(
                     paragraph,
                     style: const TextStyle(fontSize: 12.5, height: 1.45),
+                  ),
+                  const SizedBox(height: 9),
+                ],
+                if (relatedClubs.isNotEmpty || relatedPlayers.isNotEmpty) ...[
+                  Container(height: 1, color: AppColors.border),
+                  const SizedBox(height: 8),
+                  Text(
+                    'УПОМЯНУТЫ В МАТЕРИАЛЕ',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textDim,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final club in relatedClubs)
+                        EntityChip(
+                          key: ValueKey('news-club-${club.id}'),
+                          label: club.name,
+                          leading: ClubBadge(
+                            asset: club.badgeAsset,
+                            name: club.name,
+                            primary: colorFromHex(club.colors.primary),
+                            secondary: colorFromHex(club.colors.secondary),
+                            size: 16,
+                          ),
+                          onTap: () => _openClub(club.id),
+                        ),
+                      for (final player in relatedPlayers)
+                        EntityChip(
+                          key: ValueKey('news-player-${player.id}'),
+                          label: player.shortName,
+                          icon: Icons.person_outline_rounded,
+                          onTap: () => _openPlayer(player.id),
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 9),
                 ],
@@ -360,6 +438,7 @@ class _NewsScreenState extends State<NewsScreen> {
     ('all', 'Все'),
     ('match', 'Матчи'),
     ('tournaments', 'Турниры'),
+    ('leaders', 'Бомбардиры'),
     ('roundup', 'Обзоры'),
     ('transfer', 'Трансферы'),
     ('cup', 'Кубки'),
@@ -383,7 +462,10 @@ class _NewsScreenState extends State<NewsScreen> {
           'relegation',
           'season_review',
           'league',
+          'leaders',
         }.contains(article.category);
+      case 'leaders':
+        return article.category == 'leaders';
       case 'roundup':
         return article.category == 'roundup';
       case 'transfer':
@@ -410,6 +492,8 @@ String categoryLabel(String category) {
       return 'ПРОГНОЗ';
     case 'title_race':
       return 'ГОНКА';
+    case 'leaders':
+      return 'ГОНКА БОМБАРДИРОВ';
     case 'overachiever':
       return 'СЕНСАЦИЯ';
     case 'underachiever':
@@ -484,14 +568,14 @@ class _HeroArticleCard extends StatelessWidget {
                     '${outlet.name} · ${formatDateRu(article.date)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.textMuted),
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.textMuted),
                   ),
                 ),
                 if (!article.isRead)
                   Container(
                     width: 7,
                     height: 7,
-                    decoration: const BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
                   ),
               ],
             ),
@@ -508,11 +592,11 @@ class _HeroArticleCard extends StatelessWidget {
                 article.lead,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted, height: 1.3),
+                style: TextStyle(fontSize: 11.5, color: AppColors.textMuted, height: 1.3),
               ),
             ],
             const SizedBox(height: 6),
-            const Align(
+            Align(
               alignment: Alignment.centerRight,
               child: Text(
                 'Читать полностью →',
@@ -563,7 +647,7 @@ class _ArticleRow extends StatelessWidget {
                   ),
                   child: Text(
                     categoryLabel(article.category),
-                    style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w900, color: AppColors.teal),
+                    style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w900, color: AppColors.teal),
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -572,11 +656,11 @@ class _ArticleRow extends StatelessWidget {
                     '${outlet.name}${article.authorName.isEmpty ? '' : ' · ${article.authorName}'}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: AppColors.textMuted),
+                    style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: AppColors.textMuted),
                   ),
                 ),
                 if (article.isRumor)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.only(left: 5),
                     child: Text(
                       'СЛУХ',
@@ -588,7 +672,7 @@ class _ArticleRow extends StatelessWidget {
                     width: 7,
                     height: 7,
                     margin: const EdgeInsets.only(left: 6),
-                    decoration: const BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
                   ),
               ],
             ),
@@ -607,14 +691,14 @@ class _ArticleRow extends StatelessWidget {
                 article.lead,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
+                style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
               ),
             ],
             if (storyCount > 1) ...[
               const SizedBox(height: 4),
               Text(
                 'Ещё ${storyCount - 1} ${_angleWord(storyCount - 1)} по теме',
-                style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: AppColors.accent),
+                style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: AppColors.accent),
               ),
             ],
           ],
@@ -661,19 +745,19 @@ class _AngleCard extends StatelessWidget {
                     outlet.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppColors.accent),
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppColors.accent),
                   ),
                 ),
                 Text(
                   categoryLabel(article.category),
-                  style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: AppColors.textDim),
+                  style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: AppColors.textDim),
                 ),
                 if (!article.isRead)
                   Container(
                     width: 6,
                     height: 6,
                     margin: const EdgeInsets.only(left: 5),
-                    decoration: const BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
                   ),
               ],
             ),
@@ -688,7 +772,7 @@ class _AngleCard extends StatelessWidget {
                 article.lead,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
+                style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
               ),
             ],
           ],

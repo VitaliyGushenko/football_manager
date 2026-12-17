@@ -48,7 +48,7 @@ class FinanceScreen extends StatelessWidget {
                     tooltip: 'Назад',
                     style: IconButton.styleFrom(
                       backgroundColor: AppColors.surfaceHigh,
-                      side: const BorderSide(color: AppColors.border),
+                      side: BorderSide(color: AppColors.border),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       minimumSize: const Size(38, 38),
                       maximumSize: const Size(38, 38),
@@ -77,7 +77,7 @@ class FinanceScreen extends StatelessWidget {
                           '${club?.name ?? ''} · ${career.season}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                         ),
                       ],
                     ),
@@ -163,7 +163,7 @@ class FinanceScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Доходы: ТВ, спонсоры и коммерция. Расходы: зарплаты (ежемесячно), трансферы и компенсации. '
               'В конце сезона клуб получает призовые и бюджет на новый сезон.',
               style: TextStyle(fontSize: 10, color: AppColors.textDim, height: 1.3),
@@ -184,13 +184,13 @@ class FinanceScreen extends StatelessWidget {
           const SizedBox(height: 5),
           Expanded(
             child: ledger.isEmpty
-                ? const Center(
+                ? Center(
                     child: Text('Операций пока нет', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                   )
                 : ListView.separated(
                     padding: EdgeInsets.zero,
                     itemCount: ledger.length,
-                    separatorBuilder: (_, index) => const Divider(height: 8, color: AppColors.border),
+                    separatorBuilder: (_, index) => Divider(height: 8, color: AppColors.border),
                     itemBuilder: (context, index) {
                       final entry = ledger[index];
                       final color = _categoryColor(entry.category);
@@ -207,7 +207,7 @@ class FinanceScreen extends StatelessWidget {
                               _shortDate(entry.date),
                               maxLines: 1,
                               overflow: TextOverflow.clip,
-                              style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+                              style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
                             ),
                           ),
                           Tooltip(
@@ -343,7 +343,7 @@ class _FinanceCard extends StatelessWidget {
                   title.toUpperCase(),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: AppColors.textMuted),
                 ),
                 const SizedBox(height: 1),
                 Text(
@@ -357,7 +357,7 @@ class _FinanceCard extends StatelessWidget {
                   subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 9.5, color: AppColors.textDim),
+                  style: TextStyle(fontSize: 9.5, color: AppColors.textDim),
                 ),
               ],
             ),

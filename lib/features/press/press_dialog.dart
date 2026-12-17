@@ -159,7 +159,7 @@ class _PressDialogState extends State<_PressDialog> {
       children: [
         Row(
           children: [
-            const Icon(Icons.mic_none_rounded, size: 19, color: AppColors.accent),
+            Icon(Icons.mic_none_rounded, size: 19, color: AppColors.accent),
             const SizedBox(width: 6),
             Expanded(
               child: Column(
@@ -177,7 +177,7 @@ class _PressDialogState extends State<_PressDialog> {
                     '$journalist · $outletName',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                    style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                   ),
                 ],
               ),
@@ -211,7 +211,7 @@ class _PressDialogState extends State<_PressDialog> {
               ),
               child: Text(
                 _isFollowUp ? 'Уточняющий вопрос' : 'Вопрос ${_index + 1} из $total',
-                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accent),
+                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accent),
               ),
             ),
             if (question.topicLabel.isNotEmpty) ...[
@@ -221,7 +221,7 @@ class _PressDialogState extends State<_PressDialog> {
                   question.topicLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, fontWeight: FontWeight.w600),
+                  style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, fontWeight: FontWeight.w600),
                 ),
               ),
             ],
@@ -272,7 +272,7 @@ class _PressDialogState extends State<_PressDialog> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.forum_outlined, size: 16, color: AppColors.teal),
+                        Icon(Icons.forum_outlined, size: 16, color: AppColors.teal),
                         const SizedBox(width: 7),
                         Expanded(
                           child: Column(
@@ -280,7 +280,7 @@ class _PressDialogState extends State<_PressDialog> {
                             children: [
                               Text(
                                 _reaction ?? '',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                   color: AppColors.teal,
@@ -291,7 +291,7 @@ class _PressDialogState extends State<_PressDialog> {
                                 const SizedBox(height: 4),
                                 Text(
                                   'Тон: ${_answer!.toneLabel} · ${_answer!.effectiveImpression}',
-                                  style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                                  style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                                 ),
                               ],
                             ],
@@ -336,7 +336,7 @@ class _PressDialogState extends State<_PressDialog> {
       children: [
         Row(
           children: [
-            const Icon(Icons.forum_rounded, size: 19, color: AppColors.accent),
+            Icon(Icons.forum_rounded, size: 19, color: AppColors.accent),
             const SizedBox(width: 7),
             Expanded(
               child: Text(
@@ -354,12 +354,12 @@ class _PressDialogState extends State<_PressDialog> {
               children: [
                 Text(
                   note,
-                  style: const TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.35),
+                  style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.35),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   'Ответов дано: $answered',
-                  style: const TextStyle(fontSize: 11, color: AppColors.textMuted, fontWeight: FontWeight.w700),
+                  style: TextStyle(fontSize: 11, color: AppColors.textMuted, fontWeight: FontWeight.w700),
                 ),
                 if (_responses.isNotEmpty) ...[
                   const SizedBox(height: 6),
@@ -378,7 +378,7 @@ class _PressDialogState extends State<_PressDialog> {
                           children: [
                             Text(
                               response.topicLabel,
-                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted),
                             ),
                             const SizedBox(height: 2),
                             Text(
@@ -439,7 +439,7 @@ class _AnswerButton extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.textMuted),
+              Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.textMuted),
             ],
           ),
         ),

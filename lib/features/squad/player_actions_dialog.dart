@@ -113,7 +113,7 @@ class _PlayerActionsDialogState extends State<_PlayerActionsDialog> {
         title: Text('Расторгнуть контракт с ${player.shortName}?', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
         content: Text(
           'Игрок покинет клуб и станет свободным агентом. Компенсация составит примерно ${formatEuroShort(compensation)}.',
-          style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+          style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
@@ -196,7 +196,7 @@ class _PlayerActionsDialogState extends State<_PlayerActionsDialog> {
                         ),
                         Text(
                           'Разговор и контракт',
-                          style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                         ),
                       ],
                     ),
@@ -222,7 +222,7 @@ class _PlayerActionsDialogState extends State<_PlayerActionsDialog> {
                   MetricPill(label: 'Зарплата', value: formatWage(ps.weeklyWageEur)),
                   MetricPill(label: 'Контракт', value: ps.contractUntil.length >= 4 ? ps.contractUntil.substring(0, 4) : '—'),
                   if (ps.promisedRole == 'starter')
-                    const MetricPill(label: 'Обещание', value: 'Место в основе', valueColor: AppColors.accent),
+                    MetricPill(label: 'Обещание', value: 'Место в основе', valueColor: AppColors.accent),
                   if (ps.injuryWeeks > 0)
                     MetricPill(label: 'Травма', value: '${ps.injuryWeeks} нед.', valueColor: AppColors.danger),
                   if (ps.suspensionMatches > 0)
@@ -305,7 +305,7 @@ class _PlayerActionsDialogState extends State<_PlayerActionsDialog> {
                         ],
                       ),
                       const SizedBox(height: 6),
-                      const Text(
+                      Text(
                         'Разговоры с игроком доступны раз в неделю. Переговоры по контракту можно начинать в любой момент.',
                         style: TextStyle(fontSize: 10, color: AppColors.textDim, height: 1.25),
                       ),
@@ -510,7 +510,7 @@ class _ContractNegotiationDialogState extends State<_ContractNegotiationDialog> 
                           ),
                           child: Text(
                             formatWage(_offer),
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.accent),
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.accent),
                           ),
                         ),
                       ),
@@ -533,8 +533,8 @@ class _ContractNegotiationDialogState extends State<_ContractNegotiationDialog> 
                             value: _years,
                             isDense: true,
                             dropdownColor: AppColors.surfaceHigh,
-                            icon: const Icon(Icons.expand_more, size: 15, color: AppColors.textMuted),
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.text),
+                            icon: Icon(Icons.expand_more, size: 15, color: AppColors.textMuted),
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.text),
                             items: [
                               for (var y = 1; y <= 5; y++)
                                 DropdownMenuItem<int>(value: y, child: Text('$y лет')),

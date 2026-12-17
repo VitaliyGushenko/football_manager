@@ -42,7 +42,7 @@ class _TeamTalkDialog extends StatelessWidget {
                       borderRadius: BorderRadius.circular(11),
                       border: Border.all(color: AppColors.accent.withValues(alpha: 0.4)),
                     ),
-                    child: const Icon(Icons.campaign_outlined, size: 20, color: AppColors.accent),
+                    child: Icon(Icons.campaign_outlined, size: 20, color: AppColors.accent),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -60,7 +60,7 @@ class _TeamTalkDialog extends StatelessWidget {
                           talk.subtitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                         ),
                       ],
                     ),
@@ -106,13 +106,13 @@ class _TeamTalkDialog extends StatelessWidget {
                                       const SizedBox(height: 1),
                                       Text(
                                         option.description,
-                                        style: const TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.25),
+                                        style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.25),
                                       ),
                                     ],
                                   ),
                                 ),
                                 const SizedBox(width: 6),
-                                const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.textMuted),
+                                Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.textMuted),
                               ],
                             ),
                           ),
@@ -123,7 +123,7 @@ class _TeamTalkDialog extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 2),
-              const Text(
+              Text(
                 'Выбор повлияет на мораль и форму игроков команды.',
                 style: TextStyle(fontSize: 9.5, color: AppColors.textDim),
               ),

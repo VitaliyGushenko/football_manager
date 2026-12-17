@@ -164,7 +164,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       ),
                       Text(
                         description,
-                        style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.25),
+                        style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.25),
                       ),
                     ],
                   ),
@@ -205,7 +205,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     tooltip: 'Назад',
                     style: IconButton.styleFrom(
                       backgroundColor: AppColors.surfaceHigh,
-                      side: const BorderSide(color: AppColors.border),
+                      side: BorderSide(color: AppColors.border),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       minimumSize: const Size(38, 38),
                       maximumSize: const Size(38, 38),
@@ -234,7 +234,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                           '${club?.name ?? ''} · обновление каждую неделю, по понедельникам',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                         ),
                       ],
                     ),
@@ -305,6 +305,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
 
   Widget _buildTrainingTab() {
     final focusInfo = TrainingEngine.focusInfo(_focus);
+    final advice = TacticsAdvisor.trainingAdvice(widget.data, widget.career);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -368,7 +369,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                                       ),
                                       Text(
                                         focus.description,
-                                        style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.25),
+                                        style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.25),
                                       ),
                                     ],
                                   ),
@@ -425,7 +426,33 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   const SizedBox(height: 5),
                   Text(
                     _intensityHint,
-                    style: const TextStyle(fontSize: 10, color: AppColors.textDim, height: 1.3),
+                    style: TextStyle(fontSize: 10, color: AppColors.textDim, height: 1.3),
+                  ),
+                  const SizedBox(height: 8),
+                  ExplainCard(
+                    title: 'Совет штаба',
+                    icon: Icons.support_agent_rounded,
+                    color: AppColors.info,
+                    evidence: [
+                      'Рекомендуемый фокус: ${TrainingEngine.focusLabel(advice.focusKey)} — ${advice.reason}',
+                      'Текущий фокус: ${TrainingEngine.focusLabel(_focus)}.',
+                    ],
+                    actions: [
+                      if (_focus != advice.focusKey)
+                        OutlinedButton.icon(
+                          key: const ValueKey('training-apply-advice'),
+                          onPressed: () => setState(() => _focus = advice.focusKey),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.accent,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            minimumSize: const Size(0, 30),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                          ),
+                          icon: const Icon(Icons.check_rounded, size: 14),
+                          label: Text('Выбрать «${TrainingEngine.focusLabel(advice.focusKey)}»'),
+                        ),
+                    ],
                   ),
                 ],
               ),
@@ -442,7 +469,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
               children: [
                 SectionTitle('Прогресс игроков · $focusInfo', icon: Icons.trending_up_rounded),
                 const SizedBox(height: 2),
-                const Text(
+                Text(
                   'Шкала показывает накопленный прогресс до следующего улучшения атрибута. '
                   'Травмированные игроки не тренируются. Нажмите на игрока, чтобы назначить индивидуальную программу.',
                   style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.25),
@@ -474,7 +501,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                 children: [
                   const SectionTitle('Академия и молодёжь', icon: Icons.school_outlined),
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'Игроки до 20 лет — ближайший резерв клуба. Футболисты до 19 лет регулярно набирают '
                     'игровой опыт в молодёжной команде, даже если редко выходят в основе, и поэтому быстрее '
                     'прогрессируют. Индивидуальная программа помогает точечно развивать их сильные качества.',
@@ -492,7 +519,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'Нажмите на игрока справа, чтобы выбрать индивидуальную программу развития.',
                     style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.3),
                   ),
@@ -513,7 +540,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                 const SizedBox(height: 3),
                 Expanded(
                   child: players.isEmpty
-                      ? const Center(
+                      ? Center(
                           child: Text(
                             'В клубе нет игроков до 20 лет',
                             style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
@@ -538,15 +565,16 @@ class _TrainingScreenState extends State<TrainingScreen> {
         children: [
           SectionTitle('Отчёт скаутов · ${recommendations.length}', icon: Icons.travel_explore_rounded),
           const SizedBox(height: 2),
-          const Text(
+          Text(
             'Цели подобраны под потребности состава, трансферный и зарплатный бюджеты и репутацию клуба. '
-            'Оценка скаута — примерный диапазон рейтинга. Искать игроков можно на экране «Трансферы».',
+            'Оценка скаута — примерный диапазон рейтинга. Открыть цели и перейти к игроку можно на экране «Трансферы» — '
+            'вкладка «Рекомендации».',
             style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.25),
           ),
           const SizedBox(height: 5),
           Expanded(
             child: recommendations.isEmpty
-                ? const Center(
+                ? Center(
                     child: Text(
                       'Скауты не нашли доступных усилений под текущие задачи и бюджет.',
                       textAlign: TextAlign.center,
@@ -615,7 +643,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       '${ageText(player.age)} · ${currentClub?.name ?? 'Свободный агент'}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 9, color: AppColors.textMuted),
+                      style: TextStyle(fontSize: 9, color: AppColors.textMuted),
                     ),
                   ],
                 ),
@@ -624,7 +652,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   rec.reason,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 9.5, color: AppColors.textDim),
+                  style: TextStyle(fontSize: 9.5, color: AppColors.textDim),
                 ),
                 const SizedBox(height: 3),
                 Wrap(
@@ -633,19 +661,19 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   children: [
                     Text(
                       'Оценка скаута: ${rec.estimatedMin}–${rec.estimatedMax}',
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.teal),
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.teal),
                     ),
                     Text(
                       'Потенциал: до ${player.potential}',
-                      style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+                      style: TextStyle(fontSize: 10, color: AppColors.textMuted),
                     ),
                     Text(
                       rec.askingPriceEur == 0 ? 'Свободный агент' : 'Цена: ${formatEuro(rec.askingPriceEur)}',
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.accent),
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.accent),
                     ),
                     Text(
                       'Зарплата: ${formatWage(rec.wageDemandEur)}',
-                      style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+                      style: TextStyle(fontSize: 10, color: AppColors.textMuted),
                     ),
                   ],
                 ),
@@ -659,7 +687,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
 
   Widget _buildSquadList(List<Player> players) {
     if (players.isEmpty) {
-      return const Center(child: Text('В команде нет игроков', style: TextStyle(fontSize: 11.5, color: AppColors.textMuted)));
+      return Center(child: Text('В команде нет игроков', style: TextStyle(fontSize: 11.5, color: AppColors.textMuted)));
     }
     return ListView.builder(
       padding: EdgeInsets.zero,
@@ -730,7 +758,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                           ),
                           Text(
                             '${player.age} л. · пот. ${player.potential}',
-                            style: const TextStyle(fontSize: 9, color: AppColors.textMuted),
+                            style: TextStyle(fontSize: 9, color: AppColors.textMuted),
                           ),
                         ],
                       ),

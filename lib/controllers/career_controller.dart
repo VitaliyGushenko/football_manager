@@ -193,6 +193,7 @@ class CareerController extends ChangeNotifier {
     try {
       final summary = CareerEngine.advanceOneDay(data, _state);
       _lastMatchReport = summary.userMatch;
+      if (summary.userMatch != null) _state.lastMatchReport = summary.userMatch;
       _error = null;
       await _autosave();
       return summary;
@@ -276,6 +277,7 @@ class CareerController extends ChangeNotifier {
         _state.applyTacticalPlan(savePlan);
       }
       _lastMatchReport = applied;
+      _state.lastMatchReport = applied;
       _error = null;
       if (_autoStopReason == AutoAdvanceStopReason.matchDay) {
         _autoStopReason = null;
@@ -298,6 +300,7 @@ class CareerController extends ChangeNotifier {
       final result = SeasonEngine.startNextSeason(data, _state);
       if (result.success || result.dismissed) {
         _lastMatchReport = null;
+        _state.lastMatchReport = null;
         _autoStopReason = null;
         _error = null;
         await _autosave();
@@ -325,6 +328,7 @@ class CareerController extends ChangeNotifier {
         return false;
       }
       _lastMatchReport = null;
+      _state.lastMatchReport = null;
       _autoStopReason = null;
       _error = null;
       await _autosave();
@@ -397,7 +401,7 @@ class CareerController extends ChangeNotifier {
     _autoRunning = false;
     _autoStopReason = null;
     _state = state;
-    _lastMatchReport = null;
+    _lastMatchReport = state.lastMatchReport;
     _error = null;
     _notify();
   }

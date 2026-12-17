@@ -289,7 +289,7 @@ class _LivePitchViewState extends State<LivePitchView> {
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(color: AppColors.border),
                       ),
-                      child: const Column(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -365,7 +365,7 @@ class _PlayerChip extends StatelessWidget {
                   '${info.yellowCards > 0 ? ' · ЖК ${info.yellowCards}' : ''}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 10, color: AppColors.textMuted),
                 ),
               ],
             ),
@@ -373,7 +373,7 @@ class _PlayerChip extends StatelessWidget {
           InkWell(
             onTap: onClose,
             borderRadius: BorderRadius.circular(8),
-            child: const Padding(
+            child: Padding(
               padding: EdgeInsets.all(4),
               child: Icon(Icons.close_rounded, size: 15, color: AppColors.textMuted),
             ),

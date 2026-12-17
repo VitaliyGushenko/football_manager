@@ -60,6 +60,35 @@ class PreMatchExpectation {
   final String userFormation;
   final String opponentFormation;
   final bool planModified;
+
+  Map<String, dynamic> toJson() => {
+        'fixtureId': fixtureId,
+        'userExpectedXg': userExpectedXg,
+        'opponentExpectedXg': opponentExpectedXg,
+        'userWinProbability': userWinProbability,
+        'userPossession': userPossession,
+        'userShots': userShots,
+        'userFinalThirdEntries': userFinalThirdEntries,
+        'userFormation': userFormation,
+        'opponentFormation': opponentFormation,
+        'planModified': planModified,
+      };
+
+  factory PreMatchExpectation.fromJson(Map<String, dynamic> json) {
+    double readDouble(String key) => (json[key] as num?)?.toDouble() ?? 0;
+    return PreMatchExpectation(
+      fixtureId: json['fixtureId'] as String? ?? '',
+      userExpectedXg: readDouble('userExpectedXg'),
+      opponentExpectedXg: readDouble('opponentExpectedXg'),
+      userWinProbability: readDouble('userWinProbability'),
+      userPossession: readDouble('userPossession'),
+      userShots: readDouble('userShots'),
+      userFinalThirdEntries: readDouble('userFinalThirdEntries'),
+      userFormation: json['userFormation'] as String? ?? '',
+      opponentFormation: json['opponentFormation'] as String? ?? '',
+      planModified: json['planModified'] == true,
+    );
+  }
 }
 
 /// Характер вывода предматчевого анализа.

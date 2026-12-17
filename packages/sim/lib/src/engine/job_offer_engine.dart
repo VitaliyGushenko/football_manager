@@ -99,10 +99,19 @@ class JobOfferEngine {
     state.transferListed.clear();
     state.loanListed.clear();
     state.incomingOffers.clear();
+    state.lastMatchReport = null;
     state.trainingFocus = 'balanced';
     state.trainingIntensity = 1;
     state.individualPrograms.clear();
+    final confidenceBefore = state.boardConfidence;
     state.boardConfidence = 60;
+    if (60 != confidenceBefore) {
+      state.recordBoardConfidenceEvent(
+        delta: 60 - confidenceBefore,
+        confidenceAfter: 60,
+        reason: 'Назначение главным тренером ${club.name}',
+      );
+    }
     BoardEngine.assignObjective(data, state);
 
     state.ledger.clear();

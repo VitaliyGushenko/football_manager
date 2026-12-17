@@ -27,6 +27,41 @@ class ReviewTimelineEntry {
   final AssistantVerdict? verdict;
   final String? problemKey;
   final String? relatedActionTitle;
+
+  Map<String, dynamic> toJson() => {
+        'minute': minute,
+        'kind': kind.name,
+        'title': title,
+        if (detail != null) 'detail': detail,
+        if (verdict != null) 'verdict': verdict!.name,
+        if (problemKey != null) 'problemKey': problemKey,
+        if (relatedActionTitle != null) 'relatedActionTitle': relatedActionTitle,
+      };
+
+  factory ReviewTimelineEntry.fromJson(Map<String, dynamic> json) {
+    final kindName = json['kind'] as String? ?? '';
+    final kind = ReviewEntryKind.values.firstWhere(
+      (value) => value.name == kindName,
+      orElse: () => ReviewEntryKind.change,
+    );
+    return ReviewTimelineEntry(
+      minute: (json['minute'] as num?)?.toInt() ?? 0,
+      kind: kind,
+      title: json['title'] as String? ?? '',
+      detail: json['detail'] as String?,
+      verdict: _parseVerdict(json['verdict'] as String?),
+      problemKey: json['problemKey'] as String?,
+      relatedActionTitle: json['relatedActionTitle'] as String?,
+    );
+  }
+}
+
+AssistantVerdict? _parseVerdict(String? name) {
+  if (name == null) return null;
+  for (final value in AssistantVerdict.values) {
+    if (value.name == name) return value;
+  }
+  return null;
 }
 
 /// Эпизод разбора: изменение → метрика до/после → вердикт.
@@ -50,6 +85,28 @@ class ReviewEpisode {
   final String? verdictTitle;
   final String? verdictDetail;
   final String? problemKey;
+
+  Map<String, dynamic> toJson() => {
+        'startMinute': startMinute,
+        'endMinute': endMinute,
+        'title': title,
+        'detail': detail,
+        if (verdict != null) 'verdict': verdict!.name,
+        if (verdictTitle != null) 'verdictTitle': verdictTitle,
+        if (verdictDetail != null) 'verdictDetail': verdictDetail,
+        if (problemKey != null) 'problemKey': problemKey,
+      };
+
+  factory ReviewEpisode.fromJson(Map<String, dynamic> json) => ReviewEpisode(
+        startMinute: (json['startMinute'] as num?)?.toInt() ?? 0,
+        endMinute: (json['endMinute'] as num?)?.toInt() ?? 0,
+        title: json['title'] as String? ?? '',
+        detail: json['detail'] as String? ?? '',
+        verdict: _parseVerdict(json['verdict'] as String?),
+        verdictTitle: json['verdictTitle'] as String?,
+        verdictDetail: json['verdictDetail'] as String?,
+        problemKey: json['problemKey'] as String?,
+      );
 }
 
 /// Послематчевый разбор: что менялось, что сказал помощник и чем это закончилось.
@@ -102,6 +159,58 @@ class MatchReview {
 
   /// Короткие уроки для экрана подготовки следующего матча.
   final List<String> lessons;
+
+  Map<String, dynamic> toJson() => {
+        'userClubId': userClubId,
+        'userIsHome': userIsHome,
+        'userXg': userXg,
+        'opponentXg': opponentXg,
+        'userShots': userShots,
+        'opponentShots': opponentShots,
+        'userPossession': userPossession,
+        'opponentPossession': opponentPossession,
+        'changesCount': changesCount,
+        'assistantAppliedCount': assistantAppliedCount,
+        'verdictsCount': verdictsCount,
+        'workedCount': workedCount,
+        'failedCount': failedCount,
+        'insufficientCount': insufficientCount,
+        'timeline': timeline.map((entry) => entry.toJson()).toList(growable: false),
+        'findings': findings,
+        'episodes': episodes.map((episode) => episode.toJson()).toList(growable: false),
+        'expectation': expectation?.toJson(),
+        'lessons': lessons,
+      };
+
+  factory MatchReview.fromJson(Map<String, dynamic> json) => MatchReview(
+        userClubId: json['userClubId'] as String? ?? '',
+        userIsHome: json['userIsHome'] == true,
+        userXg: (json['userXg'] as num?)?.toDouble() ?? 0,
+        opponentXg: (json['opponentXg'] as num?)?.toDouble() ?? 0,
+        userShots: (json['userShots'] as num?)?.toInt() ?? 0,
+        opponentShots: (json['opponentShots'] as num?)?.toInt() ?? 0,
+        userPossession: (json['userPossession'] as num?)?.toInt() ?? 0,
+        opponentPossession: (json['opponentPossession'] as num?)?.toInt() ?? 0,
+        changesCount: (json['changesCount'] as num?)?.toInt() ?? 0,
+        assistantAppliedCount: (json['assistantAppliedCount'] as num?)?.toInt() ?? 0,
+        verdictsCount: (json['verdictsCount'] as num?)?.toInt() ?? 0,
+        workedCount: (json['workedCount'] as num?)?.toInt() ?? 0,
+        failedCount: (json['failedCount'] as num?)?.toInt() ?? 0,
+        insufficientCount: (json['insufficientCount'] as num?)?.toInt() ?? 0,
+        timeline: [
+          for (final raw in (json['timeline'] as List?) ?? const [])
+            if (raw is Map) ReviewTimelineEntry.fromJson(raw.cast<String, dynamic>()),
+        ],
+        findings: ((json['findings'] as List?) ?? const []).map((e) => e.toString()).toList(),
+        episodes: [
+          for (final raw in (json['episodes'] as List?) ?? const [])
+            if (raw is Map) ReviewEpisode.fromJson(raw.cast<String, dynamic>()),
+        ],
+        expectation: json['expectation'] is Map
+            ? PreMatchExpectation.fromJson((json['expectation'] as Map).cast<String, dynamic>())
+            : null,
+        lessons: ((json['lessons'] as List?) ?? const []).map((e) => e.toString()).toList(),
+      );
 }
 
 /// Собирает послематчевый разбор из фактических событий и сообщений помощника.

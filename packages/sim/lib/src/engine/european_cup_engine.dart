@@ -703,7 +703,12 @@ class EuropeanCupEngine {
           amountEur: comp.finalPrizeEur,
           date: date,
         );
-        BoardEngine.adjustConfidence(state, comp.boardBonus);
+        BoardEngine.adjustConfidence(
+          state,
+          comp.boardBonus,
+          reason: 'Победа в ${comp.name}',
+          date: date,
+        );
         state.coachReputation = (state.coachReputation + comp.reputationBonus).clamp(20, 95);
       }
       return;

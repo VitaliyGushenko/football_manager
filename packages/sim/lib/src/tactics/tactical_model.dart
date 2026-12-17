@@ -216,6 +216,8 @@ class TacticalModel {
     required ResolvedTacticalPlan home,
     required ResolvedTacticalPlan away,
     MatchContext context = const MatchContext(),
+    double homeCohesion = 0.5,
+    double awayCohesion = 0.5,
   }) {
     final baseHome = _buildBase(home);
     final baseAway = _buildBase(away);
@@ -239,13 +241,17 @@ class TacticalModel {
     // результативность прежнего движка; без него обе команды стартуют с 1.27.
     final homeBase = context.includeHomeAdvantage ? 1.40 : 1.27;
     final awayBase = context.includeHomeAdvantage ? 1.15 : 1.27;
+    // Сыгранность состава: ограниченный эффект ±2% к ожидаемым голам
+    // (при нейтральном значении 0.5 множитель равен 1.0).
+    final homeCohesionFactor = 0.98 + 0.04 * homeCohesion.clamp(0.0, 1.0);
+    final awayCohesionFactor = 0.98 + 0.04 * awayCohesion.clamp(0.0, 1.0);
     final homeXg = _clamp(
-      homeBase * exp(adj + homeProfile.attackLog + homeProfile.corridorEdgeLog + awayProfile.vulnerabilityLog),
+      homeBase * exp(adj + homeProfile.attackLog + homeProfile.corridorEdgeLog + awayProfile.vulnerabilityLog) * homeCohesionFactor,
       0.12,
       4.20,
     );
     final awayXg = _clamp(
-      awayBase * exp(-adj + awayProfile.attackLog + awayProfile.corridorEdgeLog + homeProfile.vulnerabilityLog),
+      awayBase * exp(-adj + awayProfile.attackLog + awayProfile.corridorEdgeLog + homeProfile.vulnerabilityLog) * awayCohesionFactor,
       0.12,
       4.20,
     );

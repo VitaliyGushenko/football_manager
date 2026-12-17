@@ -197,7 +197,7 @@ class _BuyPlayerDialogState extends State<_BuyPlayerDialog> {
                           ),
                           child: Text(
                             formatEuro(_fee),
-                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.accent),
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.accent),
                           ),
                         ),
                       ),
@@ -232,7 +232,7 @@ class _BuyPlayerDialogState extends State<_BuyPlayerDialog> {
                         ),
                         child: Text(
                           formatWage(_wage),
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.accent),
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.accent),
                         ),
                       ),
                     ),
@@ -511,8 +511,8 @@ class _DropdownBox<T> extends StatelessWidget {
           isDense: true,
           isExpanded: true,
           dropdownColor: AppColors.surfaceHigh,
-          icon: const Icon(Icons.expand_more, size: 15, color: AppColors.textMuted),
-          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.text),
+          icon: Icon(Icons.expand_more, size: 15, color: AppColors.textMuted),
+          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.text),
           items: [
             for (final item in items)
               DropdownMenuItem<T>(

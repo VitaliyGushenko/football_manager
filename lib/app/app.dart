@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,10 +6,11 @@ import '../features/start/start_screen.dart';
 import '../services/data/dataset_loader.dart';
 import '../services/save/save_repository.dart';
 import 'theme.dart';
+import 'theme_controller.dart';
 
 typedef DatasetLoaderFn = Future<GameData> Function();
 
-class CoachCareerApp extends StatelessWidget {
+class CoachCareerApp extends StatefulWidget {
   const CoachCareerApp({super.key, this.loader, this.repository});
 
   /// Для тестов и превью можно подменить загрузчик данных и хранилище сейвов.
@@ -16,12 +18,46 @@ class CoachCareerApp extends StatelessWidget {
   final SaveRepository? repository;
 
   @override
+  State<CoachCareerApp> createState() => _CoachCareerAppState();
+}
+
+class _CoachCareerAppState extends State<CoachCareerApp> {
+  @override
+  void initState() {
+    super.initState();
+    AppThemeController.instance.addListener(_onThemeChanged);
+    _applySystemUi();
+  }
+
+  @override
+  void dispose() {
+    AppThemeController.instance.removeListener(_onThemeChanged);
+    super.dispose();
+  }
+
+  void _onThemeChanged() {
+    _applySystemUi();
+    if (mounted) setState(() {});
+  }
+
+  void _applySystemUi() {
+    SystemChrome.setSystemUIOverlayStyle(
+      SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: AppColors.bg,
+        statusBarIconBrightness: Brightness.light,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Coach Career',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
-      home: DatasetGate(loader: loader, repository: repository),
+      home: DatasetGate(loader: widget.loader, repository: widget.repository),
     );
   }
 }
@@ -92,7 +128,7 @@ class _LoadingScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: AppColors.accent.withValues(alpha: 0.4)),
                 ),
-                child: const Icon(Icons.sports_soccer, color: AppColors.accent, size: 30),
+                child: Icon(Icons.sports_soccer, color: AppColors.accent, size: 30),
               ),
               const SizedBox(height: 14),
               const Text(
@@ -100,12 +136,12 @@ class _LoadingScreen extends StatelessWidget {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, letterSpacing: 1.6),
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'Загрузка данных сезона 2025/26…',
                 style: TextStyle(fontSize: 12, color: AppColors.textMuted),
               ),
               const SizedBox(height: 16),
-              const SizedBox(
+              SizedBox(
                 width: 28,
                 height: 28,
                 child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.accent),
@@ -134,7 +170,7 @@ class _ErrorScreen extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 38),
+                Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 38),
                 const SizedBox(height: 10),
                 const Text(
                   'Не удалось загрузить данные игры',
@@ -146,7 +182,7 @@ class _ErrorScreen extends StatelessWidget {
                   textAlign: TextAlign.center,
                   maxLines: 4,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                 ),
                 const SizedBox(height: 14),
                 FilledButton.icon(

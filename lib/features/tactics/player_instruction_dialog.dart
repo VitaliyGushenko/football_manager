@@ -144,7 +144,7 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
                         width: 34,
                         child: Text(
                           positionLabel(p.primaryPosition),
-                          style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+                          style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: AppColors.textMuted),
                         ),
                       ),
                       Expanded(
@@ -155,7 +155,7 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
                           style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                         ),
                       ),
-                      Text('${p.overall}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppColors.accent)),
+                      Text('${p.overall}', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppColors.accent)),
                     ],
                   ),
                 ),
@@ -189,7 +189,7 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
       insetPadding: const EdgeInsets.all(10),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: AppColors.border),
       ),
       child: SizedBox(
         width: width,
@@ -251,7 +251,7 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(color: AppColors.border),
                     ),
-                    child: const Text(
+                    child: Text(
                       'открывает возможности и цену указаний',
                       style: TextStyle(fontSize: 8.2, color: AppColors.textMuted),
                     ),
@@ -324,7 +324,7 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
                         ],
                       ),
                       const SizedBox(height: 5),
-                      const Text(
+                      Text(
                         'Наведите на указание, чтобы увидеть эффект и цену. Активные указания отмечаются на поле.',
                         style: TextStyle(fontSize: 8.4, color: AppColors.textDim, height: 1.2),
                       ),
@@ -336,7 +336,7 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
                 const SizedBox(height: 3),
                 Text(
                   _message!,
-                  style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppColors.warning, height: 1.2),
+                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppColors.warning, height: 1.2),
                 ),
               ],
               const SizedBox(height: 4),
@@ -428,7 +428,7 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (selected) ...[
-              const Icon(Icons.check_rounded, size: 11, color: AppColors.accent),
+              Icon(Icons.check_rounded, size: 11, color: AppColors.accent),
               const SizedBox(width: 2),
             ],
             Text(
@@ -456,7 +456,7 @@ class _DialogLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(fontSize: 8.1, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: AppColors.textMuted),
+      style: TextStyle(fontSize: 8.1, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: AppColors.textMuted),
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
+import '../world/competition_screen.dart';
 
 /// Экран еврокубков: Лига чемпионов, Лига Европы и Лига конференций.
 class EuropeanScreen extends StatefulWidget {
@@ -56,6 +57,18 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
     return list;
   }
 
+  void _openCompetition(BuildContext context, String competitionId) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CompetitionScreen(
+          data: widget.data,
+          career: widget.career,
+          competitionId: competitionId,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final comp = europeanCompetitions[_competitionIndex];
@@ -81,7 +94,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                     tooltip: 'Назад',
                     style: IconButton.styleFrom(
                       backgroundColor: AppColors.surfaceHigh,
-                      side: const BorderSide(color: AppColors.border),
+                      side: BorderSide(color: AppColors.border),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       minimumSize: const Size(38, 38),
                       maximumSize: const Size(38, 38),
@@ -97,7 +110,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: AppColors.info.withValues(alpha: 0.4)),
                     ),
-                    child: const Icon(Icons.public_rounded, size: 20, color: AppColors.info),
+                    child: Icon(Icons.public_rounded, size: 20, color: AppColors.info),
                   );
                   final title = Expanded(
                     child: Column(
@@ -114,7 +127,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                           '${club?.name ?? ''} · ${widget.career.season}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                         ),
                       ],
                     ),
@@ -144,7 +157,28 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(children: [back, const SizedBox(width: 8), emblem, const SizedBox(width: 8), title]),
+                        Row(children: [
+                          back,
+                          const SizedBox(width: 8),
+                          emblem,
+                          const SizedBox(width: 8),
+                          title,
+                          const SizedBox(width: 4),
+                          IconButton(
+                            key: const ValueKey('euro-open-competition'),
+                            tooltip: 'Открыть турнир',
+                            onPressed: () => _openCompetition(context, comp.id),
+                            style: IconButton.styleFrom(
+                              backgroundColor: AppColors.surfaceHigh,
+                              side: BorderSide(color: AppColors.border),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              minimumSize: const Size(34, 34),
+                              maximumSize: const Size(34, 34),
+                              padding: EdgeInsets.zero,
+                            ),
+                            icon: Icon(Icons.public_rounded, size: 17, color: AppColors.accent),
+                          ),
+                        ]),
                         const SizedBox(height: 6),
                         SizedBox(
                           height: 32,
@@ -165,6 +199,20 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                       emblem,
                       const SizedBox(width: 8),
                       title,
+                      const SizedBox(width: 6),
+                      TextButton.icon(
+                        key: const ValueKey('euro-open-competition'),
+                        onPressed: () => _openCompetition(context, comp.id),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.accent,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          minimumSize: const Size(0, 30),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          textStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
+                        ),
+                        icon: const Icon(Icons.public_rounded, size: 14),
+                        label: const Text('Турнир'),
+                      ),
                       for (final tab in tabs) ...[const SizedBox(width: 6), tab],
                     ],
                   );
@@ -187,9 +235,11 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                             Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: status.color.withValues(alpha: 0.10),
+                                color: (status.color ?? AppColors.textMuted).withValues(alpha: 0.10),
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: status.color.withValues(alpha: 0.38)),
+                                border: Border.all(
+                                  color: (status.color ?? AppColors.textMuted).withValues(alpha: 0.38),
+                                ),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -199,14 +249,14 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                                     style: TextStyle(
                                       fontSize: 13.5,
                                       fontWeight: FontWeight.w900,
-                                      color: status.color,
+                                      color: status.color ?? AppColors.textMuted,
                                     ),
                                   ),
                                   if (status.subtitle != null) ...[
                                     const SizedBox(height: 2),
                                     Text(
                                       status.subtitle!,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 10.5,
                                         color: AppColors.textMuted,
                                         height: 1.3,
@@ -223,7 +273,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                                       child: Text(
                                         'Розыгрыш ${comp.name} в этом сохранении начнётся в следующем сезоне.',
                                         textAlign: TextAlign.center,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 11.5,
                                           color: AppColors.textMuted,
                                         ),
@@ -234,7 +284,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                                           child: Text(
                                             '${club?.name ?? 'Ваш клуб'} не участвует в ${comp.shortName} в сезоне ${widget.career.season}.',
                                             textAlign: TextAlign.center,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 11.5,
                                               color: AppColors.textMuted,
                                             ),
@@ -313,7 +363,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
         child: Text(
           fixtures.isEmpty ? 'Общий этап ещё не сформирован' : 'Таблица появится после матчей общего этапа',
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+          style: TextStyle(fontSize: 12, color: AppColors.textMuted),
         ),
       );
     }
@@ -390,7 +440,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                       child: Text(
                         '${row.played}',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+                        style: TextStyle(fontSize: 10, color: AppColors.textMuted),
                       ),
                     ),
                     SizedBox(
@@ -400,7 +450,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                             ? '+${row.goalDifference}'
                             : '${row.goalDifference}',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+                        style: TextStyle(fontSize: 10, color: AppColors.textMuted),
                       ),
                     ),
                     SizedBox(
@@ -418,7 +468,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
           ),
         ),
         const SizedBox(height: 3),
-        const Text(
+        Text(
           '1–8 — напрямую в 1/8 финала · 9–24 — стыковые матчи · 25–36 — вылет',
           style: TextStyle(fontSize: 9, color: AppColors.textMuted),
         ),
@@ -431,7 +481,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
         .where((f) => f.stage != null && f.stage != 'league')
         .toList(growable: false);
     if (knockout.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
           'Плей-офф начнётся после завершения общего этапа.',
           textAlign: TextAlign.center,
@@ -448,7 +498,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
               padding: const EdgeInsets.only(top: 4, bottom: 3),
               child: Text(
                 '${_stageTitle(knockout[i])} · ${formatDateRu(knockout[i].date)}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 9,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.4,
@@ -548,7 +598,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
     }
     final next = userFixtures.where((f) => !widget.career.results.containsKey(f.id)).toList();
     if (next.isEmpty) {
-      return const _EuroStatus(
+      return _EuroStatus(
         title: 'В борьбе за титул',
         subtitle: 'Следующий раунд ещё не сформирован — следите за сеткой.',
         color: AppColors.teal,
@@ -573,7 +623,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
   }
 }
 
-const TextStyle _headerStyle = TextStyle(
+final TextStyle _headerStyle = TextStyle(
   fontSize: 9.5,
   fontWeight: FontWeight.w800,
   color: AppColors.textMuted,
@@ -583,12 +633,12 @@ class _EuroStatus {
   const _EuroStatus({
     required this.title,
     this.subtitle,
-    this.color = AppColors.textMuted,
+    this.color,
   });
 
   final String title;
   final String? subtitle;
-  final Color color;
+  final Color? color;
 }
 
 class _CompetitionTab extends StatelessWidget {
@@ -754,13 +804,13 @@ class _EuroFixtureRow extends StatelessWidget {
                     formatDateRu(fixture.date),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+                    style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
                   ),
                   Text(
                     fixture.roundLabel,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 9,
                       fontWeight: FontWeight.w800,
                       color: AppColors.accent,

@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../contract/player_talks.dart' show PlayerTalks, formatEuroShort;
+import '../engine/cohesion_engine.dart';
 import '../models/career_state.dart';
 import '../models/club.dart';
 import '../models/game_data.dart';
@@ -534,6 +535,7 @@ class TransferEngine {
       state.loanListed.remove(playerId);
     }
     state.incomingOffers.removeWhere((offer) => offer.playerId == playerId);
+    CohesionEngine.forgetPlayer(state, playerId);
 
     final record = TransferRecord(
       id: 'transfer:${state.nextTransferId++}',
@@ -1035,16 +1037,26 @@ class TransferEngine {
         if (candidate.fromClubId != null && !_canSellFromClub(data, state, candidate.fromClubId!, candidate.playerId)) {
           continue;
         }
+        final player = data.playerById(candidate.playerId);
+        // Молодых игроков ИИ иногда берёт в аренду, а не покупает.
+        final loanCandidate = candidate.fromClubId != null &&
+            player != null &&
+            player.age <= 23 &&
+            rng.nextDouble() < 0.3;
+        final loanShareWage = (candidate.wageEur * 50 / 100).round();
+        final loanWageFits =
+            clubState.wageBudgetEurPerWeek > 0 && ctx.wageBill(club.id) + loanShareWage <= clubState.wageBudgetEurPerWeek;
+        final useLoan = loanCandidate && loanWageFits;
         _executeTransfer(
           data: data,
           state: state,
           playerId: candidate.playerId,
           fromClubId: candidate.fromClubId,
           toClubId: club.id,
-          feeEur: candidate.feeEur,
+          feeEur: useLoan ? 0 : candidate.feeEur,
           wageEur: candidate.wageEur,
-          years: candidate.years,
-          isLoan: false,
+          years: useLoan ? 0 : candidate.years,
+          isLoan: useLoan,
           loanWageSharePct: 50,
           rolePromise: candidate.rolePromise,
           dateIso: todayIso,
@@ -1053,15 +1065,6 @@ class TransferEngine {
         totalSignings++;
         aiTransfersToday++;
         movedToday.add(candidate.playerId);
-        final player = data.playerById(candidate.playerId);
-        if (candidate.feeEur >= 50000000 || (player?.overall ?? 0) >= 86) {
-          state.addArticle(
-            category: 'transfer',
-            headline: 'Трансфер: ${player?.shortName ?? 'игрок'} → ${club.name}',
-            body: '${candidate.fromClubId == null ? 'Свободный агент' : _clubName(data, candidate.fromClubId)}: '
-                'сумма — ${formatEuroShort(candidate.feeEur)}, зарплата — ${formatEuroShort(candidate.wageEur)}/нед.',
-          );
-        }
       }
     }
   }

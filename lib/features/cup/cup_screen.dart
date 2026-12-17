@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
+import '../world/competition_screen.dart';
 
 class CupScreen extends StatelessWidget {
   const CupScreen({super.key, required this.data, required this.career});
@@ -15,6 +16,7 @@ class CupScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final club = data.clubById(career.clubId);
     final cup = CupEngine.cupForClub(data, career.clubId);
+    final cupId = cup?.id;
     final fixtures = cup == null
         ? const <Fixture>[]
         : (data.fixturesOfLeague(cup.id).where((f) => f.season == career.season).toList()
@@ -44,7 +46,7 @@ class CupScreen extends StatelessWidget {
                     tooltip: 'Назад',
                     style: IconButton.styleFrom(
                       backgroundColor: AppColors.surfaceHigh,
-                      side: const BorderSide(color: AppColors.border),
+                      side: BorderSide(color: AppColors.border),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       minimumSize: const Size(38, 38),
                       maximumSize: const Size(38, 38),
@@ -61,7 +63,7 @@ class CupScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: AppColors.gold.withValues(alpha: 0.4)),
                     ),
-                    child: const Icon(Icons.emoji_events_outlined, size: 20, color: AppColors.gold),
+                    child: Icon(Icons.emoji_events_outlined, size: 20, color: AppColors.gold),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -74,11 +76,35 @@ class CupScreen extends StatelessWidget {
                           '${cup?.name ?? 'Национальный кубок'} · ${club?.name ?? ''} · ${career.season}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                         ),
                       ],
                     ),
                   ),
+                  if (cupId != null) ...[
+                    const SizedBox(width: 6),
+                    TextButton.icon(
+                      key: const ValueKey('cup-open-competition'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => CompetitionScreen(
+                            data: data,
+                            career: career,
+                            competitionId: cupId,
+                          ),
+                        ),
+                      ),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.accent,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(0, 32),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        textStyle: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
+                      ),
+                      icon: const Icon(Icons.public_rounded, size: 14),
+                      label: const Text('Турнир'),
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(height: 6),
@@ -98,22 +124,28 @@ class CupScreen extends StatelessWidget {
                             Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: status.color.withValues(alpha: 0.10),
+                                color: (status.color ?? AppColors.textMuted).withValues(alpha: 0.10),
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: status.color.withValues(alpha: 0.38)),
+                                border: Border.all(
+                                  color: (status.color ?? AppColors.textMuted).withValues(alpha: 0.38),
+                                ),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
                                     status.title,
-                                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: status.color),
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: status.color ?? AppColors.textMuted,
+                                    ),
                                   ),
                                   if (status.subtitle != null) ...[
                                     const SizedBox(height: 2),
                                     Text(
                                       status.subtitle!,
-                                      style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
+                                      style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
                                     ),
                                   ],
                                 ],
@@ -122,7 +154,7 @@ class CupScreen extends StatelessWidget {
                             const SizedBox(height: 8),
                             Expanded(
                               child: cup == null || fixtures.isEmpty
-                                  ? const Center(
+                                  ? Center(
                                       child: Text(
                                         'Розыгрыш кубка для вашего клуба начнётся в следующем сезоне.',
                                         textAlign: TextAlign.center,
@@ -130,7 +162,7 @@ class CupScreen extends StatelessWidget {
                                       ),
                                     )
                                   : userFixtures.isEmpty
-                                      ? const Center(
+                                      ? Center(
                                           child: Text(
                                             'Ваш клуб вступает в борьбу со следующего раунда.',
                                             textAlign: TextAlign.center,
@@ -164,7 +196,7 @@ class CupScreen extends StatelessWidget {
                             const SizedBox(height: 5),
                             Expanded(
                               child: fixtures.isEmpty
-                                  ? const Center(
+                                  ? Center(
                                       child: Text('Сетка ещё не сформирована', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                                     )
                                   : ListView(
@@ -197,7 +229,7 @@ class CupScreen extends StatelessWidget {
             padding: const EdgeInsets.only(top: 4, bottom: 3),
             child: Text(
               '${fixture.roundLabel.toUpperCase()} · ${formatDateRu(fixture.date)}',
-              style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: AppColors.accent),
+              style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: AppColors.accent),
             ),
           ),
         _CupFixtureRow(
@@ -229,7 +261,7 @@ class CupScreen extends StatelessWidget {
       if (result != null) {
         final winner = CupEngine.winnerOf(finalFixture, result);
         if (winner == career.clubId) {
-          return const _CupStatus(
+          return _CupStatus(
             title: 'Обладатель кубка!',
             subtitle: 'Клуб выиграл турнир и получил призовые €2,50 млн.',
             color: AppColors.gold,
@@ -277,11 +309,11 @@ class CupScreen extends StatelessWidget {
 }
 
 class _CupStatus {
-  const _CupStatus({required this.title, this.subtitle, this.color = AppColors.textMuted});
+  const _CupStatus({required this.title, this.subtitle, this.color});
 
   final String title;
   final String? subtitle;
-  final Color color;
+  final Color? color;
 }
 
 class _CupFixtureRow extends StatelessWidget {
@@ -334,13 +366,13 @@ class _CupFixtureRow extends StatelessWidget {
                     formatDateRu(fixture.date),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+                    style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
                   ),
                   Text(
                     fixture.roundLabel,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: AppColors.accent),
+                    style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: AppColors.accent),
                   ),
                 ],
               ),

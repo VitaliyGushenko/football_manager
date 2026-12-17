@@ -91,7 +91,12 @@ class CupEngine {
           amountEur: 2500000,
           date: parseIsoDate(fixture.date),
         );
-        BoardEngine.adjustConfidence(state, 6);
+        BoardEngine.adjustConfidence(
+          state,
+          6,
+          reason: 'Победа в ${cup.shortName}',
+          date: parseIsoDate(fixture.date),
+        );
         state.coachReputation = (state.coachReputation + 4).clamp(20, 95);
       }
     } else if (userInvolved) {

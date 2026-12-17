@@ -276,5 +276,103 @@ void main() {
       expect(state.matchLessons.contains('Лишнее'), isTrue);
       expect(state.matchLessons.contains('высокий прессинг'), isFalse);
     });
+
+    test('отчёт последнего матча с разбором и прогнозом переживает сохранение/загрузку', () {
+      final state = newCareer();
+      final fixture = nextFixture();
+      final report = MatchEngine.simulate(data: data, state: state, fixture: fixture, detailed: true);
+      final review = MatchReview(
+        userClubId: arsenalId,
+        userIsHome: true,
+        userXg: 1.2,
+        opponentXg: 0.8,
+        userShots: 10,
+        opponentShots: 7,
+        userPossession: 55,
+        opponentPossession: 45,
+        changesCount: 1,
+        assistantAppliedCount: 1,
+        verdictsCount: 1,
+        workedCount: 1,
+        failedCount: 0,
+        timeline: const [
+          ReviewTimelineEntry(minute: 30, kind: ReviewEntryKind.change, title: 'Прессинг: ниже'),
+          ReviewTimelineEntry(
+            minute: 38,
+            kind: ReviewEntryKind.verdict,
+            title: 'Проверка эффекта: сработало',
+            verdict: AssistantVerdict.worked,
+            relatedActionTitle: 'Прессинг: ниже',
+          ),
+        ],
+        findings: const ['Вывод по матчу'],
+        episodes: const [
+          ReviewEpisode(
+            startMinute: 30,
+            endMinute: 38,
+            title: 'Прессинг: ниже',
+            detail: 'прессинг: Ниже',
+            verdict: AssistantVerdict.worked,
+            verdictTitle: 'Сработало',
+            verdictDetail: 'Входы в центр сократились.',
+          ),
+        ],
+        lessons: const ['Урок на следующий матч'],
+      );
+      final expectation = PreMatchExpectation(
+        fixtureId: fixture.id,
+        userExpectedXg: 1.1,
+        opponentExpectedXg: 0.9,
+        userWinProbability: 0.5,
+        userPossession: 0.52,
+        userShots: 11,
+        userFinalThirdEntries: 20,
+        userFormation: '4-4-2',
+        opponentFormation: '4-3-3',
+        planModified: true,
+      );
+      state.lastMatchReport = MatchReport(
+        fixtureId: report.fixtureId,
+        homeClubId: report.homeClubId,
+        awayClubId: report.awayClubId,
+        homeClubName: report.homeClubName,
+        awayClubName: report.awayClubName,
+        homeScore: report.homeScore,
+        awayScore: report.awayScore,
+        events: report.events,
+        stats: report.stats,
+        ratings: report.ratings,
+        homeLineup: report.homeLineup,
+        awayLineup: report.awayLineup,
+        motmPlayerId: report.motmPlayerId,
+        motmPlayerName: report.motmPlayerName,
+        detailed: report.detailed,
+        review: review,
+        expectation: expectation,
+      );
+
+      final restored = SaveCodec.decode(SaveCodec.encode(state));
+      final saved = restored.lastMatchReport!;
+      expect(saved.fixtureId, fixture.id);
+      expect(saved.homeScore, report.homeScore);
+      expect(saved.awayScore, report.awayScore);
+      expect(saved.events.length, report.events.length);
+      expect(saved.stats.homeShots, report.stats.homeShots);
+      expect(saved.stats.homePasses, report.stats.homePasses);
+      expect(saved.ratings, report.ratings);
+      expect(saved.motmPlayerId, report.motmPlayerId);
+      expect(saved.detailed, isTrue);
+      expect(saved.review!.episodes.single.verdict, AssistantVerdict.worked);
+      expect(saved.review!.timeline, hasLength(2));
+      expect(saved.review!.findings, ['Вывод по матчу']);
+      expect(saved.review!.lessons, ['Урок на следующий матч']);
+      expect(saved.expectation!.userFormation, '4-4-2');
+      expect(saved.expectation!.planModified, isTrue);
+
+      // Старые сейвы без поля читаются без отчёта.
+      final raw = (jsonDecode(SaveCodec.encode(state)) as Map).cast<String, dynamic>();
+      raw.remove('lastMatchReport');
+      expect(SaveCodec.decodeMap(raw).lastMatchReport, isNull);
+    });
   });
 }

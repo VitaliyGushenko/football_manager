@@ -179,7 +179,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.surface,
         title: const Text('Выйти в хаб?', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
-        content: const Text(
+        content: Text(
           'Матч останется несыгранным, вернётесь к подготовке.',
           style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.3),
         ),
@@ -281,7 +281,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.warning_amber_rounded, color: AppColors.danger, size: 28),
+                        Icon(Icons.warning_amber_rounded, color: AppColors.danger, size: 28),
                         const SizedBox(height: 6),
                         const Text('Не удалось построить анализ матча', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),
                         const SizedBox(height: 4),
@@ -290,7 +290,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                           maxLines: 4,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                         ),
                         const SizedBox(height: 10),
                         Wrap(
@@ -352,7 +352,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                   '${analysis.userResolved.formation} vs ${analysis.opponentResolved.formation} · ${analysis.lineupNote}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.15),
+                  style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.15),
                 ),
               ],
             ),
@@ -366,7 +366,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.right,
-                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.accent, height: 1.15),
+                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.accent, height: 1.15),
               ),
             ),
           ],
@@ -409,7 +409,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
 
   Widget _cardTitle(String text) => Text(
         text,
-        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: AppColors.textMuted),
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: AppColors.textMuted),
       );
 
   // ---------------------------------------------------------------------------
@@ -458,7 +458,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                   alignEnd: false,
                 ),
               ),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(horizontal: 5),
                 child: Text('xG', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.textDim)),
               ),
@@ -494,12 +494,12 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
             children: [
               Expanded(
                   child: Text('Победа ${formatMetricPercent(win)}',
-                      style: const TextStyle(fontSize: 10.5, color: AppColors.accent, fontWeight: FontWeight.w700))),
-              Text('Ничья ${formatMetricPercent(draw)}', style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted)),
+                      style: TextStyle(fontSize: 10.5, color: AppColors.accent, fontWeight: FontWeight.w700))),
+              Text('Ничья ${formatMetricPercent(draw)}', style: TextStyle(fontSize: 10.5, color: AppColors.textMuted)),
               Expanded(
                 child: Text('Поражение ${formatMetricPercent(loss)}',
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 10.5, color: AppColors.warning, fontWeight: FontWeight.w700)),
+                    style: TextStyle(fontSize: 10.5, color: AppColors.warning, fontWeight: FontWeight.w700)),
               ),
             ],
           ),
@@ -509,7 +509,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
           _metricRow('Входы в финальную треть', formatMetricNumber(userExp.finalThirdEntries, digits: 1),
               formatMetricNumber(oppExp.finalThirdEntries, digits: 1)),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             xgTermExplanation,
             style: TextStyle(fontSize: 10, color: AppColors.textDim, height: 1.22),
           ),
@@ -527,7 +527,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, fontWeight: FontWeight.w700),
+          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, fontWeight: FontWeight.w700),
         ),
         Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: color, height: 1.0)),
       ],
@@ -546,7 +546,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+              style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
             ),
           ),
           SizedBox(
@@ -580,7 +580,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
             'акцент: ${attackFocusLabelsRu[plan.attackFocus]?.toLowerCase() ?? plan.attackFocus}',
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.2),
+            style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.2),
           ),
           const SizedBox(height: 5),
           SizedBox(
@@ -623,7 +623,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
             const SizedBox(height: 3),
             Text(
               'В карьере остаётся ${widget.career.formation}${_saveToCareer ? '' : ' — этот план только на матч'}.',
-              style: const TextStyle(fontSize: 10, color: AppColors.textDim, height: 1.18),
+              style: TextStyle(fontSize: 10, color: AppColors.textDim, height: 1.18),
             ),
           ],
         ],
@@ -683,7 +683,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
           for (final lesson in widget.career.matchLessons.take(2))
             Padding(
               padding: const EdgeInsets.only(bottom: 2),
-              child: Text('• $lesson', style: const TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.22)),
+              child: Text('• $lesson', style: TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.22)),
             ),
         ],
       ),
@@ -813,13 +813,13 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: AppColors.border),
               ),
-              child: Text(line, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, height: 1.2, color: AppColors.text)),
+              child: Text(line, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, height: 1.2, color: AppColors.text)),
             ),
           const SizedBox(height: 3),
           _cardTitle('ЧТО ПРЕДЛАГАЕМ ИЗМЕНИТЬ'),
           const SizedBox(height: 3),
           if (recs.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(10),
               child: Text(
                 'Модель не видит изменений, которые дали бы устойчивый выигрыш относительно текущего плана. Это нормально: план уже близок к оптимальному под этого соперника.',
@@ -871,7 +871,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
             rec.changes.join(' · '),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 10.5, color: AppColors.text, fontWeight: FontWeight.w600, height: 1.18),
+            style: TextStyle(fontSize: 10.5, color: AppColors.text, fontWeight: FontWeight.w600, height: 1.18),
           ),
           const SizedBox(height: 3),
           Text(
@@ -879,14 +879,14 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
             'их xG: ${formatMetricNumber(baseOppXg)} → ${formatMetricNumber(rec.opponentXg)}',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.accent, height: 1.18),
+            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.accent, height: 1.18),
           ),
           Text(
             'Шанс победы: ${formatMetricPercent(baseWin)} → ${formatMetricPercent((baseWin + rec.deltaWinProbability).clamp(0.0, 1.0))} · '
             'владение: ${formatMetricPercent(basePossession)} → ${formatMetricPercent(rec.userPossession)}',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.teal, height: 1.18),
+            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.teal, height: 1.18),
           ),
           const SizedBox(height: 2),
           Row(
@@ -898,7 +898,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                     rec.rationale,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.18),
+                    style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.18),
                   ),
                 ),
               ),
@@ -1005,14 +1005,14 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                   finding.evidence,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.textMuted, height: 1.18),
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.textMuted, height: 1.18),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   finding.detail,
                   maxLines: 4,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.22),
+                  style: TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.22),
                 ),
               ],
             ),
@@ -1045,7 +1045,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                   style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
                 ),
               ),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(horizontal: 4),
                 child: Text('vs', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textDim)),
               ),
@@ -1090,7 +1090,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
         for (var c = 0; c < 3; c++)
           _corridorRow(c, labels[c], shares[c], userProfile.attackByChannel[c], oppProfile.defenseByChannel[c]),
         const SizedBox(height: 2),
-        const Text(
+        Text(
           'Число справа — перевес нашей атаки над их обороной в коридоре (в пунктах рейтинга). $corridorTermExplanation',
           style: TextStyle(fontSize: 10, color: AppColors.textDim, height: 1.2),
         ),
@@ -1121,12 +1121,12 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
           const SizedBox(width: 4),
           SizedBox(
             width: 30,
-            child: Text(formatMetricPercent(share), style: const TextStyle(fontSize: 10, color: AppColors.textMuted)),
+            child: Text(formatMetricPercent(share), style: TextStyle(fontSize: 10, color: AppColors.textMuted)),
           ),
           const Spacer(),
           Text(
             '${formatMetricNumber(ourAttack, digits: 0)} / ${formatMetricNumber(theirDefense, digits: 0)}',
-            style: const TextStyle(fontSize: 10, color: AppColors.textDim),
+            style: TextStyle(fontSize: 10, color: AppColors.textDim),
           ),
           const SizedBox(width: 5),
           Container(
@@ -1190,7 +1190,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
         children: [
         Text(
           analysis.lineupNote,
-          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.warning),
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.warning),
         ),
         const SizedBox(height: 4),
         _cardTitle('КЛЮЧЕВЫЕ ИГРОКИ'),
@@ -1201,20 +1201,20 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
             child: Text(
               '${slot.player.shortName} (${positionFullLabel(slot.slot).toLowerCase()}, ${slot.player.overall}) — '
               '${_playerStrength(slot.player)}',
-              style: const TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.2),
+              style: TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.2),
             ),
           ),
         const SizedBox(height: 4),
         _cardTitle('СЛАБЫЕ МЕСТА'),
         const SizedBox(height: 2),
         if (weaknesses.isEmpty)
-          const Text('Явных кадровых слабостей не видно — играйте от своей модели.',
+          Text('Явных кадровых слабостей не видно — играйте от своей модели.',
               style: TextStyle(fontSize: 10.5, color: AppColors.textMuted))
         else
           for (final line in weaknesses.take(5))
             Padding(
               padding: const EdgeInsets.only(bottom: 2),
-              child: Text('• $line', style: const TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.2)),
+              child: Text('• $line', style: TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.2)),
             ),
         const SizedBox(height: 4),
         _cardTitle('ВЕРОЯТНЫЙ СОСТАВ'),
@@ -1234,7 +1234,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                     border: Border.all(color: AppColors.border),
                   ),
                   child: Text(positionLabel(slot.slot),
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted)),
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted)),
                 ),
                 const SizedBox(width: 5),
                 Expanded(
@@ -1245,7 +1245,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                     style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                   ),
                 ),
-                Text('${slot.player.overall}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.textMuted)),
+                Text('${slot.player.overall}', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.textMuted)),
               ],
             ),
           ),
@@ -1298,9 +1298,9 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
       child: Row(
         children: [
           if (_planDirty) ...[
-            const Icon(Icons.edit_rounded, size: 15, color: AppColors.accent),
+            Icon(Icons.edit_rounded, size: 15, color: AppColors.accent),
             const SizedBox(width: 4),
-            const Flexible(
+            Flexible(
               child: Text(
                 'План на матч изменён',
                 maxLines: 1,
@@ -1324,7 +1324,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
               ),
             ),
           ] else
-            const Expanded(
+            Expanded(
               child: Text(
                 'План на матч не изменён',
                 maxLines: 1,

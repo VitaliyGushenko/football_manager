@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../analysis/assistant_engine.dart';
 import '../analysis/pre_match_analysis.dart';
+import '../engine/cohesion_engine.dart';
 import '../models/career_state.dart';
 import '../models/club.dart';
 import '../models/fixture.dart';
@@ -1532,6 +1533,8 @@ class ContinuousMatchSession implements MatchSessionPort {
       if (team.plan.tempo >= 2 && forward > 0) score += 0.4;
       if (longPass && open < 4.0) score -= 2.0;
       if (forward < -3.0) score -= 0.6;
+      // Сыгранные партнёры чуть чаще ищут друг друга.
+      score += CohesionEngine.pairLevel(state, from.id, r.id) * 0.35;
       if (score > bestScore) {
         bestScore = score;
         best = r;
@@ -1555,7 +1558,8 @@ class ContinuousMatchSession implements MatchSessionPort {
         0.50 * from.attr('passing') +
         0.30 * from.attr('vision') +
         0.20 * from.attr('composure');
-    final passerFactor = (2.6 - 2.6 * passSkill).clamp(0.35, 1.55);
+    final pairCohesion = CohesionEngine.pairLevel(state, from.id, receiver.id);
+    final passerFactor = ((2.6 - 2.6 * passSkill) * (1.0 - 0.10 * pairCohesion)).clamp(0.35, 1.55);
     final opponents = _opponentOf(team).activePlayers;
     var pressureDist = 99.0;
     for (final o in opponents) {
@@ -1618,7 +1622,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       final pressureMod = pressureDist < 3.0
           ? 1.0 + (3.0 - pressureDist) / 3.0
           : 1.0;
-      final misplacedChance = ((0.695 - passSkill) * 1.36) * pressureMod;
+      final misplacedChance = ((0.695 - passSkill) * 1.36 * (1.0 - 0.22 * pairCohesion)) * pressureMod;
       misplaced = _rng.nextDouble() < misplacedChance.clamp(0.0, 0.42);
     }
     if (interceptor != null) {

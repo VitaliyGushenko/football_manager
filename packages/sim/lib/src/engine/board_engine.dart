@@ -46,8 +46,19 @@ class BoardEngine {
     return index < 0 ? 1 : index + 1;
   }
 
-  static void adjustConfidence(CareerState state, int delta) {
-    state.boardConfidence = (state.boardConfidence + delta).clamp(0, 100);
+  static void adjustConfidence(CareerState state, int delta, {String? reason, DateTime? date}) {
+    final before = state.boardConfidence;
+    final after = (before + delta).clamp(0, 100);
+    state.boardConfidence = after;
+    final actualDelta = after - before;
+    if (actualDelta != 0) {
+      state.recordBoardConfidenceEvent(
+        delta: actualDelta,
+        confidenceAfter: after,
+        reason: reason ?? 'Изменение оценки совета директоров',
+        date: date,
+      );
+    }
   }
 
   /// Реакция совета на результат матча пользователя.
@@ -59,7 +70,14 @@ class BoardEngine {
     var delta = goalsFor > goalsAgainst ? 2 : (goalsFor == goalsAgainst ? 0 : -2);
     if (goalsFor - goalsAgainst >= 3) delta += 1;
     if (goalsAgainst - goalsFor >= 3) delta -= 1;
-    if (delta != 0) adjustConfidence(state, delta);
+    if (delta != 0) {
+      final outcome = goalsFor > goalsAgainst ? 'победа' : (goalsFor == goalsAgainst ? 'ничья' : 'поражение');
+      adjustConfidence(
+        state,
+        delta,
+        reason: 'Результат матча: $outcome $goalsFor:$goalsAgainst',
+      );
+    }
   }
 
   /// Еженедельный обзор: позиция в таблице относительно цели и финансы клуба.
@@ -77,22 +95,39 @@ class BoardEngine {
     final target = state.objectiveTarget;
     final n = table.length;
     var delta = 0;
+    final reasons = <String>[];
     if (position <= target) {
       delta += 1;
-      if (position <= max(1, target - 2) && target > 1) delta += 1;
+      reasons.add('Позиция в таблице ($position-е место) соответствует цели');
+      if (position <= max(1, target - 2) && target > 1) {
+        delta += 1;
+        reasons.add('Идём с запасом выше цели');
+      }
     }
     if (position > target + max(2, (n - target) ~/ 3)) {
       delta -= 1;
+      reasons.add('Отставание от цели в таблице ($position-е место)');
     }
     final clubState = state.clubState(state.clubId);
     if (clubState != null) {
-      if (clubState.balanceEur < 0) delta -= 1;
+      if (clubState.balanceEur < 0) {
+        delta -= 1;
+        reasons.add('Отрицательный баланс клуба');
+      }
       final wages = TransferEngine.wageBill(state, state.clubId);
       if (clubState.wageBudgetEurPerWeek > 0 && wages > clubState.wageBudgetEurPerWeek) {
         delta -= 1;
+        reasons.add('Превышение зарплатного бюджета');
       }
     }
-    if (delta != 0) adjustConfidence(state, delta);
+    if (delta != 0) {
+      adjustConfidence(
+        state,
+        delta,
+        reason: reasons.isEmpty ? 'Еженедельный обзор совета' : 'Еженедельный обзор: ${reasons.join('; ')}',
+        date: date,
+      );
+    }
   }
 
   /// Оценка итогов сезона. Может завершить карьеру увольнением.
@@ -117,7 +152,18 @@ class BoardEngine {
     final relegated = finalPosition > n - rel;
     final missedBadly = finalPosition - target >= 8;
     final dismissed = confidence <= 20 || missedBadly || (state.objectiveType == 'avoidRelegation' && relegated);
+    final before = state.boardConfidence;
     state.boardConfidence = confidence;
+    final actualDelta = confidence - before;
+    if (actualDelta != 0) {
+      state.recordBoardConfidenceEvent(
+        delta: actualDelta,
+        confidenceAfter: confidence,
+        reason: objectiveMet
+            ? 'Итоги сезона: цель выполнена ($finalPosition-е место)'
+            : 'Итоги сезона: цель не выполнена ($finalPosition-е место)',
+      );
+    }
 
     final String verdict;
     if (objectiveMet) {

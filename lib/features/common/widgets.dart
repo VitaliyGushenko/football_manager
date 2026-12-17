@@ -70,7 +70,7 @@ class SectionTitle extends StatelessWidget {
             text.toUpperCase(),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w800,
               letterSpacing: 1.1,
@@ -107,7 +107,7 @@ class MetricPill extends StatelessWidget {
           '$label ',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+          style: TextStyle(fontSize: 11, color: AppColors.textMuted),
         );
         Widget valueText = Text(
           value,
@@ -638,7 +638,7 @@ class StatusBar extends StatelessWidget {
       children: [
         SizedBox(
           width: 74,
-          child: Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
+          child: Text(label, style: TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
         ),
         Expanded(
           child: ClipRRect(
@@ -691,6 +691,147 @@ class RatingBadge extends StatelessWidget {
           color: color,
           height: 1,
         ),
+      ),
+    );
+  }
+}
+
+/// Кликабельная плашка сущности (клуб, игрок, турнир) для новостей и списков.
+class EntityChip extends StatelessWidget {
+  const EntityChip({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.leading,
+    this.icon,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final Widget? leading;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surfaceHigh,
+      borderRadius: BorderRadius.circular(9),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(9),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (leading != null) ...[
+                leading!,
+                const SizedBox(width: 5),
+              ] else if (icon != null) ...[
+                Icon(icon, size: 13, color: AppColors.accent),
+                const SizedBox(width: 4),
+              ],
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 220),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.accent),
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(Icons.chevron_right_rounded, size: 14, color: AppColors.textDim),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Карточка объяснения: вердикт/заголовок, доказательства (факты с числами),
+/// вывод и доступные действия. Единый паттерн для помощников и подсказок.
+class ExplainCard extends StatelessWidget {
+  const ExplainCard({
+    super.key,
+    required this.title,
+    required this.evidence,
+    this.conclusion,
+    this.icon = Icons.lightbulb_outline_rounded,
+    this.color,
+    this.actions = const <Widget>[],
+  });
+
+  final String title;
+  final List<String> evidence;
+  final String? conclusion;
+  final IconData icon;
+  final Color? color;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = color ?? AppColors.accent;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tint.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 15, color: tint),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: tint, height: 1.2),
+                ),
+              ),
+            ],
+          ),
+          for (final line in evidence) ...[
+            const SizedBox(height: 3),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Container(
+                    width: 4,
+                    height: 4,
+                    decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(line, style: TextStyle(fontSize: 10.5, height: 1.28, color: AppColors.text)),
+                ),
+              ],
+            ),
+          ],
+          if (conclusion != null && conclusion!.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text(
+              conclusion!,
+              style: TextStyle(fontSize: 10, height: 1.25, color: AppColors.textMuted),
+            ),
+          ],
+          if (actions.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(spacing: 6, runSpacing: 6, children: actions),
+          ],
+        ],
       ),
     );
   }

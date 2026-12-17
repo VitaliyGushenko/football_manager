@@ -24,6 +24,7 @@ class BoardScreen extends StatelessWidget {
     final wageBudget = clubState?.wageBudgetEurPerWeek ?? 0;
     final overBudget = wageBudget > 0 && wages > wageBudget;
     final balance = clubState?.balanceEur ?? 0;
+    final forecast = BoardAdvisor.forecast(data, career);
 
     return Scaffold(
       body: SafeArea(
@@ -39,7 +40,7 @@ class BoardScreen extends StatelessWidget {
                     tooltip: 'Назад',
                     style: IconButton.styleFrom(
                       backgroundColor: AppColors.surfaceHigh,
-                      side: const BorderSide(color: AppColors.border),
+                      side: BorderSide(color: AppColors.border),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       minimumSize: const Size(38, 38),
                       maximumSize: const Size(38, 38),
@@ -68,7 +69,7 @@ class BoardScreen extends StatelessWidget {
                           '${club?.name ?? ''} · ${league?.name ?? ''} · ${career.season}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                         ),
                       ],
                     ),
@@ -103,12 +104,12 @@ class BoardScreen extends StatelessWidget {
                                   children: [
                                     Text(
                                       career.objectiveText.isEmpty ? 'Цель не назначена' : career.objectiveText,
-                                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.accent, height: 1.15),
+                                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.accent, height: 1.15),
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
                                       'Итоговое место — не ниже ${career.objectiveTarget}-го.',
-                                      style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                                      style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                                     ),
                                   ],
                                 ),
@@ -148,7 +149,7 @@ class BoardScreen extends StatelessWidget {
                                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _confidenceColor(confidence)),
                               ),
                               const SizedBox(height: 8),
-                              const Text(
+                              Text(
                                 'В конце сезона совет оценивает итоговое место относительно цели. '
                                 'Выполнение цели повышает доверие и приносит бонус к трансферному бюджету. '
                                 'Невыполнение цели снижает доверие; при низком доверии, провале сезона или вылете '
@@ -194,20 +195,98 @@ class BoardScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 8),
                               if (overBudget)
-                                const _BoardNote(
+                                _BoardNote(
                                   color: AppColors.danger,
                                   text: 'Зарплатная ведомость превышает бюджет — совет недоволен расточительностью.',
                                 ),
                               if (balance < 0)
-                                const _BoardNote(
+                                _BoardNote(
                                   color: AppColors.danger,
                                   text: 'Отрицательный баланс клуба снижает доверие совета директоров.',
                                 ),
                               if (!overBudget && balance >= 0)
-                                const _BoardNote(
+                                _BoardNote(
                                   color: AppColors.teal,
                                   text: 'Финансы под контролем: бюджет соблюдается, баланс положительный.',
                                 ),
+                              const SizedBox(height: 8),
+                              const SectionTitle('Прогноз бюджета', icon: Icons.trending_up_rounded),
+                              const SizedBox(height: 4),
+                              _FinanceLine(
+                                label: 'Ежемесячные доходы',
+                                value: formatEuro(forecast.monthlyRevenueEur),
+                                color: AppColors.teal,
+                              ),
+                              _FinanceLine(
+                                label: 'Ежемесячные зарплаты',
+                                value: formatEuro(forecast.monthlyWagesEur),
+                                color: AppColors.warning,
+                              ),
+                              _FinanceLine(
+                                label: 'Итог за месяц',
+                                value: '${forecast.monthlyNetEur >= 0 ? '+' : ''}${formatEuro(forecast.monthlyNetEur)}',
+                                color: forecast.monthlyNetEur >= 0 ? AppColors.teal : AppColors.danger,
+                              ),
+                              _FinanceLine(
+                                label: 'Баланс через 3 месяца',
+                                value: formatEuro(forecast.balanceAfter3MonthsEur),
+                                color: forecast.balanceAfter3MonthsEur < 0 ? AppColors.danger : AppColors.text,
+                              ),
+                              for (final warning in forecast.warnings)
+                                _BoardNote(
+                                  color: warning.contains('нет')
+                                      ? AppColors.teal
+                                      : (warning.contains('минус') || warning.contains('превышает')
+                                          ? AppColors.danger
+                                          : AppColors.warning),
+                                  text: warning,
+                                ),
+                              const SizedBox(height: 8),
+                              const SectionTitle('Последние изменения доверия', icon: Icons.history_rounded),
+                              const SizedBox(height: 4),
+                              if (career.boardConfidenceLog.isEmpty)
+                                const _Bullet(text: 'Пока изменений доверия не было.')
+                              else
+                                for (final event in career.boardConfidenceLog.reversed.take(8))
+                                  Container(
+                                    margin: const EdgeInsets.only(bottom: 4),
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surfaceHigh,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: AppColors.border),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        SizedBox(
+                                          width: 54,
+                                          child: Text(
+                                            event.date.length >= 10 ? event.date.substring(5) : event.date,
+                                            style: TextStyle(fontSize: 9, color: AppColors.textMuted),
+                                          ),
+                                        ),
+                                        SizedBox(
+                                          width: 34,
+                                          child: Text(
+                                            '${event.delta > 0 ? '+' : ''}${event.delta}',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w900,
+                                              color: event.delta > 0 ? AppColors.teal : AppColors.danger,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Expanded(
+                                          child: Text(
+                                            event.reason,
+                                            style: const TextStyle(fontSize: 10, height: 1.22),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                               const SizedBox(height: 8),
                               const SectionTitle('Как меняется доверие', icon: Icons.insights_outlined),
                               const SizedBox(height: 4),
@@ -270,7 +349,7 @@ class _FinanceLine extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+              style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
             ),
           ),
           const SizedBox(width: 6),
@@ -318,10 +397,10 @@ class _Bullet extends StatelessWidget {
             width: 5,
             height: 5,
             margin: const EdgeInsets.only(top: 4, right: 6),
-            decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.accent),
+            decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.accent),
           ),
           Expanded(
-            child: Text(text, style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3)),
+            child: Text(text, style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3)),
           ),
         ],
       ),

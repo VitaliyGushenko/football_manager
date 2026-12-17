@@ -11,9 +11,11 @@ import '../models/hash.dart';
 import '../models/league.dart';
 import '../models/news_models.dart';
 import 'competition_stories.dart';
+import 'leaders_news_engine.dart';
 import 'news_outlets.dart';
 import 'news_text_bank.dart';
 import 'press_news_engine.dart';
+import 'transfer_news_engine.dart';
 import 'world_snapshot.dart';
 
 /// Результат одного матча игрового дня — вход для генератора новостей.
@@ -140,6 +142,12 @@ class NewsEngine {
     // Материалы по пресс-конференциям тренера (в т. ч. ожидающие публикации
     // после прошлых дней). Повторно уже освещённые записи не обрабатываются.
     generated.addAll(PressNewsEngine.processPending(data, state, date: date));
+
+    // Живой трансферный рынок: слухи, сделки клубов ИИ и недельные дайджесты.
+    generated.addAll(TransferNewsEngine.processDay(data, state, date: date));
+
+    // Гонка бомбардиров и ассистентов лиги пользователя каждые 5 туров.
+    generated.addAll(LeadersNewsEngine.processDay(data, state, date: date));
 
     return generated;
   }
