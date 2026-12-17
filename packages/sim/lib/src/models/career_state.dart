@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../engine/european_cup_engine.dart';
+import '../press/press_models.dart';
 import '../tactics/player_instructions.dart';
 import '../tactics/tactical_plan.dart';
 import '../transfer/transfer_models.dart';
@@ -337,6 +338,9 @@ class CareerState {
     List<NewsArticle>? newsFeed,
     this.nextNewsId = 1,
     MediaMemory? mediaMemory,
+    List<PressConferenceRecord>? pressHistory,
+    PressMemory? pressMemory,
+    this.nextPressId = 1,
     this.formation = '4-3-3',
     this.mentality = 'balanced',
     this.pressing = 1,
@@ -381,6 +385,8 @@ class CareerState {
     this.lastMatchWatermark = 0,
   })  : newsFeed = newsFeed ?? <NewsArticle>[],
         mediaMemory = mediaMemory ?? MediaMemory(),
+        pressHistory = pressHistory ?? <PressConferenceRecord>[],
+        pressMemory = pressMemory ?? PressMemory(),
         matchLessons = matchLessons ?? <String>[],
         lineup = lineup ?? <String>[],
         playerDuties = Map<String, PlayerDuty>.of(playerDuties ?? const <String, PlayerDuty>{}),
@@ -401,7 +407,8 @@ class CareerState {
         playerDevelopment = playerDevelopment ?? <String, PlayerDevelopment>{},
         ledger = ledger ?? <FinanceEntry>[];
 
-  static const int schemaVersion = 12;
+  static const int schemaVersion = 13;
+  static const int maxPressHistory = 20;
 
   /// Индивидуальный сид карьеры: от него зависят исходы матчей, жеребьёвки,
   /// трансферы и развитие игроков. Разные карьеры дают разные результаты.
@@ -429,6 +436,13 @@ class CareerState {
 
   /// Сохраняемая память медиамира (антиповторы, кулдауны, давление).
   final MediaMemory mediaMemory;
+
+  /// Последние пресс-конференции тренера (новые в начале).
+  final List<PressConferenceRecord> pressHistory;
+
+  /// Память прессы: вопросы, темы, ответы и обещания тренера.
+  final PressMemory pressMemory;
+  int nextPressId;
 
   // Тактические настройки и выбранные составы (пустой lineup = автоподбор).
   String formation;
@@ -926,6 +940,16 @@ class CareerState {
       }
     });
     final feeds = _decodeNewsFeeds(json);
+    final pressHistory = [
+      for (final raw in (json['pressHistory'] as List?) ?? const [])
+        if (raw is Map) PressConferenceRecord.fromJson(raw.cast<String, dynamic>()),
+    ].take(CareerState.maxPressHistory).toList();
+    var nextPressId = (json['nextPressId'] as num?)?.toInt() ?? 1;
+    for (final record in pressHistory) {
+      final numeric = int.tryParse(record.id.split(':').last);
+      if (numeric != null && numeric >= nextPressId) nextPressId = numeric + 1;
+    }
+    nextPressId = max(nextPressId, pressHistory.length + 1);
     return CareerState(
       coachName: coach['name'] as String? ?? 'Тренер',
       coachNationality: coach['nationality'] as String? ?? 'Россия',
@@ -943,6 +967,11 @@ class CareerState {
       mediaMemory: json['mediaMemory'] is Map
           ? MediaMemory.fromJson((json['mediaMemory'] as Map).cast<String, dynamic>())
           : MediaMemory(),
+      pressHistory: pressHistory,
+      pressMemory: json['pressMemory'] is Map
+          ? PressMemory.fromJson((json['pressMemory'] as Map).cast<String, dynamic>())
+          : PressMemory(),
+      nextPressId: nextPressId,
       formation: formationSlots.containsKey(json['formation']) ? json['formation'] as String : '4-3-3',
       mentality: mentalityKeys.contains(json['mentality']) ? json['mentality'] as String : 'balanced',
       pressing: ((json['pressing'] as num?)?.toInt() ?? 1).clamp(0, 2),
@@ -1043,6 +1072,9 @@ class CareerState {
         'newsFeed': newsFeed.map((item) => item.toJson()).toList(growable: false),
         'nextNewsId': nextNewsId,
         'mediaMemory': mediaMemory.toJson(),
+        'pressHistory': pressHistory.map((item) => item.toJson()).toList(growable: false),
+        'pressMemory': pressMemory.toJson(),
+        'nextPressId': nextPressId,
         'formation': formation,
         'mentality': mentality,
         'pressing': pressing,

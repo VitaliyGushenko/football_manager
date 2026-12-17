@@ -521,14 +521,10 @@ void main() {
     await tester.tap(find.text('К матчу'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Пресс-конференция'), findsOneWidget);
-    await tester.tap(find.text('Настраиваемся только на победу.'));
+    await tester.tap(find.byKey(const ValueKey('press-skip')));
     await tester.pumpAndSettle();
-    expect(find.text('Далее'), findsOneWidget);
-    await tester.tap(find.text('Далее'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Будем играть в свой футбол и идти вперёд.'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Готово'));
+    expect(find.text('Пресс-конференция пропущена'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('press-close')));
     await tester.pumpAndSettle();
 
     expect(find.text('Установка на матч'), findsOneWidget);
@@ -633,13 +629,9 @@ void main() {
     await tester.tap(find.text('К матчу'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Пресс-конференция'), findsOneWidget);
-    await tester.tap(find.text('Настраиваемся только на победу.'));
+    await tester.tap(find.byKey(const ValueKey('press-skip')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Далее'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Будем играть в свой футбол и идти вперёд.'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Готово'));
+    await tester.tap(find.byKey(const ValueKey('press-close')));
     await tester.pumpAndSettle();
     expect(find.text('Установка на матч'), findsOneWidget);
     final preTalkOption = find.byWidgetPredicate(

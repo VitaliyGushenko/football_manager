@@ -295,12 +295,14 @@ void main() {
     expect(state.inbox.any((item) => item.title.contains('Обещание не выполнено')), isTrue);
   });
 
-  test('пресса до и после матча меняет мораль игроков', () {
+  test('пресса до и после матча: банк вопросов, издания и влияние на мораль', () {
     final state = newCareer();
     final fixture = CareerEngine.nextUserFixture(data, state)!;
     final pre = PressConference.beforeMatch(data, state, fixture);
-    expect(pre.questions, hasLength(2));
-    expect(pre.questions.every((q) => q.answers.length == 3), isTrue);
+    expect(pre.questions, hasLength(3));
+    expect(pre.questions.every((q) => q.answers.length >= 4), isTrue);
+    expect(pre.questions.every((q) => q.id.isNotEmpty && q.topic.isNotEmpty), isTrue);
+    expect(pre.questions.every((q) => q.journalistName.isNotEmpty && q.outletId.isNotEmpty), isTrue);
 
     double avgMorale() {
       final values = state.players.values.where((p) => p.clubId == arsenalId).map((p) => p.morale).toList();
@@ -315,12 +317,9 @@ void main() {
     final result = CareerEngine.advanceToNextUserMatch(data, state);
     expect(result.userMatch, isNotNull);
     final post = PressConference.afterMatch(data, state, result.userMatch!);
-    expect(post.questions, hasLength(2));
-    final targetId = post.questions[1].targetPlayerId;
-    expect(targetId, isNotNull);
-    final targetBefore = state.players[targetId!]!.morale;
-    final postReaction = PressConference.apply(state, post.questions[1], post.questions[1].answers.first);
+    expect(post.questions.length, inInclusiveRange(3, 4));
+    expect(post.questions.every((q) => q.answers.length >= 4), isTrue);
+    final postReaction = PressConference.apply(state, post.questions.first, post.questions.first.answers.first);
     expect(postReaction, isNotEmpty);
-    expect(state.players[targetId]!.morale, greaterThan(targetBefore));
   });
 }

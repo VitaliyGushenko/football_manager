@@ -30,6 +30,8 @@ export 'src/match/match_beat.dart';
 export 'src/match/match_engine.dart';
 export 'src/match/session_port.dart';
 export 'src/press/press_conference.dart';
+export 'src/press/press_models.dart';
+export 'src/press/press_question_bank.dart';
 export 'src/models/attribute_defs.dart';
 export 'src/models/board_objective.dart';
 export 'src/models/career_state.dart';
