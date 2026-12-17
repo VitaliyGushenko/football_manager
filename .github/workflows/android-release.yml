@@ -124,7 +124,16 @@ jobs:
           dart test
 
       - name: Analyze app
-        run: flutter analyze lib test
+        shell: bash
+        run: |
+          set +e
+          flutter analyze lib test > analyze.log 2>&1
+          code=$?
+          cat analyze.log
+          grep -E ' (error|warning|info) ' analyze.log | while IFS= read -r line; do
+            echo "::error title=flutter-analyze::$line"
+          done
+          exit $code
 
       - name: Test app
         run: flutter test --no-pub
