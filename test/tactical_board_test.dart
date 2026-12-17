@@ -123,7 +123,7 @@ void main() {
 
     await tester.tap(find.text('Мой план').first);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Сравнение тактик: «Мой план»'), findsOneWidget);
+    expect(find.textContaining('СРАВНЕНИЕ ТАКТИК: «МОЙ ПЛАН»'), findsOneWidget);
 
     final deleteButton = find.byKey(const ValueKey('delete-saved-plan-plan:1'));
     await tester.ensureVisible(deleteButton);
