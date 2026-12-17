@@ -7,6 +7,7 @@ import '../common/widgets.dart';
 import 'club_screen.dart';
 import 'player_screen.dart';
 import 'world_helpers.dart';
+import 'world_widgets.dart';
 
 /// Матч-центр: счёт, авторы голов, карточки и составы (для подробных матчей
 /// пользователя). Клубы и игроки кликабельны.

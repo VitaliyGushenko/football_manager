@@ -1,5 +1,5 @@
 import 'package:footballmanager_sim/coach_career_sim.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide TableRow;
 
 import '../../app/theme.dart';
 import '../common/widgets.dart';
