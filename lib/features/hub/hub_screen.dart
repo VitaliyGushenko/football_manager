@@ -960,7 +960,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 1500;
-        final gap = compact ? 3.0 : 6.0;
+        final gap = compact ? 2.0 : 6.0;
         return Row(
           children: [
             IconButton(
@@ -1743,7 +1743,7 @@ class _HeaderAction extends StatelessWidget {
         onTap: onTap,
         child: Container(
           height: 36,
-          width: compact ? 32 : null,
+          width: compact ? 26 : null,
           padding: compact ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
@@ -1753,7 +1753,7 @@ class _HeaderAction extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 17, color: AppColors.accent),
+              Icon(icon, size: compact ? 15 : 17, color: AppColors.accent),
               if (!compact) ...[
                 const SizedBox(width: 6),
                 Text(label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
