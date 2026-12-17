@@ -713,15 +713,15 @@ class TransferEngine {
       dateIso: isoDate(state.date),
     );
     if (isFreeAgent) {
-      state.addNews(
+      state.addArticle(
         category: 'transfer',
-        title: 'Свободный агент: ${player.shortName} — ваш игрок',
+        headline: 'Свободный агент: ${player.shortName} — ваш игрок',
         body: 'Подписан контракт на $years лет. Зарплата — ${formatEuroShort(wageEur)}/нед.',
       );
     } else {
-      state.addNews(
+      state.addArticle(
         category: 'transfer',
-        title: 'Трансфер: ${player.shortName} переходит в ${_clubName(data, buyingClubId)}',
+        headline: 'Трансфер: ${player.shortName} переходит в ${_clubName(data, buyingClubId)}',
         body: 'Сумма сделки — ${formatEuroShort(effectiveFee)}, зарплата — ${formatEuroShort(wageEur)}/нед, '
             'контракт на $years лет.',
       );
@@ -833,9 +833,9 @@ class TransferEngine {
       dateIso: isoDate(state.date),
     );
     final endYear = state.date.month >= 7 ? state.date.year + 1 : state.date.year;
-    state.addNews(
+    state.addArticle(
       category: 'transfer',
-      title: 'Аренда: ${player.shortName} → ${_clubName(data, buyingClubId)}',
+      headline: 'Аренда: ${player.shortName} → ${_clubName(data, buyingClubId)}',
       body: 'Аренда до 30 июня $endYear года. Ваш клуб платит $share% зарплаты (${formatEuroShort(shareWage)}/нед).',
     );
     return TransferNegotiationResult(
@@ -966,15 +966,15 @@ class TransferEngine {
     );
     final buyerName = _clubName(data, offer.fromClubId);
     if (offer.isLoan) {
-      state.addNews(
+      state.addArticle(
         category: 'transfer',
-        title: 'Игрок отдан в аренду: ${player.shortName} → $buyerName',
+        headline: 'Игрок отдан в аренду: ${player.shortName} → $buyerName',
         body: 'Аренда до конца сезона. Доля зарплаты покупателя: ${offer.loanWageSharePct}%.',
       );
     } else {
-      state.addNews(
+      state.addArticle(
         category: 'transfer',
-        title: 'Игрок продан: ${player.shortName} → $buyerName',
+        headline: 'Игрок продан: ${player.shortName} → $buyerName',
         body: 'Сумма сделки — ${formatEuroShort(offer.feeEur)}. Средства зачислены в трансферный бюджет.',
       );
     }
@@ -1055,9 +1055,9 @@ class TransferEngine {
         movedToday.add(candidate.playerId);
         final player = data.playerById(candidate.playerId);
         if (candidate.feeEur >= 50000000 || (player?.overall ?? 0) >= 86) {
-          state.addNews(
+          state.addArticle(
             category: 'transfer',
-            title: 'Трансфер: ${player?.shortName ?? 'игрок'} → ${club.name}',
+            headline: 'Трансфер: ${player?.shortName ?? 'игрок'} → ${club.name}',
             body: '${candidate.fromClubId == null ? 'Свободный агент' : _clubName(data, candidate.fromClubId)}: '
                 'сумма — ${formatEuroShort(candidate.feeEur)}, зарплата — ${formatEuroShort(candidate.wageEur)}/нед.',
           );
@@ -1171,9 +1171,9 @@ class TransferEngine {
         expiresDate: isoDate(state.date.add(const Duration(days: 7))),
       );
       state.incomingOffers.add(offer);
-      state.addNews(
+      state.addArticle(
         category: 'transfer',
-        title: 'Предложение по игроку: ${player.shortName}',
+        headline: 'Предложение по игроку: ${player.shortName}',
         body: '${_clubName(data, best.toClubId)} ${isLoan ? 'хочет взять игрока в аренду' : 'предлагает ${formatEuroShort(best.feeEur)}'}. '
             'Предложение действует 7 дней. Ответить можно на экране «Трансферы».',
       );

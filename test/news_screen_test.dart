@@ -1,0 +1,167 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:footballmanager/app/theme.dart';
+import 'package:footballmanager/features/hub/hub_screen.dart';
+import 'package:footballmanager/services/save/save_repository.dart';
+import 'package:footballmanager_sim/coach_career_sim.dart';
+import 'package:material_ui/material_ui.dart';
+
+Map<String, dynamic> _readJson(String path) {
+  final file = File('${Directory.current.path}/$path');
+  return (jsonDecode(file.readAsStringSync()) as Map).cast<String, dynamic>();
+}
+
+GameData _loadDatasetFromFiles() {
+  final manifest = _readJson('assets/data/manifest.json');
+  final files = (manifest['files'] as Map).cast<String, dynamic>();
+  final playersFiles = <String, Map<String, dynamic>>{};
+  final fixturesFiles = <String, Map<String, dynamic>>{};
+  (files['players'] as Map).forEach((key, value) {
+    playersFiles[key.toString()] = _readJson(value.toString());
+  });
+  (files['fixtures'] as Map).forEach((key, value) {
+    fixturesFiles[key.toString()] = _readJson(value.toString());
+  });
+  return GameData.fromJson(
+    manifest: manifest,
+    leaguesJson: _readJson('assets/data/leagues.json'),
+    clubsJson: _readJson('assets/data/clubs.json'),
+    playersJsonByFile: playersFiles,
+    fixturesJsonByFile: fixturesFiles,
+    freeAgentsJson: files['freeAgents'] == null ? null : _readJson(files['freeAgents'] as String),
+  );
+}
+
+class _Harness {
+  _Harness(this.base, this.data, this.state, this.repository, this.tempDir);
+
+  final GameData base;
+  final GameData data;
+  final CareerState state;
+  final SaveRepository repository;
+  final Directory tempDir;
+
+  void dispose() {
+    if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+  }
+}
+
+_Harness _harnessWithUserMatch() {
+  final base = _loadDatasetFromFiles();
+  final data = base.cloneForCareer();
+  final state = CareerState.create(
+    data: data,
+    clubId: 'club:eng_arsenal',
+    coachName: 'Тестовый тренер',
+    coachNationality: 'Россия',
+    coachAge: 40,
+    careerSeed: 7,
+  );
+  for (final message in state.inbox) {
+    message.isRead = true;
+  }
+  CareerEngine.advanceToNextUserMatch(data, state);
+  final tempDir = Directory.systemTemp.createTempSync('coach_career_news_');
+  final repository = SaveRepository(directoryOverride: tempDir, data: base);
+  return _Harness(base, data, state, repository, tempDir);
+}
+
+Future<void> _pumpHub(WidgetTester tester, _Harness h) async {
+  tester.view.physicalSize = const Size(1280, 720);
+  tester.view.devicePixelRatio = 2.0;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(h.dispose);
+  await tester.pumpWidget(MaterialApp(
+    theme: buildAppTheme(),
+    home: HubScreen(
+      data: h.data,
+      baseData: h.base,
+      initialCareer: h.state,
+      repository: h.repository,
+    ),
+  ));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('главная новость в хабе открывает статью, другие взгляды и ленту с фильтрами', (tester) async {
+    final h = _harnessWithUserMatch();
+    final main = NewsEngine.frontPageArticle(h.state.newsFeed)!;
+    final story = h.state.newsFeed.where((a) => a.storyId == main.storyId).toList();
+    expect(story.length, greaterThanOrEqualTo(3));
+    final other = story.firstWhere((a) => a.id != main.id);
+    final mainOutlet = NewsOutlets.resolve(main.outletId).name;
+    await _pumpHub(tester, h);
+
+    expect(find.text('ГЛАВНАЯ НОВОСТЬ'), findsOneWidget);
+    expect(find.text('Все новости'), findsOneWidget);
+    expect(find.text(main.headline), findsOneWidget);
+    expect(main.isRead, isFalse);
+
+    // Карточка в главном меню карьеры открывает раздел сразу на этой статье.
+    await _tapVisible(tester, find.text(main.headline));
+    expect(find.text('НОВОСТИ'), findsOneWidget);
+    expect(find.text(main.headline), findsOneWidget);
+    expect(find.text(mainOutlet), findsOneWidget);
+    expect(find.textContaining('ДРУГИЕ ВЗГЛЯДЫ НА СОБЫТИЕ'), findsOneWidget);
+    expect(main.isRead, isTrue);
+    expect(tester.takeException(), isNull);
+
+    // Переход к другому взгляду на то же событие.
+    await _tapVisible(tester, find.text(other.headline));
+    expect(other.isRead, isTrue);
+    expect(find.text(NewsOutlets.resolve(other.outletId).name), findsOneWidget);
+    expect(find.text(other.headline), findsOneWidget);
+
+    // Возврат к списку новостей и фильтры рубрик.
+    await tester.tap(find.byTooltip('К списку новостей'));
+    await tester.pumpAndSettle();
+    expect(find.text('ГЛАВНОЕ'), findsOneWidget);
+    expect(find.text('Матчи'), findsOneWidget);
+    expect(find.text('Турниры'), findsOneWidget);
+    expect(find.text('Обзоры'), findsOneWidget);
+    expect(find.text('Трансферы'), findsOneWidget);
+    await tester.tap(find.text('Матчи'));
+    await tester.pumpAndSettle();
+    expect(find.text(main.headline), findsWidgets);
+    final forecast = h.state.newsFeed.where((a) => a.category == 'forecast' || a.category == 'title_race').toList();
+    if (forecast.isNotEmpty) {
+      await tester.tap(find.text('Турниры'));
+      await tester.pumpAndSettle();
+      expect(find.text(forecast.first.headline), findsWidgets);
+    }
+    final roundup = h.state.newsFeed.where((a) => a.category == 'roundup').toList();
+    if (roundup.isNotEmpty) {
+      await tester.tap(find.text('Обзоры'));
+      await tester.pumpAndSettle();
+      expect(find.text(roundup.first.headline), findsWidgets);
+    }
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byTooltip('Назад'));
+    await tester.pumpAndSettle();
+    expect(find.text('ГЛАВНАЯ НОВОСТЬ'), findsOneWidget);
+    expect(h.state.newsFeed.firstWhere((a) => a.id == main.id).isRead, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('кнопка «Все новости» открывает ленту с передовицей и датами', (tester) async {
+    final h = _harnessWithUserMatch();
+    await _pumpHub(tester, h);
+    await _tapVisible(tester, find.text('Все новости'));
+    expect(find.text('ГЛАВНОЕ'), findsOneWidget);
+    expect(find.text('Все'), findsOneWidget);
+    expect(find.textContaining('Ещё '), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+}

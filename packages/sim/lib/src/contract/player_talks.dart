@@ -274,9 +274,9 @@ class PlayerTalks {
       ps.promisedRole = rolePromise == 'none' ? null : rolePromise;
       ps.unfulfilledPromiseMatches = 0;
     }
-    state.addNews(
+    state.addArticle(
       category: 'contract',
-      title: 'Контракт продлён: ${player.shortName}',
+      headline: 'Контракт продлён: ${player.shortName}',
       body: 'Новые условия: ${formatEuroShort(weeklyWageEur)}/нед, срок — до ${ps.contractUntil.substring(0, 4)} года.',
     );
     return TalkOutcome(
@@ -328,10 +328,13 @@ class PlayerTalks {
     ps.lastTalkDate = isoDate(state.date);
     state.lineup = state.lineup.where((id) => id != playerId).toList();
     state.bench = state.bench.where((id) => id != playerId).toList();
-    state.addNews(
+    state.addInboxMessage(
       category: 'contract',
       title: 'Контракт расторгнут: ${player.shortName}',
       body: 'Клуб выплатил компенсацию ${formatEuroShort(compensation)}.',
+      requiresAction: true,
+      actionType: 'squad',
+      targetId: playerId,
     );
     state.addLedgerEntry(
       category: 'contract',

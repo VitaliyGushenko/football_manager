@@ -685,9 +685,9 @@ class EuropeanCupEngine {
       final body = '$homeName $result.homeScore:${result.awayScore} $awayName.$penaltyNote '
           'Победитель — $winnerName.'
           '${userWon ? ' Клуб получает призовые €${(comp.finalPrizeEur / 1000000).toStringAsFixed(2)} млн.' : ''}';
-      state.addNews(
+      state.addArticle(
         category: 'cup',
-        title: '${comp.name}: победитель — $winnerName',
+        headline: '${comp.name}: победитель — $winnerName',
         body: body,
         date: date,
       );
@@ -725,9 +725,9 @@ class EuropeanCupEngine {
       final yName = data.clubById(teamY)?.shortName ?? teamY;
       aggregateNote = ' По сумме двух матчей: $xName $aggX:$aggY $yName.';
     }
-    state.addNews(
+    state.addArticle(
       category: 'cup',
-      title: userWon
+      headline: userWon
           ? '${comp.shortName}: $userName проходит дальше'
           : '${comp.shortName}: $userName выбывает',
       body: '$homeName $result.homeScore:${result.awayScore} $awayName.$penaltyNote$aggregateNote',
@@ -921,9 +921,9 @@ class EuropeanCupEngine {
       title = '${comp.shortName}: $user завершил еврокубковый сезон';
       body = 'Общий этап завершён: $place-е место. Клуб не вышел в плей-офф.';
     }
-    state.addNews(
+    state.addArticle(
       category: 'cup',
-      title: title,
+      headline: title,
       body: body,
       date: state.date,
     );

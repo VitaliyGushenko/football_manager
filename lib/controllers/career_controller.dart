@@ -1,7 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 
 import '../services/save/save_repository.dart';
+
+/// Причина остановки автоматического прогона дней.
+enum AutoAdvanceStopReason {
+  /// Пользователь нажал «Остановить».
+  manual,
+
+  /// Следующий день — день матча пользователя (или матч уже сегодня).
+  matchDay,
+
+  /// Есть непрочитанные входящие, требующие внимания.
+  inbox,
+
+  /// Все матчи сезона сыграны.
+  seasonFinished,
+
+  /// Карьера завершена.
+  careerOver,
+
+  /// Ошибка симуляции дня.
+  error,
+}
 
 /// Управляет состоянием карьеры, симуляцией дней и автосохранением.
 class CareerController extends ChangeNotifier {
@@ -9,13 +32,22 @@ class CareerController extends ChangeNotifier {
     required this.data,
     required CareerState initialState,
     required this.repository,
+    this.autoAdvanceDelay = defaultAutoAdvanceDelay,
   }) : _state = initialState;
+
+  /// Задержка между днями автоматического прогона.
+  static const Duration defaultAutoAdvanceDelay = Duration(milliseconds: 1200);
 
   final GameData data;
   final SaveRepository repository;
+  final Duration autoAdvanceDelay;
 
   CareerState _state;
   bool _busy = false;
+  bool _disposed = false;
+  bool _autoRunning = false;
+  AutoAdvanceStopReason? _autoStopReason;
+  Timer? _autoTimer;
   String? _error;
   MatchReport? _lastMatchReport;
   DateTime? _lastSavedAt;
@@ -26,6 +58,12 @@ class CareerController extends ChangeNotifier {
   MatchReport? get lastMatchReport => _lastMatchReport;
   DateTime? get lastSavedAt => _lastSavedAt;
 
+  /// Идёт ли сейчас автоматический прогон дней.
+  bool get autoRunning => _autoRunning;
+
+  /// Причина последней остановки автопрогона (если он останавливался).
+  AutoAdvanceStopReason? get autoStopReason => _autoStopReason;
+
   Club? get club => data.clubById(_state.clubId);
   League? get league {
     final current = club;
@@ -35,12 +73,120 @@ class CareerController extends ChangeNotifier {
   Fixture? get nextFixture => CareerEngine.nextUserFixture(data, _state);
   bool get seasonFinished => CareerEngine.isSeasonFinished(data, _state);
 
+  /// Матч пользователя уже сегодня (или дата матча в прошлом) — день нельзя
+  /// двигать автопрогоном, матч нужно играть через матчевый поток.
+  bool get matchPendingToday {
+    final fixture = nextFixture;
+    if (fixture == null) return false;
+    return fixture.date.compareTo(isoDate(_state.date)) <= 0;
+  }
+
+  /// Матч пользователя — в следующий календарный день.
+  bool get matchPendingTomorrow {
+    final fixture = nextFixture;
+    if (fixture == null) return false;
+    final current = _state.date;
+    final tomorrow = DateTime(current.year, current.month, current.day).add(const Duration(days: 1));
+    return fixture.date == isoDate(tomorrow);
+  }
+
+  /// Следующий день автопрогона — день матча пользователя (останавливаемся
+  /// перед матчем, не симулируя его молча).
+  bool get matchBlocksAutoAdvance => matchPendingToday || matchPendingTomorrow;
+
+  /// Причина, по которой автопрогон нельзя продолжать прямо сейчас, или null.
+  AutoAdvanceStopReason? get autoBlockReason {
+    if (_state.careerOver) return AutoAdvanceStopReason.careerOver;
+    if (seasonFinished) return AutoAdvanceStopReason.seasonFinished;
+    if (_state.unreadInboxCount > 0) return AutoAdvanceStopReason.inbox;
+    if (matchBlocksAutoAdvance) return AutoAdvanceStopReason.matchDay;
+    return null;
+  }
+
   List<TableRow> get table {
     final currentLeague = league;
     if (currentLeague == null) return const [];
     return LeagueTable.compute(data, _state, currentLeague.id);
   }
 
+  /// Запускает автоматический переход по дням с задержкой между днями.
+  /// Останавливается сам перед матчем, при непрочитанных входящих, в конце
+  /// сезона/карьеры или по кнопке «Остановить».
+  void startAutoAdvance() {
+    if (_disposed || _autoRunning || _busy) return;
+    final block = autoBlockReason;
+    if (block != null) {
+      _autoStopReason = block;
+      _notify();
+      return;
+    }
+    _autoStopReason = null;
+    _autoRunning = true;
+    _notify();
+    _scheduleAutoDay(Duration.zero);
+  }
+
+  /// Ручная остановка автопрогона (текущий день, если он уже симулируется,
+  /// завершается штатно).
+  void stopAutoAdvance() {
+    if (!_autoRunning) return;
+    _cancelAutoTimer();
+    _autoRunning = false;
+    _autoStopReason = AutoAdvanceStopReason.manual;
+    _notify();
+  }
+
+  /// Тихая остановка при переходе на другой экран/диалог или сворачивании
+  /// приложения — без баннера «остановлено вручную».
+  void pauseAutoAdvance() {
+    if (!_autoRunning) return;
+    _cancelAutoTimer();
+    _autoRunning = false;
+    _autoStopReason = null;
+    _notify();
+  }
+
+  void _scheduleAutoDay(Duration delay) {
+    _cancelAutoTimer();
+    _autoTimer = Timer(delay, _runAutoDay);
+  }
+
+  void _cancelAutoTimer() {
+    _autoTimer?.cancel();
+    _autoTimer = null;
+  }
+
+  Future<void> _runAutoDay() async {
+    _autoTimer = null;
+    if (!_autoRunning || _disposed) return;
+    final preBlock = autoBlockReason;
+    if (preBlock != null) {
+      _finishAuto(preBlock);
+      return;
+    }
+    final summary = await advanceDay();
+    if (_disposed) return;
+    if (!_autoRunning) return;
+    if (summary == null) {
+      _finishAuto(AutoAdvanceStopReason.error);
+      return;
+    }
+    final postBlock = autoBlockReason;
+    if (postBlock != null) {
+      _finishAuto(postBlock);
+      return;
+    }
+    _scheduleAutoDay(autoAdvanceDelay);
+  }
+
+  void _finishAuto(AutoAdvanceStopReason reason) {
+    _cancelAutoTimer();
+    _autoRunning = false;
+    _autoStopReason = reason;
+    _notify();
+  }
+
+  /// Симулирует один день (используется автопрогоном).
   Future<DaySummary?> advanceDay() async {
     if (_busy) return null;
     _setBusy(true);
@@ -58,25 +204,9 @@ class CareerController extends ChangeNotifier {
     }
   }
 
-  Future<AdvanceResult?> advanceToNextMatch() async {
-    if (_busy) return null;
-    _setBusy(true);
-    try {
-      final result = CareerEngine.advanceToNextUserMatch(data, _state);
-      _lastMatchReport = result.userMatch;
-      _error = null;
-      await _autosave();
-      return result;
-    } catch (error) {
-      _error = 'Ошибка симуляции матча: $error';
-      return null;
-    } finally {
-      _setBusy(false);
-    }
-  }
-
   Future<AdvanceResult?> finishSeason() async {
     if (_busy) return null;
+    pauseAutoAdvance();
     _setBusy(true);
     try {
       final result = CareerEngine.advanceToEndOfSeason(data, _state);
@@ -91,10 +221,30 @@ class CareerController extends ChangeNotifier {
     }
   }
 
-  /// Продвигает дни до дня матча пользователя, не симулируя его матч
-  /// (для живого текстового матча с перерывом).
-  Future<AdvanceResult?> advanceToKickoff() async {
+  /// Готовит день матча, если до него остался ровно один день: симулирует
+  /// остальные матчи этого дня и ставит дату на день матча, не симулируя
+  /// матч пользователя. Если матч уже сегодня — ничего не делает.
+  /// Прыжков через несколько дней нет: к матчу ведёт автопрогон по дням.
+  Future<AdvanceResult?> prepareMatchDay() async {
     if (_busy) return null;
+    final fixture = nextFixture;
+    if (fixture == null) return null;
+    final today = isoDate(_state.date);
+    if (fixture.date.compareTo(today) <= 0) {
+      return AdvanceResult(
+        daysAdvanced: 0,
+        userMatch: null,
+        seasonFinished: seasonFinished,
+        days: const [],
+      );
+    }
+    final current = _state.date;
+    final tomorrow = isoDate(DateTime(current.year, current.month, current.day).add(const Duration(days: 1)));
+    if (fixture.date != tomorrow) {
+      _error = 'Матч ещё не сегодня и не завтра — сначала пройдите дни.';
+      _notify();
+      return null;
+    }
     _setBusy(true);
     try {
       final result = CareerEngine.advanceToKickoff(data, _state);
@@ -103,7 +253,7 @@ class CareerController extends ChangeNotifier {
       await _autosave();
       return result;
     } catch (error) {
-      _error = 'Ошибка продвижения к матчу: $error';
+      _error = 'Ошибка подготовки дня матча: $error';
       return null;
     } finally {
       _setBusy(false);
@@ -127,6 +277,9 @@ class CareerController extends ChangeNotifier {
       }
       _lastMatchReport = applied;
       _error = null;
+      if (_autoStopReason == AutoAdvanceStopReason.matchDay) {
+        _autoStopReason = null;
+      }
       await _autosave();
       return applied;
     } catch (error) {
@@ -139,11 +292,13 @@ class CareerController extends ChangeNotifier {
 
   Future<SeasonTransitionResult?> startNextSeason() async {
     if (_busy) return null;
+    pauseAutoAdvance();
     _setBusy(true);
     try {
       final result = SeasonEngine.startNextSeason(data, _state);
       if (result.success || result.dismissed) {
         _lastMatchReport = null;
+        _autoStopReason = null;
         _error = null;
         await _autosave();
       } else {
@@ -161,6 +316,7 @@ class CareerController extends ChangeNotifier {
   /// Принимает предложение клуба и продолжает карьеру на новом месте.
   Future<bool> acceptJobOffer(String offerId) async {
     if (_busy) return false;
+    pauseAutoAdvance();
     _setBusy(true);
     try {
       final ok = JobOfferEngine.acceptOffer(data, _state, offerId);
@@ -169,6 +325,7 @@ class CareerController extends ChangeNotifier {
         return false;
       }
       _lastMatchReport = null;
+      _autoStopReason = null;
       _error = null;
       await _autosave();
       return true;
@@ -182,23 +339,25 @@ class CareerController extends ChangeNotifier {
 
   /// Отклоняет предложение клуба (остаёмся на текущем месте).
   Future<void> declineJobOffer(String offerId) async {
+    pauseAutoAdvance();
     final before = _state.jobOffers.length;
     _state.jobOffers.removeWhere((offer) => offer.id == offerId);
     if (_state.jobOffers.length == before) return;
     await _autosave();
-    notifyListeners();
+    _notify();
   }
 
   /// Завершает карьеру (например, после увольнения, если тренер не принял
   /// ни одно предложение).
   Future<void> endCareer() async {
+    pauseAutoAdvance();
     _state.careerOver = true;
     if (_state.careerOverReason.isEmpty) {
       _state.careerOverReason = 'Вы решили завершить карьеру.';
     }
     _state.jobOffers.clear();
     await _autosave();
-    notifyListeners();
+    _notify();
   }
 
   Future<bool> saveToSlot(int slot) async {
@@ -217,7 +376,7 @@ class CareerController extends ChangeNotifier {
     final loaded = await repository.load(slot);
     if (loaded == null) {
       _error = repository.lastError ?? 'Слот пуст';
-      notifyListeners();
+      _notify();
       return false;
     }
     replaceState(loaded);
@@ -230,25 +389,56 @@ class CareerController extends ChangeNotifier {
   /// (тактика, разговоры с игроками, пресса).
   Future<void> commitExternalChange() async {
     await _autosave();
-    notifyListeners();
+    _notify();
   }
 
   void replaceState(CareerState state) {
+    _cancelAutoTimer();
+    _autoRunning = false;
+    _autoStopReason = null;
     _state = state;
     _lastMatchReport = null;
     _error = null;
-    notifyListeners();
+    _notify();
   }
 
   void markAllNewsRead() {
     var changed = false;
-    for (final item in _state.inbox) {
-      if (!item.isRead) {
-        item.isRead = true;
+    for (final article in _state.newsFeed) {
+      if (!article.isRead) {
+        article.isRead = true;
         changed = true;
       }
     }
-    if (changed) notifyListeners();
+    if (changed) _notify();
+  }
+
+  void markAllInboxRead() {
+    var changed = false;
+    for (final message in _state.inbox) {
+      if (!message.isRead) {
+        message.isRead = true;
+        changed = true;
+      }
+    }
+    if (_autoStopReason == AutoAdvanceStopReason.inbox && _state.unreadInboxCount == 0) {
+      _autoStopReason = null;
+      changed = true;
+    }
+    if (changed) _notify();
+  }
+
+  void markArticleRead(String articleId) {
+    if (_state.markArticleRead(articleId)) _notify();
+  }
+
+  void markInboxMessageRead(String messageId) {
+    var changed = _state.markInboxMessageRead(messageId);
+    if (_autoStopReason == AutoAdvanceStopReason.inbox && _state.unreadInboxCount == 0) {
+      _autoStopReason = null;
+      changed = true;
+    }
+    if (changed) _notify();
   }
 
   Future<void> _autosave() async {
@@ -262,6 +452,18 @@ class CareerController extends ChangeNotifier {
 
   void _setBusy(bool value) {
     _busy = value;
-    notifyListeners();
+    _notify();
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _cancelAutoTimer();
+    _autoRunning = false;
+    super.dispose();
   }
 }

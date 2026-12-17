@@ -10,6 +10,7 @@ import 'fixture.dart';
 import 'formations.dart';
 import 'game_data.dart';
 import 'job_offer.dart';
+import 'news_models.dart';
 import 'player.dart';
 
 String isoDate(DateTime date) {
@@ -243,42 +244,6 @@ class ClubState {
       };
 }
 
-class NewsItem {
-  NewsItem({
-    required this.id,
-    required this.date,
-    required this.category,
-    required this.title,
-    required this.body,
-    this.isRead = false,
-  });
-
-  final String id;
-  final String date;
-  final String category;
-  final String title;
-  final String body;
-  bool isRead;
-
-  factory NewsItem.fromJson(Map<String, dynamic> json) => NewsItem(
-        id: json['id'] as String? ?? 'news:0',
-        date: json['date'] as String? ?? '2025-07-01',
-        category: json['category'] as String? ?? 'news',
-        title: json['title'] as String? ?? '',
-        body: json['body'] as String? ?? '',
-        isRead: json['isRead'] as bool? ?? false,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'date': date,
-        'category': category,
-        'title': title,
-        'body': body,
-        'isRead': isRead,
-      };
-}
-
 class FinanceEntry {
   const FinanceEntry({
     required this.id,
@@ -368,7 +333,10 @@ class CareerState {
     required this.players,
     required this.clubs,
     required this.inbox,
-    required this.nextNewsId,
+    required this.nextInboxId,
+    List<NewsArticle>? newsFeed,
+    this.nextNewsId = 1,
+    MediaMemory? mediaMemory,
     this.formation = '4-3-3',
     this.mentality = 'balanced',
     this.pressing = 1,
@@ -411,7 +379,9 @@ class CareerState {
     this.lastPreMatchFormation = '',
     this.lastPreMatchPlanModified = false,
     this.lastMatchWatermark = 0,
-  })  : matchLessons = matchLessons ?? <String>[],
+  })  : newsFeed = newsFeed ?? <NewsArticle>[],
+        mediaMemory = mediaMemory ?? MediaMemory(),
+        matchLessons = matchLessons ?? <String>[],
         lineup = lineup ?? <String>[],
         playerDuties = Map<String, PlayerDuty>.of(playerDuties ?? const <String, PlayerDuty>{}),
         playerInstructions = {
@@ -431,7 +401,7 @@ class CareerState {
         playerDevelopment = playerDevelopment ?? <String, PlayerDevelopment>{},
         ledger = ledger ?? <FinanceEntry>[];
 
-  static const int schemaVersion = 11;
+  static const int schemaVersion = 12;
 
   /// Индивидуальный сид карьеры: от него зависят исходы матчей, жеребьёвки,
   /// трансферы и развитие игроков. Разные карьеры дают разные результаты.
@@ -449,8 +419,16 @@ class CareerState {
   final Map<String, FixtureResult> results;
   final Map<String, PlayerState> players;
   final Map<String, ClubState> clubs;
-  final List<NewsItem> inbox;
+  /// Входящие: только важное и требующее внимания тренера.
+  final List<InboxMessage> inbox;
+  int nextInboxId;
+
+  /// Публичная лента новостей (издания, инсайдеры, клубная пресса).
+  final List<NewsArticle> newsFeed;
   int nextNewsId;
+
+  /// Сохраняемая память медиамира (антиповторы, кулдауны, давление).
+  final MediaMemory mediaMemory;
 
   // Тактические настройки и выбранные составы (пустой lineup = автоподбор).
   String formation;
@@ -633,7 +611,9 @@ class CareerState {
       results: <String, FixtureResult>{},
       players: players,
       clubs: clubs,
-      inbox: <NewsItem>[],
+      inbox: <InboxMessage>[],
+      nextInboxId: 1,
+      newsFeed: <NewsArticle>[],
       nextNewsId: 1,
       formation: formationSlots.containsKey(club.preferredFormation) ? club.preferredFormation : '4-3-3',
       mentality: 'balanced',
@@ -668,17 +648,19 @@ class CareerState {
     state.objectiveType = objective.type;
     state.objectiveText = objective.text;
     state.objectiveTarget = objective.target;
-    state.addNews(
+    state.addInboxMessage(
       category: 'board',
       title: 'Совет директоров: цель на сезон',
       body: 'Цель сезона 2025/26 — ${objective.text.toLowerCase()}. '
           'Итоговое место должно быть не ниже ${objective.target}-го. '
           'Доверие совета директоров: ${state.boardConfidence}%.',
+      requiresAction: true,
+      actionType: 'board',
     );
-    // Приветствие добавляется последним, чтобы быть первой новостью в инбоксе.
-    state.addNews(
+    // Приветствие — первая публикация в ленте новостей, а не во входящих.
+    state.addArticle(
       category: 'club',
-      title: 'Добро пожаловать в ${club.name}!',
+      headline: 'Добро пожаловать в ${club.name}!',
       body: 'Вы назначены главным тренером ${club.name}. '
           'Сезон 2025/26 начинается 1 июля. Удачи на тренерском мостике!',
     );
@@ -824,18 +806,73 @@ class CareerState {
 
   ClubState? clubState(String clubId) => clubs[clubId];
 
-  NewsItem addNews({
+  /// Добавляет публикацию в ленту новостей. Публичные события (матчи,
+  /// трансферы, пресса, турниры) не должны попадать во входящие.
+  NewsArticle addArticle({
+    required String category,
+    required String headline,
+    required String body,
+    String lead = '',
+    String outletId = 'club',
+    String authorName = '',
+    String storyId = '',
+    String tone = 'neutral',
+    int importance = 1,
+    bool isRumor = false,
+    double? confidence,
+    List<String> relatedClubIds = const [],
+    List<String> relatedPlayerIds = const [],
+    String? competitionId,
+    String? fixtureId,
+    DateTime? date,
+  }) {
+    final item = NewsArticle(
+      id: 'news:${nextNewsId++}',
+      date: isoDate(date ?? this.date),
+      category: category,
+      outletId: outletId,
+      authorName: authorName,
+      storyId: storyId,
+      headline: headline,
+      lead: lead,
+      body: body,
+      tone: tone,
+      importance: importance.clamp(1, 3),
+      isRumor: isRumor,
+      confidence: confidence,
+      relatedClubIds: List<String>.unmodifiable(relatedClubIds),
+      relatedPlayerIds: List<String>.unmodifiable(relatedPlayerIds),
+      competitionId: competitionId,
+      fixtureId: fixtureId,
+    );
+    newsFeed.insert(0, item);
+    if (newsFeed.length > 400) {
+      newsFeed.removeRange(400, newsFeed.length);
+    }
+    return item;
+  }
+
+  /// Добавляет важное сообщение во входящие.
+  InboxMessage addInboxMessage({
     required String category,
     required String title,
     required String body,
+    bool requiresAction = false,
+    String? actionType,
+    String? targetId,
+    List<String> relatedIds = const [],
     DateTime? date,
   }) {
-    final item = NewsItem(
-      id: 'news:${nextNewsId++}',
+    final item = InboxMessage(
+      id: 'inbox:${nextInboxId++}',
       date: isoDate(date ?? this.date),
       category: category,
       title: title,
       body: body,
+      requiresAction: requiresAction,
+      actionType: actionType,
+      targetId: targetId,
+      relatedIds: List<String>.unmodifiable(relatedIds),
     );
     inbox.insert(0, item);
     if (inbox.length > 100) {
@@ -844,7 +881,29 @@ class CareerState {
     return item;
   }
 
-  int get unreadNewsCount => inbox.where((item) => !item.isRead).length;
+  int get unreadInboxCount => inbox.where((item) => !item.isRead).length;
+  int get unreadNewsCount => newsFeed.where((item) => !item.isRead).length;
+
+  /// Помечает статью прочитанной. Возвращает true, если состояние изменилось.
+  bool markArticleRead(String articleId) {
+    for (final article in newsFeed) {
+      if (article.id == articleId && !article.isRead) {
+        article.isRead = true;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool markInboxMessageRead(String messageId) {
+    for (final message in inbox) {
+      if (message.id == messageId && !message.isRead) {
+        message.isRead = true;
+        return true;
+      }
+    }
+    return false;
+  }
 
   factory CareerState.fromJson(Map<String, dynamic> json) {
     final coach = (json['coach'] as Map?)?.cast<String, dynamic>() ?? const {};
@@ -866,12 +925,7 @@ class CareerState {
         clubs[key.toString()] = ClubState.fromJson(value.cast<String, dynamic>());
       }
     });
-    final inbox = <NewsItem>[];
-    for (final item in (json['inbox'] as List?) ?? const []) {
-      if (item is Map) {
-        inbox.add(NewsItem.fromJson(item.cast<String, dynamic>()));
-      }
-    }
+    final feeds = _decodeNewsFeeds(json);
     return CareerState(
       coachName: coach['name'] as String? ?? 'Тренер',
       coachNationality: coach['nationality'] as String? ?? 'Россия',
@@ -882,8 +936,13 @@ class CareerState {
       results: results,
       players: players,
       clubs: clubs,
-      inbox: inbox,
-      nextNewsId: (json['nextNewsId'] as num?)?.toInt() ?? (inbox.length + 1),
+      inbox: feeds.inbox,
+      nextInboxId: feeds.nextInboxId,
+      newsFeed: feeds.newsFeed,
+      nextNewsId: feeds.nextNewsId,
+      mediaMemory: json['mediaMemory'] is Map
+          ? MediaMemory.fromJson((json['mediaMemory'] as Map).cast<String, dynamic>())
+          : MediaMemory(),
       formation: formationSlots.containsKey(json['formation']) ? json['formation'] as String : '4-3-3',
       mentality: mentalityKeys.contains(json['mentality']) ? json['mentality'] as String : 'balanced',
       pressing: ((json['pressing'] as num?)?.toInt() ?? 1).clamp(0, 2),
@@ -980,7 +1039,10 @@ class CareerState {
           for (final entry in clubs.entries) entry.key: entry.value.toJson(),
         },
         'inbox': inbox.map((item) => item.toJson()).toList(growable: false),
+        'nextInboxId': nextInboxId,
+        'newsFeed': newsFeed.map((item) => item.toJson()).toList(growable: false),
         'nextNewsId': nextNewsId,
+        'mediaMemory': mediaMemory.toJson(),
         'formation': formation,
         'mentality': mentality,
         'pressing': pressing,
@@ -1033,6 +1095,94 @@ class CareerState {
         if (lastPreMatchPlanModified) 'lastPreMatchPlanModified': true,
         if (lastMatchWatermark > 0) 'lastMatchWatermark': lastMatchWatermark,
       };
+}
+
+class _DecodedNewsFeeds {
+  const _DecodedNewsFeeds({
+    required this.inbox,
+    required this.nextInboxId,
+    required this.newsFeed,
+    required this.nextNewsId,
+  });
+
+  final List<InboxMessage> inbox;
+  final int nextInboxId;
+  final List<NewsArticle> newsFeed;
+  final int nextNewsId;
+}
+
+const Set<String> _legacyInboxCategories = {'board', 'club', 'squad', 'injury', 'contract'};
+
+/// Читает ленты входящих и новостей. Сейвы v11 и старше хранили один общий
+/// список `inbox` со всеми уведомлениями: важное переносится во входящие,
+/// остальное (матчи, трансферы, пресса, турниры) — в архив новостей.
+_DecodedNewsFeeds _decodeNewsFeeds(Map<String, dynamic> json) {
+  final inbox = <InboxMessage>[];
+  final newsFeed = <NewsArticle>[];
+  var nextInboxId = (json['nextInboxId'] as num?)?.toInt() ?? 1;
+  var nextNewsId = (json['nextNewsId'] as num?)?.toInt() ?? 1;
+  final hasSplitFeed = json.containsKey('newsFeed');
+
+  if (hasSplitFeed) {
+    for (final raw in (json['newsFeed'] as List?) ?? const []) {
+      if (raw is Map) newsFeed.add(NewsArticle.fromJson(raw.cast<String, dynamic>()));
+    }
+    for (final raw in (json['inbox'] as List?) ?? const []) {
+      if (raw is Map) inbox.add(InboxMessage.fromJson(raw.cast<String, dynamic>()));
+    }
+    nextInboxId = max(nextInboxId, inbox.length + 1);
+    nextNewsId = max(nextNewsId, newsFeed.length + 1);
+    return _DecodedNewsFeeds(
+      inbox: inbox,
+      nextInboxId: nextInboxId,
+      newsFeed: newsFeed,
+      nextNewsId: nextNewsId,
+    );
+  }
+
+  for (final raw in (json['inbox'] as List?) ?? const []) {
+    if (raw is! Map) continue;
+    final item = raw.cast<String, dynamic>();
+    final oldId = item['id'] as String? ?? '';
+    final date = item['date'] as String? ?? '2025-07-01';
+    final category = item['category'] as String? ?? 'news';
+    final title = item['title'] as String? ?? item['headline'] as String? ?? '';
+    final body = item['body'] as String? ?? '';
+    final isRead = item['isRead'] as bool? ?? false;
+    if (_legacyInboxCategories.contains(category)) {
+      inbox.add(InboxMessage(
+        id: 'inbox:${nextInboxId++}',
+        date: date,
+        category: category,
+        title: title,
+        body: body,
+        isRead: isRead,
+        requiresAction: category != 'club',
+      ));
+    } else {
+      final articleId = oldId.startsWith('news:') && oldId.length > 5 ? oldId : 'news:${nextNewsId++}';
+      newsFeed.add(NewsArticle(
+        id: articleId,
+        date: date,
+        category: category,
+        outletId: 'archive',
+        headline: title,
+        body: body,
+        isRead: isRead,
+      ));
+    }
+  }
+  for (final article in newsFeed) {
+    final numeric = int.tryParse(article.id.split(':').last);
+    if (numeric != null && numeric >= nextNewsId) nextNewsId = numeric + 1;
+  }
+  nextInboxId = max(nextInboxId, inbox.length + 1);
+  return _DecodedNewsFeeds(
+    inbox: inbox,
+    nextInboxId: nextInboxId,
+    newsFeed: newsFeed,
+    nextNewsId: nextNewsId,
+  );
 }
 
 Map<String, PlayerDuty> _parsePlayerDuties(dynamic raw) {

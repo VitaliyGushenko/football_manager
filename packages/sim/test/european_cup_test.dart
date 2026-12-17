@@ -242,7 +242,7 @@ void main() {
           expect(finalResult.decidedOnPenalties, isTrue, reason: finalFixture.id);
         }
         expect(
-          state.inbox.any((n) => n.category == 'cup' && n.title == '${comp.name}: победитель — ${data.clubById(champion!)?.name}'),
+          state.newsFeed.any((n) => n.category == 'cup' && n.headline == '${comp.name}: победитель — ${data.clubById(champion!)?.name}'),
           isTrue,
           reason: comp.id,
         );
@@ -324,9 +324,9 @@ void main() {
           e.category == 'prize' && e.description.contains(comp.name) && e.amountEur == comp.finalPrizeEur),
       isTrue,
     );
-    expect(state.inbox.first.category, 'cup');
-    expect(state.inbox.first.title, contains('победитель'));
-    expect(state.inbox.first.title, contains(comp.name));
+    expect(state.newsFeed.first.category, 'cup');
+    expect(state.newsFeed.first.headline, contains('победитель'));
+    expect(state.newsFeed.first.headline, contains(comp.name));
 
     final drawData = baseData.cloneForCareer();
     final drawState = newCareer(drawData);

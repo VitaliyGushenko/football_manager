@@ -227,7 +227,7 @@ void main() {
       expect(ps.appearances, 1);
       expect(ps.fitness, lessThan(100));
     }
-    expect(state.inbox.any((item) => item.category == 'match'), isTrue);
+    expect(state.newsFeed.any((item) => item.category == 'match'), isTrue);
     final next = CareerEngine.nextUserFixture(data, state)!;
     expect(next.id, isNot(fixture.id));
     expect(next.date.compareTo(fixture.date), greaterThanOrEqualTo(0));
@@ -551,8 +551,8 @@ void main() {
       prizeState.ledger.any((e) => e.category == 'prize' && e.description.contains('Кубок Англии') && e.amountEur == 2500000),
       isTrue,
     );
-    expect(prizeState.inbox.first.category, 'cup');
-    expect(prizeState.inbox.first.title, contains('обладатель кубка'));
+    expect(prizeState.newsFeed.first.category, 'cup');
+    expect(prizeState.newsFeed.first.headline, contains('обладатель кубка'));
   });
 
   test('кубки: сохранение/загрузка посреди сезона и продолжение до конца', () {

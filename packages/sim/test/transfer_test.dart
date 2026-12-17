@@ -196,7 +196,8 @@ void main() {
     expect(TransferEngine.squadSize(state, arsenalId), squadBefore + 1);
     expect(state.transferHistory.last.fromClubId, sellerId);
     expect(state.transferHistory.last.toClubId, arsenalId);
-    expect(state.inbox.first.category, 'transfer');
+    expect(state.newsFeed.first.category, 'transfer');
+    expect(state.inbox.any((message) => message.category == 'transfer'), isFalse);
     expect(
       state.ledger.any((e) => e.category == 'transfer' && e.amountEur == -asking && e.description.contains('Покупка')),
       isTrue,
@@ -302,7 +303,8 @@ void main() {
     expect(state.players[freeAgent.id]!.clubId, arsenalId);
     expect(signed.record!.fromClubId, isNull);
     expect(signed.record!.feeEur, 0);
-    expect(state.inbox.first.title, contains('Свободный агент'));
+    expect(state.newsFeed.first.headline, contains('Свободный агент'));
+    expect(state.inbox.any((message) => message.category == 'transfer'), isFalse);
   });
 
   test('аренда игрока: переход, доля зарплаты и запрет покупки арендованного', () {
@@ -401,7 +403,8 @@ void main() {
     expect(TransferEngine.squadSize(state, arsenalId), squadBefore - 1);
     expect(state.transferHistory.last.fromClubId, arsenalId);
     expect(state.transferHistory.last.toClubId, buyerId);
-    expect(state.inbox.first.category, 'transfer');
+    expect(state.newsFeed.first.category, 'transfer');
+    expect(state.inbox.any((message) => message.category == 'transfer'), isFalse);
     if (!offer.isLoan) {
       expect(
         state.ledger.any((e) => e.category == 'transfer' && e.amountEur == offer.feeEur && e.description.contains('Продажа')),

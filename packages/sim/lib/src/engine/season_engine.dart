@@ -114,10 +114,12 @@ class SeasonEngine {
         leagueId: userLeague,
         finalPosition: userFinalPosition,
       );
-      state.addNews(
+      state.addInboxMessage(
         category: 'board',
         title: 'Совет директоров: итоги сезона',
         body: boardEvaluation.verdict,
+        requiresAction: true,
+        actionType: 'board',
         date: newDate,
       );
     }
@@ -171,9 +173,9 @@ class SeasonEngine {
     final promotedNames = promotedIds.map(clubName).toList();
     final relegatedNames = relegatedIds.map(clubName).toList();
     if (promotedNames.isNotEmpty) {
-      state.addNews(
+      state.addArticle(
         category: 'league',
-        title: 'Повышение и понижение',
+        headline: 'Повышение и понижение',
         body: 'В АПЛ вышли: ${promotedNames.join(', ')}. В Чемпионшип опустились: ${relegatedNames.join(', ')}.',
         date: newDate,
       );
@@ -305,17 +307,19 @@ class SeasonEngine {
       }
     }
     if (expiredUser.isNotEmpty) {
-      state.addNews(
+      state.addInboxMessage(
         category: 'contract',
         title: 'Истекли контракты',
         body: 'Ваш клуб покинули свободные агенты: ${expiredUser.join(', ')}.',
+        requiresAction: true,
+        actionType: 'squad',
         date: newDate,
       );
     }
     if (autoRenewedUser.isNotEmpty) {
-      state.addNews(
+      state.addArticle(
         category: 'contract',
-        title: 'Клуб продлил контракты',
+        headline: 'Клуб продлил контракты',
         body: 'Для сохранения минимальной заявки продлены контракты: ${autoRenewedUser.join(', ')}.',
         date: newDate,
       );
@@ -344,9 +348,9 @@ class SeasonEngine {
       _retirePlayer(state, id);
     }
     if (retiredUser.isNotEmpty) {
-      state.addNews(
+      state.addArticle(
         category: 'contract',
-        title: 'Завершение карьеры',
+        headline: 'Завершение карьеры',
         body: 'Завершили карьеру: ${retiredUser.join(', ')}.',
         date: newDate,
       );
@@ -440,9 +444,9 @@ class SeasonEngine {
     if (youth.isNotEmpty) {
       final userYouth = youth.where((p) => p.clubId == previousClubId).toList();
       if (!dismissed && userYouth.isNotEmpty) {
-        state.addNews(
+        state.addArticle(
           category: 'youth',
-          title: 'Академия: выпуск ${userYouth.length} ${userYouth.length == 1 ? 'игрока' : 'игроков'}',
+          headline: 'Академия: выпуск ${userYouth.length} ${userYouth.length == 1 ? 'игрока' : 'игроков'}',
           body: 'К основе присоединились: ${userYouth.map((p) => '${p.shortName} (${positionFullLabel(p.primaryPosition)}, ${p.age} лет, ${p.overall}/${p.potential})').join(', ')}.',
           date: newDate,
         );
@@ -491,9 +495,9 @@ class SeasonEngine {
     state.lineup = <String>[];
     state.bench = <String>[];
 
-    state.addNews(
+    state.addArticle(
       category: 'season',
-      title: 'Новый сезон $newSeason',
+      headline: 'Новый сезон $newSeason',
       body: 'Стартует сезон $newSeason. Трансферное окно открыто до 31 августа. '
           'Календарь и составы обновлены, аренды завершены, игроки прошли этап развития.',
       date: newDate,
@@ -540,11 +544,13 @@ class SeasonEngine {
 
     // Новые цели совета директоров с учётом изменившихся составов лиг.
     BoardEngine.assignObjective(data, state);
-    state.addNews(
+    state.addInboxMessage(
       category: 'board',
       title: 'Совет директоров: цель на сезон $newSeason',
       body: 'Цель сезона — ${state.objectiveText.toLowerCase()} (не ниже ${state.objectiveTarget}-го места). '
           'Доверие совета директоров: ${state.boardConfidence}%.',
+      requiresAction: true,
+      actionType: 'board',
       date: newDate,
     );
 

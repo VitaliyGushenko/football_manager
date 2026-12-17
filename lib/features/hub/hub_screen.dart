@@ -13,6 +13,7 @@ import '../finance/finance_screen.dart';
 import '../match/live_match_screen.dart';
 import '../match/match_report_dialog.dart';
 import '../match/team_talk_dialog.dart';
+import '../news/news_screen.dart';
 import '../pre_match/pre_match_analysis_screen.dart';
 import '../press/press_dialog.dart';
 import '../saves/save_slots_screen.dart';
@@ -29,6 +30,7 @@ class HubScreen extends StatefulWidget {
     required this.baseData,
     required this.initialCareer,
     required this.repository,
+    this.autoAdvanceDelay = CareerController.defaultAutoAdvanceDelay,
   });
 
   /// Клон датасета, принадлежащий этой карьере (изменяется трансферами и сезонами).
@@ -39,6 +41,9 @@ class HubScreen extends StatefulWidget {
 
   final CareerState initialCareer;
   final SaveRepository repository;
+
+  /// Задержка между днями автоматического прогона (в тестах можно уменьшить).
+  final Duration autoAdvanceDelay;
 
   @override
   State<HubScreen> createState() => _HubScreenState();
@@ -55,7 +60,7 @@ class _MatchDayFlow {
   bool analysisDone = false;
 }
 
-class _HubScreenState extends State<HubScreen> {
+class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
   late final CareerController _controller;
 
   /// Единое состояние подготовки матчевого дня: фикстур, пресса, установка и
@@ -65,17 +70,32 @@ class _HubScreenState extends State<HubScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller = CareerController(
       data: widget.data,
       initialState: widget.initialCareer,
       repository: widget.repository,
+      autoAdvanceDelay: widget.autoAdvanceDelay,
     );
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      _controller.pauseAutoAdvance();
+    }
+  }
+
+  /// Любое действие, открывающее экран или диалог, ставит автопрогон на паузу.
+  void _pauseAutoForInteraction() {
+    if (_controller.autoRunning) _controller.pauseAutoAdvance();
   }
 
   void _snack(String message) {
@@ -88,6 +108,7 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Future<void> _showReport(MatchReport report) async {
+    _pauseAutoForInteraction();
     await showMatchReportDialog(
       context,
       data: widget.data,
@@ -97,6 +118,7 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Future<void> _runPress(PressConference conference) async {
+    _pauseAutoForInteraction();
     await showPressConferenceDialog(
       context,
       career: _controller.state,
@@ -107,27 +129,45 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   /// Единый вход подготовки матча пользователя:
-  /// календарь до дня матча → пресса → командная установка → «Подготовка к
-  /// матчу» → живой 2D-матч → отчёт → послематчевый разбор.
+  /// день матча (подготовленный автопрогоном) → пресса → командная установка →
+  /// «Подготовка к матчу» → живой 2D-матч → отчёт → послематчевый разбор.
   Future<void> _playNextMatch() async {
+    _pauseAutoForInteraction();
     if (_controller.busy) return;
-    // 1. Продвигаем календарь до дня матча, чтобы состав, усталость, травмы и
-    // дисквалификации были актуальными для прогноза и матча.
-    final kickoff = await _controller.advanceToKickoff();
-    if (!mounted) return;
-    if (kickoff == null) {
-      _showError();
-      return;
-    }
-    if (kickoff.seasonFinished) {
-      _snack('Сезон завершён. Итоговые таблицы готовы.');
-      return;
-    }
-    final fixture = _controller.nextFixture;
-    if (fixture == null) {
+    var nextFixture = _controller.nextFixture;
+    if (nextFixture == null) {
       _snack('Матчей у клуба больше нет.');
       return;
     }
+    final today = isoDate(_controller.state.date);
+    if (nextFixture.date.compareTo(today) > 0) {
+      final current = _controller.state.date;
+      final tomorrow = isoDate(DateTime(current.year, current.month, current.day).add(const Duration(days: 1)));
+      if (nextFixture.date == tomorrow) {
+        // До матча остался ровно один день: готовим день матча (остальные
+        // матчи этого дня), матч пользователя играем в живом потоке.
+        final prepared = await _controller.prepareMatchDay();
+        if (!mounted) return;
+        if (prepared == null) {
+          _showError();
+          return;
+        }
+        if (prepared.seasonFinished) {
+          _snack('Сезон завершён. Итоговые таблицы готовы.');
+          return;
+        }
+        nextFixture = _controller.nextFixture;
+      } else {
+        // Матч ещё дальше: запускаем пошаговый прогон до остановки перед матчем.
+        _controller.startAutoAdvance();
+        return;
+      }
+    }
+    if (nextFixture == null) {
+      _snack('Матчей у клуба больше нет.');
+      return;
+    }
+    final fixture = nextFixture;
     var flow = _matchDayFlow;
     if (flow == null || flow.fixtureId != fixture.id) {
       flow = _MatchDayFlow(fixtureId: fixture.id, basePlan: _controller.state.tacticalPlan);
@@ -246,41 +286,8 @@ class _HubScreenState extends State<HubScreen> {
     await _runPress(PressConference.afterMatch(widget.data, _controller.state, report));
   }
 
-  Future<void> _onAdvanceToNextMatch() async {
-    if (_controller.busy) return;
-    await _playNextMatch();
-  }
-
-  Future<void> _onAdvanceDay() async {
-    final state = _controller.state;
-    final next = _controller.nextFixture;
-    final today = isoDate(state.date);
-    final tomorrow = DateTime(state.date.year, state.date.month, state.date.day).add(const Duration(days: 1));
-    if (next != null && next.date.compareTo(today) <= 0) {
-      // Матч уже сегодня (например, сохранение загружено в день матча).
-      await _playNextMatch();
-      return;
-    }
-    if (next != null && next.date == isoDate(tomorrow)) {
-      await _playNextMatch();
-      return;
-    }
-    final summary = await _controller.advanceDay();
-    if (!mounted) return;
-    if (summary == null) {
-      _showError();
-      return;
-    }
-    if (summary.userMatch != null) {
-      // На случай, если +1 день всё же захватил матч пользователя.
-      final report = summary.userMatch!;
-      await _showReport(report);
-      if (!mounted) return;
-      await _runPress(PressConference.afterMatch(widget.data, _controller.state, report));
-    }
-  }
-
   Future<bool> _confirm(String title, String message) async {
+    _pauseAutoForInteraction();
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -297,6 +304,7 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Future<void> _onFinishSeason() async {
+    _pauseAutoForInteraction();
     final ok = await _confirm(
       'Доиграть сезон?',
       'Оставшиеся матчи всех лиг будут симулированы автоматически. Это может занять несколько секунд.',
@@ -312,6 +320,7 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Future<void> _openSquad() async {
+    _pauseAutoForInteraction();
     final club = _controller.club;
     if (club == null) return;
     final state = _controller.state;
@@ -337,6 +346,7 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Future<void> _openTactics() async {
+    _pauseAutoForInteraction();
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => TacticsScreen(data: widget.data, career: _controller.state),
@@ -351,6 +361,7 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Future<void> _openTransfers() async {
+    _pauseAutoForInteraction();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => TransfersScreen(
@@ -365,6 +376,7 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Future<void> _openSaves() async {
+    _pauseAutoForInteraction();
     final loaded = await Navigator.of(context).push<CareerState>(
       MaterialPageRoute<CareerState>(
         builder: (_) => SaveSlotsScreen(
@@ -392,6 +404,7 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Future<void> _openFinance() async {
+    _pauseAutoForInteraction();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => FinanceScreen(
@@ -403,6 +416,7 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Future<void> _openBoard() async {
+    _pauseAutoForInteraction();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => BoardScreen(data: widget.data, career: _controller.state),
@@ -411,6 +425,7 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Future<void> _openCup() async {
+    _pauseAutoForInteraction();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => CupScreen(data: widget.data, career: _controller.state),
@@ -419,6 +434,7 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Future<void> _openEurope() async {
+    _pauseAutoForInteraction();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => EuropeanScreen(data: widget.data, career: _controller.state),
@@ -427,6 +443,7 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Future<void> _openTraining() async {
+    _pauseAutoForInteraction();
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => TrainingScreen(data: widget.data, career: _controller.state),
@@ -440,6 +457,7 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Future<void> _onStartNextSeason() async {
+    _pauseAutoForInteraction();
     if (_controller.state.careerOver) return;
     final ok = await _confirm(
       'Начать новый сезон?',
@@ -505,6 +523,7 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Future<void> _acceptOffer(JobOffer offer, {required bool confirm}) async {
+    _pauseAutoForInteraction();
     final club = widget.data.clubById(offer.clubId);
     if (club == null) return;
     final league = widget.data.leagueById(club.leagueId);
@@ -528,6 +547,7 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Future<void> _declineOffer(JobOffer offer) async {
+    _pauseAutoForInteraction();
     await _controller.declineJobOffer(offer.id);
     if (!mounted) return;
     final club = widget.data.clubById(offer.clubId);
@@ -535,6 +555,7 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Future<void> _endCareer() async {
+    _pauseAutoForInteraction();
     final ok = await _confirm(
       'Завершить карьеру?',
       'Вы откажетесь от всех предложений клубов, и текущая карьера тренера будет завершена.',
@@ -765,11 +786,26 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Future<void> _openInbox() async {
-    _controller.markAllNewsRead();
+    _pauseAutoForInteraction();
+    _controller.markAllInboxRead();
     await showDialog<void>(
       context: context,
-      builder: (_) => _InboxDialog(items: List<NewsItem>.of(_controller.state.inbox)),
+      builder: (_) => _InboxDialog(items: List<InboxMessage>.of(_controller.state.inbox)),
     );
+  }
+
+  Future<void> _openNews({String? articleId}) async {
+    _pauseAutoForInteraction();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => NewsScreen(
+          controller: _controller,
+          initialArticleId: articleId,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await _controller.commitExternalChange();
   }
 
   @override
@@ -813,7 +849,7 @@ class _HubScreenState extends State<HubScreen> {
                     ],
                   ),
                 ),
-                if (_controller.busy)
+                if (_controller.busy && !_controller.autoRunning)
                   const Positioned.fill(
                     child: AbsorbPointer(
                       child: ColoredBox(
@@ -978,9 +1014,9 @@ class _HubScreenState extends State<HubScreen> {
             SizedBox(width: gap),
             _HeaderAction(
               icon: Icons.mail_outline_rounded,
-              label: 'Инбокс',
+              label: 'Входящие',
               compact: compact,
-              badge: state.unreadNewsCount,
+              badge: state.unreadInboxCount,
               onTap: _openInbox,
             ),
           ],
@@ -990,12 +1026,14 @@ class _HubScreenState extends State<HubScreen> {
   }
 
   Widget _buildOverview(BuildContext context, CareerState state, Club club) {
+    final autoStatus = _buildAutoAdvanceStatus(state);
     final league = _controller.league;
     final next = _controller.nextFixture;
     final seasonFinished = _controller.seasonFinished;
     final fixtures = league == null ? const <Fixture>[] : widget.data.fixturesOfLeague(league.id);
     final played = fixtures.where((fixture) => state.results.containsKey(fixture.id)).length;
     final topScorer = _topScorer(state, club.id);
+    final mainArticle = NewsEngine.frontPageArticle(state.newsFeed);
 
     return Panel(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -1049,22 +1087,37 @@ class _HubScreenState extends State<HubScreen> {
               const SizedBox(height: 8),
               _buildJobOffersCard(state),
             ],
+            if (autoStatus != null) ...[
+              const SizedBox(height: 8),
+              autoStatus,
+            ],
             const SizedBox(height: 8),
             Wrap(
               spacing: 7,
               runSpacing: 7,
               children: [
                 if (!seasonFinished && next != null) ...[
-                  FilledButton.icon(
-                    onPressed: _controller.busy ? null : _onAdvanceToNextMatch,
-                    icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                    label: const Text('До матча'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _controller.busy ? null : _onAdvanceDay,
-                    icon: const Icon(Icons.skip_next_rounded, size: 16),
-                    label: const Text('+1 день'),
-                  ),
+                  if (_controller.autoRunning)
+                    FilledButton.icon(
+                      key: const ValueKey('auto-stop'),
+                      onPressed: _controller.stopAutoAdvance,
+                      icon: const Icon(Icons.pause_rounded, size: 17),
+                      label: const Text('Остановить'),
+                    )
+                  else if (_controller.matchBlocksAutoAdvance)
+                    FilledButton.icon(
+                      key: const ValueKey('go-match'),
+                      onPressed: _controller.busy ? null : _playNextMatch,
+                      icon: const Icon(Icons.sports_soccer_rounded, size: 17),
+                      label: const Text('К матчу'),
+                    )
+                  else
+                    FilledButton.icon(
+                      key: const ValueKey('auto-play'),
+                      onPressed: _controller.busy ? null : _controller.startAutoAdvance,
+                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                      label: const Text('Играть'),
+                    ),
                 ],
                 if (!seasonFinished && next == null)
                   FilledButton.icon(
@@ -1089,7 +1142,7 @@ class _HubScreenState extends State<HubScreen> {
             if (_matchDayFlow?.planOverride != null) ...[
               const SizedBox(height: 6),
               const Text(
-                'План на ближайший матч сохранён в подготовке — нажмите «До матча», чтобы вернуться к нему.',
+                'План на ближайший матч сохранён в подготовке — нажмите «К матчу», чтобы вернуться к нему.',
                 style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.accent),
               ),
             ],
@@ -1107,69 +1160,139 @@ class _HubScreenState extends State<HubScreen> {
             ],
             const SizedBox(height: 10),
             SectionTitle(
-              'Последние новости',
+              'Главная новость',
               icon: Icons.newspaper_rounded,
               trailing: TextButton(
-                onPressed: _openInbox,
+                onPressed: () => _openNews(),
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.accent,
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
                   minimumSize: const Size(0, 28),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: const Text('Все', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                child: const Text('Все новости', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
               ),
             ),
             const SizedBox(height: 4),
-            if (state.inbox.isEmpty)
+            if (mainArticle == null)
               const Text('Новостей пока нет', style: TextStyle(fontSize: 11.5, color: AppColors.textMuted))
             else
-              for (final item in state.inbox.take(3))
-                InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: _openInbox,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          margin: const EdgeInsets.only(top: 5, right: 7),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: item.isRead ? AppColors.textDim : AppColors.accent,
-                          ),
-                        ),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                item.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: item.isRead ? FontWeight.w500 : FontWeight.w700,
-                                ),
-                              ),
-                              Text(
-                                formatDateRu(item.date),
-                                style: const TextStyle(fontSize: 10, color: AppColors.textDim),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              _MainNewsCard(
+                article: mainArticle,
+                onTap: () => _openNews(articleId: mainArticle.id),
+              ),
           ],
         ),
       ),
     );
+  }
+
+  Widget? _buildAutoAdvanceStatus(CareerState state) {
+    if (_controller.autoRunning) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppColors.accent.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.accent.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.hourglass_top_rounded, size: 14, color: AppColors.accent),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                'Идёт симуляция дней: ${formatDateLongRu(state.date)}. Следующий день — через мгновение…',
+                style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, height: 1.25),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final stop = _controller.autoStopReason;
+    if (stop == null) return null;
+    Color color;
+    IconData icon;
+    String text;
+    String? actionLabel;
+    VoidCallback? action;
+    switch (stop) {
+      case AutoAdvanceStopReason.inbox:
+        color = AppColors.warning;
+        icon = Icons.mail_outline_rounded;
+        text = 'Симуляция остановлена: есть непрочитанные входящие (${state.unreadInboxCount}).';
+        actionLabel = 'Открыть входящие';
+        action = _openInbox;
+        break;
+      case AutoAdvanceStopReason.matchDay:
+        color = AppColors.accent;
+        icon = Icons.sports_soccer_rounded;
+        final next = _controller.nextFixture;
+        final matchText = next == null ? 'день матча' : _fixtureOpponentLabel(next);
+        text = _controller.matchPendingToday
+            ? 'Сегодня матч: $matchText. Симуляция остановлена перед матчем.'
+            : 'Завтра матч: $matchText. Симуляция остановлена перед матчем.';
+        break;
+      case AutoAdvanceStopReason.manual:
+        color = AppColors.textMuted;
+        icon = Icons.pause_circle_outline_rounded;
+        text = 'Симуляция остановлена вручную. Нажмите «Играть», чтобы продолжить.';
+        break;
+      case AutoAdvanceStopReason.seasonFinished:
+        color = AppColors.teal;
+        icon = Icons.emoji_events_outlined;
+        text = 'Сезон завершён — симуляция остановлена.';
+        break;
+      case AutoAdvanceStopReason.careerOver:
+        color = AppColors.danger;
+        icon = Icons.info_outline_rounded;
+        text = 'Карьера завершена.';
+        break;
+      case AutoAdvanceStopReason.error:
+        color = AppColors.danger;
+        icon = Icons.error_outline_rounded;
+        text = _controller.error ?? 'Ошибка симуляции дня.';
+        break;
+    }
+    return Container(
+      padding: EdgeInsets.fromLTRB(9, 5, actionLabel == null ? 9 : 4, 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 15, color: color),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, height: 1.25),
+            ),
+          ),
+          if (actionLabel != null && action != null)
+            TextButton(
+              onPressed: action,
+              style: TextButton.styleFrom(
+                foregroundColor: color,
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                minimumSize: const Size(0, 28),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(actionLabel, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _fixtureOpponentLabel(Fixture fixture) {
+    final isHome = fixture.homeClubId == _controller.state.clubId;
+    final opponentId = isHome ? fixture.awayClubId : fixture.homeClubId;
+    final name = widget.data.clubById(opponentId)?.name ?? 'соперник';
+    return isHome ? '$name (дома)' : '$name (в гостях)';
   }
 
   Widget _buildBoardMiniCard(CareerState state) {
@@ -1757,7 +1880,7 @@ class _NumberCell extends StatelessWidget {
 class _InboxDialog extends StatelessWidget {
   const _InboxDialog({required this.items});
 
-  final List<NewsItem> items;
+  final List<InboxMessage> items;
 
   @override
   Widget build(BuildContext context) {
@@ -1774,7 +1897,7 @@ class _InboxDialog extends StatelessWidget {
               Row(
                 children: [
                   const Expanded(
-                    child: SectionTitle('Инбокс', icon: Icons.mail_outline_rounded),
+                    child: SectionTitle('Входящие', icon: Icons.mail_outline_rounded),
                   ),
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
@@ -1787,7 +1910,7 @@ class _InboxDialog extends StatelessWidget {
               Expanded(
                 child: items.isEmpty
                     ? const Center(
-                        child: Text('Новостей пока нет', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                        child: Text('Входящих пока нет', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                       )
                     : ListView.separated(
                         padding: EdgeInsets.zero,
@@ -1853,5 +1976,95 @@ class _InboxDialog extends StatelessWidget {
       default:
         return category.toUpperCase();
     }
+  }
+}
+
+/// Компактное окно главной новости в меню карьеры. Нажатие открывает раздел
+/// «Новости» сразу на этой публикации.
+class _MainNewsCard extends StatelessWidget {
+  const _MainNewsCard({required this.article, required this.onTap});
+
+  final NewsArticle article;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final outlet = NewsOutlets.resolve(article.outletId);
+    return InkWell(
+      borderRadius: BorderRadius.circular(11),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceHigh,
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.accent.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: Text(
+                    categoryLabel(article.category),
+                    style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w900, color: AppColors.accent),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${outlet.name} · ${formatDateRu(article.date)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: AppColors.textMuted),
+                  ),
+                ),
+                if (!article.isRead)
+                  Container(
+                    width: 7,
+                    height: 7,
+                    margin: const EdgeInsets.only(left: 6),
+                    decoration: const BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              article.headline,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: article.isRead ? FontWeight.w700 : FontWeight.w900,
+                height: 1.2,
+              ),
+            ),
+            if (article.lead.isNotEmpty) ...[
+              const SizedBox(height: 3),
+              Text(
+                article.lead,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
+              ),
+            ],
+            const SizedBox(height: 3),
+            const Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                'Читать →',
+                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accent),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

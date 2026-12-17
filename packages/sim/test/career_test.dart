@@ -69,10 +69,14 @@ void main() {
     expect(state.players.values.where((p) => p.clubId == null).length, data.freeAgents.length);
     expect(state.clubs.length, 214);
     expect(state.players.values.where((p) => p.clubId == arsenalId).length, inInclusiveRange(25, 30));
-    expect(state.inbox, hasLength(2));
-    expect(state.inbox.first.category, 'club');
-    expect(state.inbox.first.title, contains('Arsenal'));
-    expect(state.inbox[1].category, 'board');
+    expect(state.inbox, hasLength(1));
+    expect(state.inbox.first.category, 'board');
+    expect(state.inbox.first.requiresAction, isTrue);
+    expect(state.newsFeed, hasLength(1));
+    expect(state.newsFeed.first.category, 'club');
+    expect(state.newsFeed.first.headline, contains('Arsenal'));
+    expect(state.unreadInboxCount, 1);
+    expect(state.unreadNewsCount, 1);
     expect(state.objectiveText, isNotEmpty);
     expect(state.boardConfidence, 65);
   });
@@ -82,7 +86,33 @@ void main() {
     state.results['fixture:test'] = const FixtureResult(homeScore: 2, awayScore: 1);
     state.players.values.first.morale = 77.5;
     state.players.values.first.injuryWeeks = 2;
-    state.addNews(category: 'test', title: 'Заголовок', body: 'Текст');
+    state.addArticle(
+      category: 'test',
+      headline: 'Заголовок',
+      lead: 'Лид',
+      body: 'Текст',
+      outletId: 'test_outlet',
+      storyId: 'story:1',
+      tone: 'positive',
+      importance: 2,
+      isRumor: true,
+      confidence: 0.6,
+      relatedClubIds: [arsenalId],
+    );
+    state.addInboxMessage(
+      category: 'board',
+      title: 'Письмо совета',
+      body: 'Важно',
+      requiresAction: true,
+      actionType: 'board',
+      targetId: 'board:1',
+    );
+    state.mediaMemory
+      ..rememberTemplate('tpl:1')
+      ..rememberQuestion('q:1')
+      ..rememberStory('story:1')
+      ..pressure = 42;
+    state.mediaMemory.topicCooldowns['press'] = '2025-09-01';
     state.date = DateTime(2025, 8, 20);
 
     final encoded = SaveCodec.encode(state);
@@ -96,9 +126,95 @@ void main() {
     expect(restored.results['fixture:test']?.awayScore, 1);
     expect(restored.players.values.first.morale, 77.5);
     expect(restored.players.values.first.injuryWeeks, 2);
-    expect(restored.inbox.first.title, 'Заголовок');
+    expect(restored.newsFeed.first.headline, 'Заголовок');
+    expect(restored.newsFeed.first.lead, 'Лид');
+    expect(restored.newsFeed.first.outletId, 'test_outlet');
+    expect(restored.newsFeed.first.storyId, 'story:1');
+    expect(restored.newsFeed.first.importance, 2);
+    expect(restored.newsFeed.first.isRumor, isTrue);
+    expect(restored.newsFeed.first.confidence, 0.6);
+    expect(restored.newsFeed.first.relatedClubIds, [arsenalId]);
+    expect(restored.inbox.first.title, 'Письмо совета');
+    expect(restored.inbox.first.requiresAction, isTrue);
+    expect(restored.inbox.first.actionType, 'board');
+    expect(restored.inbox.first.targetId, 'board:1');
+    expect(restored.mediaMemory.recentTemplateIds, ['tpl:1']);
+    expect(restored.mediaMemory.recentQuestionIds, ['q:1']);
+    expect(restored.mediaMemory.recentStoryIds, ['story:1']);
+    expect(restored.mediaMemory.pressure, 42);
+    expect(restored.mediaMemory.topicCooldowns['press'], '2025-09-01');
     expect(restored.nextNewsId, state.nextNewsId);
+    expect(restored.nextInboxId, state.nextInboxId);
     expect(SaveCodec.encode(restored), encoded);
+  });
+
+  test('миграция v11: старый общий инбокс делится на входящие и архив новостей', () {
+    final state = newCareer();
+    final json = (jsonDecode(SaveCodec.encode(state)) as Map).cast<String, dynamic>();
+    // Приводим карту к формату v11: один список inbox со старыми записями.
+    json['schemaVersion'] = 11;
+    json.remove('newsFeed');
+    json.remove('nextInboxId');
+    json.remove('mediaMemory');
+    json['inbox'] = [
+      {
+        'id': 'news:4',
+        'date': '2025-08-01',
+        'category': 'transfer',
+        'title': 'Трансфер: игрок перешёл в клуб',
+        'body': 'Сумма сделки — €10M.',
+        'isRead': false,
+      },
+      {
+        'id': 'news:3',
+        'date': '2025-07-31',
+        'category': 'match',
+        'title': 'Победа над соперником (2:0)',
+        'body': 'Голы: игрок.',
+        'isRead': true,
+      },
+      {
+        'id': 'news:2',
+        'date': '2025-07-30',
+        'category': 'board',
+        'title': 'Совет директоров: цель на сезон',
+        'body': 'Цель — топ-4.',
+        'isRead': false,
+      },
+      {
+        'id': 'news:1',
+        'date': '2025-07-29',
+        'category': 'contract',
+        'title': 'Истекли контракты',
+        'body': 'Клуб покинули свободные агенты.',
+        'isRead': true,
+      },
+    ];
+    json['nextNewsId'] = 5;
+
+    final migrated = SaveCodec.decodeMap(json);
+    expect(CareerState.schemaVersion, 12);
+    expect(migrated.inbox, hasLength(2));
+    expect(migrated.inbox.map((m) => m.category), ['board', 'contract']);
+    expect(migrated.inbox.first.title, 'Совет директоров: цель на сезон');
+    expect(migrated.inbox.first.requiresAction, isTrue);
+    expect(migrated.inbox.first.id, startsWith('inbox:'));
+    expect(migrated.inbox.last.isRead, isTrue);
+    expect(migrated.newsFeed, hasLength(2));
+    expect(migrated.newsFeed.map((a) => a.category), ['transfer', 'match']);
+    expect(migrated.newsFeed.first.headline, 'Трансфер: игрок перешёл в клуб');
+    expect(migrated.newsFeed.first.body, 'Сумма сделки — €10M.');
+    expect(migrated.newsFeed.first.outletId, 'archive');
+    expect(migrated.newsFeed.first.id, 'news:4');
+    expect(migrated.newsFeed.last.isRead, isTrue);
+    expect(migrated.newsFeed.any((a) => a.id == 'news:0' || a.id == 'news:1'), isFalse);
+    // Счётчики продолжают нумерацию без коллизий.
+    final nextArticle = migrated.addArticle(category: 'test', headline: 'Новая', body: 'Текст');
+    expect(nextArticle.id, 'news:5');
+    final nextMessage = migrated.addInboxMessage(category: 'board', title: 'Новое письмо', body: 'Текст');
+    expect(nextMessage.id, 'inbox:3');
+    expect(migrated.unreadNewsCount, 2);
+    expect(migrated.unreadInboxCount, 2);
   });
 
   test('SaveCodec отклоняет сохранение из будущей версии', () {
@@ -165,7 +281,7 @@ void main() {
     expect(state.results, isNotEmpty);
     expect(matchDay!.fixturesPlayed, greaterThan(0));
     expect(matchDay.userMatch!.homeClubId, state.clubId);
-    expect(state.inbox.any((item) => item.category == 'match'), isTrue);
+    expect(state.newsFeed.any((item) => item.category == 'match'), isTrue);
   });
 
   test('advanceToNextUserMatch доигрывает до ближайшего матча Арсенала', () {
@@ -209,6 +325,9 @@ void main() {
     // 3 792 матча лиг + 203 матча национальных кубков + 3×189 матчей еврокубков.
     expect(state.results.length, 4562);
     expect(state.inbox.length, lessThanOrEqualTo(100));
+    expect(state.newsFeed.length, lessThanOrEqualTo(400));
+    expect(state.inbox.every((m) => m.id.startsWith('inbox:')), isTrue);
+    expect(state.newsFeed.every((a) => a.id.startsWith('news:')), isTrue);
     expect(sw.elapsed, lessThan(const Duration(seconds: 60)), reason: 'симуляция сезона слишком медленная: ${sw.elapsed}');
 
     var totalGoals = 0;

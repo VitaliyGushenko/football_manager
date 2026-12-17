@@ -73,9 +73,9 @@ class CupEngine {
       final userWon = winnerId == state.clubId;
       final body = '$scoreLine Обладатель кубка — $winnerName.'
           '${userWon ? ' Клуб получает призовые €2,50 млн.' : ''}';
-      state.addNews(
+      state.addArticle(
         category: 'cup',
-        title: '${cup.name}: обладатель кубка — $winnerName',
+        headline: '${cup.name}: обладатель кубка — $winnerName',
         body: body,
         date: parseIsoDate(fixture.date),
       );
@@ -97,9 +97,9 @@ class CupEngine {
     } else if (userInvolved) {
       final userName = data.clubById(state.clubId)?.name ?? state.clubId;
       final userWon = winnerId == state.clubId;
-      state.addNews(
+      state.addArticle(
         category: 'cup',
-        title: userWon
+        headline: userWon
             ? '${cup.shortName}: $userName проходит дальше'
             : '${cup.shortName}: $userName выбывает',
         body: scoreLine,

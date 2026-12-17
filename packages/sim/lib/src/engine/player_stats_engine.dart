@@ -4,6 +4,7 @@ import '../match/match_engine.dart';
 import '../models/career_state.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
+import '../models/news_models.dart';
 
 /// Послематчевые последствия для игроков обеих команд (пользователя и ИИ):
 /// статистика (выходы, старты, минуты, голы, ассисты, карточки, рейтинг),
@@ -15,7 +16,7 @@ class PlayerStatsEngine {
     GameData data,
     CareerState state,
     MatchReport report, {
-    List<NewsItem>? news,
+    List<InboxMessage>? inbox,
     DateTime? date,
   }) {
     final homeState = state.clubState(report.homeClubId);
@@ -39,7 +40,7 @@ class PlayerStatsEngine {
       state: state,
       report: report,
       rng: rng,
-      news: news,
+      inbox: inbox,
       date: date,
       clubId: report.homeClubId,
       lineup: report.homeLineup,
@@ -52,7 +53,7 @@ class PlayerStatsEngine {
       state: state,
       report: report,
       rng: rng,
-      news: news,
+      inbox: inbox,
       date: date,
       clubId: report.awayClubId,
       lineup: report.awayLineup,
@@ -67,7 +68,7 @@ class PlayerStatsEngine {
     required CareerState state,
     required MatchReport report,
     required Random rng,
-    required List<NewsItem>? news,
+    required List<InboxMessage>? inbox,
     required DateTime? date,
     required String clubId,
     required List<String> lineup,
@@ -187,11 +188,14 @@ class PlayerStatsEngine {
               while (ps.yellowCards >= 5) {
                 ps.yellowCards -= 5;
                 ps.suspensionMatches += 1;
-                if (isUserClub && news != null) {
-                  news.add(state.addNews(
+                if (isUserClub && inbox != null) {
+                  inbox.add(state.addInboxMessage(
                     category: 'squad',
                     title: 'Дисквалификация: ${event.playerName ?? 'игрок'}',
                     body: 'Пять жёлтых карточек — пропуск следующего матча.',
+                    requiresAction: true,
+                    actionType: 'squad',
+                    targetId: pid,
                     date: date,
                   ));
                 }
@@ -201,11 +205,14 @@ class PlayerStatsEngine {
               ps.redCards += 1;
               ps.suspensionMatches += 2;
               ps.addMorale(-5);
-              if (isUserClub && news != null) {
-                news.add(state.addNews(
+              if (isUserClub && inbox != null) {
+                inbox.add(state.addInboxMessage(
                   category: 'squad',
                   title: 'Красная карточка: ${event.playerName ?? 'игрок'}',
                   body: 'Игрок дисквалифицирован на 2 матча.',
+                  requiresAction: true,
+                  actionType: 'squad',
+                  targetId: pid,
                   date: date,
                 ));
               }
@@ -214,11 +221,14 @@ class PlayerStatsEngine {
               final weeks = event.weeks ?? 1;
               ps.injuryWeeks = max(ps.injuryWeeks, weeks);
               ps.addMorale(-4);
-              if (isUserClub && news != null) {
-                news.add(state.addNews(
+              if (isUserClub && inbox != null) {
+                inbox.add(state.addInboxMessage(
                   category: 'injury',
                   title: 'Травма: ${event.playerName ?? 'игрок'}',
                   body: 'Игрок выбыл на $weeks нед.',
+                  requiresAction: true,
+                  actionType: 'squad',
+                  targetId: pid,
                   date: date,
                 ));
               }

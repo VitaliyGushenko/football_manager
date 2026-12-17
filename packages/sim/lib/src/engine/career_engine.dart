@@ -4,6 +4,8 @@ import '../match/match_engine.dart';
 import '../models/career_state.dart';
 import '../models/fixture.dart';
 import '../models/game_data.dart';
+import '../models/news_models.dart';
+import '../news/news_engine.dart';
 import '../transfer/transfer_engine.dart';
 import 'board_engine.dart';
 import 'cup_engine.dart';
@@ -19,12 +21,14 @@ class DaySummary {
     required this.fixturesPlayed,
     required this.userMatch,
     required this.news,
+    required this.inbox,
   });
 
   final DateTime date;
   final int fixturesPlayed;
   final MatchReport? userMatch;
-  final List<NewsItem> news;
+  final List<NewsArticle> news;
+  final List<InboxMessage> inbox;
 }
 
 class AdvanceResult {
@@ -117,7 +121,8 @@ class CareerEngine {
     final nextDate = DateTime(state.date.year, state.date.month, state.date.day).add(const Duration(days: 1));
     _startOfDay(state);
     final fixtures = fixturesOnDate(data, nextDate);
-    final news = <NewsItem>[];
+    final dayMatches = <MatchDayResult>[];
+    final inboxMessages = <InboxMessage>[];
     MatchReport? userMatch;
     var played = 0;
 
@@ -137,22 +142,30 @@ class CareerEngine {
         detailed: isUserMatch,
       );
       state.results[fixture.id] = recordResult(data, state, fixture, report.homeScore, report.awayScore);
-      PlayerStatsEngine.applyMatch(data, state, report, news: news, date: nextDate);
+      PlayerStatsEngine.applyMatch(data, state, report, inbox: inboxMessages, date: nextDate);
+      dayMatches.add(MatchDayResult(fixture: fixture, report: report));
       played++;
       if (isUserMatch) {
         userMatch = report;
-        _applyUserMatchEffects(data, state, report, news, nextDate, availableBefore);
+        _applyUserMatchEffects(data, state, report, inboxMessages, nextDate, availableBefore);
       }
     }
 
     state.date = nextDate;
     _finishDay(data, state, nextDate);
+    final news = NewsEngine.processDay(
+      data,
+      state,
+      date: nextDate,
+      matches: dayMatches,
+    );
 
     return DaySummary(
       date: nextDate,
       fixturesPlayed: played,
       userMatch: userMatch,
       news: List.unmodifiable(news),
+      inbox: List.unmodifiable(inboxMessages),
     );
   }
 
@@ -244,16 +257,30 @@ class CareerEngine {
       _startOfDay(state);
       final fixtures = fixturesOnDate(data, nextDate);
       var played = 0;
+      final otherMatches = <MatchDayResult>[];
       for (final other in fixtures) {
         if (other.homeClubId == state.clubId || other.awayClubId == state.clubId) continue;
         if (state.results.containsKey(other.id)) continue;
         final report = MatchEngine.simulate(data: data, state: state, fixture: other, detailed: false);
         state.results[other.id] = recordResult(data, state, other, report.homeScore, report.awayScore);
         PlayerStatsEngine.applyMatch(data, state, report);
+        otherMatches.add(MatchDayResult(fixture: other, report: report));
         played++;
       }
       state.date = nextDate;
-      days.add(DaySummary(date: nextDate, fixturesPlayed: played, userMatch: null, news: const []));
+      final dayNews = NewsEngine.processDay(
+        data,
+        state,
+        date: nextDate,
+        matches: otherMatches,
+      );
+      days.add(DaySummary(
+        date: nextDate,
+        fixturesPlayed: played,
+        userMatch: null,
+        news: List.unmodifiable(dayNews),
+        inbox: const [],
+      ));
       return AdvanceResult(
         daysAdvanced: days.length,
         userMatch: null,
@@ -278,7 +305,7 @@ class CareerEngine {
 
     final date = parseIsoDate(fixture.date);
     if (date.isAfter(state.date)) state.date = date;
-    final news = <NewsItem>[];
+    final inboxMessages = <InboxMessage>[];
     final availableBefore = _userPlayers(state)
         .entries
         .where((e) => e.value.isAvailable)
@@ -286,8 +313,8 @@ class CareerEngine {
         .toSet();
 
     state.results[fixture.id] = recordResult(data, state, fixture, report.homeScore, report.awayScore);
-    PlayerStatsEngine.applyMatch(data, state, report, news: news, date: date);
-    _applyUserMatchEffects(data, state, report, news, date, availableBefore);
+    PlayerStatsEngine.applyMatch(data, state, report, inbox: inboxMessages, date: date);
+    _applyUserMatchEffects(data, state, report, inboxMessages, date, availableBefore);
 
     // Если у клуба в этот же день есть ещё один матч, завершение дня выполним после него.
     final anotherToday = nextUserFixture(data, state)?.date == isoDate(date);
@@ -297,6 +324,13 @@ class CareerEngine {
     } else {
       _finishDay(data, state, date);
     }
+    NewsEngine.processDay(
+      data,
+      state,
+      date: date,
+      matches: [MatchDayResult(fixture: fixture, report: report)],
+      includeRoundReviews: !anotherToday,
+    );
     return report;
   }
 
@@ -344,15 +378,12 @@ class CareerEngine {
     GameData data,
     CareerState state,
     MatchReport report,
-    List<NewsItem> news,
+    List<InboxMessage> inboxMessages,
     DateTime date,
     Set<String> availableBefore,
   ) {
     final userClubId = state.clubId;
     final isHome = report.homeClubId == userClubId;
-    final userGoals = isHome ? report.homeScore : report.awayScore;
-    final opponentGoals = isHome ? report.awayScore : report.homeScore;
-    final opponentName = isHome ? report.awayClubName : report.homeClubName;
     final userLineup = (isHome ? report.homeLineup : report.awayLineup).toSet();
 
     // Статистика, усталость, травмы, дисквалификации, мораль и форма всех
@@ -374,10 +405,13 @@ class CareerEngine {
             ps.promisedRole = null;
             ps.unfulfilledPromiseMatches = 0;
             final name = data.playerById(entry.key)?.shortName ?? 'Игрок';
-            news.add(state.addNews(
+            inboxMessages.add(state.addInboxMessage(
               category: 'squad',
               title: 'Обещание не выполнено: $name',
               body: 'Игрок не выходил в стартовом составе три матча подряд и потерял доверие к тренеру.',
+              requiresAction: true,
+              actionType: 'squad',
+              targetId: entry.key,
               date: date,
             ));
           }
@@ -386,22 +420,5 @@ class CareerEngine {
         ps.unfulfilledPromiseMatches = 0;
       }
     }
-
-    final title = userGoals > opponentGoals
-        ? 'Победа над $opponentName ($userGoals:$opponentGoals)'
-        : (userGoals == opponentGoals
-            ? 'Ничья с $opponentName ($userGoals:$opponentGoals)'
-            : 'Поражение от $opponentName ($userGoals:$opponentGoals)');
-    final scorers = report.events
-        .where((event) => event.type == MatchEventType.goal)
-        .map((event) => "${event.minute}' ${event.playerName ?? '?'} (${event.clubId == report.homeClubId ? report.homeClubName : report.awayClubName})")
-        .join(', ');
-    final body = scorers.isEmpty ? 'Матч завершился без голов.' : 'Голы: $scorers.';
-    news.add(state.addNews(
-      category: 'match',
-      title: title,
-      body: body,
-      date: date,
-    ));
   }
 }

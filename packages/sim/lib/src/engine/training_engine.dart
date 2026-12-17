@@ -211,9 +211,9 @@ class TrainingEngine {
             player.marketValueEur = ps.marketValueEur;
             ps.addMorale(1.5);
             improvedNames.add(player.shortName);
-            state.addNews(
+            state.addArticle(
               category: 'training',
-              title: 'Прогресс: ${player.shortName}',
+              headline: 'Прогресс: ${player.shortName}',
               body: '${player.shortName} повысил общий рейтинг до ${player.overall} благодаря тренировкам.',
               date: date,
             );

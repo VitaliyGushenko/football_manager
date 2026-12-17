@@ -420,10 +420,11 @@ void main() {
     expect(perSlot.values.every((count) => count <= 2), isTrue);
   });
 
-  test('еженедельные слухи и медиа: новости появляются в инбоксе, без клуба — нет', () {
+  test('еженедельные слухи и медиа: публикации появляются в ленте новостей, без клуба — нет', () {
     final data = baseData.cloneForCareer();
     final state = newCareer(data, seed: 21);
-    final newsBefore = state.inbox.length;
+    final newsBefore = state.newsFeed.length;
+    final inboxBefore = state.inbox.length;
     final sharedCount = state.players.length;
     // Ищем дату, когда СМИ публикуют заметку.
     String? title;
@@ -431,10 +432,11 @@ void main() {
       title = MediaEngine.weekly(data, state, DateTime(2025, 9, 1).add(Duration(days: 7 * week)));
     }
     expect(title, isNotNull);
-    expect(state.inbox.length, newsBefore + 1);
-    expect(state.inbox.first.category, 'media');
-    expect(state.inbox.first.title, title);
-    expect(state.inbox.first.body, isNotEmpty);
+    expect(state.newsFeed.length, newsBefore + 1);
+    expect(state.inbox.length, inboxBefore);
+    expect(state.newsFeed.first.category, 'media');
+    expect(state.newsFeed.first.headline, title);
+    expect(state.newsFeed.first.body, isNotEmpty);
     expect(state.players.length, sharedCount);
 
     // Без клуба (после увольнения) медиа-сводка не генерируется.

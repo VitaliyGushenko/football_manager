@@ -58,7 +58,7 @@ class MediaEngine {
       ));
     }
     final pick = rumors[rng.nextInt(rumors.length)];
-    state.addNews(category: 'media', title: pick.$1, body: pick.$2, date: date);
+    state.addArticle(category: 'media', headline: pick.$1, body: pick.$2, date: date);
     return pick.$1;
   }
 

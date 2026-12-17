@@ -232,7 +232,7 @@ void main() {
       json.remove('playerInstructions');
 
       final migrated = SaveCodec.decodeMap(json);
-      expect(SaveCodec.currentVersion, 11);
+      expect(SaveCodec.currentVersion, 12);
       expect(migrated.defensiveLine, 1);
       expect(migrated.attackFocus, 'balanced');
       expect(migrated.playerDuties, isEmpty);

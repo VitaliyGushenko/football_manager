@@ -291,7 +291,7 @@ void main() {
     final lineup = roster.map((p) => p.id).toList();
     final injured = roster[2];
     final sentOff = roster[3];
-    final news = <NewsItem>[];
+    final news = <InboxMessage>[];
     final report = MatchReport(
       fixtureId: 'fixture:user_news_1',
       homeClubId: arsenalId,
@@ -312,7 +312,7 @@ void main() {
         _event(70, MatchEventType.redCard, arsenalId, sentOff.id, sentOff.shortName),
       ],
     );
-    PlayerStatsEngine.applyMatch(data, state, report, news: news, date: DateTime(2025, 8, 15));
+    PlayerStatsEngine.applyMatch(data, state, report, inbox: news, date: DateTime(2025, 8, 15));
     expect(state.players[injured.id]!.injuryWeeks, 2);
     expect(state.players[sentOff.id]!.suspensionMatches, 2);
     expect(news.where((n) => n.category == 'injury'), hasLength(1));

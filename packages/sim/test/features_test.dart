@@ -246,7 +246,9 @@ void main() {
     expect(ps.contractUntil, '${state.date.year + years}-06-30');
     expect(ps.contractUntil, isNot(oldContract));
     expect(ps.morale, greaterThan(moraleBefore));
-    expect(state.inbox.first.category, 'contract');
+    expect(state.newsFeed.first.category, 'contract');
+    expect(state.newsFeed.first.headline, contains('Контракт продлён'));
+    expect(state.inbox.any((message) => message.category == 'contract'), isFalse);
   });
 
   test('PlayerTalks: расторжение контракта освобождает игрока и списывает компенсацию', () {

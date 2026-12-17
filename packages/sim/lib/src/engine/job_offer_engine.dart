@@ -112,12 +112,15 @@ class JobOfferEngine {
       amountEur: state.clubState(club.id)?.balanceEur ?? club.balanceEur,
       date: state.date,
     );
-    state.addNews(
+    state.addInboxMessage(
       category: 'club',
       title: 'Вы назначены главным тренером ${club.name}',
       body: '${state.coachName} возглавил ${club.name} (${league?.name ?? ''}). '
           'Цель сезона — ${state.objectiveText.toLowerCase()} (не ниже ${state.objectiveTarget}-го места). '
           'Доверие совета директоров: ${state.boardConfidence}%.',
+      requiresAction: true,
+      actionType: 'board',
+      targetId: club.id,
       date: state.date,
     );
     return true;
