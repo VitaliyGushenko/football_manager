@@ -13,6 +13,7 @@ import '../models/news_models.dart';
 import 'competition_stories.dart';
 import 'news_outlets.dart';
 import 'news_text_bank.dart';
+import 'press_news_engine.dart';
 import 'world_snapshot.dart';
 
 /// Результат одного матча игрового дня — вход для генератора новостей.
@@ -135,6 +136,10 @@ class NewsEngine {
         generated.addAll(_buildUserMatchArticles(state, facts, date));
       }
     }
+
+    // Материалы по пресс-конференциям тренера (в т. ч. ожидающие публикации
+    // после прошлых дней). Повторно уже освещённые записи не обрабатываются.
+    generated.addAll(PressNewsEngine.processPending(data, state, date: date));
 
     return generated;
   }

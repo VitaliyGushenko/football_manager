@@ -363,6 +363,7 @@ class _NewsScreenState extends State<NewsScreen> {
     ('roundup', 'Обзоры'),
     ('transfer', 'Трансферы'),
     ('cup', 'Кубки'),
+    ('media', 'Пресса'),
     ('club', 'Клуб'),
     ('rumor', 'Слухи'),
   ];
@@ -389,6 +390,8 @@ class _NewsScreenState extends State<NewsScreen> {
         return article.category == 'transfer';
       case 'cup':
         return article.category == 'cup';
+      case 'media':
+        return article.category == 'media';
       case 'club':
         return const {'club', 'contract', 'season', 'training', 'youth', 'media', 'league'}.contains(article.category);
       case 'rumor':

@@ -164,4 +164,23 @@ void main() {
     expect(find.textContaining('Ещё '), findsWidgets);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('фильтр «Пресса» показывает материалы о пресс-конференции тренера', (tester) async {
+    final h = _harnessWithUserMatch();
+    final fixture = CareerEngine.nextUserFixture(h.data, h.state)!;
+    final conference = PressConference.beforeMatch(h.data, h.state, fixture);
+    final record = PressConference.complete(h.state, conference, [
+      PressResponseRecord.fromAnswer(conference.questions.first, conference.questions.first.answers.first),
+    ]);
+    PressNewsEngine.processPending(h.data, h.state, date: parseIsoDate(fixture.date));
+    final press = h.state.newsFeed.where((a) => a.storyId == 'story:${record.id}').toList();
+    expect(press, isNotEmpty);
+
+    await _pumpHub(tester, h);
+    await _tapVisible(tester, find.text('Все новости'));
+    await _tapVisible(tester, find.text('Пресса'));
+    expect(find.text(press.first.headline), findsWidgets);
+    expect(find.text('ПРЕССА'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
 }

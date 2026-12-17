@@ -101,6 +101,9 @@ class PressConference {
       state.pressHistory.removeRange(CareerState.maxPressHistory, state.pressHistory.length);
     }
     _rememberResponses(state, responses, date, parsedDate);
+    if (skipped) {
+      state.mediaMemory.pressure = (state.mediaMemory.pressure + 1).clamp(0, 100);
+    }
     return record;
   }
 
@@ -275,15 +278,32 @@ class _PressConferenceEngine {
       for (final topic in eligible)
         if (!memory.isTopicOnCooldown(topic.topic, date, days: _topicCooldownDays)) topic,
     ];
-    final pool = [...fresh];
-    if (pool.length < desired) {
+    final result = <PressTopicTemplate>[];
+    // Под давлением возвращаемся к прошлым словам и обещаниям тренера.
+    if (ctx.matches('promise') && ctx.matches('pressure')) {
+      final promiseTopics = [
+        for (final topic in eligible)
+          if (topic.topic == 'promise_followup' || topic.topic == 'promises_post') topic,
+      ];
+      if (promiseTopics.isNotEmpty) {
+        final freshPromise = [
+          for (final topic in promiseTopics)
+            if (!memory.isTopicOnCooldown(topic.topic, date, days: _topicCooldownDays)) topic,
+        ];
+        result.add(freshPromise.isNotEmpty ? freshPromise.first : promiseTopics.first);
+      }
+    }
+    final pool = [
+      for (final topic in fresh)
+        if (!result.contains(topic)) topic,
+    ];
+    if (pool.length < desired - result.length) {
       final cooling = [
         for (final topic in eligible)
-          if (!pool.contains(topic)) topic,
+          if (!pool.contains(topic) && !result.contains(topic)) topic,
       ]..sort((a, b) => b.weight.compareTo(a.weight));
       pool.addAll(cooling);
     }
-    final result = <PressTopicTemplate>[];
     while (result.length < desired && pool.isNotEmpty) {
       final total = pool.fold<double>(0, (sum, topic) => sum + topic.weight);
       if (total <= 0) break;
@@ -643,6 +663,7 @@ class _PressContext {
       'player': youngsterName,
       'nextOpponent': nextOpponentName ?? 'следующий соперник',
       'promise': promise?.label ?? 'данное обещание',
+      'lastAnswer': _shortText(state.pressMemory.latestAnswer?.answerText ?? 'прошлые слова', 90),
       'coach': state.coachName,
       'position': positionText ?? '—',
       'venue': fixture != null && fixture?.awayClubId == state.clubId ? 'в гостях' : 'дома',
@@ -655,5 +676,11 @@ class _PressContext {
     if (player == null) return fallback;
     final short = player.shortName.trim();
     return short.isNotEmpty ? short : player.name;
+  }
+
+  static String _shortText(String value, int maxLength) {
+    final normalized = value.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (normalized.length <= maxLength) return normalized;
+    return '${normalized.substring(0, maxLength - 1).trimRight()}…';
   }
 }

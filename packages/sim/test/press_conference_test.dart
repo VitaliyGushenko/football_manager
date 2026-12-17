@@ -78,6 +78,7 @@ final Set<String> _knownSlots = {
   'coach',
   'position',
   'venue',
+  'lastAnswer',
 };
 
 void _expectCleanQuestion(PressQuestion question) {
@@ -346,7 +347,7 @@ void main() {
 
     final encoded = SaveCodec.encode(state);
     final raw = (jsonDecode(encoded) as Map).cast<String, dynamic>();
-    expect(raw['schemaVersion'], 13);
+    expect(raw['schemaVersion'], 14);
     expect(raw['pressHistory'], isA<List>());
     expect(raw['pressMemory'], isA<Map>());
     final restored = SaveCodec.decode(encoded);

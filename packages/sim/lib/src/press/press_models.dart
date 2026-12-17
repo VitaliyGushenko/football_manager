@@ -254,7 +254,7 @@ class PressResponseRecord {
 /// Сохранённая запись пресс-конференции: кто спрашивал, что ответил тренер
 /// и какое впечатление это произвело.
 class PressConferenceRecord {
-  const PressConferenceRecord({
+  PressConferenceRecord({
     required this.id,
     required this.date,
     required this.fixtureId,
@@ -262,6 +262,7 @@ class PressConferenceRecord {
     required this.title,
     required this.responses,
     this.skipped = false,
+    this.coveredDate,
   });
 
   final String id;
@@ -273,6 +274,11 @@ class PressConferenceRecord {
 
   /// Тренер пропустил конференцию (полностью или досрочно).
   final bool skipped;
+
+  /// Дата выпуска материалов прессы по этой конференции (null — ещё не освещена).
+  String? coveredDate;
+
+  bool get covered => coveredDate != null;
 
   bool get hasAnswers => responses.isNotEmpty;
 
@@ -287,6 +293,7 @@ class PressConferenceRecord {
             if (raw is Map) PressResponseRecord.fromJson(raw.cast<String, dynamic>()),
         ],
         skipped: json['skipped'] as bool? ?? false,
+        coveredDate: json['coveredDate'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -297,6 +304,7 @@ class PressConferenceRecord {
         'title': title,
         'responses': responses.map((item) => item.toJson()).toList(growable: false),
         'skipped': skipped,
+        if (coveredDate != null) 'coveredDate': coveredDate,
       };
 }
 

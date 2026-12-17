@@ -407,7 +407,7 @@ class CareerState {
         playerDevelopment = playerDevelopment ?? <String, PlayerDevelopment>{},
         ledger = ledger ?? <FinanceEntry>[];
 
-  static const int schemaVersion = 13;
+  static const int schemaVersion = 14;
   static const int maxPressHistory = 20;
 
   /// Индивидуальный сид карьеры: от него зависят исходы матчей, жеребьёвки,
@@ -940,10 +940,18 @@ class CareerState {
       }
     });
     final feeds = _decodeNewsFeeds(json);
+    final loadedSchemaVersion = (json['schemaVersion'] as num?)?.toInt() ?? 0;
     final pressHistory = [
       for (final raw in (json['pressHistory'] as List?) ?? const [])
         if (raw is Map) PressConferenceRecord.fromJson(raw.cast<String, dynamic>()),
     ].take(CareerState.maxPressHistory).toList();
+    if (loadedSchemaVersion < 14) {
+      // Старые сейвы v13 и раньше не знали об освещении прессы: не публикуем
+      // их записи задним числом после обновления.
+      for (final record in pressHistory) {
+        record.coveredDate ??= record.date;
+      }
+    }
     var nextPressId = (json['nextPressId'] as num?)?.toInt() ?? 1;
     for (final record in pressHistory) {
       final numeric = int.tryParse(record.id.split(':').last);

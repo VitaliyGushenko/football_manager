@@ -15,6 +15,8 @@ export 'src/engine/media_engine.dart';
 export 'src/news/competition_stories.dart';
 export 'src/news/news_engine.dart';
 export 'src/news/news_outlets.dart';
+export 'src/news/press_news_engine.dart';
+export 'src/news/press_news_text_bank.dart';
 export 'src/news/world_snapshot.dart';
 export 'src/engine/player_stats_engine.dart';
 export 'src/engine/progression_engine.dart';
