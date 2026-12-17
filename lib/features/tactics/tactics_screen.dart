@@ -1317,32 +1317,12 @@ class _TacticsScreenState extends State<TacticsScreen> {
   }
 
   Future<void> _saveVariantDialog() async {
-    final controller = TextEditingController(text: 'Вариант ${_career.savedPlans.length + 1}');
     final name = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Сохранить вариант тактики', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          style: const TextStyle(fontSize: 12.5),
-          decoration: const InputDecoration(hintText: 'Название варианта'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            key: const ValueKey('confirm-save-plan-variant'),
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-            child: const Text('Сохранить вариант'),
-          ),
-        ],
+      builder: (dialogContext) => _SavePlanVariantDialog(
+        initialName: 'Вариант ${_career.savedPlans.length + 1}',
       ),
     );
-    controller.dispose();
     if (name == null || !mounted) return;
     setState(() {
       _career.addSavedPlan(name, _draftPlan());
@@ -1821,4 +1801,48 @@ String _shortName(String shortName) {
   final parts = trimmed.split(RegExp(r'\s+'));
   if (parts.length == 1) return parts.first;
   return parts.last;
+}
+
+class _SavePlanVariantDialog extends StatefulWidget {
+  const _SavePlanVariantDialog({required this.initialName});
+
+  final String initialName;
+
+  @override
+  State<_SavePlanVariantDialog> createState() => _SavePlanVariantDialogState();
+}
+
+class _SavePlanVariantDialogState extends State<_SavePlanVariantDialog> {
+  late final TextEditingController _controller = TextEditingController(text: widget.initialName);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AppColors.surface,
+      title: const Text('Сохранить вариант тактики', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        style: const TextStyle(fontSize: 12.5),
+        decoration: const InputDecoration(hintText: 'Название варианта'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Отмена'),
+        ),
+        FilledButton(
+          key: const ValueKey('confirm-save-plan-variant'),
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: const Text('Сохранить вариант'),
+        ),
+      ],
+    );
+  }
 }
