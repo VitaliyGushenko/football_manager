@@ -8,7 +8,7 @@ import '../models/hash.dart';
 import '../models/news_models.dart';
 import '../press/press_models.dart';
 import 'news_outlets.dart';
-import 'press_news_text_bank.dart';
+import 'press_news_text_bank_expanded.dart';
 
 /// Превращает сохранённые пресс-конференции тренера в материалы СМИ:
 /// новость с цитатами, колонку/мнение и (при необходимости) реакцию или
@@ -229,12 +229,12 @@ class PressNewsEngine {
       paragraphs.addAll(_quoteParagraphs(state, record, facts, outlet, rng));
       if (facts.unfulfilledPromise) {
         paragraphs.add(_fill(
-          _pickTemplate(state, rng, 'press_promise_critical:${outlet.id}', PressNewsTextBank.promiseCriticalLines),
+          _pickTemplate(state, rng, 'press_promise_critical:${outlet.id}', PressNewsTextBankExpanded.promiseCriticalLines),
           slots,
         ));
       } else if (facts.positive && facts.promiseLabel != null) {
         paragraphs.add(_fill(
-          _pickTemplate(state, rng, 'press_promise_positive:${outlet.id}', PressNewsTextBank.promisePositiveLines),
+          _pickTemplate(state, rng, 'press_promise_positive:${outlet.id}', PressNewsTextBankExpanded.promisePositiveLines),
           slots,
         ));
       }
@@ -245,7 +245,7 @@ class PressNewsEngine {
     } else {
       if (facts.promiseLabel != null && (facts.critical || facts.pressure)) {
         paragraphs.add(_fill(
-          _pickTemplate(state, rng, 'press_skipped_pressure:${outlet.id}', PressNewsTextBank.skippedPoorPressureLines),
+          _pickTemplate(state, rng, 'press_skipped_pressure:${outlet.id}', PressNewsTextBankExpanded.skippedPoorPressureLines),
           slots,
         ));
       }
@@ -304,18 +304,18 @@ class PressNewsEngine {
       if (quotes.isNotEmpty) paragraphs.add(quotes.first);
       if (facts.unfulfilledPromise) {
         paragraphs.add(_fill(
-          _pickTemplate(state, rng, 'press_promise_critical:${outlet.id}:${angle.key}', PressNewsTextBank.promiseCriticalLines),
+          _pickTemplate(state, rng, 'press_promise_critical:${outlet.id}:${angle.key}', PressNewsTextBankExpanded.promiseCriticalLines),
           slots,
         ));
       } else if (facts.positive && facts.promiseLabel != null) {
         paragraphs.add(_fill(
-          _pickTemplate(state, rng, 'press_promise_positive:${outlet.id}:${angle.key}', PressNewsTextBank.promisePositiveLines),
+          _pickTemplate(state, rng, 'press_promise_positive:${outlet.id}:${angle.key}', PressNewsTextBankExpanded.promisePositiveLines),
           slots,
         ));
       }
     } else if (facts.promiseLabel != null && facts.critical && angle == _ColumnAngle.critical) {
       paragraphs.add(_fill(
-        _pickTemplate(state, rng, 'press_skipped_pressure:${outlet.id}:column', PressNewsTextBank.skippedPoorPressureLines),
+        _pickTemplate(state, rng, 'press_skipped_pressure:${outlet.id}:column', PressNewsTextBankExpanded.skippedPoorPressureLines),
         slots,
       ));
     }
@@ -352,16 +352,16 @@ class PressNewsEngine {
     ));
     final slots = facts.slots;
     final headline = _fill(
-      _pickTemplate(state, rng, 'press_reaction_headline:${outlet.id}', PressNewsTextBank.scandalHeadlines),
+      _pickTemplate(state, rng, 'press_reaction_headline:${outlet.id}', PressNewsTextBankExpanded.scandalHeadlines),
       slots,
     );
     final lead = _fill(
-      _pickTemplate(state, rng, 'press_reaction_lead:${outlet.id}', PressNewsTextBank.scandalLeads),
+      _pickTemplate(state, rng, 'press_reaction_lead:${outlet.id}', PressNewsTextBankExpanded.scandalLeads),
       slots,
     );
     final paragraphs = <String>[];
     paragraphs.add(_fill(
-      _pickTemplate(state, rng, 'press_reaction_opener:${outlet.id}', PressNewsTextBank.scandalOpeners),
+      _pickTemplate(state, rng, 'press_reaction_opener:${outlet.id}', PressNewsTextBankExpanded.scandalOpeners),
       slots,
     ));
     final sharp = [
@@ -371,7 +371,7 @@ class PressNewsEngine {
     final selected = sharp.isEmpty ? record.responses : sharp;
     for (final response in selected.take(2)) {
       paragraphs.add(_fill(
-        _pickTemplate(state, rng, 'press_reaction_quote:${outlet.id}', PressNewsTextBank.quoteWrappers),
+        _pickTemplate(state, rng, 'press_reaction_quote:${outlet.id}', PressNewsTextBankExpanded.quoteWrappers),
         {
           ...slots,
           'quote': response.answerText,
@@ -380,7 +380,7 @@ class PressNewsEngine {
       ));
     }
     paragraphs.add(_fill(
-      _pickTemplate(state, rng, 'press_reaction_verdict:${outlet.id}', PressNewsTextBank.scandalVerdicts),
+      _pickTemplate(state, rng, 'press_reaction_verdict:${outlet.id}', PressNewsTextBankExpanded.scandalVerdicts),
       slots,
     ));
     return _ArticleSpec(
@@ -436,7 +436,7 @@ class PressNewsEngine {
       final text = response.answerText.trim();
       if (text.isEmpty) continue;
       result.add(_fill(
-        _pickTemplate(state, rng, 'press_report_quote:${outlet.id}', PressNewsTextBank.quoteWrappers),
+        _pickTemplate(state, rng, 'press_report_quote:${outlet.id}', PressNewsTextBankExpanded.quoteWrappers),
         {
           ...facts.slots,
           'quote': text,
@@ -480,55 +480,55 @@ class PressNewsEngine {
         return const _ToneBank(
           key: 'critical',
           tone: 'negative',
-          headlines: PressNewsTextBank.criticalHeadlines,
-          leads: PressNewsTextBank.criticalLeads,
-          openers: PressNewsTextBank.criticalOpeners,
-          verdicts: PressNewsTextBank.criticalVerdicts,
+          headlines: PressNewsTextBankExpanded.criticalHeadlines,
+          leads: PressNewsTextBankExpanded.criticalLeads,
+          openers: PressNewsTextBankExpanded.criticalOpeners,
+          verdicts: PressNewsTextBankExpanded.criticalVerdicts,
         );
       case 'skeptical':
         return const _ToneBank(
           key: 'skeptical',
           tone: 'alarm',
-          headlines: PressNewsTextBank.skepticalHeadlines,
-          leads: PressNewsTextBank.skepticalLeads,
-          openers: PressNewsTextBank.skepticalOpeners,
-          verdicts: PressNewsTextBank.skepticalVerdicts,
+          headlines: PressNewsTextBankExpanded.skepticalHeadlines,
+          leads: PressNewsTextBankExpanded.skepticalLeads,
+          openers: PressNewsTextBankExpanded.skepticalOpeners,
+          verdicts: PressNewsTextBankExpanded.skepticalVerdicts,
         );
       case 'positive':
         return const _ToneBank(
           key: 'positive',
           tone: 'positive',
-          headlines: PressNewsTextBank.positiveHeadlines,
-          leads: PressNewsTextBank.positiveLeads,
-          openers: PressNewsTextBank.positiveOpeners,
-          verdicts: PressNewsTextBank.positiveVerdicts,
+          headlines: PressNewsTextBankExpanded.positiveHeadlines,
+          leads: PressNewsTextBankExpanded.positiveLeads,
+          openers: PressNewsTextBankExpanded.positiveOpeners,
+          verdicts: PressNewsTextBankExpanded.positiveVerdicts,
         );
       case 'supportive':
         return const _ToneBank(
           key: 'supportive',
           tone: 'positive',
-          headlines: PressNewsTextBank.supportiveHeadlines,
-          leads: PressNewsTextBank.supportiveLeads,
-          openers: PressNewsTextBank.supportiveOpeners,
-          verdicts: PressNewsTextBank.supportiveVerdicts,
+          headlines: PressNewsTextBankExpanded.supportiveHeadlines,
+          leads: PressNewsTextBankExpanded.supportiveLeads,
+          openers: PressNewsTextBankExpanded.supportiveOpeners,
+          verdicts: PressNewsTextBankExpanded.supportiveVerdicts,
         );
       case 'skipped':
         return const _ToneBank(
           key: 'skipped',
           tone: 'negative',
-          headlines: PressNewsTextBank.skippedHeadlines,
-          leads: PressNewsTextBank.skippedLeads,
-          openers: PressNewsTextBank.skippedOpeners,
-          verdicts: PressNewsTextBank.skippedVerdicts,
+          headlines: PressNewsTextBankExpanded.skippedHeadlines,
+          leads: PressNewsTextBankExpanded.skippedLeads,
+          openers: PressNewsTextBankExpanded.skippedOpeners,
+          verdicts: PressNewsTextBankExpanded.skippedVerdicts,
         );
       default:
         return const _ToneBank(
           key: 'neutral',
           tone: 'neutral',
-          headlines: PressNewsTextBank.neutralHeadlines,
-          leads: PressNewsTextBank.neutralLeads,
-          openers: PressNewsTextBank.neutralOpeners,
-          verdicts: PressNewsTextBank.neutralVerdicts,
+          headlines: PressNewsTextBankExpanded.neutralHeadlines,
+          leads: PressNewsTextBankExpanded.neutralLeads,
+          openers: PressNewsTextBankExpanded.neutralOpeners,
+          verdicts: PressNewsTextBankExpanded.neutralVerdicts,
         );
     }
   }
@@ -539,64 +539,64 @@ class PressNewsEngine {
         return const _ToneBank(
           key: 'critical',
           tone: 'negative',
-          headlines: PressNewsTextBank.criticalHeadlines,
-          leads: PressNewsTextBank.criticalLeads,
-          openers: PressNewsTextBank.criticalOpeners,
-          verdicts: PressNewsTextBank.criticalVerdicts,
+          headlines: PressNewsTextBankExpanded.criticalHeadlines,
+          leads: PressNewsTextBankExpanded.criticalLeads,
+          openers: PressNewsTextBankExpanded.criticalOpeners,
+          verdicts: PressNewsTextBankExpanded.criticalVerdicts,
         );
       case _ColumnAngle.skeptical:
         return const _ToneBank(
           key: 'skeptical',
           tone: 'alarm',
-          headlines: PressNewsTextBank.skepticalHeadlines,
-          leads: PressNewsTextBank.skepticalLeads,
-          openers: PressNewsTextBank.skepticalOpeners,
-          verdicts: PressNewsTextBank.skepticalVerdicts,
+          headlines: PressNewsTextBankExpanded.skepticalHeadlines,
+          leads: PressNewsTextBankExpanded.skepticalLeads,
+          openers: PressNewsTextBankExpanded.skepticalOpeners,
+          verdicts: PressNewsTextBankExpanded.skepticalVerdicts,
         );
       case _ColumnAngle.positive:
         return const _ToneBank(
           key: 'positive',
           tone: 'positive',
-          headlines: PressNewsTextBank.positiveHeadlines,
-          leads: PressNewsTextBank.positiveLeads,
-          openers: PressNewsTextBank.positiveOpeners,
-          verdicts: PressNewsTextBank.positiveVerdicts,
+          headlines: PressNewsTextBankExpanded.positiveHeadlines,
+          leads: PressNewsTextBankExpanded.positiveLeads,
+          openers: PressNewsTextBankExpanded.positiveOpeners,
+          verdicts: PressNewsTextBankExpanded.positiveVerdicts,
         );
       case _ColumnAngle.supportive:
         return const _ToneBank(
           key: 'supportive',
           tone: 'hype',
-          headlines: PressNewsTextBank.supportiveHeadlines,
-          leads: PressNewsTextBank.supportiveLeads,
-          openers: PressNewsTextBank.supportiveOpeners,
-          verdicts: PressNewsTextBank.supportiveVerdicts,
+          headlines: PressNewsTextBankExpanded.supportiveHeadlines,
+          leads: PressNewsTextBankExpanded.supportiveLeads,
+          openers: PressNewsTextBankExpanded.supportiveOpeners,
+          verdicts: PressNewsTextBankExpanded.supportiveVerdicts,
         );
       case _ColumnAngle.defense:
         return const _ToneBank(
           key: 'defense',
           tone: 'analytical',
-          headlines: PressNewsTextBank.defenseHeadlines,
-          leads: PressNewsTextBank.defenseLeads,
-          openers: PressNewsTextBank.defenseOpeners,
-          verdicts: PressNewsTextBank.defenseVerdicts,
+          headlines: PressNewsTextBankExpanded.defenseHeadlines,
+          leads: PressNewsTextBankExpanded.defenseLeads,
+          openers: PressNewsTextBankExpanded.defenseOpeners,
+          verdicts: PressNewsTextBankExpanded.defenseVerdicts,
         );
       case _ColumnAngle.counter:
         return const _ToneBank(
           key: 'counter',
           tone: 'analytical',
-          headlines: PressNewsTextBank.counterHeadlines,
-          leads: PressNewsTextBank.counterLeads,
-          openers: PressNewsTextBank.counterOpeners,
-          verdicts: PressNewsTextBank.counterVerdicts,
+          headlines: PressNewsTextBankExpanded.counterHeadlines,
+          leads: PressNewsTextBankExpanded.counterLeads,
+          openers: PressNewsTextBankExpanded.counterOpeners,
+          verdicts: PressNewsTextBankExpanded.counterVerdicts,
         );
       case _ColumnAngle.neutral:
         return const _ToneBank(
           key: 'neutral',
           tone: 'neutral',
-          headlines: PressNewsTextBank.neutralHeadlines,
-          leads: PressNewsTextBank.neutralLeads,
-          openers: PressNewsTextBank.neutralOpeners,
-          verdicts: PressNewsTextBank.neutralVerdicts,
+          headlines: PressNewsTextBankExpanded.neutralHeadlines,
+          leads: PressNewsTextBankExpanded.neutralLeads,
+          openers: PressNewsTextBankExpanded.neutralOpeners,
+          verdicts: PressNewsTextBankExpanded.neutralVerdicts,
         );
     }
   }
@@ -911,7 +911,7 @@ class _CoverageFacts {
     contextLine = _buildContextLine();
     slots = {
       'coach': coachName,
-      'club': userClubName,
+      'club': '«$userClubName»',
       'opponent': opponentName,
       'conference': record.preMatch
           ? 'перед матчем с $opponentName'

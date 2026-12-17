@@ -362,6 +362,10 @@ class _PressConferenceEngine {
       'Звучит громко. Готовы повторить это и объяснить, что имеете в виду?',
       'Ваш ответ прозвучал неоднозначно. Ответьте, пожалуйста, прямо: что вы имели в виду?',
       'Пресса хочет понять вас правильно. Не могли бы вы сформулировать точнее?',
+      'Вы ответили резко. Не боитесь, что эти слова разойдутся по заголовкам?',
+      'Можно ли считать ваш ответ обещанием?',
+      'Ваши слова прозвучали как вызов. Кому именно вы его бросили?',
+      'Не кажется ли вам, что сейчас важнее спокойствие, чем громкие фразы?',
     ];
     final prompt = prompts[rng.nextInt(prompts.length)];
     const followUpAnswers = [
@@ -396,6 +400,14 @@ class _PressConferenceEngine {
         tone: PressTones.conflict,
         mediaImpression: 'конфликт с прессой',
         tags: [PressTones.conflict],
+      ),
+      PressAnswer(
+        id: 'humble',
+        text: 'Возможно, я сказал лишнего. Команде важнее спокойная работа.',
+        reaction: 'Пресса оценила готовность тренера признать резкость.',
+        tone: PressTones.humble,
+        mediaImpression: 'скромная оценка',
+        tags: [PressTones.humble],
       ),
     ];
     return PressQuestion(
@@ -653,15 +665,15 @@ class _PressContext {
     }
     final promise = state.pressMemory.latestPromise;
     return {
-      'club': userClubName,
-      'opponent': opponentName,
+      'club': '«$userClubName»',
+      'opponent': '«$opponentName»',
       'competition': competitionName,
       'score': score,
       'result': result,
       'bestPlayer': bestName,
       'worstPlayer': worstName,
       'player': youngsterName,
-      'nextOpponent': nextOpponentName ?? 'следующий соперник',
+      'nextOpponent': '«${nextOpponentName ?? 'следующий соперник'}»',
       'promise': promise?.label ?? 'данное обещание',
       'lastAnswer': _shortText(state.pressMemory.latestAnswer?.answerText ?? 'прошлые слова', 90),
       'coach': state.coachName,
