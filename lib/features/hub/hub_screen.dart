@@ -1178,12 +1178,12 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
               ),
             const SizedBox(height: 8),
             _buildBoardMiniCard(state),
-            const SizedBox(height: 8),
-            _buildStaffCard(),
             if (state.jobOffers.isNotEmpty) ...[
               const SizedBox(height: 8),
               _buildJobOffersCard(state),
             ],
+            const SizedBox(height: 8),
+            _buildStaffCard(),
             if (autoStatus != null) ...[
               const SizedBox(height: 8),
               autoStatus,
