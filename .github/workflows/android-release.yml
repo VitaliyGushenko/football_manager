@@ -131,7 +131,18 @@ jobs:
           exit $code
 
       - name: Test app
-        run: flutter test --no-pub
+        shell: bash
+        run: |
+          set +e
+          flutter test --no-pub --reporter=expanded > test.log 2>&1
+          code=$?
+          cat test.log
+          lines=$(grep -E '\[E\]|Expected:|Actual:|Which:|EXCEPTION|Error|error|failed|Failed|test/' test.log | head -n 80)
+          escaped=$(printf '%s' "$lines" | sed ':a;N;$!ba;s/\n/%0A/g')
+          if [ -n "$escaped" ]; then
+            echo "::error title=flutter-test::$escaped"
+          fi
+          exit $code
 
       - name: Test simulation package
         working-directory: packages/sim
