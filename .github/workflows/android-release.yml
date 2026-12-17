@@ -145,7 +145,7 @@ jobs:
             if [ $code -ne 0 ]; then
               echo "FILE $name failed ($code)"
               tail -n 100 test.log
-              lines=$(tail -n 60 test.log)
+              lines=$(head -n 120 test.log)
               escaped=$(printf '%s' "$lines" | sed ':a;N;$!ba;s/\n/%0A/g')
               echo "::error title=flutter-test $name::$escaped"
               status=$code
