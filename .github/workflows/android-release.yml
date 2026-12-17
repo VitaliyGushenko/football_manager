@@ -124,6 +124,9 @@ jobs:
           code=$?
           cat analyze.log
           lines=$(grep -E ' (error|warning|info) ' analyze.log | head -n 40)
+          if [ -z "$lines" ]; then
+            lines=$(tail -n 40 analyze.log)
+          fi
           escaped=$(printf '%s' "$lines" | sed ':a;N;$!ba;s/\n/%0A/g')
           if [ -n "$escaped" ]; then
             echo "::error title=flutter-analyze::$escaped"
