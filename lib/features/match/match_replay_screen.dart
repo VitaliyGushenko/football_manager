@@ -273,7 +273,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
                     child: Icon(
                       Icons.grid_on_rounded,
                       size: 15,
-                      color: _showZones ? const Color(0xFF0A100D) : Colors.white70,
+                      color: _showZones ? AppColors.onAccent : Colors.white70,
                     ),
                   ),
                 ),
@@ -481,7 +481,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
                         style: TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w900,
-                          color: c.speed == speed ? const Color(0xFF0A100D) : AppColors.textMuted,
+                          color: c.speed == speed ? AppColors.onAccent : AppColors.textMuted,
                         ),
                       ),
                     ),

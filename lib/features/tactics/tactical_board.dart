@@ -88,7 +88,7 @@ class TacticalBoardPitch extends StatelessWidget {
               origin: pos,
               dx: node.arrow.dx,
               dy: node.arrow.dy,
-              color: node.arrow.magnitude >= 0.6 ? AppColors.accent : Colors.white,
+              color: node.arrow.magnitude >= 0.6 ? AppColors.pitchAccent : Colors.white,
             ));
           }
         }
@@ -157,7 +157,7 @@ class TacticalBoardPitch extends StatelessWidget {
 
   Rect _fieldRect(Size size) {
     const aspect = 68 / 105;
-    const pad = 4.0;
+    const pad = 2.0;
     final aw = math.max(1.0, size.width - pad * 2);
     final ah = math.max(1.0, size.height - pad * 2);
     double w;
@@ -176,7 +176,9 @@ class TacticalBoardPitch extends StatelessWidget {
     final isHeld = heldPlayerId == node.playerId;
     final isSelected = selectedSlotIndex == node.slotIndex;
     final energyColor = fitnessColor(node.energy * 100);
-    final circle = 27.0 * scale;
+    // Даже на маленьком поле оставляем круг и значки читаемыми.
+    final visualScale = math.max(scale, 0.66);
+    final circle = 27.0 * visualScale;
     Widget content = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onSlotTap == null ? null : () => onSlotTap!(node.slotIndex),
@@ -217,7 +219,7 @@ class TacticalBoardPitch extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.clip,
                     style: TextStyle(
-                      fontSize: 9 * scale,
+                      fontSize: (9 * visualScale).clamp(6.5, 9.0),
                       fontWeight: FontWeight.w900,
                       height: 1.0,
                       color: AppColors.text,
@@ -228,8 +230,8 @@ class TacticalBoardPitch extends StatelessWidget {
                   right: 0,
                   bottom: 0,
                   child: Container(
-                    width: 10 * scale,
-                    height: 10 * scale,
+                    width: 10 * visualScale,
+                    height: 10 * visualScale,
                     decoration: BoxDecoration(
                       color: energyColor,
                       shape: BoxShape.circle,
@@ -242,8 +244,8 @@ class TacticalBoardPitch extends StatelessWidget {
                     left: 1,
                     top: 0,
                     child: Container(
-                      width: 9 * scale,
-                      height: 10 * scale,
+                      width: 9 * visualScale,
+                      height: 10 * visualScale,
                       decoration: BoxDecoration(
                         color: AppColors.warning,
                         borderRadius: BorderRadius.circular(2),
@@ -256,8 +258,8 @@ class TacticalBoardPitch extends StatelessWidget {
                     right: -1,
                     top: -2,
                     child: Container(
-                      width: 13 * scale,
-                      height: 13 * scale,
+                      width: 13 * visualScale,
+                      height: 13 * visualScale,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: AppColors.accent,
@@ -267,9 +269,9 @@ class TacticalBoardPitch extends StatelessWidget {
                       child: Text(
                         '${node.instructionCount}',
                         style: TextStyle(
-                          fontSize: 7.5 * scale,
+                          fontSize: (7.5 * visualScale).clamp(5.5, 7.5),
                           fontWeight: FontWeight.w900,
-                          color: const Color(0xFF0A100D),
+                          color: AppColors.onAccent,
                           height: 1.0,
                         ),
                       ),
@@ -280,8 +282,8 @@ class TacticalBoardPitch extends StatelessWidget {
           ),
           const SizedBox(height: 1),
           Container(
-            constraints: BoxConstraints(maxWidth: 64 * scale + 2),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0.5),
+            constraints: BoxConstraints(maxWidth: math.max(64 * scale + 2, 30)),
+            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 0.5),
             decoration: BoxDecoration(
               color: Colors.black.withValues(alpha: 0.5),
               borderRadius: BorderRadius.circular(4),
@@ -292,7 +294,7 @@ class TacticalBoardPitch extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: (8.2 * scale).clamp(6.0, 8.2),
+                fontSize: (8.2 * visualScale).clamp(6.4, 8.2),
                 fontWeight: FontWeight.w800,
                 height: 1.12,
                 color: Colors.white,
@@ -305,7 +307,7 @@ class TacticalBoardPitch extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: (6.8 * scale).clamp(5.5, 6.8),
+              fontSize: (6.8 * visualScale).clamp(5.8, 6.8),
               fontWeight: FontWeight.w700,
               color: Colors.white70,
               height: 1.05,
@@ -335,7 +337,7 @@ class TacticalBoardPitch extends StatelessWidget {
             ),
             child: Text(
               _shortDisplayName(node.shortName),
-              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF0A100D)),
+              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppColors.onAccent),
             ),
           ),
         ),
@@ -354,6 +356,7 @@ class TacticalBoardPitch extends StatelessWidget {
   }
 
   Widget _buildEmptySlot(int slotIndex, String slot, double scale) {
+    final visualScale = math.max(scale, 0.66);
     final content = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onSlotTap == null ? null : () => onSlotTap!(slotIndex),
@@ -362,8 +365,8 @@ class TacticalBoardPitch extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            width: 26 * scale,
-            height: 26 * scale,
+            width: 26 * visualScale,
+            height: 26 * visualScale,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: Colors.black.withValues(alpha: 0.28),
@@ -373,7 +376,7 @@ class TacticalBoardPitch extends StatelessWidget {
             child: Text(
               '+',
               style: TextStyle(
-                fontSize: 13 * scale,
+                fontSize: 13 * visualScale,
                 fontWeight: FontWeight.w800,
                 color: Colors.white70,
               ),
@@ -383,7 +386,7 @@ class TacticalBoardPitch extends StatelessWidget {
           Text(
             positionLabel(slot),
             style: TextStyle(
-              fontSize: (7.5 * scale).clamp(5.5, 7.5),
+              fontSize: (7.5 * visualScale).clamp(5.8, 7.5),
               fontWeight: FontWeight.w700,
               color: Colors.white70,
             ),

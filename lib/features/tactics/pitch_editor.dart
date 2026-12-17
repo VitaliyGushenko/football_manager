@@ -266,7 +266,7 @@ class _SlotMarker extends StatelessWidget {
                     ),
                     child: Text(
                       '$instructionCount',
-                      style: const TextStyle(fontSize: 7.5, fontWeight: FontWeight.w900, color: Color(0xFF0A100D), height: 1.0),
+                      style: TextStyle(fontSize: 7.5, fontWeight: FontWeight.w900, color: AppColors.onAccent, height: 1.0),
                     ),
                   ),
                 ),

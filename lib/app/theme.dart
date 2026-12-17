@@ -1,4 +1,16 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// Настроение темы: тёмная, светлая или необычная (экспериментальная).
+enum AppThemeMood {
+  dark('Тёмные'),
+  light('Светлые'),
+  unusual('Необычные');
+
+  const AppThemeMood(this.label);
+
+  final String label;
+}
 
 /// Цветовая палитра темы оформления приложения.
 class AppPalette {
@@ -6,6 +18,8 @@ class AppPalette {
     required this.id,
     required this.name,
     required this.description,
+    required this.mood,
+    required this.isLight,
     required this.bg,
     required this.surface,
     required this.surfaceHigh,
@@ -13,6 +27,7 @@ class AppPalette {
     required this.border,
     required this.accent,
     required this.accentDark,
+    required this.onAccent,
     required this.teal,
     required this.text,
     required this.textMuted,
@@ -26,6 +41,8 @@ class AppPalette {
   final String id;
   final String name;
   final String description;
+  final AppThemeMood mood;
+  final bool isLight;
   final Color bg;
   final Color surface;
   final Color surfaceHigh;
@@ -33,6 +50,9 @@ class AppPalette {
   final Color border;
   final Color accent;
   final Color accentDark;
+
+  /// Контрастный текст/иконка поверх [accent].
+  final Color onAccent;
   final Color teal;
   final Color text;
   final Color textMuted;
@@ -43,14 +63,18 @@ class AppPalette {
   final Color gold;
 }
 
-/// Каталог доступных тем оформления.
+/// Каталог доступных тем оформления: тёмные, светлые и необычные.
 class AppThemes {
   const AppThemes._();
+
+  // --- Тёмные ---------------------------------------------------------------
 
   static const AppPalette emerald = AppPalette(
     id: 'emerald',
     name: 'Изумруд',
-    description: 'Фирменная зелень Coach Career',
+    description: 'Фирменная тёмная зелень Coach Career',
+    mood: AppThemeMood.dark,
+    isLight: false,
     bg: Color(0xFF0A100D),
     surface: Color(0xFF111B16),
     surfaceHigh: Color(0xFF17251E),
@@ -58,6 +82,7 @@ class AppThemes {
     border: Color(0xFF263C31),
     accent: Color(0xFFB6F36B),
     accentDark: Color(0xFF7FBF3A),
+    onAccent: Color(0xFF0A100D),
     teal: Color(0xFF5FD3C4),
     text: Color(0xFFF1F7F2),
     textMuted: Color(0xFF93A99C),
@@ -72,6 +97,8 @@ class AppThemes {
     id: 'ocean',
     name: 'Океан',
     description: 'Глубокий синий и прохладный бирюзовый',
+    mood: AppThemeMood.dark,
+    isLight: false,
     bg: Color(0xFF07101B),
     surface: Color(0xFF0D1927),
     surfaceHigh: Color(0xFF132437),
@@ -79,6 +106,7 @@ class AppThemes {
     border: Color(0xFF24415F),
     accent: Color(0xFF6FC3FF),
     accentDark: Color(0xFF3E8ED6),
+    onAccent: Color(0xFF06101B),
     teal: Color(0xFF5FE0D0),
     text: Color(0xFFF0F6FC),
     textMuted: Color(0xFF93A9BF),
@@ -89,73 +117,12 @@ class AppThemes {
     gold: Color(0xFFFFD166),
   );
 
-  static const AppPalette sunset = AppPalette(
-    id: 'sunset',
-    name: 'Закат',
-    description: 'Тёплый янтарь и мягкий графит',
-    bg: Color(0xFF140E0C),
-    surface: Color(0xFF1D1411),
-    surfaceHigh: Color(0xFF2A1C17),
-    surfaceHigher: Color(0xFF38261F),
-    border: Color(0xFF4A3329),
-    accent: Color(0xFFFFA45C),
-    accentDark: Color(0xFFD97F3A),
-    teal: Color(0xFF66D3C0),
-    text: Color(0xFFFDF4EE),
-    textMuted: Color(0xFFC2A79B),
-    textDim: Color(0xFF8A7268),
-    warning: Color(0xFFFFC857),
-    danger: Color(0xFFFF6B6B),
-    info: Color(0xFF7FB8FF),
-    gold: Color(0xFFFFD166),
-  );
-
-  static const AppPalette ruby = AppPalette(
-    id: 'ruby',
-    name: 'Рубин',
-    description: 'Тёмное вино и розовый акцент',
-    bg: Color(0xFF130A0E),
-    surface: Color(0xFF1E1016),
-    surfaceHigh: Color(0xFF2B1720),
-    surfaceHigher: Color(0xFF3B1F2B),
-    border: Color(0xFF552D3B),
-    accent: Color(0xFFFF6F8F),
-    accentDark: Color(0xFFD94A6B),
-    teal: Color(0xFF6FE0C8),
-    text: Color(0xFFFDF3F5),
-    textMuted: Color(0xFFC4A4AE),
-    textDim: Color(0xFF8B6E78),
-    warning: Color(0xFFF5B74A),
-    danger: Color(0xFFFF5E5E),
-    info: Color(0xFF7FB8FF),
-    gold: Color(0xFFFFD166),
-  );
-
-  static const AppPalette violet = AppPalette(
-    id: 'violet',
-    name: 'Фиолет',
-    description: 'Индиго и лавандовый акцент',
-    bg: Color(0xFF0D0B1A),
-    surface: Color(0xFF16122B),
-    surfaceHigh: Color(0xFF201A3C),
-    surfaceHigher: Color(0xFF2C2452),
-    border: Color(0xFF3E3570),
-    accent: Color(0xFFC49BFF),
-    accentDark: Color(0xFF9970E0),
-    teal: Color(0xFF6FE0D0),
-    text: Color(0xFFF5F2FF),
-    textMuted: Color(0xFFABA2CC),
-    textDim: Color(0xFF77709B),
-    warning: Color(0xFFF5B74A),
-    danger: Color(0xFFFF7096),
-    info: Color(0xFF7FB8FF),
-    gold: Color(0xFFFFD166),
-  );
-
   static const AppPalette graphite = AppPalette(
     id: 'graphite',
     name: 'Графит',
     description: 'Сдержанный стальной и ледяной',
+    mood: AppThemeMood.dark,
+    isLight: false,
     bg: Color(0xFF0E1013),
     surface: Color(0xFF171A1F),
     surfaceHigh: Color(0xFF21252C),
@@ -163,6 +130,7 @@ class AppThemes {
     border: Color(0xFF3B434F),
     accent: Color(0xFF9EC5E8),
     accentDark: Color(0xFF6F97BA),
+    onAccent: Color(0xFF0E1013),
     teal: Color(0xFF6FD3C7),
     text: Color(0xFFF1F4F7),
     textMuted: Color(0xFFA2ACB8),
@@ -173,14 +141,143 @@ class AppThemes {
     gold: Color(0xFFFFD166),
   );
 
+  // --- Светлые --------------------------------------------------------------
+
+  static const AppPalette daylight = AppPalette(
+    id: 'daylight',
+    name: 'День',
+    description: 'Светлый дневной интерфейс с зелёными акцентами',
+    mood: AppThemeMood.light,
+    isLight: true,
+    bg: Color(0xFFF3F7F1),
+    surface: Color(0xFFFFFFFF),
+    surfaceHigh: Color(0xFFEAF1E8),
+    surfaceHigher: Color(0xFFDDE9DA),
+    border: Color(0xFFC3D3C1),
+    accent: Color(0xFF1F7A4D),
+    accentDark: Color(0xFF155C39),
+    onAccent: Color(0xFFFFFFFF),
+    teal: Color(0xFF0F766E),
+    text: Color(0xFF13211A),
+    textMuted: Color(0xFF526459),
+    textDim: Color(0xFF788A7E),
+    warning: Color(0xFFB45309),
+    danger: Color(0xFFC62828),
+    info: Color(0xFF1D4ED8),
+    gold: Color(0xFF9A6700),
+  );
+
+  static const AppPalette paper = AppPalette(
+    id: 'paper',
+    name: 'Бумага',
+    description: 'Тёплая кремовая бумага и кирпично-синие чернила',
+    mood: AppThemeMood.light,
+    isLight: true,
+    bg: Color(0xFFF5EFE2),
+    surface: Color(0xFFFFFBF2),
+    surfaceHigh: Color(0xFFEDE3CF),
+    surfaceHigher: Color(0xFFE1D3B8),
+    border: Color(0xFFCDBB9C),
+    accent: Color(0xFF9C3D2E),
+    accentDark: Color(0xFF7A2C20),
+    onAccent: Color(0xFFFFFFFF),
+    teal: Color(0xFF2A7F74),
+    text: Color(0xFF2A2118),
+    textMuted: Color(0xFF675747),
+    textDim: Color(0xFF8C7B68),
+    warning: Color(0xFF9A5B00),
+    danger: Color(0xFFB3261E),
+    info: Color(0xFF1E5F8A),
+    gold: Color(0xFF7A5A00),
+  );
+
+  static const AppPalette lavender = AppPalette(
+    id: 'lavender',
+    name: 'Лаванда',
+    description: 'Светлая сирень и глубокий фиолетовый',
+    mood: AppThemeMood.light,
+    isLight: true,
+    bg: Color(0xFFF5F1FB),
+    surface: Color(0xFFFFFFFF),
+    surfaceHigh: Color(0xFFECE4F8),
+    surfaceHigher: Color(0xFFDED2F1),
+    border: Color(0xFFCDBFE6),
+    accent: Color(0xFF6D28D9),
+    accentDark: Color(0xFF521EB0),
+    onAccent: Color(0xFFFFFFFF),
+    teal: Color(0xFF0E7490),
+    text: Color(0xFF211A35),
+    textMuted: Color(0xFF5C5079),
+    textDim: Color(0xFF887BA3),
+    warning: Color(0xFFA85507),
+    danger: Color(0xFFC0224A),
+    info: Color(0xFF2563EB),
+    gold: Color(0xFF8A6500),
+  );
+
+  // --- Необычные ------------------------------------------------------------
+
+  static const AppPalette neon = AppPalette(
+    id: 'neon',
+    name: 'Неон',
+    description: 'Киберпанк: кислотный розовый и электрик на ночном фоне',
+    mood: AppThemeMood.unusual,
+    isLight: false,
+    bg: Color(0xFF070510),
+    surface: Color(0xFF120C22),
+    surfaceHigh: Color(0xFF1B1233),
+    surfaceHigher: Color(0xFF261A46),
+    border: Color(0xFF4A3384),
+    accent: Color(0xFFFF3EA5),
+    accentDark: Color(0xFFD41E82),
+    onAccent: Color(0xFF0B0514),
+    teal: Color(0xFF22F5E3),
+    text: Color(0xFFF8F4FF),
+    textMuted: Color(0xFFB9A8DE),
+    textDim: Color(0xFF806FA8),
+    warning: Color(0xFFFFD23F),
+    danger: Color(0xFFFF4D6D),
+    info: Color(0xFF38BDF8),
+    gold: Color(0xFFFFE066),
+  );
+
+  static const AppPalette contrast = AppPalette(
+    id: 'contrast',
+    name: 'Контраст',
+    description: 'Резкий чёрно-белый интерфейс с оранжевым акцентом',
+    mood: AppThemeMood.unusual,
+    isLight: true,
+    bg: Color(0xFFF5F5F0),
+    surface: Color(0xFFFFFFFF),
+    surfaceHigh: Color(0xFFEDEDE6),
+    surfaceHigher: Color(0xFFE0E0D6),
+    border: Color(0xFF1A1A1A),
+    accent: Color(0xFFC2410C),
+    accentDark: Color(0xFF9A3409),
+    onAccent: Color(0xFFFFFFFF),
+    teal: Color(0xFF0F766E),
+    text: Color(0xFF121212),
+    textMuted: Color(0xFF4A4A4A),
+    textDim: Color(0xFF737373),
+    warning: Color(0xFF9A5B00),
+    danger: Color(0xFFD90429),
+    info: Color(0xFF0057D9),
+    gold: Color(0xFF7A5A00),
+  );
+
   static const List<AppPalette> all = [
     emerald,
     ocean,
-    sunset,
-    ruby,
-    violet,
     graphite,
+    daylight,
+    paper,
+    lavender,
+    neon,
+    contrast,
   ];
+
+  static List<AppPalette> byMood(AppThemeMood mood) =>
+      all.where((palette) => palette.mood == mood).toList(growable: false);
 
   static AppPalette byId(String id) {
     for (final palette in all) {
@@ -203,6 +300,10 @@ class AppColors {
     _current = palette;
   }
 
+  static bool get isLight => _current.isLight;
+  static AppThemeMood get mood => _current.mood;
+  static Brightness get brightness => _current.isLight ? Brightness.light : Brightness.dark;
+
   static Color get bg => _current.bg;
   static Color get surface => _current.surface;
   static Color get surfaceHigh => _current.surfaceHigh;
@@ -210,6 +311,11 @@ class AppColors {
   static Color get border => _current.border;
   static Color get accent => _current.accent;
   static Color get accentDark => _current.accentDark;
+  static Color get onAccent => _current.onAccent;
+
+  /// Акцент, читаемый поверх тёмно-зелёного поля (для светлых тем светлее).
+  static Color get pitchAccent =>
+      _current.isLight ? Color.lerp(_current.accent, Colors.white, 0.55)! : _current.accent;
   static Color get teal => _current.teal;
   static Color get text => _current.text;
   static Color get textMuted => _current.textMuted;
@@ -228,11 +334,13 @@ Color colorFromHex(String hex, {Color? fallback}) {
 }
 
 ThemeData buildAppTheme() {
-  final scheme = ColorScheme.dark(
+  final brightness = AppColors.brightness;
+  final scheme = ColorScheme(
+    brightness: brightness,
     primary: AppColors.accent,
-    onPrimary: AppColors.bg,
+    onPrimary: AppColors.onAccent,
     secondary: AppColors.teal,
-    onSecondary: AppColors.bg,
+    onSecondary: AppColors.onAccent,
     surface: AppColors.surface,
     onSurface: AppColors.text,
     error: AppColors.danger,
@@ -240,9 +348,10 @@ ThemeData buildAppTheme() {
   );
   final base = ThemeData(
     useMaterial3: true,
-    brightness: Brightness.dark,
+    brightness: brightness,
     colorScheme: scheme,
   );
+  final overlayStyle = brightness == Brightness.light ? Brightness.dark : Brightness.light;
   return base.copyWith(
     scaffoldBackgroundColor: AppColors.bg,
     canvasColor: AppColors.surface,
@@ -254,6 +363,13 @@ ThemeData buildAppTheme() {
       foregroundColor: AppColors.text,
       elevation: 0,
       surfaceTintColor: Colors.transparent,
+      systemOverlayStyle: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: overlayStyle,
+        statusBarBrightness: brightness,
+        systemNavigationBarColor: AppColors.bg,
+        systemNavigationBarIconBrightness: overlayStyle,
+      ),
     ),
     textTheme: base.textTheme.apply(
       bodyColor: AppColors.text,
@@ -282,7 +398,7 @@ ThemeData buildAppTheme() {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: AppColors.accent,
-        foregroundColor: AppColors.bg,
+        foregroundColor: AppColors.onAccent,
         textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

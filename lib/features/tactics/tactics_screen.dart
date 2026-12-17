@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -651,12 +653,12 @@ class _TacticsScreenState extends State<TacticsScreen> {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 5),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _buildHeader(),
-              const SizedBox(height: 5),
+              const SizedBox(height: 4),
               Expanded(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -677,7 +679,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
   Widget _buildHeader() {
     final club = _club;
     return SizedBox(
-      height: 34,
+      height: 32,
       child: Row(
         children: [
           _iconButton(
@@ -790,94 +792,130 @@ class _TacticsScreenState extends State<TacticsScreen> {
       plan: _draftPlan(),
       lineup: _lineup,
     );
-    return Container(
-      padding: const EdgeInsets.fromLTRB(6, 5, 6, 5),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: 22,
-            child: Row(
-              children: [
-                Text(
-                  'АТАКА ↑',
-                  style: TextStyle(
-                    fontSize: 8.5,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.4,
-                    color: AppColors.accent,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _layerChip('Стрелки', _showArrows, () => setState(() => _showArrows = !_showArrows)),
-                const SizedBox(width: 4),
-                _layerChip('Связи', _showLinks, () => setState(() => _showLinks = !_showLinks)),
-                const Spacer(),
-                Text(
-                  'Сыгранность ${(board.averageCohesion * 100).round()}%',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: AppColors.teal),
-                ),
-              ],
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // На узких экранах колонка запаса компактнее, на широких — шире,
+        // чтобы имена читались, а поле получало максимум высоты.
+        final railWidth = constraints.maxWidth < 360 ? 72.0 : 92.0;
+        const boardGap = 5.0;
+        const fieldAspect = 68 / 105;
+        final innerWidth = math.max(1.0, constraints.maxWidth - 10);
+        final boardAreaHeight = math.max(1.0, constraints.maxHeight - 6 - 20);
+        final maxFieldWidth = math.max(1.0, innerWidth - railWidth - boardGap - 4);
+        final fieldHeight = math.min(
+          math.max(1.0, boardAreaHeight - 4),
+          maxFieldWidth / fieldAspect,
+        );
+        final fieldWidth = fieldHeight * fieldAspect;
+        return Container(
+          padding: const EdgeInsets.fromLTRB(5, 3, 5, 3),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.border),
           ),
-          const SizedBox(height: 2),
-          Expanded(
-            child: TacticalBoardPitch(
-              data: board,
-              onSlotTap: _onSlotTap,
-              onDropOnSlot: _onDropSlot,
-              heldPlayerId: _heldPlayerId,
-              showArrows: _showArrows,
-              showLinks: _showLinks,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'СКАМЕЙКА · $benchCount/7',
-                style: TextStyle(fontSize: 8.2, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: AppColors.textMuted),
-              ),
-              const Spacer(),
-              if (held != null)
-                Flexible(
-                  child: Text(
-                    'Выбран: ${held.shortName}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 8.4, fontWeight: FontWeight.w800, color: AppColors.accent),
-                  ),
-                )
-              else
-                Flexible(
-                  child: Text(
-                    'Перетащите игрока или нажмите на него',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.right,
-                    style: TextStyle(fontSize: 8.2, color: AppColors.textDim),
-                  ),
+              SizedBox(
+                height: 18,
+                child: Row(
+                  children: [
+                    Text(
+                      'АТАКА ↑',
+                      style: TextStyle(
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.4,
+                        color: AppColors.accent,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    _layerChip('Стрелки', _showArrows, () => setState(() => _showArrows = !_showArrows)),
+                    const SizedBox(width: 4),
+                    _layerChip('Связи', _showLinks, () => setState(() => _showLinks = !_showLinks)),
+                    const Spacer(),
+                    Flexible(
+                      child: Text(
+                        'Сыгранность ${(board.averageCohesion * 100).round()}%',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: AppColors.teal),
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+              const SizedBox(height: 2),
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: fieldWidth + 4,
+                      height: fieldHeight + 4,
+                      child: TacticalBoardPitch(
+                        data: board,
+                        onSlotTap: _onSlotTap,
+                        onDropOnSlot: _onDropSlot,
+                        heldPlayerId: _heldPlayerId,
+                        showArrows: _showArrows,
+                        showLinks: _showLinks,
+                      ),
+                    ),
+                    const SizedBox(width: boardGap),
+                    SizedBox(
+                      width: railWidth,
+                      height: boardAreaHeight,
+                      child: _buildBenchRail(benchCount, held),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 2),
-          SizedBox(
-            height: 32,
-            child: Row(
-              children: [
-                for (var i = 0; i < 7; i++) Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 1.5), child: _benchSlot(i))),
-              ],
+        );
+      },
+    );
+  }
+
+  Widget _buildBenchRail(int benchCount, Player? held) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'СКАМЕЙКА · $benchCount/7',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 7.8, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: AppColors.textMuted),
+        ),
+        const SizedBox(height: 1),
+        SizedBox(
+          height: 11,
+          child: Text(
+            held != null ? 'Выбран: ${held.shortName}' : 'Перетащите или нажмите',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 7.2,
+              fontWeight: held != null ? FontWeight.w800 : FontWeight.w400,
+              color: held != null ? AppColors.accent : AppColors.textDim,
             ),
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 2),
+        Expanded(
+          child: Column(
+            children: [
+              for (var i = 0; i < 7; i++) ...[
+                if (i > 0) const SizedBox(height: 2),
+                Expanded(child: _benchSlot(i)),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -906,8 +944,8 @@ class _TacticsScreenState extends State<TacticsScreen> {
         overflow: TextOverflow.ellipsis,
         textAlign: TextAlign.center,
         style: TextStyle(
-          fontSize: 7.5,
-          height: 1.1,
+          fontSize: player == null ? 11 : 8.2,
+          height: 1.05,
           fontWeight: player == null ? FontWeight.w500 : FontWeight.w700,
           color: player == null ? AppColors.textDim : (held ? AppColors.accent : AppColors.text),
         ),
@@ -956,7 +994,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
         _shortName(name),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: Color(0xFF0A100D)),
+        style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: AppColors.onAccent),
       ),
     );
   }

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:footballmanager/app/theme.dart';
 import 'package:footballmanager/features/match/live_match_screen.dart';
+import 'package:footballmanager/features/tactics/tactical_board.dart';
 import 'package:footballmanager/features/tactics/tactics_screen.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
@@ -143,6 +144,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: TacticsScreen(data: data, career: career)));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('board-node-0')), findsOneWidget);
+    final pitchRect = tester.getRect(find.byType(TacticalBoardPitch));
+    final benchRect = tester.getRect(find.textContaining('СКАМЕЙКА'));
+    expect(pitchRect.height, greaterThan(250));
+    expect(benchRect.left, greaterThan(pitchRect.right));
     expect(tester.takeException(), isNull);
   });
 

@@ -393,7 +393,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                     child: Icon(
                       Icons.grid_on_rounded,
                       size: 15,
-                      color: _showZones ? const Color(0xFF0A100D) : Colors.white70,
+                      color: _showZones ? AppColors.onAccent : Colors.white70,
                     ),
                   ),
                 ),
@@ -1687,7 +1687,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                     borderRadius: BorderRadius.circular(5),
                     border: Border.all(color: _saveTactics ? AppColors.accent : AppColors.border),
                   ),
-                  child: _saveTactics ? const Icon(Icons.check_rounded, size: 14, color: Color(0xFF0A100D)) : null,
+                  child: _saveTactics ? Icon(Icons.check_rounded, size: 14, color: AppColors.onAccent) : null,
                 ),
                 const SizedBox(width: 7),
                 const Expanded(
@@ -1952,9 +1952,9 @@ class _TeamTag extends StatelessWidget {
               color: AppColors.accent,
               borderRadius: BorderRadius.circular(4),
             ),
-            child: const Text(
+            child: Text(
               'ВЫ',
-              style: TextStyle(fontSize: 7, fontWeight: FontWeight.w900, color: Color(0xFF0A100D), height: 1.0),
+              style: TextStyle(fontSize: 7, fontWeight: FontWeight.w900, color: AppColors.onAccent, height: 1.0),
             ),
           )
         : const SizedBox.shrink();
@@ -2063,7 +2063,7 @@ class _SideTab extends StatelessWidget {
                   ),
                   child: Text(
                     badge > 9 ? '9+' : '$badge',
-                    style: const TextStyle(fontSize: 6.8, fontWeight: FontWeight.w900, color: Color(0xFF0A100D), height: 1.0),
+                    style: TextStyle(fontSize: 6.8, fontWeight: FontWeight.w900, color: AppColors.onAccent, height: 1.0),
                   ),
                 ),
               ],
@@ -2104,14 +2104,14 @@ class _TransportButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: highlight ? const Color(0xFF0A100D) : AppColors.textMuted),
+            Icon(icon, size: 14, color: highlight ? AppColors.onAccent : AppColors.textMuted),
             const SizedBox(width: 3),
             Text(
               label,
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w800,
-                color: highlight ? const Color(0xFF0A100D) : AppColors.text,
+                color: highlight ? AppColors.onAccent : AppColors.text,
               ),
             ),
           ],

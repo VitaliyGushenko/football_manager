@@ -12,12 +12,13 @@ Future<void> main() async {
     DeviceOrientation.landscapeRight,
   ]);
   await AppThemeController.instance.load();
+  final iconBrightness = AppColors.isLight ? Brightness.dark : Brightness.light;
   SystemChrome.setSystemUIOverlayStyle(
     SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       systemNavigationBarColor: AppColors.bg,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarIconBrightness: Brightness.light,
+      statusBarIconBrightness: iconBrightness,
+      systemNavigationBarIconBrightness: iconBrightness,
     ),
   );
   runApp(const CoachCareerApp());

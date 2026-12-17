@@ -1031,7 +1031,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                     onPressed: () => _toggleTransferListed(player),
                     style: FilledButton.styleFrom(
                       backgroundColor: isTransferListed ? AppColors.surfaceHigher : AppColors.accent,
-                      foregroundColor: isTransferListed ? AppColors.text : const Color(0xFF0A100D),
+                      foregroundColor: isTransferListed ? AppColors.text : AppColors.onAccent,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       minimumSize: const Size(0, 34),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1040,7 +1040,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                     icon: Icon(
                       isTransferListed ? Icons.close_rounded : Icons.sell_outlined,
                       size: 15,
-                      color: isTransferListed ? AppColors.text : const Color(0xFF0A100D),
+                      color: isTransferListed ? AppColors.text : AppColors.onAccent,
                     ),
                     label: Text(isTransferListed ? 'Снять с трансфера' : 'Выставить на трансфер'),
                   ),

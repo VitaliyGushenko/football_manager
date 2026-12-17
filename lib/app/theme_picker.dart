@@ -5,8 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'theme.dart';
 import 'theme_controller.dart';
 
-/// Диалог выбора темы оформления: доступно 6 цветовых схем, выбор применяется
-/// сразу ко всему приложению и сохраняется для следующих запусков.
+/// Диалог выбора темы оформления: тёмные, светлые и необычные схемы.
+/// Выбор применяется сразу ко всему приложению и сохраняется для следующих запусков.
 Future<void> showThemePickerDialog(BuildContext context) {
   return showDialog<void>(
     context: context,
@@ -41,12 +41,16 @@ class _ThemePickerDialogState extends State<ThemePickerDialog> {
   @override
   Widget build(BuildContext context) {
     final current = AppThemeController.instance.theme;
-    final compact = MediaQuery.sizeOf(context).width < 600;
+    final compact = MediaQuery.sizeOf(context).width < 520;
+    final groups = [
+      for (final mood in AppThemeMood.values)
+        if (AppThemes.byMood(mood).isNotEmpty) (mood: mood, themes: AppThemes.byMood(mood)),
+    ];
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.all(14),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640, maxHeight: 500),
+        constraints: const BoxConstraints(maxWidth: 640, maxHeight: 520),
         child: Container(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
           decoration: BoxDecoration(
@@ -79,30 +83,53 @@ class _ThemePickerDialogState extends State<ThemePickerDialog> {
               ),
               const SizedBox(height: 2),
               Text(
-                'Выберите цветовую схему — она применится сразу и сохранится.',
+                'Тёмные, светлые и необычные схемы — выбор применится сразу и сохранится.',
                 style: TextStyle(fontSize: 11, color: AppColors.textMuted, height: 1.25),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Flexible(
-                child: GridView.builder(
-                  shrinkWrap: true,
+                child: SingleChildScrollView(
+                  key: const ValueKey('theme-picker-scroll'),
                   padding: EdgeInsets.zero,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: compact ? 1 : 2,
-                    mainAxisExtent: 72,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var g = 0; g < groups.length; g++) ...[
+                        if (g > 0) const SizedBox(height: 10),
+                        Text(
+                          groups[g].mood.label.toUpperCase(),
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.7,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          padding: EdgeInsets.zero,
+                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: compact ? 1 : 2,
+                            mainAxisExtent: 70,
+                            crossAxisSpacing: 8,
+                            mainAxisSpacing: 8,
+                          ),
+                          itemCount: groups[g].themes.length,
+                          itemBuilder: (context, index) {
+                            final palette = groups[g].themes[index];
+                            final selected = palette.id == current.id;
+                            return _ThemeOptionCard(
+                              palette: palette,
+                              selected: selected,
+                              onTap: () => unawaited(AppThemeController.instance.select(palette.id)),
+                            );
+                          },
+                        ),
+                      ],
+                    ],
                   ),
-                  itemCount: AppThemes.all.length,
-                  itemBuilder: (context, index) {
-                    final palette = AppThemes.all[index];
-                    final selected = palette.id == current.id;
-                    return _ThemeOptionCard(
-                      palette: palette,
-                      selected: selected,
-                      onTap: () => unawaited(AppThemeController.instance.select(palette.id)),
-                    );
-                  },
                 ),
               ),
             ],

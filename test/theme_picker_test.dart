@@ -36,14 +36,37 @@ GameData _loadDatasetFromFiles() {
 }
 
 void main() {
-  test('каталог тем: 5–7 уникальных тем с полной палитрой', () {
-    expect(AppThemes.all.length, inInclusiveRange(5, 7));
+  test('каталог тем: тёмные, светлые и необычные уникальные палитры', () {
+    expect(AppThemes.all.length, greaterThanOrEqualTo(8));
     expect(AppThemes.all.map((theme) => theme.id).toSet().length, AppThemes.all.length);
+    expect(
+      AppThemes.all.map((theme) => theme.mood).toSet(),
+      containsAll(AppThemeMood.values),
+    );
+    expect(AppThemes.byMood(AppThemeMood.dark).length, greaterThanOrEqualTo(3));
+    expect(AppThemes.byMood(AppThemeMood.light).length, greaterThanOrEqualTo(3));
+    expect(AppThemes.byMood(AppThemeMood.unusual).length, greaterThanOrEqualTo(2));
     for (final theme in AppThemes.all) {
       expect(theme.name, isNotEmpty);
       expect(theme.description, isNotEmpty);
       expect(theme.accent, isNot(theme.bg));
+      expect(theme.bg.computeLuminance() > 0.5, theme.isLight, reason: 'светлая тема ${theme.id}');
+      expect(theme.onAccent, isNot(theme.accent));
     }
+  });
+
+  test('светлые и тёмные темы меняют яркость MaterialApp', () {
+    addTearDown(() => AppColors.applyPalette(AppThemes.emerald));
+    AppColors.applyPalette(AppThemes.daylight);
+    expect(AppColors.isLight, isTrue);
+    expect(AppColors.brightness, Brightness.light);
+    expect(buildAppTheme().brightness, Brightness.light);
+    expect(buildAppTheme().colorScheme.onPrimary, AppThemes.daylight.onAccent);
+
+    AppColors.applyPalette(AppThemes.emerald);
+    expect(AppColors.isLight, isFalse);
+    expect(buildAppTheme().brightness, Brightness.dark);
+    expect(buildAppTheme().colorScheme.onPrimary, AppThemes.emerald.onAccent);
   });
 
   testWidgets('выбор темы доступен на старте, применяется сразу и закрывает диалог', (tester) async {
@@ -67,9 +90,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Тема оформления'), findsOneWidget);
+    final pickerScrollable = find.descendant(
+      of: find.byKey(const ValueKey('theme-picker-scroll')),
+      matching: find.byType(Scrollable),
+    );
     for (final theme in AppThemes.all) {
-      expect(find.byKey(ValueKey('theme-option-${theme.id}')), findsOneWidget);
+      final option = find.byKey(ValueKey('theme-option-${theme.id}'));
+      await tester.scrollUntilVisible(option, 120, scrollable: pickerScrollable.first);
+      expect(option, findsOneWidget);
     }
+    await tester.ensureVisible(find.byKey(const ValueKey('theme-option-ocean')));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('theme-option-ocean')));
     await tester.pumpAndSettle();

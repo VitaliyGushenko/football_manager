@@ -567,9 +567,9 @@ class _HeroArticleCard extends StatelessWidget {
                     color: AppColors.accent,
                     borderRadius: BorderRadius.circular(5),
                   ),
-                  child: const Text(
+                  child: Text(
                     'ГЛАВНОЕ',
-                    style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 0.3),
+                    style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w900, color: AppColors.onAccent, letterSpacing: 0.3),
                   ),
                 ),
                 const SizedBox(width: 6),
