@@ -257,8 +257,6 @@ class _TacticsScreenState extends State<TacticsScreen> {
     return result;
   }
 
-  int _instructionCountOf(String playerId) => _cleanFor(playerId).length;
-
   void _tapNonStarter(String playerId) {
     if (_heldPlayerId == playerId) {
       setState(() {
