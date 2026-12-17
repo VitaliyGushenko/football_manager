@@ -6,7 +6,6 @@ import '../models/formations.dart';
 import '../models/game_data.dart';
 import '../models/player.dart';
 import 'player_instructions.dart';
-import 'player_ratings.dart';
 import 'pitch_zones.dart';
 import 'tactical_plan.dart';
 import 'tactical_resolver.dart';
@@ -18,6 +17,8 @@ class BoardNode {
     required this.slotIndex,
     required this.slot,
     required this.player,
+    required this.playerId,
+    required this.shortName,
     required this.duty,
     required this.familiarity,
     required this.energy,

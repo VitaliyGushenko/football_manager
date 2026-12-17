@@ -292,7 +292,7 @@ class CupBracket {
   }) {
     // Кубковые матчи не ставим на день, когда у клубов уже есть матчи лиги.
     var dateTime = roundDate(startYear, round, totalRounds);
-    for (var shift = 0; shift < 12 && blockedDates.contains(_iso(dateTime)); shift++) {
+    for (var shift = 0; shift < 60 && blockedDates.contains(_iso(dateTime)); shift++) {
       dateTime = dateTime.add(const Duration(days: 1));
     }
     final date = _iso(dateTime);

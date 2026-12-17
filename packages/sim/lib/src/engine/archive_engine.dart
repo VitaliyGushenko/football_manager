@@ -181,7 +181,7 @@ class ArchiveEngine {
       if (contributions != currentContrib) return contributions > currentContrib;
       final currentApps = current?.appearances ?? 0;
       if (apps != currentApps) return apps < currentApps;
-      return id.compareTo(bestId!) < 0;
+      return id.compareTo(bestId) < 0;
     }
 
     bool betterYoung(double rating, int contributions, int apps, String id) {
@@ -192,7 +192,7 @@ class ArchiveEngine {
       if (contributions != currentContrib) return contributions > currentContrib;
       final currentApps = current?.appearances ?? 0;
       if (apps != currentApps) return apps < currentApps;
-      return id.compareTo(youngId!) < 0;
+      return id.compareTo(youngId) < 0;
     }
 
     bool betterScorer(int goals, int assists, int apps, String id) {
@@ -203,7 +203,7 @@ class ArchiveEngine {
       if (assists != currentAssists) return assists > currentAssists;
       final currentApps = current?.appearances ?? 0;
       if (apps != currentApps) return apps < currentApps;
-      return id.compareTo(scorerId!) < 0;
+      return id.compareTo(scorerId) < 0;
     }
 
     for (final entry in state.players.entries) {

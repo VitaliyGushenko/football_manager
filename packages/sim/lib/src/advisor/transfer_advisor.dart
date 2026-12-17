@@ -94,7 +94,7 @@ class TransferAdvisor {
     }
     final profile = SquadProfile.build(data, state, clubId);
     final slot = SquadProfile.slotOf(player);
-    final slotLabel = slotLabel(slot);
+    final slotName = slotLabel(slot);
     final isOwn = ps.clubId == clubId;
     final isLoaned = ps.loanParentClubId != null;
     final isFree = ps.clubId == null;
@@ -134,7 +134,7 @@ class TransferAdvisor {
     }
 
     reasons.add(
-      'Позиция «$slotLabel»: в составе $count ${_playersWord(count)} при цели $target; '
+      'Позиция «$slotName»: в составе $count ${_playersWord(count)} при цели $target; '
       'лучшие двое — средний рейтинг ${topQuality > 0 ? topQuality.round() : '—'} '
       '(уровень команды ${profile.teamLevel.round()}).',
     );
@@ -172,7 +172,7 @@ class TransferAdvisor {
     final slotSignings = TransferEngine.signingsThisWindow(data, state, clubId)[slot] ?? 0;
     if (slotSignings >= TransferEngine.maxPerSlotPerWindow) {
       blockedReasons.add(
-        'В это окно уже подписано $slotSignings ${_playersWord(slotSignings)} на позицию «$slotLabel» '
+        'В это окно уже подписано $slotSignings ${_playersWord(slotSignings)} на позицию «$slotName» '
         '(лимит ${TransferEngine.maxPerSlotPerWindow}).',
       );
     }
@@ -265,7 +265,7 @@ class TransferAdvisor {
     } else if (depthDeficit) {
       kind = TransferVerdictKind.depth;
       headline = 'Добавит глубину';
-      reasons.insert(0, 'Закрывает дефицит глубины: $count из $target игроков на позиции «$slotLabel».');
+      reasons.insert(0, 'Закрывает дефицит глубины: $count из $target игроков на позиции «$slotName».');
     } else if (prospect) {
       kind = TransferVerdictKind.prospect;
       headline = 'На перспективу';
@@ -273,13 +273,13 @@ class TransferAdvisor {
     } else if (qualityDeficit && player.overall >= profile.teamLevel - 4) {
       kind = TransferVerdictKind.depth;
       headline = 'Добавит глубину';
-      reasons.insert(0, 'Даст конкуренцию на позиции «$slotLabel»: рейтинг ${player.overall} близок к уровню команды ${profile.teamLevel.round()}.');
+      reasons.insert(0, 'Даст конкуренцию на позиции «$slotName»: рейтинг ${player.overall} близок к уровню команды ${profile.teamLevel.round()}.');
     } else {
       kind = TransferVerdictKind.notNeeded;
       headline = 'Не нужен';
       reasons.insert(
         0,
-        'Не усилит состав: на позиции «$slotLabel» уже $count ${_playersWord(count)} (цель $target), '
+        'Не усилит состав: на позиции «$slotName» уже $count ${_playersWord(count)} (цель $target), '
         'а рейтинг ${player.overall} не выше текущих лидеров (${topQuality > 0 ? topQuality.round() : '—'}).',
       );
     }

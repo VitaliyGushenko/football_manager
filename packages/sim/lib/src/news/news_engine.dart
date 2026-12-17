@@ -61,6 +61,10 @@ class NewsEngine {
     bool includeRoundReviews = true,
   }) {
     final generated = <NewsArticle>[];
+    // Трансферные новости и гонка бомбардиров добавляются раньше матчевых
+    // материалов, чтобы отчёт о матче пользователя оставался первым в ленте.
+    generated.addAll(TransferNewsEngine.processDay(data, state, date: date));
+    generated.addAll(LeadersNewsEngine.processDay(data, state, date: date));
     final existingStories = <String>{
       for (final article in state.newsFeed)
         if (article.storyId.isNotEmpty) article.storyId,
@@ -142,12 +146,6 @@ class NewsEngine {
     // Материалы по пресс-конференциям тренера (в т. ч. ожидающие публикации
     // после прошлых дней). Повторно уже освещённые записи не обрабатываются.
     generated.addAll(PressNewsEngine.processPending(data, state, date: date));
-
-    // Живой трансферный рынок: слухи, сделки клубов ИИ и недельные дайджесты.
-    generated.addAll(TransferNewsEngine.processDay(data, state, date: date));
-
-    // Гонка бомбардиров и ассистентов лиги пользователя каждые 5 туров.
-    generated.addAll(LeadersNewsEngine.processDay(data, state, date: date));
 
     return generated;
   }
