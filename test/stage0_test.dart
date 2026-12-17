@@ -172,7 +172,7 @@ void main() {
 
     await tester.tap(find.text('Рекомендации'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('РЕКОМЕНДАЦИИ ШТАФА'), findsOneWidget);
+    expect(find.textContaining('РЕКОМЕНДАЦИИ ШТАБА'), findsOneWidget);
     final row = find.byKey(ValueKey('scout-rec-${first.playerId}'));
     expect(row, findsOneWidget);
     await tester.ensureVisible(row);
