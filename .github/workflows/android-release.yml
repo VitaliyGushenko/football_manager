@@ -137,15 +137,23 @@ jobs:
         shell: bash
         run: |
           set +e
-          flutter test --no-pub --reporter=expanded > test.log 2>&1
-          code=$?
-          cat test.log
-          lines=$(grep -E '\[E\]|Expected:|Actual:|Which:|EXCEPTION|Error|error|failed|Failed|test/' test.log | head -n 80)
-          escaped=$(printf '%s' "$lines" | sed ':a;N;$!ba;s/\n/%0A/g')
-          if [ -n "$escaped" ]; then
-            echo "::error title=flutter-test::$escaped"
-          fi
-          exit $code
+          status=0
+          for file in test/*_test.dart; do
+            name=$(basename "$file")
+            timeout 90s flutter test --no-pub --reporter=expanded "$file" > test.log 2>&1
+            code=$?
+            if [ $code -ne 0 ]; then
+              echo "FILE $name failed ($code)"
+              tail -n 100 test.log
+              lines=$(tail -n 60 test.log)
+              escaped=$(printf '%s' "$lines" | sed ':a;N;$!ba;s/\n/%0A/g')
+              echo "::error title=flutter-test $name::$escaped"
+              status=$code
+              break
+            fi
+            echo "OK $name"
+          done
+          exit $status
 
       - name: Test simulation package
         working-directory: packages/sim
