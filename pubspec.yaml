@@ -29,3 +29,5 @@ flutter:
     - assets/data/fixtures/
     - assets/badges/
     - assets/flags/
+    - assets/trophies/
+    - assets/audio/

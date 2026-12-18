@@ -40,12 +40,7 @@ class _ThemePickerDialogState extends State<ThemePickerDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final current = AppThemeController.instance.theme;
-    final compact = MediaQuery.sizeOf(context).width < 520;
-    final groups = [
-      for (final mood in AppThemeMood.values)
-        if (AppThemes.byMood(mood).isNotEmpty) (mood: mood, themes: AppThemes.byMood(mood)),
-    ];
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.all(14),
@@ -91,45 +86,7 @@ class _ThemePickerDialogState extends State<ThemePickerDialog> {
                 child: SingleChildScrollView(
                   key: const ValueKey('theme-picker-scroll'),
                   padding: EdgeInsets.zero,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var g = 0; g < groups.length; g++) ...[
-                        if (g > 0) const SizedBox(height: 10),
-                        Text(
-                          groups[g].mood.label.toUpperCase(),
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.7,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        GridView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          padding: EdgeInsets.zero,
-                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: compact ? 1 : 2,
-                            mainAxisExtent: 70,
-                            crossAxisSpacing: 8,
-                            mainAxisSpacing: 8,
-                          ),
-                          itemCount: groups[g].themes.length,
-                          itemBuilder: (context, index) {
-                            final palette = groups[g].themes[index];
-                            final selected = palette.id == current.id;
-                            return _ThemeOptionCard(
-                              palette: palette,
-                              selected: selected,
-                              onTap: () => unawaited(AppThemeController.instance.select(palette.id)),
-                            );
-                          },
-                        ),
-                      ],
-                    ],
-                  ),
+                  child: ThemePickerGrid(compact: compact),
                 ),
               ),
             ],
@@ -140,8 +97,72 @@ class _ThemePickerDialogState extends State<ThemePickerDialog> {
   }
 }
 
-class _ThemeOptionCard extends StatelessWidget {
-  const _ThemeOptionCard({
+/// Сетка всех доступных тем, сгруппированных по настроению.
+/// Используется в диалоге и на экране настроек.
+class ThemePickerGrid extends StatelessWidget {
+  const ThemePickerGrid({super.key, this.compact = false});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = AppThemeController.instance.theme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var g = 0; g < AppThemeMood.values.length; g++) ...[
+          if (g > 0) const SizedBox(height: 10),
+          Builder(
+            builder: (context) {
+              final mood = AppThemeMood.values[g];
+              final themes = AppThemes.byMood(mood);
+              if (themes.isEmpty) return const SizedBox.shrink();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    mood.label.toUpperCase(),
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.7,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    padding: EdgeInsets.zero,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: compact ? 1 : 2,
+                      mainAxisExtent: 70,
+                      crossAxisSpacing: 8,
+                      mainAxisSpacing: 8,
+                    ),
+                    itemCount: themes.length,
+                    itemBuilder: (context, index) {
+                      final palette = themes[index];
+                      return ThemeOptionCard(
+                        palette: palette,
+                        selected: palette.id == current.id,
+                        onTap: () => unawaited(AppThemeController.instance.select(palette.id)),
+                      );
+                    },
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class ThemeOptionCard extends StatelessWidget {
+  const ThemeOptionCard({
+    super.key,
     required this.palette,
     required this.selected,
     required this.onTap,
@@ -180,6 +201,8 @@ class _ThemeOptionCard extends StatelessWidget {
                   children: [
                     Text(
                       palette.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: AppColors.text),
                     ),
                     const SizedBox(height: 2),
@@ -193,6 +216,12 @@ class _ThemeOptionCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
+              Icon(
+                palette.isLight ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+                size: 16,
+                color: selected ? AppColors.accent : AppColors.textDim,
+              ),
+              const SizedBox(width: 4),
               Icon(
                 selected ? Icons.check_circle_rounded : Icons.circle_outlined,
                 size: 18,

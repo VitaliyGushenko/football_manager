@@ -402,6 +402,32 @@ void main() {
       }
     });
 
+    test('после двух неудачных попыток проблема подавляется и не предлагается снова', () async {
+      final env = await baseContext();
+      final engine = AssistantEngine(data: data, state: env.state, fixture: env.fixture);
+      final ctx = centralProblem(env.ctx, minute: 25, centerTotal: 8, oppPossessions: 30);
+      engine.observe(ctx);
+      final first = engine.activeAlert!;
+      engine.onActionApplied(first.primary, ctx, first.problemKey);
+
+      final afterFirst = centralProblem(env.ctx, minute: 33, centerTotal: 12, oppPossessions: 45);
+      engine.observe(afterFirst);
+      final second = engine.activeAlert;
+      expect(second, isNotNull);
+      expect(second!.primary.group, isNot(first.primary.group));
+      engine.onActionApplied(second.primary, afterFirst, second.problemKey);
+
+      final afterSecond = centralProblem(env.ctx, minute: 41, centerTotal: 16, oppPossessions: 60);
+      engine.observe(afterSecond);
+      expect(engine.activeAlert, isNull);
+      final lastVerdict = engine.messages.lastWhere((m) => m.kind == AssistantMessageKind.verdict);
+      expect(lastVerdict.verdict, AssistantVerdict.noEffect);
+
+      // В течение паузы проблема не всплывает повторно, даже если сохраняется.
+      engine.observe(centralProblem(env.ctx, minute: 47, centerTotal: 19, oppPossessions: 70));
+      expect(engine.activeAlert, isNull);
+    });
+
     test('смена условий (красная карточка) сбрасывает оценку эффекта', () async {
       final env = await baseContext();
       final engine = AssistantEngine(data: data, state: env.state, fixture: env.fixture);

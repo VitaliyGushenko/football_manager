@@ -177,6 +177,8 @@ class WorldPlayerTile extends StatelessWidget {
     this.trailing,
     this.leadingNumber,
     this.showChevron = true,
+    this.club,
+    this.onClubTap,
   });
 
   final Player player;
@@ -185,6 +187,11 @@ class WorldPlayerTile extends StatelessWidget {
   final Widget? trailing;
   final int? leadingNumber;
   final bool showChevron;
+
+  /// Клуб игрока для рейтингов: показывается только эмблема, по нажатию
+  /// открывается страница клуба. Название клуба в подписи не дублируется.
+  final Club? club;
+  final VoidCallback? onClubTap;
 
   @override
   Widget build(BuildContext context) {
@@ -214,6 +221,27 @@ class WorldPlayerTile extends StatelessWidget {
                     ),
                   ),
                 PositionPill(position: player.primaryPosition),
+                if (club != null) ...[
+                  const SizedBox(width: 5),
+                  Tooltip(
+                    message: 'Клуб: ${club!.name}',
+                    child: InkWell(
+                      key: ValueKey('player-club-badge-${player.id}'),
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: onClubTap,
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: ClubBadge(
+                          asset: club!.badgeAsset,
+                          name: club!.name,
+                          primary: colorFromHex(club!.colors.primary),
+                          secondary: colorFromHex(club!.colors.secondary),
+                          size: 22,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(width: 7),
                 Expanded(
                   child: Column(

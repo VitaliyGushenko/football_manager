@@ -232,10 +232,20 @@ class NewsEngine {
       _pickTemplate(state, rng, 'report_lead:${outlet.id}:$branch', leadPool),
       slots,
     );
+    final expertVoice = _fill(
+      _pickTemplate(
+        state,
+        rng,
+        'report_expert:${outlet.id}:$branch',
+        facts.isDraw ? NewsTextBank.expertVoicesDraw : NewsTextBank.expertVoicesWin,
+      ),
+      slots,
+    );
     final paragraphs = <String>[
       _fill(_pickTemplate(state, rng, 'report_opener:${outlet.id}:$branch', openerPool), slots),
       facts.scorersSentence,
-      facts.statsLine,
+      facts.statsProse,
+      expertVoice,
     ];
     if (facts.tableLine.isNotEmpty) paragraphs.add(facts.tableLine);
     if (facts.redCardLine != null) paragraphs.add(facts.redCardLine!);
@@ -246,8 +256,8 @@ class NewsEngine {
         slots,
       ),
     );
-    final rating = facts.ratingLine;
-    if (rating != null) paragraphs.insert(paragraphs.length - 1, 'Оценки за матч: $rating');
+    final standout = facts.ratingLine;
+    if (standout != null) paragraphs.insert(paragraphs.length - 1, standout);
     return _emit(
       state,
       date: date,
@@ -307,12 +317,24 @@ class NewsEngine {
       _pickTemplate(state, rng, 'reaction_opener:${outlet.id}:$branch', openerPool),
       slots,
     );
+    final fanVoice = _fill(
+      _pickTemplate(
+        state,
+        rng,
+        'reaction_fan:${outlet.id}:$branch',
+        branch == 'win'
+            ? NewsTextBank.fanVoicesWin
+            : (branch == 'loss' ? NewsTextBank.fanVoicesLoss : NewsTextBank.fanVoicesDraw),
+      ),
+      slots,
+    );
     final paragraphs = <String>[
       facts.scorersSentence,
       facts.heroLine,
-      facts.statsLine,
+      facts.statsProse,
     ];
     if (facts.tableLine.isNotEmpty) paragraphs.add(facts.tableLine);
+    paragraphs.add(fanVoice);
     paragraphs.add(_fill(_pickTemplate(state, rng, 'reaction_verdict:${outlet.id}:$branch', verdictPool), slots));
     return _emit(
       state,
@@ -351,13 +373,23 @@ class NewsEngine {
       _pickTemplate(state, rng, 'analytics_opener:${outlet.id}', NewsTextBank.analyticsOpeners),
       slots,
     );
+    final expertVoice = _fill(
+      _pickTemplate(
+        state,
+        rng,
+        'analytics_expert:${outlet.id}:$branch',
+        facts.isDraw ? NewsTextBank.expertVoicesDraw : NewsTextBank.expertVoicesWin,
+      ),
+      slots,
+    );
     final paragraphs = <String>[
       facts.xgLine,
-      facts.statsLine,
+      facts.statsProse,
+      expertVoice,
     ];
     if (facts.redCardLine != null) paragraphs.add(facts.redCardLine!);
-    final rating = facts.ratingLine;
-    if (rating != null) paragraphs.add('Оценки игроков: $rating');
+    final standout = facts.ratingLine;
+    if (standout != null) paragraphs.add(standout);
     if (facts.tableLine.isNotEmpty) paragraphs.add(facts.tableLine);
     paragraphs.add(
       _fill(
@@ -421,10 +453,22 @@ class NewsEngine {
       slots,
     );
     final lead = _fill(_pickTemplate(state, rng, 'fan_opener:${outlet.id}:$branch', openerPool), slots);
+    final fanVoice = _fill(
+      _pickTemplate(
+        state,
+        rng,
+        'fan_voice:${outlet.id}:$branch',
+        branch == 'win'
+            ? NewsTextBank.fanVoicesWin
+            : (branch == 'loss' ? NewsTextBank.fanVoicesLoss : NewsTextBank.fanVoicesDraw),
+      ),
+      slots,
+    );
     final body = [
       facts.scorersSentence,
       facts.heroLine,
-      facts.statsLine,
+      facts.statsProse,
+      fanVoice,
       _fill(_pickTemplate(state, rng, 'fan_verdict:${outlet.id}:$branch', verdictPool), slots),
     ].join('\n\n');
     return _emit(
@@ -695,8 +739,6 @@ class NewsEngine {
     return options[index];
   }
 
-  static String _num(double value) => value.toStringAsFixed(1).replaceAll('.', ',');
-
   static String _goalsWord(int count) {
     final mod10 = count % 10;
     final mod100 = count % 100;
@@ -903,73 +945,104 @@ class _MatchFacts {
     return ids.toList(growable: false);
   }
 
-  String get statsLine {
+  String get statsProse {
     final s = report.stats;
-    return 'Статистика матча: владение — ${s.homePossession}% на ${s.awayPossession}%, '
-        'удары — ${s.homeShots}:${s.awayShots} (в створ — ${s.homeShotsOnTarget}:${s.awayShotsOnTarget}), '
-        'xG — ${NewsEngine._num(s.homeXg)} против ${NewsEngine._num(s.awayXg)}.';
+    final parts = <String>[];
+    final possessionDiff = s.homePossession - s.awayPossession;
+    if (possessionDiff >= 8) {
+      parts.add('Заметно больше времени с мячом провёл $homeClub — команда задавала темп.');
+    } else if (possessionDiff <= -8) {
+      parts.add('Заметно больше времени с мячом провёл $awayClub — команда задавала темп.');
+    } else {
+      parts.add('Владение мячом распределилось примерно поровну, без явного преимущества.');
+    }
+    final shotDiff = s.homeShots - s.awayShots;
+    if (shotDiff >= 3) {
+      parts.add('$homeClub чаще угрожал воротам и нанёс больше ударов.');
+    } else if (shotDiff <= -3) {
+      parts.add('$awayClub чаще угрожал воротам и нанёс больше ударов.');
+    } else {
+      parts.add('По количеству ударов соперники были близки.');
+    }
+    final onTargetDiff = s.homeShotsOnTarget - s.awayShotsOnTarget;
+    if (onTargetDiff >= 2) {
+      parts.add('В створ чаще попадал $homeClub.');
+    } else if (onTargetDiff <= -2) {
+      parts.add('В створ чаще попадал $awayClub.');
+    }
+    final xgDiff = s.homeXg - s.awayXg;
+    if (xgDiff >= 0.5) {
+      parts.add('По созданным моментам $homeClub выглядел опаснее.');
+    } else if (xgDiff <= -0.5) {
+      parts.add('По созданным моментам $awayClub выглядел опаснее.');
+    } else {
+      parts.add('По остроте моментов команды были близки.');
+    }
+    return parts.join(' ');
   }
 
+  String get statsLine => statsProse;
+
   String get xgLine {
-    final hx = report.stats.homeXg;
-    final ax = report.stats.awayXg;
+    final s = report.stats;
+    final diff = s.homeXg - s.awayXg;
     if (isDraw) {
-      final diff = (hx - ax).abs();
-      if (diff < 0.25) {
-        return 'По ожидаемым голам команды были близки: ${NewsEngine._num(hx)} против ${NewsEngine._num(ax)}.';
+      if (diff.abs() < 0.25) {
+        return 'По созданным моментам команды были близки — ничья выглядит справедливым итогом.';
       }
-      final closer = hx > ax ? homeClub : awayClub;
-      final high = hx > ax ? hx : ax;
-      final low = hx > ax ? ax : hx;
-      return 'По xG ближе к победе был $closer (${NewsEngine._num(high)} против ${NewsEngine._num(low)}), но счёт остался ничейным.';
+      final closer = diff > 0 ? homeClub : awayClub;
+      return 'По остроте моментов ближе к победе был $closer, но счёт остался ничейным.';
     }
-    final winnerXg = homeWon ? hx : ax;
-    final loserXg = homeWon ? ax : hx;
+    final winnerXg = homeWon ? s.homeXg : s.awayXg;
+    final loserXg = homeWon ? s.awayXg : s.homeXg;
     if (winnerXg >= loserXg + 0.25) {
-      return 'По ожидаемым голам преимущество $winnerClub выглядит закономерным: ${NewsEngine._num(winnerXg)} против ${NewsEngine._num(loserXg)}.';
+      return 'По созданным моментам преимущество $winnerClub выглядит закономерным.';
     }
     if (winnerXg > loserXg) {
-      return 'По xG $winnerClub был чуть точнее: ${NewsEngine._num(winnerXg)} против ${NewsEngine._num(loserXg)}.';
+      return 'По остроте моментов $winnerClub был чуть убедительнее.';
     }
-    return 'Парадокс матча: по xG $loserClub создал больше (${NewsEngine._num(loserXg)} против ${NewsEngine._num(winnerXg)}), но $winnerClub забрал результат за счёт реализации.';
+    return 'Парадокс матча: больше моментов создал $loserClub, но $winnerClub забрал результат за счёт реализации.';
   }
 
   String? get ratingLine {
     if (report.ratings.isEmpty) return null;
     String? bestId;
-    String? worstId;
     var best = -1.0;
-    var worst = 99.0;
     for (final entry in report.ratings.entries) {
       if (entry.value > best) {
         best = entry.value;
         bestId = entry.key;
       }
-      if (entry.value < worst) {
-        worst = entry.value;
-        worstId = entry.key;
-      }
     }
-    final bestName = bestId == null ? null : data.playerById(bestId)?.shortName;
-    final worstName = worstId == null ? null : data.playerById(worstId)?.shortName;
-    if (bestName == null || worstName == null) return null;
-    return 'лучшая оценка — ${NewsEngine._num(best)} у $bestName, худшая — ${NewsEngine._num(worst)} у $worstName.';
+    if (bestId == null) return null;
+    final bestName = data.playerById(bestId)?.shortName ??
+        (bestId == report.motmPlayerId ? report.motmPlayerName : null);
+    if (bestName == null) return null;
+    return 'Отдельно стоит выделить $bestName: его игра стала одним из главных украшений матча.';
+  }
+
+  String _tableStatus(Club club) {
+    final pos = snapshot.positionFor(club.id);
+    if (pos == null) return '';
+    final table = snapshot.tableFor(club.leagueId);
+    final total = table.isEmpty ? 20 : table.length;
+    if (pos == 1) return 'лидирует в таблице';
+    if (pos <= 3) return 'держится в лидирующей группе';
+    if (pos <= total ~/ 2) return 'идёт в верхней половине таблицы';
+    if (pos <= total - 3) return 'находится в середине таблицы';
+    return 'борется за выживание';
   }
 
   String get tableLine {
-    final homePos = snapshot.positionFor(home.id);
-    final awayPos = snapshot.positionFor(away.id);
-    if (homePos == null && awayPos == null) return '';
-    final parts = <String>[];
-    if (homePos != null) {
-      final row = snapshot.rowFor(home.id);
-      parts.add('$homeClub — на $homePos-м месте${row == null ? '' : ' (${row.points} очк.)'}');
+    final homeStatus = _tableStatus(home);
+    final awayStatus = _tableStatus(away);
+    if (homeStatus.isEmpty && awayStatus.isEmpty) return '';
+    if (homeStatus.isNotEmpty && awayStatus.isNotEmpty) {
+      return 'После матча $homeClub $homeStatus, а $awayClub $awayStatus.';
     }
-    if (awayPos != null) {
-      final row = snapshot.rowFor(away.id);
-      parts.add('$awayClub — на $awayPos-м месте${row == null ? '' : ' (${row.points} очк.)'}');
-    }
-    return 'После матча ${parts.join(', ')}.';
+    final club = homeStatus.isNotEmpty ? homeClub : awayClub;
+    final status = homeStatus.isNotEmpty ? homeStatus : awayStatus;
+    return 'После матча $club $status.';
   }
 
   Map<String, String> get slots {
@@ -1001,7 +1074,7 @@ class _MatchFacts {
       'motm': motmName ?? focus.name,
       'hero': motmName ?? focus.name,
       'scorers': scorersSentence,
-      'statsLine': statsLine,
+      'statsLine': statsProse,
       'xgLine': xgLine,
       'tableLine': tableLine,
       'ratingLine': ratingLine ?? '',
@@ -1124,16 +1197,28 @@ class _RoundFacts {
     final leaderName = data.clubById(leader.clubId)?.name ?? leader.clubId;
     final parts = <String>[];
     if (leader.played > 0) {
-      parts.add('Таблицу возглавляет «$leaderName» — ${leader.points} очк. после ${leader.played} игр.');
+      parts.add('Таблицу возглавляет «$leaderName».');
     } else {
       parts.add('Турнирная таблица только начинает формироваться.');
     }
     if (isUserLeague) {
-      final userRow = snapshot.rowFor(state.clubId);
       final userPos = snapshot.positionFor(state.clubId);
-      if (userRow != null && userPos != null) {
+      if (userPos != null) {
         final userName = data.clubById(state.clubId)?.name ?? state.clubId;
-        parts.add('«$userName» — на $userPos-м месте (${userRow.points} очк.).');
+        final total = table.length;
+        final String status;
+        if (userPos == 1) {
+          status = 'лидирует в таблице';
+        } else if (userPos <= 3) {
+          status = 'держится в лидирующей группе';
+        } else if (userPos <= total ~/ 2) {
+          status = 'идёт в верхней половине таблицы';
+        } else if (userPos <= total - 3) {
+          status = 'находится в середине таблицы';
+        } else {
+          status = 'борется за выживание';
+        }
+        parts.add('«$userName» $status.');
       }
     }
     return parts.join(' ');

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app/app.dart';
 import 'app/theme.dart';
 import 'app/theme_controller.dart';
+import 'services/audio/audio_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -12,14 +13,7 @@ Future<void> main() async {
     DeviceOrientation.landscapeRight,
   ]);
   await AppThemeController.instance.load();
-  final iconBrightness = AppColors.isLight ? Brightness.dark : Brightness.light;
-  SystemChrome.setSystemUIOverlayStyle(
-    SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      systemNavigationBarColor: AppColors.bg,
-      statusBarIconBrightness: iconBrightness,
-      systemNavigationBarIconBrightness: iconBrightness,
-    ),
-  );
+  await AudioService.instance.load();
+  SystemChrome.setSystemUIOverlayStyle(buildSystemUiOverlayStyle());
   runApp(const CoachCareerApp());
 }

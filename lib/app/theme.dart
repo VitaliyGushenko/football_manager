@@ -276,14 +276,34 @@ class AppThemes {
     contrast,
   ];
 
+  static const AppPalette defaultTheme = emerald;
+
   static List<AppPalette> byMood(AppThemeMood mood) =>
       all.where((palette) => palette.mood == mood).toList(growable: false);
 
+  /// Старые id тем из предыдущих версий.
+  static const Map<String, String> legacyIds = {
+    'dark_green': 'emerald',
+    'dark_blue': 'ocean',
+    'dark_beige': 'paper',
+    'dark_violet': 'lavender',
+    'light_blue': 'daylight',
+    'light_beige': 'paper',
+    'light_green': 'daylight',
+    'light_violet': 'lavender',
+    'sunset': 'paper',
+    'ruby': 'lavender',
+    'violet': 'lavender',
+  };
+
+  static String normalizeId(String id) => legacyIds[id] ?? id;
+
   static AppPalette byId(String id) {
+    final normalized = normalizeId(id);
     for (final palette in all) {
-      if (palette.id == id) return palette;
+      if (palette.id == normalized) return palette;
     }
-    return emerald;
+    return defaultTheme;
   }
 }
 
@@ -421,5 +441,15 @@ ThemeData buildAppTheme() {
     scrollbarTheme: ScrollbarThemeData(
       thumbColor: WidgetStateProperty.all(AppColors.border),
     ),
+  );
+}
+
+SystemUiOverlayStyle buildSystemUiOverlayStyle() {
+  final iconBrightness = AppColors.isLight ? Brightness.dark : Brightness.light;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    systemNavigationBarColor: AppColors.bg,
+    statusBarIconBrightness: iconBrightness,
+    systemNavigationBarIconBrightness: iconBrightness,
   );
 }

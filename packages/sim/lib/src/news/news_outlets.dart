@@ -129,7 +129,7 @@ class NewsOutlets {
       id: 'tactical_board',
       name: 'Тактическая доска',
       kind: NewsOutletKind.analytical,
-      tagline: 'Разборы, цифры, xG и решения на поле',
+      tagline: 'Разборы, тактика и решения на поле',
       authors: ['Артём Ковалёв', 'Никита Меркин'],
       optimism: 0.5,
       drama: 0.2,

@@ -423,7 +423,11 @@ class _WorldScreenState extends State<WorldScreen> {
                     key: ValueKey('world-top-scorer-${scorers[i].playerId}'),
                     leadingNumber: i + 1,
                     player: data.playerById(scorers[i].playerId)!,
-                    subtitle: '${data.clubById(scorers[i].clubId ?? '')?.shortName ?? '—'} · ${scorers[i].appearances} матчей',
+                    club: scorers[i].clubId == null ? null : data.clubById(scorers[i].clubId!),
+                    onClubTap: scorers[i].clubId == null
+                        ? null
+                        : () => _openClub(context, scorers[i].clubId!),
+                    subtitle: '${scorers[i].appearances} матчей',
                     trailing: Text(
                       '${scorers[i].goals}',
                       style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.accent),
@@ -458,7 +462,11 @@ class _WorldScreenState extends State<WorldScreen> {
                     key: ValueKey('world-top-assist-${assists[i].playerId}'),
                     leadingNumber: i + 1,
                     player: data.playerById(assists[i].playerId)!,
-                    subtitle: '${data.clubById(assists[i].clubId ?? '')?.shortName ?? '—'} · ${assists[i].appearances} матчей',
+                    club: assists[i].clubId == null ? null : data.clubById(assists[i].clubId!),
+                    onClubTap: assists[i].clubId == null
+                        ? null
+                        : () => _openClub(context, assists[i].clubId!),
+                    subtitle: '${assists[i].appearances} матчей',
                     trailing: Text(
                       '${assists[i].assists}',
                       style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.teal),
@@ -497,8 +505,11 @@ class _WorldScreenState extends State<WorldScreen> {
             key: ValueKey('world-europe-scorer-${entries[i].playerId}'),
             leadingNumber: i + 1,
             player: data.playerById(entries[i].playerId)!,
-            subtitle: '${data.clubById(entries[i].clubId ?? '')?.shortName ?? '—'} · '
-                '${entries[i].goals} в ${entries[i].appearances} матчах',
+            club: entries[i].clubId == null ? null : data.clubById(entries[i].clubId!),
+            onClubTap: entries[i].clubId == null
+                ? null
+                : () => _openClub(context, entries[i].clubId!),
+            subtitle: '${entries[i].goals} в ${entries[i].appearances} матчах',
             trailing: Text(
               '${entries[i].goals}',
               style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.accent),

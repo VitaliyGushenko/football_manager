@@ -5,21 +5,28 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
-import '../../app/theme_controller.dart';
-import '../../app/theme_picker.dart';
 import '../../services/save/save_repository.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 import '../hub/hub_screen.dart';
 import '../saves/save_slots_screen.dart';
-import '../updates/about_updates_dialog.dart';
 import 'coach_profile.dart';
 
+/// Выбор клуба для новой карьеры. Открывается после выбора страны и лиги
+/// на экране «Новая игра».
 class StartScreen extends StatefulWidget {
-  const StartScreen({super.key, required this.data, this.repository});
+  const StartScreen({
+    super.key,
+    required this.data,
+    this.repository,
+    this.initialLeagueId,
+    this.onBack,
+  });
 
   final GameData data;
   final SaveRepository? repository;
+  final String? initialLeagueId;
+  final VoidCallback? onBack;
 
   @override
   State<StartScreen> createState() => _StartScreenState();
@@ -41,22 +48,19 @@ class _StartScreenState extends State<StartScreen> {
   void initState() {
     super.initState();
     _repository = widget.repository ?? SaveRepository(data: widget.data);
-    AppThemeController.instance.addListener(_onThemeChanged);
+    final initialId = widget.initialLeagueId;
+    if (initialId != null) {
+      final index = widget.data.leagues.indexWhere((l) => l.id == initialId);
+      if (index >= 0) _leagueIndex = index;
+    }
   }
 
   @override
   void dispose() {
-    AppThemeController.instance.removeListener(_onThemeChanged);
     _nameController.dispose();
     _searchController.dispose();
     super.dispose();
   }
-
-  void _onThemeChanged() {
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _openThemePicker() => showThemePickerDialog(context);
 
   League get _league => widget.data.leagues[_leagueIndex];
 
@@ -114,14 +118,6 @@ class _StartScreenState extends State<StartScreen> {
       _search = '';
       _searchController.clear();
     });
-  }
-
-  Future<void> _openAbout() async {
-    await showAboutUpdatesDialog(
-      context,
-      datasetVersion: widget.data.datasetVersion,
-      season: widget.data.season,
-    );
   }
 
   Future<void> _startCareer() async {
@@ -210,6 +206,23 @@ class _StartScreenState extends State<StartScreen> {
         final compact = constraints.maxWidth < 820;
         return Row(
           children: [
+            if (widget.onBack != null) ...[
+              IconButton(
+                key: const ValueKey('start-back-button'),
+                onPressed: widget.onBack,
+                tooltip: 'Назад к выбору лиги',
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.surfaceHigh,
+                  side: BorderSide(color: AppColors.border),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  minimumSize: Size.square(compact ? 34 : 38),
+                  maximumSize: Size.square(compact ? 34 : 38),
+                  padding: EdgeInsets.zero,
+                ),
+                icon: Icon(Icons.arrow_back_rounded, size: compact ? 16 : 18, color: AppColors.text),
+              ),
+              SizedBox(width: compact ? 4 : 6),
+            ],
             Container(
               width: 34,
               height: 34,
@@ -351,35 +364,6 @@ class _StartScreenState extends State<StartScreen> {
                 padding: EdgeInsets.zero,
               ),
               icon: Icon(Icons.casino_outlined, size: compact ? 16 : 18, color: AppColors.accent),
-            ),
-            SizedBox(width: compact ? 4 : 6),
-            IconButton(
-              key: const ValueKey('start-theme-button'),
-              onPressed: _openThemePicker,
-              tooltip: 'Тема оформления',
-              style: IconButton.styleFrom(
-                backgroundColor: AppColors.surfaceHigh,
-                side: BorderSide(color: AppColors.border),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                minimumSize: Size.square(compact ? 34 : 38),
-                maximumSize: Size.square(compact ? 34 : 38),
-                padding: EdgeInsets.zero,
-              ),
-              icon: Icon(Icons.palette_outlined, size: compact ? 16 : 18, color: AppColors.accent),
-            ),
-            SizedBox(width: compact ? 4 : 6),
-            IconButton(
-              onPressed: _openAbout,
-              tooltip: 'О программе и обновления',
-              style: IconButton.styleFrom(
-                backgroundColor: AppColors.surfaceHigh,
-                side: BorderSide(color: AppColors.border),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                minimumSize: Size.square(compact ? 34 : 38),
-                maximumSize: Size.square(compact ? 34 : 38),
-                padding: EdgeInsets.zero,
-              ),
-              icon: Icon(Icons.info_outline_rounded, size: compact ? 16 : 18, color: AppColors.textMuted),
             ),
           ],
         );

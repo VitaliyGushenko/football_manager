@@ -2,6 +2,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart' hide TableRow;
 
 import '../../app/theme.dart';
+import '../common/tournament_bracket.dart';
 import '../common/widgets.dart';
 import 'club_screen.dart';
 import 'match_centre_dialog.dart';
@@ -249,32 +250,15 @@ class _CompetitionScreenState extends State<CompetitionScreen> {
                 ? Center(
                     child: Text('Сетка пока не сформирована', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                   )
-                : ListView(
-                    padding: EdgeInsets.zero,
-                    children: [
-                      for (var i = 0; i < fixtures.length; i++) ...[
-                        if (i == 0 || fixtures[i].roundLabel != fixtures[i - 1].roundLabel)
-                          Padding(
-                            padding: EdgeInsets.only(top: i == 0 ? 0 : 8, bottom: 3),
-                            child: Text(
-                              fixtures[i].roundLabel.toUpperCase(),
-                              style: TextStyle(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.5,
-                                color: AppColors.textDim,
-                              ),
-                            ),
-                          ),
-                        WorldFixtureTile(
-                          data: widget.data,
-                          career: widget.career,
-                          fixture: fixtures[i],
-                          onClubTap: (clubId) => _openClub(context, clubId),
-                          onMatchTap: () => _openMatch(context, fixtures[i].id),
-                        ),
-                      ],
-                    ],
+                : TournamentBracketView(
+                    data: widget.data,
+                    career: widget.career,
+                    rounds: buildCupBracketRounds(
+                      data: widget.data,
+                      career: widget.career,
+                      fixtures: fixtures,
+                    ),
+                    onFixtureTap: (fixture) => _openMatch(context, fixture.id),
                   ),
           ),
         ],
@@ -323,8 +307,12 @@ class _CompetitionScreenState extends State<CompetitionScreen> {
                         key: ValueKey('competition-scorer-${entry.playerId}'),
                         leadingNumber: index + 1,
                         player: player,
-                        subtitle: '${club?.shortName ?? 'Свободный агент'} · ${entry.appearances} матчей · ср. рейтинг '
-                            '${entry.averageRating > 0 ? entry.averageRating.toStringAsFixed(2) : '—'}',
+                        club: club,
+                        onClubTap: club == null ? null : () => _openClub(context, club.id),
+                        subtitle: club == null
+                            ? 'Свободный агент · ${entry.appearances} матчей'
+                            : '${entry.appearances} матчей · ср. рейтинг '
+                                '${entry.averageRating > 0 ? entry.averageRating.toStringAsFixed(2) : '—'}',
                         trailing: Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           mainAxisSize: MainAxisSize.min,

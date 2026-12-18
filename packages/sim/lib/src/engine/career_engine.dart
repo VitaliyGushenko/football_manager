@@ -7,6 +7,7 @@ import '../models/news_models.dart';
 import '../news/news_engine.dart';
 import '../transfer/transfer_engine.dart';
 import 'board_engine.dart';
+import 'contract_engine.dart';
 import 'cup_engine.dart';
 import 'european_cup_engine.dart';
 import 'league_table.dart';
@@ -176,6 +177,8 @@ class CareerEngine {
     if (date.day == 1) {
       _applyMonthlyFinances(data, state, date);
       ProgressionEngine.monthly(data, state, date);
+      ContractEngine.monthlyReminder(data, state, date);
+      ContractEngine.monthlyPlayerRenewalRequests(data, state, date);
     }
 
     // Трансферное окно: предложения по игрокам пользователя и сделки клубов ИИ.

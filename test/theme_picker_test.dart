@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:footballmanager/app/app.dart';
 import 'package:footballmanager/app/theme.dart';
 import 'package:footballmanager/app/theme_controller.dart';
+import 'package:footballmanager/services/audio/audio_service.dart';
 import 'package:footballmanager/services/save/save_repository.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
@@ -53,6 +54,10 @@ void main() {
       expect(theme.bg.computeLuminance() > 0.5, theme.isLight, reason: 'светлая тема ${theme.id}');
       expect(theme.onAccent, isNot(theme.accent));
     }
+    // Миграция старых id тем.
+    expect(AppThemes.byId('dark_green').id, 'emerald');
+    expect(AppThemes.byId('light_blue').id, 'daylight');
+    expect(AppThemes.byId('sunset').id, 'paper');
   });
 
   test('светлые и тёмные темы меняют яркость MaterialApp', () {
@@ -69,7 +74,7 @@ void main() {
     expect(buildAppTheme().colorScheme.onPrimary, AppThemes.emerald.onAccent);
   });
 
-  testWidgets('выбор темы доступен на старте, применяется сразу и закрывает диалог', (tester) async {
+  testWidgets('настройки: тема и звук применяются сразу', (tester) async {
     addTearDown(AppThemeController.instance.reset);
     tester.view.physicalSize = const Size(1280, 720);
     tester.view.devicePixelRatio = 2.0;
@@ -85,33 +90,62 @@ void main() {
     await tester.pumpWidget(CoachCareerApp(loader: () async => data, repository: repository));
     await tester.pumpAndSettle();
 
-    final accentBefore = AppColors.accent;
-    await tester.tap(find.byKey(const ValueKey('start-theme-button')));
+    await tester.tap(find.byKey(const ValueKey('main-menu-settings')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-screen')), findsOneWidget);
+    expect(find.text('ТЕМА ОФОРМЛЕНИЯ'), findsOneWidget);
 
-    expect(find.text('Тема оформления'), findsOneWidget);
-    final pickerScrollable = find.descendant(
-      of: find.byKey(const ValueKey('theme-picker-scroll')),
-      matching: find.byType(Scrollable),
-    );
     for (final theme in AppThemes.all) {
       final option = find.byKey(ValueKey('theme-option-${theme.id}'));
-      await tester.scrollUntilVisible(option, 120, scrollable: pickerScrollable.first);
+      await tester.scrollUntilVisible(
+        option,
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(option, findsOneWidget);
     }
-    await tester.ensureVisible(find.byKey(const ValueKey('theme-option-ocean')));
-    await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('theme-option-ocean')));
+    // Настройки звука доступны на экране настроек.
+    expect(find.byKey(const ValueKey('settings-music-toggle')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-sfx-toggle')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-music-volume')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-sfx-volume')), findsOneWidget);
+    final musicBefore = AudioService.instance.musicEnabled;
+    final musicToggle = find.byKey(const ValueKey('settings-music-toggle'));
+    await tester.ensureVisible(musicToggle);
+    await tester.pumpAndSettle();
+    await tester.tap(musicToggle);
+    await tester.pumpAndSettle();
+    expect(AudioService.instance.musicEnabled, isNot(musicBefore));
+    await tester.ensureVisible(musicToggle);
+    await tester.tap(musicToggle);
+    await tester.pumpAndSettle();
+    expect(AudioService.instance.musicEnabled, musicBefore);
+
+    final accentBefore = AppColors.accent;
+    final lightOption = find.byKey(const ValueKey('theme-option-daylight'));
+    await tester.ensureVisible(lightOption);
+    await tester.pumpAndSettle();
+    await tester.tap(lightOption);
+    await tester.pumpAndSettle();
+    expect(AppThemeController.instance.theme.id, 'daylight');
+    expect(AppThemeController.instance.theme.isLight, isTrue);
+    expect(AppColors.accent, AppThemes.daylight.accent);
+    expect(AppColors.accent, isNot(accentBefore));
+    expect(AppColors.bg, AppThemes.daylight.bg);
+    expect(buildAppTheme().brightness, Brightness.light);
+
+    final darkOption = find.byKey(const ValueKey('theme-option-ocean'));
+    await tester.ensureVisible(darkOption);
+    await tester.pumpAndSettle();
+    await tester.tap(darkOption);
     await tester.pumpAndSettle();
     expect(AppThemeController.instance.theme.id, 'ocean');
-    expect(AppColors.accent, AppThemes.ocean.accent);
-    expect(AppColors.accent, isNot(accentBefore));
-    expect(AppColors.bg, AppThemes.ocean.bg);
+    expect(buildAppTheme().brightness, Brightness.dark);
 
-    await tester.tap(find.byKey(const ValueKey('theme-picker-close')));
+    await tester.tap(find.byKey(const ValueKey('settings-back')));
     await tester.pumpAndSettle();
-    expect(find.text('Тема оформления'), findsNothing);
+    expect(find.byKey(const ValueKey('main-menu-screen')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

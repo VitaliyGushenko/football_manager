@@ -7,6 +7,7 @@ import '../models/fixture.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
 import 'board_engine.dart';
+import 'trophy_engine.dart';
 
 /// Национальные кубки: результаты, серия пенальти, сетка и новости.
 class CupEngine {
@@ -73,6 +74,14 @@ class CupEngine {
       final userWon = winnerId == state.clubId;
       final body = '$scoreLine Обладатель кубка — $winnerName.'
           '${userWon ? ' Клуб получает призовые €2,50 млн.' : ''}';
+      TrophyEngine.addFinalWinNews(
+        data: data,
+        state: state,
+        competitionId: cup.id,
+        winnerId: winnerId,
+        date: parseIsoDate(fixture.date),
+        excludeFixtureId: fixture.id,
+      );
       state.addArticle(
         category: 'cup',
         headline: '${cup.name}: обладатель кубка — $winnerName',

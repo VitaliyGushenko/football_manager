@@ -152,6 +152,23 @@ class _TransfersScreenState extends State<TransfersScreen> {
     }
   }
 
+  Future<void> _openSwapDialog(Player player) async {
+    final swapped = await showSwapPlayerDialog(
+      context,
+      data: widget.data,
+      career: widget.career,
+      targetPlayerId: player.id,
+      onChanged: _notify,
+    );
+    if (!mounted) return;
+    if (swapped == true) {
+      setState(() => _marketSelectedId = null);
+      _snack('Обмен с участием ${player.shortName} оформлен!');
+    } else {
+      setState(() {});
+    }
+  }
+
   void _toggleTransferListed(Player player) {
     final result = TransferEngine.toggleTransferListed(widget.career, player.id);
     setState(() {});
@@ -574,6 +591,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                       final player = players[index];
                       final ps = widget.career.playerState(player.id)!;
                       return _MarketRow(
+                        key: ValueKey('market-row-${player.id}'),
                         player: player,
                         ps: ps,
                         club: ps.clubId == null ? null : widget.data.clubById(ps.clubId!),
@@ -643,6 +661,14 @@ class _TransfersScreenState extends State<TransfersScreen> {
     final squadSize = TransferEngine.squadSize(widget.career, widget.career.clubId);
     final asking = isFree ? 0 : TransferEngine.askingPrice(widget.data, widget.career, player.id);
     final demand = TransferEngine.wageDemand(widget.data, widget.career, player.id, widget.career.clubId);
+    final interest = TransferEngine.playerInterest(
+      data: widget.data,
+      state: widget.career,
+      playerId: player.id,
+      buyingClubId: widget.career.clubId,
+      offeredWageEur: demand,
+      rolePromise: 'first_team',
+    );
     final primary = colorFromHex(club?.colors.primary ?? '#1B5E20');
     final secondary = colorFromHex(club?.colors.secondary ?? '#FFFFFF');
 
@@ -723,6 +749,18 @@ class _TransfersScreenState extends State<TransfersScreen> {
             ),
             const SizedBox(height: 7),
             _buildVerdictCard(player.id),
+            const SizedBox(height: 7),
+            _NoteBox(
+              key: const ValueKey('transfer-interest-panel'),
+              text: 'Желание игрока: ${interest.headline}'
+                  '${interest.reasons.isEmpty ? '' : ' — ${interest.reasons.join(' · ')}'}.',
+              color: interest.wantsMove
+                  ? AppColors.teal
+                  : (interest.refuses ? AppColors.danger : AppColors.warning),
+              icon: interest.wantsMove
+                  ? Icons.thumb_up_alt_outlined
+                  : (interest.refuses ? Icons.thumb_down_alt_outlined : Icons.help_outline_rounded),
+            ),
             if (isLoaned) ...[
               const SizedBox(height: 7),
               _NoteBox(
@@ -775,6 +813,21 @@ class _TransfersScreenState extends State<TransfersScreen> {
                     icon: const Icon(Icons.swap_horiz_rounded, size: 15),
                     label: const Text('Арендовать'),
                   ),
+                  if (!isFree)
+                    OutlinedButton.icon(
+                      key: const ValueKey('transfer-swap-button'),
+                      onPressed: (!_windowOpen || _squadPlayers.isEmpty)
+                          ? null
+                          : () => _openSwapDialog(player),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        minimumSize: const Size(0, 34),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                      icon: const Icon(Icons.compare_arrows_rounded, size: 15),
+                      label: const Text('Обмен'),
+                    ),
                 ],
               ),
             ],
@@ -1188,11 +1241,13 @@ class _TransfersScreenState extends State<TransfersScreen> {
                             ),
                           ),
                           Icon(
-                            record.isLoan
+                            record.isLoan || record.isSwap
                                 ? Icons.swap_horiz_rounded
                                 : (incoming ? Icons.login_rounded : Icons.logout_rounded),
                             size: 15,
-                            color: record.isLoan ? AppColors.info : (incoming ? AppColors.accent : AppColors.danger),
+                            color: record.isLoan || record.isSwap
+                                ? AppColors.info
+                                : (incoming ? AppColors.accent : AppColors.danger),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
@@ -1207,7 +1262,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
                                 ),
                                 Text(
-                                  '$fromName → $toName',
+                                  record.isSwap ? '$fromName ↔ $toName' : '$fromName → $toName',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
@@ -1221,19 +1276,27 @@ class _TransfersScreenState extends State<TransfersScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                record.isLoan
-                                    ? 'Аренда'
-                                    : (record.fromClubId == null ? 'Свободный агент' : formatEuro(record.feeEur)),
+                                record.isSwap
+                                    ? 'Обмен'
+                                    : record.isLoan
+                                        ? 'Аренда'
+                                        : (record.fromClubId == null ? 'Свободный агент' : formatEuro(record.feeEur)),
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w800,
-                                  color: record.isLoan ? AppColors.info : AppColors.accent,
+                                  color: record.isSwap
+                                      ? AppColors.info
+                                      : (record.isLoan ? AppColors.info : AppColors.accent),
                                 ),
                               ),
                               Text(
-                                record.isLoan
-                                    ? '${record.loanWageSharePct}% зарплаты'
-                                    : (record.fromClubId == null ? 'без компенсации' : '${record.years} лет'),
+                                record.isSwap
+                                    ? (record.feeEur == 0
+                                        ? 'без доплаты'
+                                        : 'доплата ${formatEuro(record.feeEur.abs())}')
+                                    : record.isLoan
+                                        ? '${record.loanWageSharePct}% зарплаты'
+                                        : (record.fromClubId == null ? 'без компенсации' : '${record.years} лет'),
                                 style: TextStyle(fontSize: 9.5, color: AppColors.textDim),
                               ),
                             ],
@@ -1262,6 +1325,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
 
 class _MarketRow extends StatelessWidget {
   const _MarketRow({
+    super.key,
     required this.player,
     required this.ps,
     required this.club,
@@ -1467,6 +1531,12 @@ class _OfferCard extends StatelessWidget {
     final player = data.playerById(offer.playerId);
     final buyer = data.clubById(offer.fromClubId);
     final ps = career.playerState(offer.playerId);
+    final incoming = offer.incomingPlayerId == null ? null : data.playerById(offer.incomingPlayerId!);
+    final swapCashText = offer.cashAdjustmentEur > 0
+        ? ' + доплата ${formatEuro(offer.cashAdjustmentEur)} от клуба'
+        : (offer.cashAdjustmentEur < 0
+            ? ' (вы доплачиваете ${formatEuro(-offer.cashAdjustmentEur)})'
+            : ' без доплаты');
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
@@ -1502,16 +1572,20 @@ class _OfferCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     _MiniTag(
-                      text: offer.isLoan ? 'АРЕНДА' : 'ТРАНСФЕР',
-                      color: offer.isLoan ? AppColors.info : AppColors.accent,
+                      text: offer.isSwap ? 'ОБМЕН' : (offer.isLoan ? 'АРЕНДА' : 'ТРАНСФЕР'),
+                      color: offer.isSwap
+                          ? AppColors.info
+                          : (offer.isLoan ? AppColors.info : AppColors.accent),
                     ),
                   ],
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  offer.isLoan
-                      ? '${buyer?.name ?? 'Клуб'} берёт в аренду до конца сезона · доля зарплаты ${offer.loanWageSharePct}%'
-                      : '${buyer?.name ?? 'Клуб'} предлагает ${formatEuro(offer.feeEur)} · зарплата ${formatWage(offer.wageEur)} · ${offer.years} лет',
+                  offer.isSwap
+                      ? '${buyer?.name ?? 'Клуб'} предлагает ${incoming?.shortName ?? 'игрока'}$swapCashText за ${player?.shortName ?? 'игрока'}'
+                      : offer.isLoan
+                          ? '${buyer?.name ?? 'Клуб'} берёт в аренду до конца сезона · доля зарплаты ${offer.loanWageSharePct}%'
+                          : '${buyer?.name ?? 'Клуб'} предлагает ${formatEuro(offer.feeEur)} · зарплата ${formatWage(offer.wageEur)} · ${offer.years} лет',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.25),
@@ -1519,7 +1593,7 @@ class _OfferCard extends StatelessWidget {
                 const SizedBox(height: 1),
                 Text(
                   'Действует до ${formatDateRu(offer.expiresDate)} · роль: ${squadRoleLabelsRu[offer.rolePromise] ?? offer.rolePromise}'
-                  '${ps != null && !offer.isLoan ? ' · сейчас ${formatWage(ps.weeklyWageEur)}' : ''}',
+                  '${ps != null && !offer.isLoan && !offer.isSwap ? ' · сейчас ${formatWage(ps.weeklyWageEur)}' : ''}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 9.5, color: AppColors.textDim),
@@ -1587,7 +1661,7 @@ class _MiniTag extends StatelessWidget {
 }
 
 class _NoteBox extends StatelessWidget {
-  const _NoteBox({required this.text, required this.color, required this.icon});
+  const _NoteBox({super.key, required this.text, required this.color, required this.icon});
 
   final String text;
   final Color color;

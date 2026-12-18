@@ -7,6 +7,7 @@ import '../models/game_data.dart';
 import '../models/hash.dart';
 import 'board_engine.dart';
 import 'cup_engine.dart';
+import 'trophy_engine.dart';
 import 'league_table.dart';
 
 /// Еврокубки УЕФА: Лига чемпионов, Лига Европы и Лига конференций.
@@ -685,6 +686,14 @@ class EuropeanCupEngine {
       final body = '$homeName $result.homeScore:${result.awayScore} $awayName.$penaltyNote '
           'Победитель — $winnerName.'
           '${userWon ? ' Клуб получает призовые €${(comp.finalPrizeEur / 1000000).toStringAsFixed(2)} млн.' : ''}';
+      TrophyEngine.addFinalWinNews(
+        data: data,
+        state: state,
+        competitionId: comp.id,
+        winnerId: winnerId,
+        date: date,
+        excludeFixtureId: fixture.id,
+      );
       state.addArticle(
         category: 'cup',
         headline: '${comp.name}: победитель — $winnerName',

@@ -60,6 +60,26 @@ void main() {
     await tester.pumpWidget(CoachCareerApp(loader: () async => data, repository: repository));
     await tester.pumpAndSettle();
 
+    // Главное меню загрузилось.
+    expect(find.byKey(const ValueKey('main-menu-screen')), findsOneWidget);
+    expect(find.text('COACH CAREER'), findsWidgets);
+    expect(find.byKey(const ValueKey('main-menu-new-game')), findsOneWidget);
+    expect(find.byKey(const ValueKey('main-menu-load')), findsOneWidget);
+    expect(find.byKey(const ValueKey('main-menu-settings')), findsOneWidget);
+
+    // Новая игра: глобус → Англия → АПЛ → выбор клуба.
+    await tester.tap(find.byKey(const ValueKey('main-menu-new-game')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('new-game-screen')), findsOneWidget);
+    expect(find.byKey(const ValueKey('globe-country-ENG')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('globe-country-ENG')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('new-game-selected-country')), findsOneWidget);
+    expect(find.byKey(const ValueKey('globe-league-league:eng_premier')), findsOneWidget);
+    expect(find.byKey(const ValueKey('globe-league-league:eng_championship')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('globe-league-league:eng_premier')));
+    await tester.pumpAndSettle();
+
     // Экран выбора клуба загрузился с реальными данными.
     expect(find.text('COACH CAREER'), findsWidgets);
     expect(find.text('Начать карьеру'), findsNothing);
@@ -262,6 +282,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('ПУТЬ К ФИНАЛУ'), findsOneWidget);
     expect(find.textContaining('СЕТКА КУБКА'), findsOneWidget);
+    expect(find.byKey(const ValueKey('tournament-bracket')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tap(find.byTooltip('Назад'));
     await tester.pumpAndSettle();
@@ -326,7 +347,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.byTooltip('О программе и обновления'));
+    await tester.tap(find.byKey(const ValueKey('main-menu-about')));
     await tester.pumpAndSettle();
     expect(find.text('Coach Career'), findsOneWidget);
     expect(find.textContaining('датасет'), findsWidgets);

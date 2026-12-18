@@ -1,0 +1,367 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/theme.dart';
+import '../../app/theme_controller.dart';
+import '../../app/theme_picker.dart';
+import '../../services/audio/audio_service.dart';
+import '../common/widgets.dart';
+
+/// Экран настроек приложения: выбор темы оформления и управление звуком.
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({
+    super.key,
+    this.datasetVersion,
+    this.season,
+  });
+
+  final String? datasetVersion;
+  final String? season;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      key: const ValueKey('settings-screen'),
+      body: SafeArea(
+        child: AnimatedBuilder(
+          animation: Listenable.merge([AppThemeController.instance, AudioService.instance]),
+          builder: (context, _) {
+            final current = AppThemeController.instance.theme;
+            final compact = MediaQuery.sizeOf(context).width < 860;
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      IconButton(
+                        key: const ValueKey('settings-back'),
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        tooltip: 'Назад',
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppColors.surfaceHigh,
+                          side: BorderSide(color: AppColors.border),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          minimumSize: const Size(38, 38),
+                          maximumSize: const Size(38, 38),
+                          padding: EdgeInsets.zero,
+                        ),
+                        icon: Icon(
+                          Icons.arrow_back_rounded,
+                          size: 18,
+                          color: AppColors.text,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: AppColors.accent.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppColors.accent.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.settings_outlined,
+                          size: 20,
+                          color: AppColors.accent,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Настройки',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                                height: 1.05,
+                              ),
+                            ),
+                            Text(
+                              'Оформление интерфейса',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          flex: 6,
+                          child: Panel(
+                            padding: EdgeInsets.fromLTRB(12, 10, 12, 10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const SectionTitle(
+                                  'Тема оформления',
+                                  icon: Icons.palette_outlined,
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Выберите яркость и оттенок — изменения применяются сразу ко всему приложению.',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: AppColors.textMuted,
+                                    height: 1.25,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Expanded(
+                                  child: SingleChildScrollView(
+                                    child: ThemePickerGrid(compact: compact),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 4,
+                          child: Panel(
+                            padding: EdgeInsets.fromLTRB(12, 10, 12, 10),
+                            child: SingleChildScrollView(
+                              padding: EdgeInsets.zero,
+                              child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const SectionTitle(
+                                  'Активная тема',
+                                  icon: Icons.visibility_outlined,
+                                ),
+                                const SizedBox(height: 8),
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.bg,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: AppColors.border),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            current.isLight
+                                                ? Icons.light_mode_rounded
+                                                : Icons.dark_mode_rounded,
+                                            size: 18,
+                                            color: AppColors.accent,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              current.name,
+                                              key: const ValueKey(
+                                                'settings-current-theme',
+                                              ),
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w900,
+                                                color: AppColors.text,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        current.description,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: AppColors.textMuted,
+                                          height: 1.25,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.surface,
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          border:
+                                              Border.all(color: AppColors.border),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    'Пример карточки',
+                                                    style: TextStyle(
+                                                      fontSize: 11.5,
+                                                      fontWeight: FontWeight.w800,
+                                                      color: AppColors.text,
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    'Основной текст и подпись',
+                                                    style: TextStyle(
+                                                      fontSize: 10,
+                                                      color:
+                                                          AppColors.textMuted,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 10,
+                                                vertical: 6,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.accent,
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                              ),
+                                              child: Text(
+                                                'Кнопка',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: AppColors.onAccent,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                const SectionTitle(
+                                  'Звук',
+                                  icon: Icons.volume_up_outlined,
+                                ),
+                                const SizedBox(height: 6),
+                                _AudioToggleRow(
+                                  label: 'Фоновая музыка',
+                                  value: AudioService.instance.musicEnabled,
+                                  onChanged: (value) => AudioService.instance.setMusicEnabled(value),
+                                  toggleKey: const ValueKey('settings-music-toggle'),
+                                ),
+                                Slider(
+                                  key: const ValueKey('settings-music-volume'),
+                                  value: AudioService.instance.musicVolume,
+                                  min: 0,
+                                  max: 1,
+                                  divisions: 20,
+                                  activeColor: AppColors.accent,
+                                  onChanged: AudioService.instance.musicEnabled
+                                      ? AudioService.instance.setMusicVolume
+                                      : null,
+                                ),
+                                _AudioToggleRow(
+                                  label: 'Звуковые эффекты',
+                                  value: AudioService.instance.sfxEnabled,
+                                  onChanged: (value) => AudioService.instance.setSfxEnabled(value),
+                                  toggleKey: const ValueKey('settings-sfx-toggle'),
+                                ),
+                                Slider(
+                                  key: const ValueKey('settings-sfx-volume'),
+                                  value: AudioService.instance.sfxVolume,
+                                  min: 0,
+                                  max: 1,
+                                  divisions: 20,
+                                  activeColor: AppColors.teal,
+                                  onChanged: AudioService.instance.sfxEnabled
+                                      ? AudioService.instance.setSfxVolume
+                                      : null,
+                                ),
+                                Text(
+                                  'Комбинаций тем: ${AppThemes.all.length}'
+                                  '${datasetVersion == null ? '' : ' · датасет $datasetVersion'}'
+                                  '${season == null ? '' : ' · сезон $season'}',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: AppColors.textDim,
+                                    height: 1.25,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _AudioToggleRow extends StatelessWidget {
+  const _AudioToggleRow({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    required this.toggleKey,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final Key toggleKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.text,
+            ),
+          ),
+        ),
+        Transform.scale(
+          scale: 0.8,
+          child: Switch(
+            key: toggleKey,
+            value: value,
+            onChanged: onChanged,
+            activeTrackColor: AppColors.accent,
+          ),
+        ),
+      ],
+    );
+  }
+}

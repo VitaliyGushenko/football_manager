@@ -68,8 +68,8 @@ class _CPlayer {
   final _CTeam team;
   final String slot;
   final int slotIndex;
-  final PlayerDuty duty;
-  final List<PlayerInstruction> instructions;
+  PlayerDuty duty;
+  List<PlayerInstruction> instructions;
   final double familiarity;
   final double conditionFactor;
   double x = 52.5;
@@ -2284,11 +2284,34 @@ class ContinuousMatchSession implements MatchSessionPort {
         );
         instr.addAll(order.playerInstructions!);
         team.plan = team.plan.copyWith(playerInstructions: instr);
+        // Движок и помощник читают указания из игроков на поле, поэтому
+        // синхронизируем их с тактическим планом, а не только план.
+        for (final entry in order.playerInstructions!.entries) {
+          final player = team.players
+              .where((p) => p.id == entry.key && p.active)
+              .firstOrNull;
+          if (player == null) continue;
+          final next = List<PlayerInstruction>.unmodifiable(entry.value);
+          if (_sameInstructions(player.instructions, next)) continue;
+          player.instructions = next;
+          final labels = next.isEmpty
+              ? 'без указаний'
+              : next.map(_instructionLabel).join(', ');
+          changes.add('указания ${player.player.shortName}: $labels');
+        }
       }
       if (order.playerDuties != null) {
         final duties = Map<String, PlayerDuty>.of(team.plan.playerDuties);
         duties.addAll(order.playerDuties!);
         team.plan = team.plan.copyWith(playerDuties: duties);
+        for (final entry in order.playerDuties!.entries) {
+          final player = team.players
+              .where((p) => p.id == entry.key && p.active)
+              .firstOrNull;
+          if (player == null || player.duty == entry.value) continue;
+          player.duty = entry.value;
+          changes.add('роль ${player.player.shortName}: ${entry.value.label}');
+        }
       }
       for (final sub in order.substitutions) {
         if (team.subsMade >= 5) break;
@@ -2457,9 +2480,42 @@ class ContinuousMatchSession implements MatchSessionPort {
 
   String _planSignature(_CTeam team) {
     final p = team.plan;
+    final players = team.activePlayers
+        .map(
+          (x) =>
+              '${x.id}:${x.duty.key}:${x.instructions.map((i) => '${i.type.key}:${i.targetPlayerId ?? ''}:${i.value ?? ''}').join('+')}',
+        )
+        .join(',');
     return '${p.formation}|${p.mentality}|${p.pressing}|${p.tempo}|${p.width}|'
-        '${p.passingStyle}|${p.defensiveLine}|${p.attackFocus}|'
-        '${team.activePlayers.map((x) => x.id).join(',')}';
+        '${p.passingStyle}|${p.defensiveLine}|${p.attackFocus}|$players';
+  }
+
+  bool _sameInstructions(
+    List<PlayerInstruction> a,
+    List<PlayerInstruction> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].type != b[i].type ||
+          a[i].targetPlayerId != b[i].targetPlayerId ||
+          a[i].value != b[i].value) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  String _instructionLabel(PlayerInstruction instruction) {
+    if (instruction.type == IndividualInstruction.manMark) {
+      final name = data.playerById(instruction.targetPlayerId ?? '')?.shortName ??
+          instruction.targetPlayerId ??
+          '?';
+      return 'опека $name';
+    }
+    if (instruction.type == IndividualInstruction.gkDistribution) {
+      return 'ввод мяча ${instruction.value == 'long' ? 'длинный' : 'короткий'}';
+    }
+    return instruction.type.label.toLowerCase();
   }
 
   AssistantContext _buildAssistantContext() {

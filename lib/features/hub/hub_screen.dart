@@ -2,9 +2,8 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart' hide TableRow;
 
 import '../../app/theme.dart';
-import '../../app/theme_controller.dart';
-import '../../app/theme_picker.dart';
 import '../../controllers/career_controller.dart';
+import '../../services/audio/audio_service.dart';
 import '../../services/save/save_repository.dart';
 import '../advisor/advisor_screen.dart';
 import '../board/board_screen.dart';
@@ -24,6 +23,7 @@ import '../squad/squad_screen.dart';
 import '../start/coach_profile.dart';
 import '../tactics/tactics_screen.dart';
 import '../training/training_screen.dart';
+import '../trophy/trophy_room_screen.dart';
 import '../transfers/transfers_screen.dart';
 import '../world/club_screen.dart';
 import '../world/competition_screen.dart';
@@ -77,7 +77,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    AppThemeController.instance.addListener(_onThemeChanged);
+    AudioService.instance.playMusic('menu');
     _controller = CareerController(
       data: widget.data,
       initialState: widget.initialCareer,
@@ -88,17 +88,10 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    AppThemeController.instance.removeListener(_onThemeChanged);
     WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
   }
-
-  void _onThemeChanged() {
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _openThemePicker() => showThemePickerDialog(context);
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -453,6 +446,15 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => EuropeanScreen(data: widget.data, career: _controller.state),
+      ),
+    );
+  }
+
+  Future<void> _openTrophyRoom() async {
+    _pauseAutoForInteraction();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TrophyRoomScreen(data: widget.data, career: _controller.state),
       ),
     );
   }
@@ -1027,16 +1029,6 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
               ),
             ),
             SizedBox(width: gap),
-            KeyedSubtree(
-              key: const ValueKey('hub-theme-button'),
-              child: _HeaderAction(
-                icon: Icons.palette_outlined,
-                label: 'Тема',
-                compact: compact,
-                onTap: _openThemePicker,
-              ),
-            ),
-            SizedBox(width: gap),
             _HeaderAction(
               icon: Icons.public_rounded,
               label: 'Турниры',
@@ -1236,6 +1228,8 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
                   ),
               ],
             ),
+            const SizedBox(height: 8),
+            _buildTrophyCard(state),
             if (_matchDayFlow?.planOverride != null) ...[
               const SizedBox(height: 6),
               Text(
@@ -1522,6 +1516,61 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
             ),
             const SizedBox(width: 4),
             Icon(Icons.chevron_right_rounded, size: 16, color: AppColors.teal),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTrophyCard(CareerState state) {
+    final clubId = state.clubId;
+    final total = clubId.isEmpty ? 0 : TrophyEngine.clubTotalHonours(widget.data, state, clubId);
+    final thisSeason = clubId.isEmpty ? 0 : TrophyEngine.currentSeasonHonours(widget.data, state, clubId).length;
+    return InkWell(
+      key: const ValueKey('hub-trophy-room-card'),
+      borderRadius: BorderRadius.circular(10),
+      onTap: _openTrophyRoom,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceHigh,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.emoji_events_rounded, size: 16, color: AppColors.gold),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'ТРОФЕЙНАЯ КОМНАТА · $total',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.4,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    thisSeason > 0
+                        ? 'В этом сезоне пополнение: +$thisSeason. Открыть витрину кубков'
+                        : 'История трофеев клуба и витрина кубков',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, height: 1.2),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right_rounded, size: 16, color: AppColors.gold),
           ],
         ),
       ),

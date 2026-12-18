@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:footballmanager/app/theme.dart';
 import 'package:footballmanager/features/transfers/transfers_screen.dart';
 import 'package:footballmanager/features/world/club_screen.dart';
+import 'package:footballmanager/features/world/competition_screen.dart';
 import 'package:footballmanager/features/world/player_screen.dart';
 import 'package:footballmanager/features/world/world_screen.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
@@ -157,6 +158,41 @@ void main() {
     await tester.tap(squadRow);
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('player-screen-${roster.first.id}')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('в рейтинге бомбардиров эмблема клуба без названия открывает клуб, игрок — профиль', (tester) async {
+    final h = _makeHarness(base);
+    final top = h.topScorerId;
+    final clubId = h.career.playerState(top)!.clubId!;
+    await _pump(
+      tester,
+      CompetitionScreen(
+        data: h.data,
+        career: h.career,
+        competitionId: _premierId,
+        initialTab: 2,
+      ),
+    );
+    final row = find.byKey(ValueKey('competition-scorer-$top'));
+    expect(row, findsOneWidget);
+    await tester.ensureVisible(row);
+    final badge = find.byKey(ValueKey('player-club-badge-$top'));
+    expect(badge, findsOneWidget);
+    await tester.tap(badge);
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('club-screen-$clubId')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('club-tab-2')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('СТАТИСТИКА КЛУБА'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Назад'));
+    await tester.pumpAndSettle();
+    final rowAgain = find.byKey(ValueKey('competition-scorer-$top'));
+    await tester.ensureVisible(rowAgain);
+    await tester.tap(rowAgain);
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('player-screen-$top')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

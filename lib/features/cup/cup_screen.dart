@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../common/format.dart';
+import '../common/tournament_bracket.dart';
 import '../common/widgets.dart';
 import '../world/competition_screen.dart';
 
@@ -199,9 +200,14 @@ class CupScreen extends StatelessWidget {
                                   ? Center(
                                       child: Text('Сетка ещё не сформирована', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                                     )
-                                  : ListView(
-                                      padding: EdgeInsets.zero,
-                                      children: [for (final fixture in fixtures) _buildBracketItem(fixture, fixtures)],
+                                  : TournamentBracketView(
+                                      data: data,
+                                      career: career,
+                                      rounds: buildCupBracketRounds(
+                                        data: data,
+                                        career: career,
+                                        fixtures: fixtures,
+                                      ),
                                     ),
                             ),
                           ],
@@ -215,31 +221,6 @@ class CupScreen extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildBracketItem(Fixture fixture, List<Fixture> all) {
-    final index = all.indexOf(fixture);
-    final showHeader = index == 0 || all[index - 1].round != fixture.round;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (showHeader)
-          Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 3),
-            child: Text(
-              '${fixture.roundLabel.toUpperCase()} · ${formatDateRu(fixture.date)}',
-              style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: AppColors.accent),
-            ),
-          ),
-        _CupFixtureRow(
-          data: data,
-          career: career,
-          fixture: fixture,
-          highlightUser: fixture.homeClubId == career.clubId || fixture.awayClubId == career.clubId,
-          compact: true,
-        ),
-      ],
     );
   }
 
@@ -322,14 +303,12 @@ class _CupFixtureRow extends StatelessWidget {
     required this.career,
     required this.fixture,
     required this.highlightUser,
-    this.compact = false,
   });
 
   final GameData data;
   final CareerState career;
   final Fixture fixture;
   final bool highlightUser;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -347,7 +326,7 @@ class _CupFixtureRow extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 3),
-      padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 8, vertical: compact ? 4 : 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
         color: highlightUser ? AppColors.accent.withValues(alpha: 0.08) : AppColors.surfaceHigh,
         borderRadius: BorderRadius.circular(9),
@@ -355,35 +334,34 @@ class _CupFixtureRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          if (!compact)
-            SizedBox(
-              width: 62,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    formatDateRu(fixture.date),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
-                  ),
-                  Text(
-                    fixture.roundLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: AppColors.accent),
-                  ),
-                ],
-              ),
+          SizedBox(
+            width: 62,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  formatDateRu(fixture.date),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+                ),
+                Text(
+                  fixture.roundLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: AppColors.accent),
+                ),
+              ],
             ),
+          ),
           Expanded(
             child: Text(
               '${home?.shortName ?? fixture.homeClubId} — ${away?.shortName ?? fixture.awayClubId}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: compact ? 10.5 : 11.5,
+                fontSize: 11.5,
                 fontWeight: highlightUser ? FontWeight.w800 : FontWeight.w600,
               ),
             ),
@@ -393,7 +371,7 @@ class _CupFixtureRow extends StatelessWidget {
             scoreText,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: compact ? 10 : 11, fontWeight: FontWeight.w800, color: scoreColor),
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: scoreColor),
           ),
         ],
       ),

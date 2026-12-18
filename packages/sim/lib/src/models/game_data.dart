@@ -13,7 +13,12 @@ class GameData {
     required Map<String, List<Player>> playersByLeague,
     required Map<String, List<Fixture>> fixturesByLeague,
     List<Player> freeAgents = const [],
-  })  : playersByLeague = {
+    Map<String, Map<String, int>> baselineHonours = const {},
+  })  : baselineHonours = {
+          for (final entry in baselineHonours.entries)
+            entry.key: Map<String, int>.unmodifiable(Map<String, int>.of(entry.value)),
+        },
+        playersByLeague = {
           for (final entry in playersByLeague.entries) entry.key: List<Player>.of(entry.value),
         },
         fixturesByLeague = {
@@ -49,6 +54,10 @@ class GameData {
   final Map<String, List<Fixture>> fixturesByLeague;
   final List<Player> freeAgents;
 
+  /// Реальная история трофеев клубов (clubId → competitionId → количество)
+  /// на момент старта датасета; игровые титулы добавляются поверх неё.
+  final Map<String, Map<String, int>> baselineHonours;
+
   /// Глубокая копия датасета для отдельной карьеры: игроки, клубы и лиги
   /// можно изменять (прогресс, переходы, повышение/понижение), не затрагивая базу.
   GameData cloneForCareer() {
@@ -70,6 +79,7 @@ class GameData {
       playersByLeague: clonedPlayersByLeague,
       fixturesByLeague: clonedFixtures,
       freeAgents: clonedFreeAgents,
+      baselineHonours: baselineHonours,
     );
   }
 
@@ -152,6 +162,7 @@ class GameData {
     required Map<String, Map<String, dynamic>> playersJsonByFile,
     required Map<String, Map<String, dynamic>> fixturesJsonByFile,
     Map<String, dynamic>? freeAgentsJson,
+    Map<String, dynamic>? honoursJson,
   }) {
     final leagues = ((leaguesJson['leagues'] as List?) ?? const [])
         .map((e) => League.fromJson((e as Map).cast<String, dynamic>()))
@@ -178,6 +189,25 @@ class GameData {
       fixturesByLeague[leagueId] = fixtures;
     }
 
+    final baselineHonours = <String, Map<String, int>>{};
+    final clubsHonours = honoursJson?['clubs'];
+    if (clubsHonours is Map) {
+      for (final clubEntry in clubsHonours.entries) {
+        final rawCompetitions = clubEntry.value;
+        if (rawCompetitions is! Map) continue;
+        final counts = <String, int>{};
+        for (final compEntry in rawCompetitions.entries) {
+          final value = compEntry.value;
+          if (value is num && value > 0) {
+            counts[compEntry.key.toString()] = value.toInt();
+          }
+        }
+        if (counts.isNotEmpty) {
+          baselineHonours[clubEntry.key.toString()] = counts;
+        }
+      }
+    }
+
     final freeAgents = ((freeAgentsJson?['players'] as List?) ?? const [])
         .map((e) => Player.fromJson((e as Map).cast<String, dynamic>()))
         .toList(growable: false);
@@ -190,6 +220,7 @@ class GameData {
       playersByLeague: playersByLeague,
       fixturesByLeague: fixturesByLeague,
       freeAgents: freeAgents,
+      baselineHonours: baselineHonours,
     );
   }
 

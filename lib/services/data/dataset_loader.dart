@@ -42,6 +42,14 @@ class DatasetLoader {
         freeAgents = await _loadJson(freeAgentsPath);
       }
 
+      Map<String, dynamic>? honours;
+      final honoursPath = files['honours'] as String? ?? 'assets/data/honours.json';
+      try {
+        honours = await _loadJson(honoursPath);
+      } catch (_) {
+        honours = null;
+      }
+
       return GameData.fromJson(
         manifest: manifest,
         leaguesJson: leagues,
@@ -49,6 +57,7 @@ class DatasetLoader {
         playersJsonByFile: playersFiles,
         fixturesJsonByFile: fixturesFiles,
         freeAgentsJson: freeAgents,
+        honoursJson: honours,
       );
     } on DatasetLoadException {
       rethrow;

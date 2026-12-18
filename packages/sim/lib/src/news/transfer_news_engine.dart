@@ -31,12 +31,59 @@ class TransferNewsEngine {
         .toList()
       ..sort((a, b) => (a.feeEur + a.wageEur).compareTo(b.feeEur + b.wageEur));
 
+    final seenSwapDeals = <String>{};
     for (final record in todayRecords) {
       final isUserInvolved = state.clubId.isNotEmpty &&
           (record.fromClubId == state.clubId || record.toClubId == state.clubId);
       if (isUserInvolved) continue; // сделки пользователя уже освещены движком трансферов
       final player = data.playerById(record.playerId);
       if (player == null) continue;
+      if (record.isSwap) {
+        final dealKey = record.dealId ?? record.id;
+        if (!seenSwapDeals.add(dealKey)) continue;
+        final other = data.playerById(record.swapPlayerId ?? '');
+        if (other == null) continue;
+        final swapStoryId = 'story:swap:$dealKey';
+        if (existing.contains(swapStoryId)) continue;
+        existing.add(swapStoryId);
+        final fromClub = record.fromClubId == null ? null : data.clubById(record.fromClubId!);
+        final toClub = data.clubById(record.toClubId);
+        final fromName = fromClub?.name ?? 'Свободный агент';
+        final toName = toClub?.name ?? record.toClubId;
+        final cashNote = record.feeEur > 0
+            ? ' $toName доплатил ${formatEuroShort(record.feeEur)}.'
+            : (record.feeEur < 0 ? ' $fromName доплатил ${formatEuroShort(-record.feeEur)}.' : '');
+        final headlines = [
+          'Обмен: ${player.shortName} → $toName, ${other.shortName} → $fromName',
+          '$fromName и $toName совершили обмен игроками',
+          '${player.shortName} и ${other.shortName} меняют клубы',
+        ];
+        final swapHeadline = headlines[rng.nextInt(headlines.length)];
+        final swapLead = '$fromName и $toName договорились об обмене: ${player.shortName} переходит в $toName, ${other.shortName} — в $fromName.';
+        final swapBody = 'Сделка оформлена как обмен игроками.$cashNote '
+            'Для обоих футболистов это шанс получить новую роль и больше игрового времени.';
+        final swapOutlets = ['transfer_radar', 'football_herald', 'regional_courier'];
+        final swapOutlet = NewsOutlets.resolve(swapOutlets[rng.nextInt(swapOutlets.length)]);
+        generated.add(_publish(
+          state,
+          date: date,
+          category: 'transfer',
+          storyId: swapStoryId,
+          outletId: swapOutlet.id,
+          headline: swapHeadline,
+          lead: swapLead,
+          body: swapBody,
+          tone: 'neutral',
+          importance: 1,
+          relatedClubIds: [
+            if (record.fromClubId != null) record.fromClubId!,
+            record.toClubId,
+          ],
+          relatedPlayerIds: [record.playerId, other.id],
+          rng: rng,
+        ));
+        continue;
+      }
       final storyId = 'story:transfer:${record.id}';
       if (existing.contains(storyId)) continue;
       existing.add(storyId);

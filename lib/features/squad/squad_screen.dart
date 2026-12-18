@@ -34,6 +34,7 @@ class _SquadScreenState extends State<SquadScreen> {
   String _positionFilter = 'ALL';
   String _sort = 'overall';
   String _search = '';
+  bool _expiringOnly = false;
 
   @override
   void initState() {
@@ -85,6 +86,9 @@ class _SquadScreenState extends State<SquadScreen> {
     if (_positionFilter != 'ALL') {
       list = list.where((p) => p.positionGroup == _positionFilter).toList();
     }
+    if (_expiringOnly) {
+      list = list.where(_isExpiring).toList();
+    }
     final query = _search.trim().toLowerCase();
     if (query.isNotEmpty) {
       list = list
@@ -103,11 +107,32 @@ class _SquadScreenState extends State<SquadScreen> {
           return b.marketValueEur.compareTo(a.marketValueEur);
         case 'wage':
           return b.weeklyWageEur.compareTo(a.weeklyWageEur);
+        case 'contract':
+          final aUntil = _playerState(a)?.contractUntil ?? a.contractUntil;
+          final bUntil = _playerState(b)?.contractUntil ?? b.contractUntil;
+          return aUntil.compareTo(bUntil);
         default:
           return b.overall.compareTo(a.overall);
       }
     });
     return list;
+  }
+
+  String _contractUntilOf(Player player) =>
+      _playerState(player)?.contractUntil ?? player.contractUntil;
+
+  bool _isExpiring(Player player) {
+    final career = widget.career;
+    if (career == null) return false;
+    return ContractEngine.isExpiring(career.date, _contractUntilOf(player));
+  }
+
+  String? _expiringStatus(Player player) {
+    final career = widget.career;
+    if (career == null) return null;
+    final until = _contractUntilOf(player);
+    if (!ContractEngine.isExpiring(career.date, until)) return null;
+    return ContractEngine.statusLabel(career.date, until);
   }
 
   Player? get _selectedPlayer {
@@ -268,6 +293,9 @@ class _SquadScreenState extends State<SquadScreen> {
 
   Widget _buildSquadPanel(BuildContext context) {
     final players = _filteredPlayers;
+    final expiringCount = widget.career == null
+        ? 0
+        : _allPlayers.where(_isExpiring).length;
     return Panel(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       child: Column(
@@ -286,6 +314,10 @@ class _SquadScreenState extends State<SquadScreen> {
                 _filterChip('MID', 'Полузащита'),
                 const SizedBox(width: 5),
                 _filterChip('FWD', 'Атака'),
+                if (widget.career != null) ...[
+                  const SizedBox(width: 5),
+                  _expiringChip(expiringCount),
+                ],
               ],
             ),
           ),
@@ -337,6 +369,7 @@ class _SquadScreenState extends State<SquadScreen> {
                       DropdownMenuItem(value: 'age', child: Text('По возрасту', overflow: TextOverflow.ellipsis)),
                       DropdownMenuItem(value: 'value', child: Text('По стоимости', overflow: TextOverflow.ellipsis)),
                       DropdownMenuItem(value: 'wage', child: Text('По зарплате', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'contract', child: Text('По контракту', overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: (value) {
                       if (value == null) return;
@@ -383,6 +416,7 @@ class _SquadScreenState extends State<SquadScreen> {
                       return _PlayerRow(
                         player: player,
                         morale: _playerState(player)?.morale ?? player.morale,
+                        expiringLabel: _expiringStatus(player),
                         selected: player.id == _selectedPlayerId,
                         onTap: () => setState(() => _selectedPlayerId = player.id),
                       );
@@ -426,6 +460,50 @@ class _SquadScreenState extends State<SquadScreen> {
     );
   }
 
+  Widget _expiringChip(int count) {
+    final selected = _expiringOnly;
+    return ChoiceChip(
+      key: const ValueKey('squad-filter-expiring'),
+      selected: selected,
+      showCheckmark: false,
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+      selectedColor: AppColors.warning.withValues(alpha: 0.18),
+      backgroundColor: AppColors.surfaceHigh,
+      side: BorderSide(
+        color: selected ? AppColors.warning : AppColors.border,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.event_busy_rounded,
+            size: 12,
+            color: count > 0 ? AppColors.warning : AppColors.textDim,
+          ),
+          const SizedBox(width: 3),
+          Text(
+            'Истекают: $count',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+              color: selected ? AppColors.warning : AppColors.textMuted,
+            ),
+          ),
+        ],
+      ),
+      onSelected: (_) {
+        setState(() {
+          _expiringOnly = !_expiringOnly;
+          _ensureSelection();
+        });
+      },
+    );
+  }
+
   Widget _buildPlayerPanel(BuildContext context, Player? player) {
     if (player == null) {
       return Panel(
@@ -448,6 +526,11 @@ class _SquadScreenState extends State<SquadScreen> {
     final marketValue = ps?.marketValueEur ?? player.marketValueEur;
     final weeklyWage = ps?.weeklyWageEur ?? player.weeklyWageEur;
     final contractUntil = ps?.contractUntil ?? player.contractUntil;
+    final contractExpiring = widget.career != null &&
+        ContractEngine.isExpiring(widget.career!.date, contractUntil);
+    final contractStatus = contractExpiring
+        ? ContractEngine.statusLabel(widget.career!.date, contractUntil)
+        : null;
     final squadNumber = ps?.squadNumber ?? player.squadNumber;
     final groupTitles = <AttributeGroup, String>{
       AttributeGroup.goalkeeping: 'Вратарские навыки',
@@ -539,6 +622,8 @@ class _SquadScreenState extends State<SquadScreen> {
                             _Tag(text: 'Сгенерирован', color: AppColors.warning),
                           if (ps?.loanParentClubId != null)
                             _Tag(text: 'В аренде', color: AppColors.info),
+                          if (contractExpiring)
+                            _Tag(text: 'Контракт истекает', color: AppColors.warning),
                           if (ps?.promisedRole == 'starter')
                             _Tag(text: 'Обещание: основа', color: AppColors.accent),
                           if ((ps?.injuryWeeks ?? 0) > 0)
@@ -560,7 +645,18 @@ class _SquadScreenState extends State<SquadScreen> {
                 MetricPill(label: 'Позиция', value: positionLabel(player.primaryPosition)),
                 MetricPill(label: 'Стоимость', value: formatEuro(marketValue)),
                 MetricPill(label: 'Зарплата', value: formatWage(weeklyWage)),
-                MetricPill(label: 'Контракт', value: _contractYear(contractUntil)),
+                MetricPill(
+                  label: 'Контракт',
+                  value: _contractYear(contractUntil),
+                  valueColor: contractExpiring ? AppColors.warning : null,
+                ),
+                if (contractStatus != null)
+                  MetricPill(
+                    label: 'Статус контракта',
+                    value: contractStatus,
+                    icon: Icons.event_busy_rounded,
+                    valueColor: AppColors.warning,
+                  ),
                 MetricPill(label: 'Рост', value: formatHeight(player.heightCm)),
                 MetricPill(label: 'Вес', value: '${player.weightKg} кг'),
                 MetricPill(label: 'Нога', value: formatFoot(player.preferredFoot)),
@@ -595,6 +691,36 @@ class _SquadScreenState extends State<SquadScreen> {
                   ),
               ],
             ),
+            if (contractExpiring) ...[
+              const SizedBox(height: 7),
+              Container(
+                key: const ValueKey('squad-contract-warning'),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.warning.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.event_busy_rounded, size: 15, color: AppColors.warning),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Контракт ${contractStatus ?? 'истекает'}: до ${ContractEngine.formatDateRu(contractUntil)}. '
+                        'Стоит обсудить продление в разделе «Действия».',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.text,
+                          height: 1.25,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             if (widget.career != null) ...[
               const SizedBox(height: 8),
               Align(
@@ -703,12 +829,14 @@ class _PlayerRow extends StatelessWidget {
     required this.morale,
     required this.selected,
     required this.onTap,
+    this.expiringLabel,
   });
 
   final Player player;
   final double morale;
   final bool selected;
   final VoidCallback onTap;
+  final String? expiringLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -775,6 +903,18 @@ class _PlayerRow extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (expiringLabel != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 2),
+                    child: Tooltip(
+                      message: 'Контракт: $expiringLabel',
+                      child: Icon(
+                        Icons.event_busy_rounded,
+                        size: 13,
+                        color: AppColors.warning,
+                      ),
+                    ),
+                  ),
                 SizedBox(
                   width: 24,
                   child: Text(

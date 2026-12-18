@@ -2,7 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../features/start/start_screen.dart';
+import '../features/start/main_menu_screen.dart';
+import '../services/audio/audio_service.dart';
 import '../services/data/dataset_loader.dart';
 import '../services/save/save_repository.dart';
 import 'theme.dart';
@@ -21,18 +22,31 @@ class CoachCareerApp extends StatefulWidget {
   State<CoachCareerApp> createState() => _CoachCareerAppState();
 }
 
-class _CoachCareerAppState extends State<CoachCareerApp> {
+class _CoachCareerAppState extends State<CoachCareerApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     AppThemeController.instance.addListener(_onThemeChanged);
     _applySystemUi();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     AppThemeController.instance.removeListener(_onThemeChanged);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      AudioService.instance.resumeMusic();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      AudioService.instance.pauseMusic();
+    }
   }
 
   void _onThemeChanged() {
@@ -41,15 +55,7 @@ class _CoachCareerAppState extends State<CoachCareerApp> {
   }
 
   void _applySystemUi() {
-    final iconBrightness = AppColors.isLight ? Brightness.dark : Brightness.light;
-    SystemChrome.setSystemUIOverlayStyle(
-      SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        systemNavigationBarColor: AppColors.bg,
-        statusBarIconBrightness: iconBrightness,
-        systemNavigationBarIconBrightness: iconBrightness,
-      ),
-    );
+    SystemChrome.setSystemUIOverlayStyle(buildSystemUiOverlayStyle());
   }
 
   @override
@@ -104,7 +110,7 @@ class _DatasetGateState extends State<DatasetGate> {
             onRetry: _retry,
           );
         }
-        return StartScreen(data: snapshot.data!, repository: widget.repository);
+        return MainMenuScreen(data: snapshot.data!, repository: widget.repository);
       },
     );
   }

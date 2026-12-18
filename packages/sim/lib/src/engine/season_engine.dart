@@ -16,6 +16,7 @@ import 'cohesion_engine.dart';
 import 'european_cup_engine.dart';
 import 'job_offer_engine.dart';
 import 'league_table.dart';
+import 'trophy_engine.dart';
 import 'value_estimator.dart';
 import 'youth_engine.dart';
 
@@ -129,9 +130,23 @@ class SeasonEngine {
 
     // 1c. Архив сезона: фиксируем таблицы, победителей, бомбардиров и награды
     // до изменения составов лиг и сброса статистики.
-    state.seasonHistory.add(ArchiveEngine.build(data, state, tables));
+    final archive = ArchiveEngine.build(data, state, tables);
+    state.seasonHistory.add(archive);
     if (state.seasonHistory.length > CareerState.maxSeasonHistory) {
       state.seasonHistory.removeRange(0, state.seasonHistory.length - CareerState.maxSeasonHistory);
+    }
+    if (userLeague != null) {
+      final league = data.leagueById(userLeague);
+      final championId = archive.competitions[userLeague]?.winnerClubId;
+      if (league != null && championId != null) {
+        TrophyEngine.addLeagueWinNews(
+          data: data,
+          state: state,
+          league: league,
+          winnerId: championId,
+          date: newDate,
+        );
+      }
     }
 
     // 2. Повышение/понижение АПЛ ↔ Чемпионшип (3 вверх / 3 вниз).

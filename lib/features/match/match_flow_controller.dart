@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 
+import '../../services/audio/audio_service.dart';
 import 'match_replay.dart';
 
 /// Строка ленты матча с привязкой ко времени и счёту.
@@ -339,6 +340,7 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     if (events.isEmpty) return events;
     final snap = session.snapshot;
     for (final e in events) {
+      _playSfxForEvent(e.type);
       _feed.add(FeedEntry(
         clockLabel: c.clockLabelForSimTime(e.simTime),
         event: BeatEvent(
@@ -439,6 +441,7 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     if (beat == null) return;
     while (_revealedCount < beat.events.length && beat.events[_revealedCount].offset <= upTo + 1e-9) {
       final event = beat.events[_revealedCount++];
+      _playSfxForEvent(event.type);
       if (event.type == BeatEventType.goal) {
         if (event.clubId == homeClubId) {
           _displayHomeScore++;
@@ -456,6 +459,31 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     }
     if (_feed.length > 500) {
       _feed.removeRange(0, _feed.length - 450);
+    }
+  }
+
+  void _playSfxForEvent(BeatEventType type) {
+    switch (type) {
+      case BeatEventType.goal:
+        AudioService.instance.playSfx('goal');
+        break;
+      case BeatEventType.miss:
+        AudioService.instance.playSfx('miss');
+        break;
+      case BeatEventType.save:
+        AudioService.instance.playSfx('save');
+        break;
+      case BeatEventType.kickoff:
+      case BeatEventType.halftime:
+      case BeatEventType.fulltime:
+        AudioService.instance.playSfx('whistle');
+        break;
+      case BeatEventType.yellowCard:
+      case BeatEventType.redCard:
+        AudioService.instance.playSfx('card');
+        break;
+      default:
+        break;
     }
   }
 

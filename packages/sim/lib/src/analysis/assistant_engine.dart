@@ -358,6 +358,8 @@ class AssistantEngine {
   AssistantRecommendation? _activeAlert;
   _EvaluationState? _evaluation;
   final Map<String, Set<String>> _triedGroups = {};
+  final Map<String, int> _failedAttempts = {};
+  final Map<String, int> _suppressedUntil = {};
   int _nextId = 1;
   int _alertSeq = 0;
   int _unread = 0;
@@ -370,6 +372,8 @@ class AssistantEngine {
 
   static const int extendedWindowExtraMinutes = 6;
   static const int dismissedCooldownMinutes = 10;
+  static const int maxFailedAttemptsPerProblem = 2;
+  static const int exhaustedCooldownMinutes = 15;
 
   List<AssistantMessage> get messages => List<AssistantMessage>.unmodifiable(_messages);
   AssistantRecommendation? get activeAlert => _activeAlert;
@@ -525,13 +529,26 @@ class AssistantEngine {
             _evaluation = null;
             _addVerdict(ctx, eval, outcome);
             if (outcome.verdict == AssistantVerdict.noEffect || outcome.verdict == AssistantVerdict.worse) {
-              final retry = _detectProblem(eval.problemKey, ctx);
-              if (retry != null && !_isDismissed(retry.problemKey, ctx)) {
-                _presentAlert(ctx, retry);
-                return;
+              final failures = (_failedAttempts[eval.problemKey] ?? 0) + 1;
+              _failedAttempts[eval.problemKey] = failures;
+              if (failures >= maxFailedAttemptsPerProblem) {
+                // Не зацикливаемся: после нескольких безуспешных попыток
+                // оставляем проблему в покое, чтобы не спамить одним и тем же.
+                _suppressedUntil[eval.problemKey] = ctx.minute + exhaustedCooldownMinutes;
+                _cooldownUntilMinute = max(_cooldownUntilMinute, ctx.minute + 4);
+              } else {
+                final retry = _detectProblem(eval.problemKey, ctx);
+                if (retry != null && !_isDismissed(retry.problemKey, ctx)) {
+                  _presentAlert(ctx, retry);
+                  return;
+                }
+                _cooldownUntilMinute = max(_cooldownUntilMinute, ctx.minute + 4);
               }
-              _cooldownUntilMinute = max(_cooldownUntilMinute, ctx.minute + 4);
             } else {
+              // Успех или частичный успех сбрасывает счётчик неудач по проблеме.
+              if (outcome.verdict == AssistantVerdict.worked || outcome.verdict == AssistantVerdict.partial) {
+                _failedAttempts.remove(eval.problemKey);
+              }
               // После успешной или частично успешной проверки не дёргаем тренера
               // новыми подсказками несколько минут.
               _cooldownUntilMinute = max(_cooldownUntilMinute, ctx.minute + 5);
@@ -2184,6 +2201,15 @@ class AssistantEngine {
   }
 
   bool _isDismissed(String problemKey, AssistantContext ctx) {
+    final suppressedUntil = _suppressedUntil[problemKey];
+    if (suppressedUntil != null) {
+      if (ctx.minute >= suppressedUntil) {
+        _suppressedUntil.remove(problemKey);
+        _failedAttempts.remove(problemKey);
+      } else {
+        return true;
+      }
+    }
     final until = _dismissedUntil[problemKey];
     if (until == null) return false;
     if (ctx.minute >= until) {

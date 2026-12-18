@@ -47,6 +47,7 @@
       "bundesliga_austria": "assets/data/fixtures/bundesliga_austria.json",
       "premiership": "assets/data/fixtures/premiership.json"
     },
-    "freeAgents": "assets/data/free_agents.json"
+    "freeAgents": "assets/data/free_agents.json",
+    "honours": "assets/data/honours.json"
   }
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../common/format.dart';
+import '../common/tournament_bracket.dart';
 import '../common/widgets.dart';
 import '../world/competition_screen.dart';
 
@@ -489,52 +490,15 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
         ),
       );
     }
-    return ListView(
-      padding: EdgeInsets.zero,
-      children: [
-        for (var i = 0; i < knockout.length; i++) ...[
-          if (i == 0 || knockout[i - 1].round != knockout[i].round)
-            Padding(
-              padding: const EdgeInsets.only(top: 4, bottom: 3),
-              child: Text(
-                '${_stageTitle(knockout[i])} · ${formatDateRu(knockout[i].date)}',
-                style: TextStyle(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.4,
-                  color: AppColors.accent,
-                ),
-              ),
-            ),
-          _EuroFixtureRow(
-            data: widget.data,
-            career: widget.career,
-            fixture: knockout[i],
-            highlightUser:
-                knockout[i].homeClubId == widget.career.clubId ||
-                knockout[i].awayClubId == widget.career.clubId,
-            compact: true,
-          ),
-        ],
-      ],
+    return TournamentBracketView(
+      data: widget.data,
+      career: widget.career,
+      rounds: buildEuropeanBracketRounds(
+        data: widget.data,
+        career: widget.career,
+        fixtures: fixtures,
+      ),
     );
-  }
-
-  String _stageTitle(Fixture fixture) {
-    switch (fixture.stage) {
-      case 'playoff':
-        return 'СТЫКОВЫЕ МАТЧИ';
-      case 'r16':
-        return '1/8 ФИНАЛА';
-      case 'qf':
-        return '1/4 ФИНАЛА';
-      case 'sf':
-        return '1/2 ФИНАЛА';
-      case 'final':
-        return 'ФИНАЛ';
-      default:
-        return fixture.roundLabel.toUpperCase();
-    }
   }
 
   _EuroStatus _status(EuropeanCompetition comp, List<Fixture> fixtures, List<Fixture> userFixtures) {
@@ -740,14 +704,12 @@ class _EuroFixtureRow extends StatelessWidget {
     required this.career,
     required this.fixture,
     required this.highlightUser,
-    this.compact = false,
   });
 
   final GameData data;
   final CareerState career;
   final Fixture fixture;
   final bool highlightUser;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -783,7 +745,7 @@ class _EuroFixtureRow extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 3),
-      padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 8, vertical: compact ? 4 : 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
         color: highlightUser ? AppColors.accent.withValues(alpha: 0.08) : AppColors.surfaceHigh,
         borderRadius: BorderRadius.circular(9),
@@ -793,39 +755,38 @@ class _EuroFixtureRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          if (!compact)
-            SizedBox(
-              width: 62,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    formatDateRu(fixture.date),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+          SizedBox(
+            width: 62,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  formatDateRu(fixture.date),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+                ),
+                Text(
+                  fixture.roundLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.accent,
                   ),
-                  Text(
-                    fixture.roundLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.accent,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
+          ),
           Expanded(
             child: Text(
               '${home?.shortName ?? fixture.homeClubId} — ${away?.shortName ?? fixture.awayClubId}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: compact ? 10.5 : 11.5,
+                fontSize: 11.5,
                 fontWeight: highlightUser ? FontWeight.w800 : FontWeight.w600,
               ),
             ),
@@ -838,7 +799,7 @@ class _EuroFixtureRow extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.right,
               style: TextStyle(
-                fontSize: compact ? 10 : 11,
+                fontSize: 11,
                 fontWeight: FontWeight.w800,
                 color: scoreColor,
               ),

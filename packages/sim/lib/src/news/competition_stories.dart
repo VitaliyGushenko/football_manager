@@ -1438,12 +1438,37 @@ class CompetitionStoryEngine {
       'darkHorseClub': _quote(darkHorse.name),
       'contendersList': _joinClubs(contenders),
       'topFourList': _joinClubs(ranked.take(4).toList()),
-      'favoriteFacts':
-          'Рейтинг состава ${favorite.squadOverall}, репутация ${favorite.reputation}, бюджет ${_formatBudget(favorite.transferBudgetEur)}',
+      'favoriteFacts': _favoriteFacts(favorite),
       'favoriteReason': 'ставка — на $reason',
       'favoriteReasonSentence': 'Ставка — на $reason.',
       'darkHorseReason': darkReason,
     };
+  }
+
+  static String _favoriteFacts(Club club) {
+    final traits = <String>[];
+    if (club.reputation >= 78) {
+      traits.add('репутация одного из грандов');
+    } else if (club.reputation >= 68) {
+      traits.add('крепкая репутация');
+    } else {
+      traits.add('боевой характер');
+    }
+    if (club.squadOverall >= 78) {
+      traits.add('глубина состава');
+    } else if (club.squadOverall >= 72) {
+      traits.add('сбалансированная заявка');
+    } else {
+      traits.add('сыгранный коллектив');
+    }
+    if (club.transferBudgetEur >= 15000000) {
+      traits.add('широкие финансовые возможности');
+    } else if (club.transferBudgetEur >= 5000000) {
+      traits.add('возможность усиления');
+    } else {
+      traits.add('ставка на внутренние резервы');
+    }
+    return traits.join(', ');
   }
 
   static Club _pickDarkHorse(List<Club> ranked, Set<String> used) {
@@ -1656,13 +1681,6 @@ class CompetitionStoryEngine {
     if (mod10 == 1 && mod100 != 11) return 'гол';
     if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'гола';
     return 'голов';
-  }
-
-  static String _formatBudget(int eur) {
-    if (eur <= 0) return '—';
-    if (eur >= 1000000000) return '€${(eur / 1000000000).toStringAsFixed(1)} млрд';
-    if (eur >= 1000000) return '€${(eur / 1000000).round()} млн';
-    return '€${(eur / 1000).round()} тыс.';
   }
 
   static bool _isUserCompetition(GameData data, CareerState state, String competitionId) {

@@ -5,6 +5,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../services/audio/audio_service.dart';
 import '../common/widgets.dart';
 import '../tactics/tactical_board.dart';
 import 'match_flow_controller.dart';
@@ -89,6 +90,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    AudioService.instance.playMusic('match');
     _controller = MatchFlowController(
       data: widget.data,
       career: widget.career,
@@ -101,6 +103,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
 
   @override
   void dispose() {
+    AudioService.instance.playMusic('menu');
     WidgetsBinding.instance.removeObserver(this);
     _controller.removeListener(_onControllerChanged);
     _controller.dispose();

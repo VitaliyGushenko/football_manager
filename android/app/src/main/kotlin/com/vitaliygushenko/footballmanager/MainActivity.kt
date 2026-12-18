@@ -1,6 +1,9 @@
 package com.vitaliygushenko.footballmanager
 
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.SoundPool
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -13,7 +16,15 @@ class MainActivity : FlutterActivity() {
 
     private val storageChannel = "coachcareer/storage"
     private val updaterChannel = "coachcareer/updater"
+    private val audioChannel = "coachcareer/audio"
     private val prefsName = "coachcareer_updates"
+
+    private var musicPlayer: MediaPlayer? = null
+    private var currentMusicPath: String? = null
+    private var musicVolume = 0.55f
+    private var musicPaused = false
+    private lateinit var soundPool: SoundPool
+    private val loadedSounds = mutableMapOf<String, Int>()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -24,6 +35,66 @@ class MainActivity : FlutterActivity() {
                 "getFilesDir" -> result.success(filesDir.absolutePath)
                 "getCacheDir" -> result.success(cacheDir.absolutePath)
                 else -> result.notImplemented()
+            }
+        }
+
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_GAME)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        soundPool = SoundPool.Builder()
+            .setMaxStreams(6)
+            .setAudioAttributes(audioAttributes)
+            .build()
+        for (name in listOf("goal", "miss", "save", "whistle", "card", "click")) {
+            preloadSound("assets/audio/$name.wav")
+        }
+
+        MethodChannel(messenger, audioChannel).setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "playMusic" -> {
+                        val path = call.argument<String>("path") ?: ""
+                        val volume = (call.argument<Number>("volume")?.toFloat() ?: musicVolume)
+                            .coerceIn(0f, 1f)
+                        playMusic(path, volume)
+                        result.success(true)
+                    }
+                    "stopMusic" -> {
+                        stopMusicInternal()
+                        result.success(true)
+                    }
+                    "pauseMusic" -> {
+                        if (musicPlayer?.isPlaying == true) {
+                            musicPlayer?.pause()
+                            musicPaused = true
+                        }
+                        result.success(true)
+                    }
+                    "resumeMusic" -> {
+                        if (musicPlayer != null && musicPaused) {
+                            musicPlayer?.start()
+                            musicPaused = false
+                        }
+                        result.success(true)
+                    }
+                    "setMusicVolume" -> {
+                        musicVolume = (call.argument<Number>("volume")?.toFloat() ?: musicVolume)
+                            .coerceIn(0f, 1f)
+                        musicPlayer?.setVolume(musicVolume, musicVolume)
+                        result.success(true)
+                    }
+                    "playSound" -> {
+                        val path = call.argument<String>("path") ?: ""
+                        val volume = (call.argument<Number>("volume")?.toFloat() ?: 0.8f)
+                            .coerceIn(0f, 1f)
+                        playSound(path, volume)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (error: Exception) {
+                result.error("audio_error", error.message, null)
             }
         }
 
@@ -75,6 +146,86 @@ class MainActivity : FlutterActivity() {
                 result.error("updater_error", error.message, null)
             }
         }
+    }
+
+    override fun onDestroy() {
+        stopMusicInternal()
+        if (::soundPool.isInitialized) {
+            soundPool.release()
+        }
+        super.onDestroy()
+    }
+
+    private fun assetToCache(path: String): File? {
+        if (path.isBlank()) return null
+        return try {
+            val dir = File(cacheDir, "audio_cache").apply { mkdirs() }
+            val file = File(dir, path.substringAfterLast('/'))
+            if (!file.exists() || file.length() == 0L) {
+                assets.open(path).use { input ->
+                    file.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+            file
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun preloadSound(path: String) {
+        if (loadedSounds.containsKey(path)) return
+        val file = assetToCache(path) ?: return
+        try {
+            loadedSounds[path] = soundPool.load(file.absolutePath, 1)
+        } catch (_: Exception) {
+            // Звук недоступен — молча пропускаем.
+        }
+    }
+
+    private fun playSound(path: String, volume: Float) {
+        if (path.isBlank()) return
+        val id = loadedSounds[path] ?: run {
+            preloadSound(path)
+            loadedSounds[path]
+        } ?: return
+        soundPool.play(id, volume, volume, 1, 0, 1f)
+    }
+
+    private fun playMusic(path: String, volume: Float) {
+        stopMusicInternal()
+        musicVolume = volume
+        if (path.isBlank()) return
+        val file = assetToCache(path) ?: return
+        try {
+            val player = MediaPlayer()
+            player.setDataSource(file.absolutePath)
+            player.isLooping = true
+            player.setVolume(volume, volume)
+            player.prepare()
+            player.start()
+            musicPlayer = player
+            currentMusicPath = path
+            musicPaused = false
+        } catch (_: Exception) {
+            musicPlayer = null
+            currentMusicPath = null
+        }
+    }
+
+    private fun stopMusicInternal() {
+        try {
+            musicPlayer?.stop()
+        } catch (_: Exception) {
+            // Игрок уже остановлен.
+        }
+        try {
+            musicPlayer?.release()
+        } catch (_: Exception) {
+            // Игнорируем ошибку освобождения.
+        }
+        musicPlayer = null
+        currentMusicPath = null
+        musicPaused = false
     }
 
     private fun versionInfo(): Map<String, Any> {

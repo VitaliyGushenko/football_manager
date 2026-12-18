@@ -29,7 +29,8 @@ class AppThemeController extends ChangeNotifier {
       final file = File('${await _baseDirectory()}${Platform.pathSeparator}theme.json');
       if (!await file.exists()) return;
       final decoded = jsonDecode(await file.readAsString());
-      final id = decoded is Map ? decoded['themeId']?.toString() : decoded.toString();
+      final rawId = decoded is Map ? decoded['themeId']?.toString() : decoded.toString();
+      final id = AppThemes.normalizeId(rawId ?? '');
       final savedIndex = AppThemes.all.indexWhere((item) => item.id == id);
       if (savedIndex >= 0 && savedIndex != _index) {
         _index = savedIndex;
@@ -42,7 +43,8 @@ class AppThemeController extends ChangeNotifier {
   }
 
   Future<void> select(String id) async {
-    final nextIndex = AppThemes.all.indexWhere((item) => item.id == id);
+    final normalized = AppThemes.normalizeId(id);
+    final nextIndex = AppThemes.all.indexWhere((item) => item.id == normalized);
     if (nextIndex < 0 || nextIndex == _index) return;
     _index = nextIndex;
     AppColors.applyPalette(AppThemes.all[_index]);
@@ -50,7 +52,10 @@ class AppThemeController extends ChangeNotifier {
     try {
       final directory = await _baseDirectory();
       final file = File('$directory${Platform.pathSeparator}theme.json');
-      await file.writeAsString(jsonEncode({'themeId': id}), flush: true);
+      await file.writeAsString(
+        jsonEncode({'themeId': normalized, 'isLight': AppColors.isLight}),
+        flush: true,
+      );
     } catch (_) {
       // Если записать настройку не удалось, тема всё равно остаётся выбранной до перезапуска.
     }
@@ -58,9 +63,10 @@ class AppThemeController extends ChangeNotifier {
 
   /// Сброс к теме по умолчанию (используется в тестах и при некорректном id).
   void reset() {
-    if (_index == 0) return;
-    _index = 0;
-    AppColors.applyPalette(AppThemes.emerald);
+    final defaultIndex = AppThemes.all.indexOf(AppThemes.defaultTheme);
+    if (_index == defaultIndex) return;
+    _index = defaultIndex;
+    AppColors.applyPalette(AppThemes.defaultTheme);
     notifyListeners();
   }
 

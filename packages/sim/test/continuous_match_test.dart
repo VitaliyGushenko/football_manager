@@ -551,6 +551,40 @@ void main() {
     expect(session.assistantUnreadCount, 0);
   });
 
+  test('индивидуальные указания из приказа применяются к игрокам на поле', () {
+    final session = ContinuousMatchSession(
+      data: data,
+      state: newCareer(),
+      fixture: fixture(),
+    );
+    final target = session.assistantContext.userPlayers.firstWhere(
+      (p) => const {'CB', 'DM', 'CM'}.contains(p.slot),
+    );
+    final instruction = target.slot == 'CB'
+        ? const PlayerInstruction(IndividualInstruction.holdPosition)
+        : const PlayerInstruction(IndividualInstruction.dropDeep);
+    session.queueOrders(
+      CoachOrders(playerInstructions: {
+        target.playerId: [instruction],
+      }),
+    );
+    session.advance(0.2);
+
+    final updated = session.assistantContext.userPlayers.firstWhere(
+      (p) => p.playerId == target.playerId,
+    );
+    expect(
+      updated.instructions.any((i) => i.type == instruction.type),
+      isTrue,
+      reason: 'указание должно попасть в контекст помощника и движок матча',
+    );
+    expect(
+      session.changes.any((c) => c.changes.any((s) => s.contains('указания'))),
+      isTrue,
+      reason: 'применение указания должно фиксироваться в изменениях матча',
+    );
+  });
+
   test('сильная команда доминирует над слабой: серия Arsenal — Charlton', () {
     const n = 12;
     final f = strongVsWeakFixture();

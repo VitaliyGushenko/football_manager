@@ -42,8 +42,8 @@ class CompetitionTextBank {
 
   static const List<String> previewOpeners = [
     '{favoriteClub} подходит к сезону как наш главный фаворит. Аргументы: {favoriteFacts}. {favoriteReasonSentence}',
-    'Почему именно {favoriteClub}? Смотрим на исходные данные: {favoriteFacts}. {favoriteReasonSentence}',
-    'Наша ставка на {favoriteClub} объясняется просто: {favoriteReason}. Цифры тоже на стороне: {favoriteFacts}.',
+    'Почему именно {favoriteClub}? Смотрим на сильные стороны: {favoriteFacts}. {favoriteReasonSentence}',
+    'Наша ставка на {favoriteClub} объясняется просто: {favoriteReason}. К тому же {favoriteFacts}.',
     '{competitionName}: выделяем {favoriteClub}. {favoriteReasonSentence} {favoriteFacts}.',
   ];
 
