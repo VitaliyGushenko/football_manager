@@ -49,6 +49,7 @@ app.*.map.json
 
 # Coach Career: raw data & signing
 tool/data/raw/
+tool/geo/raw/
 android/key.properties
 key.properties
 *.jks

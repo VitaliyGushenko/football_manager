@@ -106,7 +106,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
                                 const SizedBox(width: 4),
                                 Flexible(
                                   child: Text(
-                                    'Нажмите на подсвеченную страну, чтобы выбрать лигу и клуб',
+                                    'Вращайте глобус перетаскиванием и нажмите на страну, чтобы выбрать лигу и клуб',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
