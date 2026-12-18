@@ -103,37 +103,39 @@ class WorldTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       height: 32,
-      child: ListView.separated(
+      child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        itemCount: tabs.length,
-        separatorBuilder: (_, index) => const SizedBox(width: 6),
-        itemBuilder: (context, index) {
-          final active = index == selected;
-          return InkWell(
-            key: ValueKey('$keyPrefix-tab-$index'),
-            borderRadius: BorderRadius.circular(9),
-            onTap: () => onSelected(index),
-            child: Container(
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: active ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
+        child: Row(
+          children: [
+            for (var index = 0; index < tabs.length; index++) ...[
+              if (index > 0) const SizedBox(width: 6),
+              InkWell(
+                key: ValueKey('$keyPrefix-tab-$index'),
                 borderRadius: BorderRadius.circular(9),
-                border: Border.all(
-                  color: active ? AppColors.accent.withValues(alpha: 0.55) : AppColors.border,
+                onTap: () => onSelected(index),
+                child: Container(
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: index == selected ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                      color: index == selected ? AppColors.accent.withValues(alpha: 0.55) : AppColors.border,
+                    ),
+                  ),
+                  child: Text(
+                    tabs[index],
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: index == selected ? FontWeight.w800 : FontWeight.w600,
+                      color: index == selected ? AppColors.accent : AppColors.textMuted,
+                    ),
+                  ),
                 ),
               ),
-              child: Text(
-                tabs[index],
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                  color: active ? AppColors.accent : AppColors.textMuted,
-                ),
-              ),
-            ),
-          );
-        },
+            ],
+          ],
+        ),
       ),
     );
   }

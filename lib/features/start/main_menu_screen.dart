@@ -9,7 +9,6 @@ import '../common/widgets.dart';
 import '../hub/hub_screen.dart';
 import '../saves/save_slots_screen.dart';
 import '../settings/settings_screen.dart';
-import '../updates/about_updates_dialog.dart';
 import 'new_game_screen.dart';
 
 /// Главное меню игры: новая игра, загрузка, настройки и информация.
@@ -77,14 +76,6 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           season: widget.data.season,
         ),
       ),
-    );
-  }
-
-  Future<void> _openAbout() async {
-    await showAboutUpdatesDialog(
-      context,
-      datasetVersion: widget.data.datasetVersion,
-      season: widget.data.season,
     );
   }
 
@@ -290,15 +281,6 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             subtitle: 'Тема оформления и параметры игры',
             compact: compact,
             onTap: _openSettings,
-          ),
-          SizedBox(height: gap),
-          _MenuButton(
-            key: const ValueKey('main-menu-about'),
-            icon: Icons.info_outline_rounded,
-            title: 'Об игре и обновления',
-            subtitle: 'Версия, датасет и проверка обновлений',
-            compact: compact,
-            onTap: _openAbout,
           ),
           if (!compact) ...[
             const Spacer(),

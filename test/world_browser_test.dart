@@ -182,7 +182,9 @@ void main() {
     await tester.tap(badge);
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('club-screen-$clubId')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('club-tab-2')));
+    final statsTabIndex = clubId == _arsenalId ? 4 : 2;
+    await tester.ensureVisible(find.byKey(ValueKey('club-tab-$statsTabIndex')));
+    await tester.tap(find.byKey(ValueKey('club-tab-$statsTabIndex')));
     await tester.pumpAndSettle();
     expect(find.textContaining('СТАТИСТИКА КЛУБА'), findsOneWidget);
 
@@ -236,7 +238,8 @@ void main() {
     await _pump(tester, ClubScreen(data: h.data, career: h.career, clubId: _arsenalId));
     expect(find.byKey(const ValueKey('club-screen-$_arsenalId')), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('club-tab-1')));
+    await tester.ensureVisible(find.byKey(const ValueKey('club-tab-3')));
+    await tester.tap(find.byKey(const ValueKey('club-tab-3')));
     await tester.pumpAndSettle();
     final score = find.byKey(ValueKey('match-open-${playedFixture.id}'));
     expect(score, findsOneWidget);
@@ -248,13 +251,35 @@ void main() {
     await tester.tap(find.text('Закрыть'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('club-tab-2')));
+    await tester.ensureVisible(find.byKey(const ValueKey('club-tab-4')));
+    await tester.tap(find.byKey(const ValueKey('club-tab-4')));
     await tester.pumpAndSettle();
     expect(find.textContaining('СТАТИСТИКА КЛУБА'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('club-tab-4')));
+    await tester.ensureVisible(find.byKey(const ValueKey('club-tab-10')));
+    await tester.tap(find.byKey(const ValueKey('club-tab-10')));
     await tester.pumpAndSettle();
     expect(find.textContaining('ИСТОРИЯ КЛУБА'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('чужой клуб показывает урезанный набор вкладок', (tester) async {
+    final h = _makeHarness(base);
+    const otherClubId = 'club:eng_manchester_city';
+    await _pump(tester, ClubScreen(data: h.data, career: h.career, clubId: otherClubId));
+    expect(find.byKey(const ValueKey('club-screen-$otherClubId')), findsOneWidget);
+    // У чужого клуба шесть вкладок: состав, календарь, статистика, трансферы,
+    // трофеи и история; вкладок управления своим клубом нет.
+    expect(find.byKey(const ValueKey('club-tab-5')), findsOneWidget);
+    expect(find.byKey(const ValueKey('club-tab-6')), findsNothing);
+    expect(find.text('Тактика'), findsNothing);
+    expect(find.text('Тренировки'), findsNothing);
+    expect(find.text('Финансы'), findsNothing);
+    expect(find.text('Совет'), findsNothing);
+    expect(find.text('Штаб'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('club-tab-4')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('trophy-room-screen')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

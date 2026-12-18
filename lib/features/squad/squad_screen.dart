@@ -15,6 +15,7 @@ class SquadScreen extends StatefulWidget {
     required this.coach,
     this.career,
     this.onCareerChanged,
+    this.embedded = false,
   });
 
   final GameData data;
@@ -22,6 +23,9 @@ class SquadScreen extends StatefulWidget {
   final CoachProfile coach;
   final CareerState? career;
   final Future<void> Function()? onCareerChanged;
+
+  /// Встроенный режим: без собственного Scaffold, шапки и кнопки «Назад».
+  final bool embedded;
 
   @override
   State<SquadScreen> createState() => _SquadScreenState();
@@ -154,6 +158,15 @@ class _SquadScreenState extends State<SquadScreen> {
   @override
   Widget build(BuildContext context) {
     final selected = _selectedPlayer;
+    final body = Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(flex: 6, child: _buildSquadPanel(context)),
+        const SizedBox(width: 10),
+        Expanded(flex: 5, child: _buildPlayerPanel(context, selected)),
+      ],
+    );
+    if (widget.embedded) return body;
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -162,16 +175,7 @@ class _SquadScreenState extends State<SquadScreen> {
             children: [
               _buildHeader(context),
               const SizedBox(height: 8),
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(flex: 6, child: _buildSquadPanel(context)),
-                    const SizedBox(width: 10),
-                    Expanded(flex: 5, child: _buildPlayerPanel(context, selected)),
-                  ],
-                ),
-              ),
+              Expanded(child: body),
             ],
           ),
         ),

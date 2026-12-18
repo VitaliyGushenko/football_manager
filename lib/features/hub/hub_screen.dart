@@ -5,13 +5,8 @@ import '../../app/theme.dart';
 import '../../controllers/career_controller.dart';
 import '../../services/audio/audio_service.dart';
 import '../../services/save/save_repository.dart';
-import '../advisor/advisor_screen.dart';
-import '../board/board_screen.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
-import '../cup/cup_screen.dart';
-import '../europe/european_screen.dart';
-import '../finance/finance_screen.dart';
 import '../match/live_match_screen.dart';
 import '../match/match_report_dialog.dart';
 import '../match/team_talk_dialog.dart';
@@ -19,12 +14,6 @@ import '../news/news_screen.dart';
 import '../pre_match/pre_match_analysis_screen.dart';
 import '../press/press_dialog.dart';
 import '../saves/save_slots_screen.dart';
-import '../squad/squad_screen.dart';
-import '../start/coach_profile.dart';
-import '../tactics/tactics_screen.dart';
-import '../training/training_screen.dart';
-import '../trophy/trophy_room_screen.dart';
-import '../transfers/transfers_screen.dart';
 import '../world/club_screen.dart';
 import '../world/competition_screen.dart';
 import '../world/world_screen.dart';
@@ -327,62 +316,6 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     _snack('Сезон завершён. Итоговые таблицы готовы.');
   }
 
-  Future<void> _openSquad() async {
-    _pauseAutoForInteraction();
-    final club = _controller.club;
-    if (club == null) return;
-    final state = _controller.state;
-    final nationality = coachNationalityByName(state.coachNationality);
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SquadScreen(
-          data: widget.data,
-          club: club,
-          coach: CoachProfile(
-            name: state.coachName,
-            nationalityName: nationality.nameRu,
-            nationalityIso3: nationality.iso3,
-            age: state.coachAge,
-          ),
-          career: state,
-          onCareerChanged: _controller.commitExternalChange,
-        ),
-      ),
-    );
-    if (!mounted) return;
-    await _controller.commitExternalChange();
-  }
-
-  Future<void> _openTactics() async {
-    _pauseAutoForInteraction();
-    final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => TacticsScreen(data: widget.data, career: _controller.state),
-      ),
-    );
-    if (!mounted) return;
-    if (changed == true) {
-      // План на конкретный матч не теряется при переходе в тактику.
-      await _controller.commitExternalChange();
-      if (mounted) setState(() {});
-    }
-  }
-
-  Future<void> _openTransfers() async {
-    _pauseAutoForInteraction();
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => TransfersScreen(
-          data: widget.data,
-          career: _controller.state,
-          onChanged: _controller.commitExternalChange,
-        ),
-      ),
-    );
-    if (!mounted) return;
-    await _controller.commitExternalChange();
-  }
-
   Future<void> _openSaves() async {
     _pauseAutoForInteraction();
     final loaded = await Navigator.of(context).push<CareerState>(
@@ -409,69 +342,6 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
         ),
       ),
     );
-  }
-
-  Future<void> _openFinance() async {
-    _pauseAutoForInteraction();
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => FinanceScreen(
-          data: widget.data,
-          career: _controller.state,
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openBoard() async {
-    _pauseAutoForInteraction();
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => BoardScreen(data: widget.data, career: _controller.state),
-      ),
-    );
-  }
-
-  Future<void> _openCup() async {
-    _pauseAutoForInteraction();
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => CupScreen(data: widget.data, career: _controller.state),
-      ),
-    );
-  }
-
-  Future<void> _openEurope() async {
-    _pauseAutoForInteraction();
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => EuropeanScreen(data: widget.data, career: _controller.state),
-      ),
-    );
-  }
-
-  Future<void> _openTrophyRoom() async {
-    _pauseAutoForInteraction();
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => TrophyRoomScreen(data: widget.data, career: _controller.state),
-      ),
-    );
-  }
-
-  Future<void> _openAdvisor() async {
-    _pauseAutoForInteraction();
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => AdvisorScreen(
-          data: widget.data,
-          career: _controller.state,
-          onChanged: _controller.commitExternalChange,
-        ),
-      ),
-    );
-    if (!mounted) return;
-    await _controller.commitExternalChange();
   }
 
   Future<void> _openWorld() async {
@@ -506,7 +376,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     await _controller.commitExternalChange();
   }
 
-  Future<void> _openClub(String clubId) async {
+  Future<void> _openClub(String clubId, {String? initialTab}) async {
     _pauseAutoForInteraction();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -515,25 +385,12 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
           career: _controller.state,
           clubId: clubId,
           onChanged: _controller.commitExternalChange,
+          initialTab: initialTab,
         ),
       ),
     );
     if (!mounted) return;
     await _controller.commitExternalChange();
-  }
-
-  Future<void> _openTraining() async {
-    _pauseAutoForInteraction();
-    final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => TrainingScreen(data: widget.data, career: _controller.state),
-      ),
-    );
-    if (!mounted) return;
-    if (changed == true) {
-      await _controller.commitExternalChange();
-      if (mounted) _snack('Тренировки сохранены');
-    }
   }
 
   Future<void> _onStartNextSeason() async {
@@ -1030,66 +887,17 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
             ),
             SizedBox(width: gap),
             _HeaderAction(
+              icon: Icons.shield_outlined,
+              label: 'Клуб',
+              compact: compact,
+              onTap: () => _openClub(state.clubId),
+            ),
+            SizedBox(width: gap),
+            _HeaderAction(
               icon: Icons.public_rounded,
               label: 'Турниры',
               compact: compact,
               onTap: _openWorld,
-            ),
-            SizedBox(width: gap),
-            _HeaderAction(
-              icon: Icons.swap_horiz_rounded,
-              label: 'Трансферы',
-              compact: compact,
-              onTap: _openTransfers,
-            ),
-            SizedBox(width: gap),
-            _HeaderAction(
-              icon: Icons.groups_2_outlined,
-              label: 'Состав',
-              compact: compact,
-              onTap: _openSquad,
-            ),
-            SizedBox(width: gap),
-            _HeaderAction(
-              icon: Icons.dashboard_customize_outlined,
-              label: 'Тактика',
-              compact: compact,
-              onTap: _openTactics,
-            ),
-            SizedBox(width: gap),
-            _HeaderAction(
-              icon: Icons.fitness_center_rounded,
-              label: 'Тренировки',
-              compact: compact,
-              onTap: _openTraining,
-            ),
-            SizedBox(width: gap),
-            _HeaderAction(
-              icon: Icons.emoji_events_outlined,
-              label: 'Кубок',
-              compact: compact,
-              onTap: _openCup,
-            ),
-            SizedBox(width: gap),
-            _HeaderAction(
-              icon: Icons.public_rounded,
-              label: 'Еврокубки',
-              compact: compact,
-              onTap: _openEurope,
-            ),
-            SizedBox(width: gap),
-            _HeaderAction(
-              icon: Icons.gavel_rounded,
-              label: 'Совет',
-              compact: compact,
-              onTap: _openBoard,
-            ),
-            SizedBox(width: gap),
-            _HeaderAction(
-              icon: Icons.account_balance_outlined,
-              label: 'Финансы',
-              compact: compact,
-              onTap: _openFinance,
             ),
             SizedBox(width: gap),
             _HeaderAction(
@@ -1175,7 +983,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
               _buildJobOffersCard(state),
             ],
             const SizedBox(height: 8),
-            _buildStaffCard(),
+            _buildStaffCard(state),
             if (autoStatus != null) ...[
               const SizedBox(height: 8),
               autoStatus,
@@ -1421,7 +1229,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
         : (confidence >= 50 ? AppColors.accent : (confidence >= 30 ? AppColors.warning : AppColors.danger));
     return InkWell(
       borderRadius: BorderRadius.circular(10),
-      onTap: _openBoard,
+      onTap: () => _openClub(state.clubId, initialTab: 'board'),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
         decoration: BoxDecoration(
@@ -1474,11 +1282,11 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildStaffCard() {
+  Widget _buildStaffCard(CareerState state) {
     return InkWell(
       key: const ValueKey('hub-staff-card'),
       borderRadius: BorderRadius.circular(10),
-      onTap: _openAdvisor,
+      onTap: () => _openClub(state.clubId, initialTab: 'staff'),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
         decoration: BoxDecoration(
@@ -1529,7 +1337,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     return InkWell(
       key: const ValueKey('hub-trophy-room-card'),
       borderRadius: BorderRadius.circular(10),
-      onTap: _openTrophyRoom,
+      onTap: () => _openClub(state.clubId, initialTab: 'trophies'),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
         decoration: BoxDecoration(

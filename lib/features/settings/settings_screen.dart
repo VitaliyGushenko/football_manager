@@ -5,6 +5,7 @@ import '../../app/theme_controller.dart';
 import '../../app/theme_picker.dart';
 import '../../services/audio/audio_service.dart';
 import '../common/widgets.dart';
+import '../updates/updates_settings_section.dart';
 
 /// Экран настроек приложения: выбор темы оформления и управление звуком.
 class SettingsScreen extends StatelessWidget {
@@ -297,10 +298,14 @@ class SettingsScreen extends StatelessWidget {
                                       ? AudioService.instance.setSfxVolume
                                       : null,
                                 ),
+                                const SizedBox(height: 12),
+                                UpdatesSettingsSection(
+                                  datasetVersion: datasetVersion,
+                                  season: season,
+                                ),
+                                const SizedBox(height: 8),
                                 Text(
-                                  'Комбинаций тем: ${AppThemes.all.length}'
-                                  '${datasetVersion == null ? '' : ' · датасет $datasetVersion'}'
-                                  '${season == null ? '' : ' · сезон $season'}',
+                                  'Комбинаций тем: ${AppThemes.all.length}',
                                   style: TextStyle(
                                     fontSize: 10.5,
                                     color: AppColors.textDim,

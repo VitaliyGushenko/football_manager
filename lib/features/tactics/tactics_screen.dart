@@ -90,6 +90,8 @@ class TacticsScreen extends StatefulWidget {
     required this.career,
     this.initialPlan,
     this.editDraft = false,
+    this.embedded = false,
+    this.onSaved,
   });
 
   final GameData data;
@@ -101,6 +103,12 @@ class TacticsScreen extends StatefulWidget {
   /// Режим черновика: изменения не сохраняются в карьеру, а возвращаются
   /// через Navigator.pop(plan) для плана на матч.
   final bool editDraft;
+
+  /// Встроенный режим: без собственного Scaffold, шапки и кнопки «Назад».
+  final bool embedded;
+
+  /// Вызывается после сохранения тактики во встроенном режиме.
+  final Future<void> Function()? onSaved;
 
   @override
   State<TacticsScreen> createState() => _TacticsScreenState();
@@ -594,7 +602,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
     return plan;
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (_lineup.length != 11 || _lineup.any((id) => id == null)) {
       setState(() => _message = 'Заполните стартовый состав: нужно 11 игроков.');
       return;
@@ -628,6 +636,11 @@ class _TacticsScreenState extends State<TacticsScreen> {
       return;
     }
     _career.applyTacticalPlan(plan);
+    if (widget.embedded) {
+      setState(() => _message = 'Тактика сохранена.');
+      await widget.onSaved?.call();
+      return;
+    }
     Navigator.of(context).pop(true);
   }
 
@@ -650,27 +663,29 @@ class _TacticsScreenState extends State<TacticsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildHeader(),
+        const SizedBox(height: 4),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: 56, child: _buildPitchPanel()),
+              const SizedBox(width: 7),
+              Expanded(flex: 44, child: _buildRightPanel()),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (widget.embedded) return body;
     return Scaffold(
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 4, 8, 5),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildHeader(),
-              const SizedBox(height: 4),
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(flex: 56, child: _buildPitchPanel()),
-                    const SizedBox(width: 7),
-                    Expanded(flex: 44, child: _buildRightPanel()),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          child: body,
         ),
       ),
     );
@@ -682,27 +697,29 @@ class _TacticsScreenState extends State<TacticsScreen> {
       height: 32,
       child: Row(
         children: [
-          _iconButton(
-            icon: Icons.arrow_back_rounded,
-            tooltip: 'Назад',
-            onTap: _handleBack,
-          ),
-          const SizedBox(width: 7),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Тактика', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, height: 1.05)),
-              Text(
-                club?.name ?? '',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.1),
-              ),
-            ],
-          ),
-          const SizedBox(width: 8),
+          if (!widget.embedded) ...[
+            _iconButton(
+              icon: Icons.arrow_back_rounded,
+              tooltip: 'Назад',
+              onTap: _handleBack,
+            ),
+            const SizedBox(width: 7),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Тактика', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, height: 1.05)),
+                Text(
+                  club?.name ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.1),
+                ),
+              ],
+            ),
+            const SizedBox(width: 8),
+          ],
           Expanded(
             child: _message == null
                 ? const SizedBox.shrink()
@@ -1366,6 +1383,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
       _career.addSavedPlan(name, _draftPlan());
       _savedPlansDirty = true;
     });
+    if (widget.embedded) await widget.onSaved?.call();
   }
 
   void _deleteSavedPlan(String id) {
@@ -1374,6 +1392,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
       if (_compareSavedId == id) _compareSavedId = null;
       _savedPlansDirty = true;
     });
+    if (widget.embedded) widget.onSaved?.call();
   }
 
   Widget _compareChip(String label, bool selected, VoidCallback onTap, {Key? key, bool accent = false}) {

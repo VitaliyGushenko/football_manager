@@ -36,6 +36,25 @@ GameData _loadDatasetFromFiles() {
   );
 }
 
+Future<void> _openClub(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Клуб'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openClubTab(WidgetTester tester, int index) async {
+  await _openClub(tester);
+  final tab = find.byKey(ValueKey('club-tab-$index'));
+  await tester.ensureVisible(tab);
+  await tester.pumpAndSettle();
+  await tester.tap(tab);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _closeClub(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Назад'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('DatasetLoader читает реальные ассеты приложения', (tester) async {
     final data = await tester.runAsync(() => DatasetLoader.load());
@@ -113,9 +132,15 @@ void main() {
     expect(find.text('Играть'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // Тактика: состав, установки, сохранение.
-    await tester.tap(find.byTooltip('Тактика'));
-    await tester.pumpAndSettle();
+    // Шапка хаба упрощена: вместо десятка кнопок — «Клуб», «Турниры»,
+    // «Сохранения» и «Входящие».
+    expect(find.byTooltip('Клуб'), findsOneWidget);
+    expect(find.byTooltip('Турниры'), findsOneWidget);
+    expect(find.byTooltip('Состав'), findsNothing);
+    expect(find.byTooltip('Тактика'), findsNothing);
+
+    // Тактика: состав, установки, сохранение внутри центра клуба.
+    await _openClubTab(tester, 1);
     expect(find.textContaining('СТАРТОВЫЙ СОСТАВ'), findsOneWidget);
     expect(find.textContaining('СКАМЕЙКА'), findsOneWidget);
     await tester.tap(find.text('Установки'));
@@ -125,17 +150,16 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Сохранить'));
     await tester.pumpAndSettle();
+    expect(find.text('Тактика сохранена.'), findsOneWidget);
+    await _closeClub(tester);
     expect(find.text('Играть'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // Переходим в состав через шапку хаба (compact-режим — иконка с тултипом).
-    await tester.tap(find.byTooltip('Состав'));
-    await tester.pumpAndSettle();
-
+    // Переходим в состав через вкладку клуба.
+    await _openClub(tester);
     expect(find.text('Manchester City'), findsWidgets);
     expect(find.text('Rodri'), findsWidgets);
     expect(find.text('E. Haaland'), findsWidgets);
-    expect(find.textContaining('Тренер:'), findsOneWidget);
     // В карточке игрока есть игровое время и средний оценочный рейтинг.
     expect(find.textContaining('Минуты'), findsWidgets);
     expect(find.textContaining('Ср. рейтинг'), findsWidgets);
@@ -181,19 +205,17 @@ void main() {
     expect(tester.takeException(), isNull);
 
     // Назад в хаб.
-    await tester.tap(find.byTooltip('Назад'));
-    await tester.pumpAndSettle();
+    await _closeClub(tester);
     expect(find.text('Играть'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     // Трансферы: рынок, подписание свободного агента, listing игрока и история.
-    await tester.tap(find.byTooltip('Трансферы'));
-    await tester.pumpAndSettle();
+    await _openClubTab(tester, 5);
     expect(find.text('Трансферы'), findsWidgets);
     expect(find.text('Рынок'), findsOneWidget);
     expect(find.text('Мои игроки'), findsOneWidget);
     expect(find.text('Предложения'), findsOneWidget);
-    expect(find.text('История'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'История'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.ensureVisible(find.text('Свободные'));
@@ -229,7 +251,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('История'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'История'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Свободный агент'), findsWidgets);
     expect(find.text('Арсенал'), findsNothing);
@@ -247,50 +269,51 @@ void main() {
     expect(find.text('Снять с трансфера'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.byTooltip('Назад'));
-    await tester.pumpAndSettle();
+    await _closeClub(tester);
     expect(find.text('Играть'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     // Финансы: бюджеты и леджер операций.
-    await tester.tap(find.byTooltip('Финансы'));
-    await tester.pumpAndSettle();
+    await _openClubTab(tester, 7);
     expect(find.text('Финансы'), findsWidgets);
     expect(find.text('БЮДЖЕТЫ'), findsOneWidget);
     expect(find.textContaining('ЛЕДЖЕР ОПЕРАЦИЙ'), findsOneWidget);
     expect(find.textContaining('БАЛАНС КЛУБА'), findsOneWidget);
     expect(find.textContaining('ТРАНСФЕРНЫЙ БЮДЖЕТ'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await tester.tap(find.byTooltip('Назад'));
-    await tester.pumpAndSettle();
+    await _closeClub(tester);
     expect(find.text('Играть'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     // Совет директоров: цель сезона, доверие и финансы.
-    await tester.tap(find.byTooltip('Совет'));
-    await tester.pumpAndSettle();
+    await _openClubTab(tester, 8);
     expect(find.text('ЦЕЛЬ СЕЗОНА'), findsOneWidget);
     expect(find.textContaining('ДОВЕРИЕ СОВЕТА'), findsOneWidget);
     expect(find.textContaining('ФИНАНСЫ И ДОВЕРИЕ'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await tester.tap(find.byTooltip('Назад'));
-    await tester.pumpAndSettle();
+    await _closeClub(tester);
     expect(find.text('Играть'), findsOneWidget);
 
-    // Кубок: путь к финалу и сетка турнира.
-    await tester.tap(find.byTooltip('Кубок'));
+    // Кубок и еврокубки доступны из «Турниров»: сетка турнира.
+    await tester.tap(find.byTooltip('Турниры'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('ПУТЬ К ФИНАЛУ'), findsOneWidget);
+    final cupTile = find.byKey(const ValueKey('world-competition-cup:eng_fa'));
+    expect(cupTile, findsOneWidget);
+    await tester.ensureVisible(cupTile);
+    await tester.pumpAndSettle();
+    await tester.tap(cupTile);
+    await tester.pumpAndSettle();
     expect(find.textContaining('СЕТКА КУБКА'), findsOneWidget);
     expect(find.byKey(const ValueKey('tournament-bracket')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tap(find.byTooltip('Назад'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Назад'));
+    await tester.pumpAndSettle();
     expect(find.text('Играть'), findsOneWidget);
 
     // Тренировки: выбор фокуса, индивидуальные программы, академия и скауты.
-    await tester.tap(find.byTooltip('Тренировки'));
-    await tester.pumpAndSettle();
+    await _openClubTab(tester, 2);
     expect(find.text('ФОКУС ТРЕНИРОВОК'), findsOneWidget);
     expect(find.text('ИНТЕНСИВНОСТЬ'), findsOneWidget);
     expect(find.textContaining('ПРОГРЕСС ИГРОКОВ'), findsOneWidget);
@@ -322,16 +345,17 @@ void main() {
     expect(find.textContaining('ОТЧЁТ СКАУТОВ'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Тренировки').first);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Тренировки'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Сохранить'));
     await tester.pumpAndSettle();
-    expect(find.text('Играть'), findsOneWidget);
     expect(find.text('Тренировки сохранены'), findsOneWidget);
+    await _closeClub(tester);
+    expect(find.text('Играть'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('экран выбора клуба: диалог «О программе и обновления»', (tester) async {
+  testWidgets('обновления доступны только из настроек', (tester) async {
     tester.view.physicalSize = const Size(1280, 720);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -347,17 +371,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.byKey(const ValueKey('main-menu-about')));
+    // Пункта обновлений в главном меню больше нет.
+    expect(find.byKey(const ValueKey('main-menu-about')), findsNothing);
+    expect(find.text('Об игре и обновления'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('main-menu-settings')));
     await tester.pumpAndSettle();
-    expect(find.text('Coach Career'), findsOneWidget);
-    expect(find.textContaining('датасет'), findsWidgets);
+    expect(find.byKey(const ValueKey('settings-screen')), findsOneWidget);
+    final checkUpdates = find.byKey(const ValueKey('settings-check-updates'));
+    expect(checkUpdates, findsOneWidget);
+    await tester.ensureVisible(checkUpdates);
+    await tester.pumpAndSettle();
     expect(find.text('Проверить обновления'), findsOneWidget);
     expect(find.text('GitHub Releases'), findsOneWidget);
+    expect(find.textContaining('версия'), findsWidgets);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.byTooltip('Закрыть'));
+    await tester.tap(find.byKey(const ValueKey('settings-back')));
     await tester.pumpAndSettle();
-    expect(find.text('Проверить обновления'), findsNothing);
+    expect(find.byKey(const ValueKey('main-menu-screen')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

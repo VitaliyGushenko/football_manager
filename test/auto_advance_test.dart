@@ -219,9 +219,9 @@ void main() {
     expect(isoDate(h.state.date), '2025-07-02');
     expect(find.text('Остановить'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Состав'));
+    await tester.tap(find.byTooltip('Клуб'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Тренер:'), findsOneWidget);
+    expect(find.byKey(const ValueKey('club-screen-club:eng_arsenal')), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 2500));
     await tester.pumpAndSettle();
     expect(isoDate(h.state.date), '2025-07-02');

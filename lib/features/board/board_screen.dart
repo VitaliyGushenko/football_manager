@@ -6,10 +6,18 @@ import '../common/format.dart';
 import '../common/widgets.dart';
 
 class BoardScreen extends StatelessWidget {
-  const BoardScreen({super.key, required this.data, required this.career});
+  const BoardScreen({
+    super.key,
+    required this.data,
+    required this.career,
+    this.embedded = false,
+  });
 
   final GameData data;
   final CareerState career;
+
+  /// Встроенный режим: без собственного Scaffold, шапки и кнопки «Назад».
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
@@ -26,61 +34,9 @@ class BoardScreen extends StatelessWidget {
     final balance = clubState?.balanceEur ?? 0;
     final forecast = BoardAdvisor.forecast(data, career);
 
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    tooltip: 'Назад',
-                    style: IconButton.styleFrom(
-                      backgroundColor: AppColors.surfaceHigh,
-                      side: BorderSide(color: AppColors.border),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      minimumSize: const Size(38, 38),
-                      maximumSize: const Size(38, 38),
-                      padding: EdgeInsets.zero,
-                    ),
-                    icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                  ),
-                  const SizedBox(width: 8),
-                  if (club != null) ...[
-                    ClubBadge(
-                      asset: club.badgeAsset,
-                      name: club.name,
-                      primary: colorFromHex(club.colors.primary),
-                      secondary: colorFromHex(club.colors.secondary),
-                      size: 38,
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text('Совет директоров', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.05)),
-                        Text(
-                          '${club?.name ?? ''} · ${league?.name ?? ''} · ${career.season}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+    final body = Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
                     Expanded(
                       flex: 5,
                       child: Panel(
@@ -299,9 +255,61 @@ class BoardScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+      ],
+    );
+    if (embedded) return body;
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    tooltip: 'Назад',
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.surfaceHigh,
+                      side: BorderSide(color: AppColors.border),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      minimumSize: const Size(38, 38),
+                      maximumSize: const Size(38, 38),
+                      padding: EdgeInsets.zero,
+                    ),
+                    icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                  ),
+                  const SizedBox(width: 8),
+                  if (club != null) ...[
+                    ClubBadge(
+                      asset: club.badgeAsset,
+                      name: club.name,
+                      primary: colorFromHex(club.colors.primary),
+                      secondary: colorFromHex(club.colors.secondary),
+                      size: 38,
+                    ),
+                    const SizedBox(width: 8),
                   ],
-                ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('Совет директоров', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.05)),
+                        Text(
+                          '${club?.name ?? ''} · ${league?.name ?? ''} · ${career.season}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 6),
+              Expanded(child: body),
             ],
           ),
         ),

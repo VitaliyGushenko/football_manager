@@ -12,10 +12,14 @@ class FinanceScreen extends StatelessWidget {
     super.key,
     required this.data,
     required this.career,
+    this.embedded = false,
   });
 
   final GameData data;
   final CareerState career;
+
+  /// Встроенный режим: без собственного Scaffold, шапки и кнопки «Назад».
+  final bool embedded;
 
   Club? get _club => data.clubById(career.clubId);
   ClubState? get _clubState => career.clubState(career.clubId);
@@ -33,6 +37,17 @@ class FinanceScreen extends StatelessWidget {
       if (entry.value.clubId == career.clubId) squadValue += entry.value.marketValueEur;
     }
     final ledger = career.ledger.reversed.toList(growable: false);
+    final body = Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(flex: 4, child: _buildBudgets(clubState, wageBill, wageBudget, wageRoom, squadSize, squadValue)),
+        const SizedBox(width: 10),
+        Expanded(flex: 6, child: _buildLedger(ledger)),
+      ],
+    );
+    if (embedded) {
+      return body;
+    }
 
     return Scaffold(
       body: SafeArea(
@@ -85,16 +100,7 @@ class FinanceScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 6),
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(flex: 4, child: _buildBudgets(clubState, wageBill, wageBudget, wageRoom, squadSize, squadValue)),
-                    const SizedBox(width: 10),
-                    Expanded(flex: 6, child: _buildLedger(ledger)),
-                  ],
-                ),
-              ),
+              Expanded(child: body),
             ],
           ),
         ),

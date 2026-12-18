@@ -110,6 +110,8 @@ void main() {
     expect(find.byKey(const ValueKey('settings-sfx-toggle')), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-music-volume')), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-sfx-volume')), findsOneWidget);
+    // Проверка обновлений перенесена в настройки.
+    expect(find.byKey(const ValueKey('settings-check-updates')), findsOneWidget);
     final musicBefore = AudioService.instance.musicEnabled;
     final musicToggle = find.byKey(const ValueKey('settings-music-toggle'));
     await tester.ensureVisible(musicToggle);

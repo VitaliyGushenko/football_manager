@@ -16,12 +16,16 @@ class TransfersScreen extends StatefulWidget {
     required this.career,
     this.onChanged,
     this.initialTab = 0,
+    this.embedded = false,
   });
 
   final GameData data;
   final CareerState career;
   final Future<void> Function()? onChanged;
   final int initialTab;
+
+  /// Встроенный режим: без собственного Scaffold, шапки и кнопки «Назад».
+  final bool embedded;
 
   @override
   State<TransfersScreen> createState() => _TransfersScreenState();
@@ -197,6 +201,16 @@ class _TransfersScreenState extends State<TransfersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.embedded) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildTabs(),
+          const SizedBox(height: 6),
+          Expanded(child: _buildBody()),
+        ],
+      );
+    }
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -638,19 +652,22 @@ class _TransfersScreenState extends State<TransfersScreen> {
     if (player == null || ps == null) {
       return Panel(
         child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.travel_explore_rounded, size: 34, color: AppColors.textDim),
-              SizedBox(height: 8),
-              Text('Выберите игрока', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
-              SizedBox(height: 4),
-              Text(
-                'Поиск и фильтры слева. Свободных агентов можно подписывать даже при закрытом окне.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, color: AppColors.textMuted),
-              ),
-            ],
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.travel_explore_rounded, size: 34, color: AppColors.textDim),
+                SizedBox(height: 8),
+                Text('Выберите игрока', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                SizedBox(height: 4),
+                Text(
+                  'Поиск и фильтры слева. Свободных агентов можно подписывать даже при закрытом окне.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -957,19 +974,22 @@ class _TransfersScreenState extends State<TransfersScreen> {
     if (player == null || ps == null || ps.clubId != widget.career.clubId) {
       return Panel(
         child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.swap_horiz_rounded, size: 34, color: AppColors.textDim),
-              SizedBox(height: 8),
-              Text('Выберите игрока', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
-              SizedBox(height: 4),
-              Text(
-                'Выставляйте игроков на трансфер или в аренду — клубы пришлют предложения во вкладке «Предложения».',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, color: AppColors.textMuted),
-              ),
-            ],
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.swap_horiz_rounded, size: 34, color: AppColors.textDim),
+                SizedBox(height: 8),
+                Text('Выберите игрока', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                SizedBox(height: 4),
+                Text(
+                  'Выставляйте игроков на трансфер или в аренду — клубы пришлют предложения во вкладке «Предложения».',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -1153,7 +1173,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
           Expanded(
             child: offers.isEmpty
                 ? Center(
-                    child: Padding(
+                    child: SingleChildScrollView(
                       padding: const EdgeInsets.all(16),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,

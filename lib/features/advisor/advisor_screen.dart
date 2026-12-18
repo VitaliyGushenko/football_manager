@@ -18,11 +18,15 @@ class AdvisorScreen extends StatefulWidget {
     required this.data,
     required this.career,
     this.onChanged,
+    this.embedded = false,
   });
 
   final GameData data;
   final CareerState career;
   final Future<void> Function()? onChanged;
+
+  /// Встроенный режим: без собственного Scaffold, шапки и кнопки «Назад».
+  final bool embedded;
 
   @override
   State<AdvisorScreen> createState() => _AdvisorScreenState();
@@ -122,6 +126,47 @@ class _AdvisorScreenState extends State<AdvisorScreen> {
     final sell = TransferAdvisor.sellCandidates(data, career, limit: 4);
     final tactics = TacticsAdvisor.report(data, career);
     final forecast = BoardAdvisor.forecast(data, career);
+    final body = Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          flex: 5,
+          child: SingleChildScrollView(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildSquadCard(profile),
+                const SizedBox(height: 8),
+                _buildSellCard(sell),
+                const SizedBox(height: 8),
+                _buildTrainingCard(tactics.trainingAdvice),
+                const SizedBox(height: 8),
+                _buildBoardCard(forecast),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 5,
+          child: SingleChildScrollView(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildTacticsCard(tactics),
+                const SizedBox(height: 8),
+                _buildMatchesCard(tactics),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+    if (widget.embedded) {
+      return KeyedSubtree(key: const ValueKey('advisor-embedded'), child: body);
+    }
     return Scaffold(
       key: const ValueKey('advisor-screen'),
       body: SafeArea(
@@ -137,46 +182,7 @@ class _AdvisorScreenState extends State<AdvisorScreen> {
                 iconColor: AppColors.teal,
               ),
               const SizedBox(height: 8),
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      flex: 5,
-                      child: SingleChildScrollView(
-                        padding: EdgeInsets.zero,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildSquadCard(profile),
-                            const SizedBox(height: 8),
-                            _buildSellCard(sell),
-                            const SizedBox(height: 8),
-                            _buildTrainingCard(tactics.trainingAdvice),
-                            const SizedBox(height: 8),
-                            _buildBoardCard(forecast),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 5,
-                      child: SingleChildScrollView(
-                        padding: EdgeInsets.zero,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildTacticsCard(tactics),
-                            const SizedBox(height: 8),
-                            _buildMatchesCard(tactics),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              Expanded(child: body),
             ],
           ),
         ),

@@ -2,14 +2,32 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../advisor/advisor_screen.dart';
+import '../board/board_screen.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
+import '../finance/finance_screen.dart';
+import '../squad/squad_screen.dart';
+import '../start/coach_profile.dart';
+import '../tactics/tactics_screen.dart';
+import '../training/training_screen.dart';
+import '../transfers/transfers_screen.dart';
+import '../trophy/trophy_room_screen.dart';
 import 'match_centre_dialog.dart';
 import 'player_screen.dart';
 import 'world_helpers.dart';
 import 'world_widgets.dart';
 
-/// Страница любого клуба: состав, календарь, статистика, трансферы и история.
+class _ClubTab {
+  const _ClubTab(this.id, this.label);
+
+  final String id;
+  final String label;
+}
+
+/// Единый центр клуба: для своего клуба — полный набор вкладок управления,
+/// для чужого — урезанный просмотр состава, календаря, статистики, трансферов,
+/// трофеев и истории.
 class ClubScreen extends StatefulWidget {
   const ClubScreen({
     super.key,
@@ -17,6 +35,7 @@ class ClubScreen extends StatefulWidget {
     required this.career,
     required this.clubId,
     this.onChanged,
+    this.initialTab,
   });
 
   final GameData data;
@@ -24,15 +43,79 @@ class ClubScreen extends StatefulWidget {
   final String clubId;
   final Future<void> Function()? onChanged;
 
+  /// Идентификатор вкладки, которую открыть сразу: squad, tactics, training,
+  /// calendar, stats, transfers, trophies, finance, board, staff, history.
+  final String? initialTab;
+
   @override
   State<ClubScreen> createState() => _ClubScreenState();
 }
 
 class _ClubScreenState extends State<ClubScreen> {
-  int _tab = 0;
+  static const List<_ClubTab> _ownTabs = [
+    _ClubTab('squad', 'Состав'),
+    _ClubTab('tactics', 'Тактика'),
+    _ClubTab('training', 'Тренировки'),
+    _ClubTab('calendar', 'Календарь'),
+    _ClubTab('stats', 'Статистика'),
+    _ClubTab('transfers', 'Трансферы'),
+    _ClubTab('trophies', 'Трофеи'),
+    _ClubTab('finance', 'Финансы'),
+    _ClubTab('board', 'Совет'),
+    _ClubTab('staff', 'Штаб'),
+    _ClubTab('history', 'История'),
+  ];
+
+  static const List<_ClubTab> _viewTabs = [
+    _ClubTab('squad', 'Состав'),
+    _ClubTab('calendar', 'Календарь'),
+    _ClubTab('stats', 'Статистика'),
+    _ClubTab('transfers', 'Трансферы'),
+    _ClubTab('trophies', 'Трофеи'),
+    _ClubTab('history', 'История'),
+  ];
+
+  late String _tabId;
+  final Set<String> _visitedTabs = {};
   String _positionFilter = 'ALL';
 
-  static const List<String> _tabs = ['Состав', 'Календарь', 'Статистика', 'Трансферы', 'История'];
+  bool get _isOwnClub => widget.clubId.isNotEmpty && widget.clubId == widget.career.clubId;
+
+  List<_ClubTab> get _tabs => _isOwnClub ? _ownTabs : _viewTabs;
+
+  @override
+  void initState() {
+    super.initState();
+    final tabs = _isOwnClub ? _ownTabs : _viewTabs;
+    final requested = widget.initialTab;
+    _tabId = requested != null && tabs.any((tab) => tab.id == requested) ? requested : 'squad';
+    _visitedTabs.add(_tabId);
+  }
+
+  Future<void> _onEmbeddedChanged() async {
+    final callback = widget.onChanged;
+    if (callback != null) await callback();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _onTrainingSaved() async {
+    await _onEmbeddedChanged();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Тренировки сохранены')));
+  }
+
+  CoachProfile _coachProfile() {
+    final state = widget.career;
+    final nationality = coachNationalityByName(state.coachNationality);
+    return CoachProfile(
+      name: state.coachName,
+      nationalityName: nationality.nameRu,
+      nationalityIso3: nationality.iso3,
+      age: state.coachAge,
+    );
+  }
 
   Future<void> _openClub(BuildContext context, String clubId) async {
     if (clubId == widget.clubId) return;
@@ -78,6 +161,8 @@ class _ClubScreenState extends State<ClubScreen> {
     final data = widget.data;
     final career = widget.career;
     final club = data.clubById(widget.clubId);
+    final tabs = _tabs;
+    final selectedIndex = tabs.indexWhere((tab) => tab.id == _tabId);
     if (club == null) {
       return Scaffold(
         key: ValueKey('club-screen-${widget.clubId}'),
@@ -168,13 +253,30 @@ class _ClubScreenState extends State<ClubScreen> {
               ),
               const SizedBox(height: 6),
               WorldTabBar(
-                tabs: _tabs,
-                selected: _tab,
-                onSelected: (index) => setState(() => _tab = index),
+                tabs: tabs.map((tab) => tab.label).toList(),
+                selected: selectedIndex < 0 ? 0 : selectedIndex,
+                onSelected: (index) {
+                  final tab = tabs[index];
+                  setState(() {
+                    _tabId = tab.id;
+                    _visitedTabs.add(tab.id);
+                  });
+                },
                 keyPrefix: 'club',
               ),
               const SizedBox(height: 6),
-              Expanded(child: _buildTabBody(context, club)),
+              Expanded(
+                child: IndexedStack(
+                  index: selectedIndex < 0 ? 0 : selectedIndex,
+                  sizing: StackFit.expand,
+                  children: [
+                    for (final tab in tabs)
+                      _visitedTabs.contains(tab.id)
+                          ? _buildTabBody(context, club, tab.id)
+                          : const SizedBox.shrink(),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -182,17 +284,75 @@ class _ClubScreenState extends State<ClubScreen> {
     );
   }
 
-  Widget _buildTabBody(BuildContext context, Club club) {
-    switch (_tab) {
-      case 1:
+  Widget _buildTabBody(BuildContext context, Club club, String tabId) {
+    switch (tabId) {
+      case 'tactics':
+        return TacticsScreen(
+          data: widget.data,
+          career: widget.career,
+          embedded: true,
+          onSaved: _onEmbeddedChanged,
+        );
+      case 'training':
+        return TrainingScreen(
+          data: widget.data,
+          career: widget.career,
+          embedded: true,
+          onSaved: _onTrainingSaved,
+        );
+      case 'calendar':
         return _buildCalendar(context, club);
-      case 2:
+      case 'stats':
         return _buildStats(context, club);
-      case 3:
+      case 'transfers':
+        if (_isOwnClub) {
+          return TransfersScreen(
+            data: widget.data,
+            career: widget.career,
+            onChanged: _onEmbeddedChanged,
+            embedded: true,
+          );
+        }
         return _buildTransfers(context, club);
-      case 4:
+      case 'trophies':
+        return TrophyRoomScreen(
+          data: widget.data,
+          career: widget.career,
+          clubId: club.id,
+          embedded: true,
+        );
+      case 'finance':
+        return FinanceScreen(
+          data: widget.data,
+          career: widget.career,
+          embedded: true,
+        );
+      case 'board':
+        return BoardScreen(
+          data: widget.data,
+          career: widget.career,
+          embedded: true,
+        );
+      case 'staff':
+        return AdvisorScreen(
+          data: widget.data,
+          career: widget.career,
+          onChanged: _onEmbeddedChanged,
+          embedded: true,
+        );
+      case 'history':
         return _buildHistory(context, club);
       default:
+        if (_isOwnClub) {
+          return SquadScreen(
+            data: widget.data,
+            club: club,
+            coach: _coachProfile(),
+            career: widget.career,
+            onCareerChanged: _onEmbeddedChanged,
+            embedded: true,
+          );
+        }
         return _buildSquad(context, club);
     }
   }
