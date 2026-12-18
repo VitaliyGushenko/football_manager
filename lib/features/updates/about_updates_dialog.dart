@@ -276,7 +276,8 @@ class _AboutUpdatesDialogState extends State<_AboutUpdatesDialog> {
                 const SizedBox(height: 8),
                 Text(
                   'Coach Career — неофициальный фанатский проект. Не связан с EA Sports, клубами и лигами. '
-                  'Данные: FC 26 (CC BY 4.0), календарь openfootball (CC0), эмблемы — товарные знаки клубов.',
+                  'Данные: FC 26 (CC BY 4.0), календарь openfootball (CC0), эмблемы — товарные знаки клубов. '
+                  'Изображения трофеев: Images by Woopicx.com.',
                   style: TextStyle(fontSize: 9.5, color: AppColors.textDim, height: 1.3),
                 ),
               ],

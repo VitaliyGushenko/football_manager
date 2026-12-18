@@ -70,6 +70,56 @@ void main() {
     }
   });
 
+  test('каталог клуба содержит только его трофеи, включая национальные кубки', () {
+    final data = baseData.cloneForCareer();
+    final state = CareerState.create(
+      data: data,
+      clubId: 'club:eng_arsenal',
+      coachName: 'Тест',
+      coachNationality: 'Россия',
+      coachAge: 35,
+      careerSeed: 11,
+    );
+    final catalogIds = TrophyEngine.catalog(data).map((comp) => comp.id).toSet();
+    for (final honours in data.baselineHonours.values) {
+      for (final competitionId in honours.keys) {
+        expect(catalogIds, contains(competitionId));
+      }
+    }
+    expect(
+      TrophyEngine.clubCatalog(data, state, 'club:eng_arsenal').map((comp) => comp.id).toList(),
+      ['league:eng_premier', 'cup:eng_fa'],
+    );
+    expect(
+      TrophyEngine.clubCatalog(data, state, 'club:eng_crystal_palace').map((comp) => comp.id).toList(),
+      ['cup:eng_fa'],
+    );
+    expect(TrophyEngine.clubCatalog(data, state, ''), isEmpty);
+  });
+
+  test('победа в национальном кубке появляется в каталоге клуба без базовой истории', () {
+    final data = baseData.cloneForCareer();
+    final club = data.clubs.firstWhere((item) => !data.baselineHonours.containsKey(item.id));
+    final opponent = data.clubs.firstWhere((item) => item.id != club.id);
+    final state = CareerState.create(
+      data: data,
+      clubId: club.id,
+      coachName: 'Тест',
+      coachNationality: 'Россия',
+      coachAge: 35,
+      careerSeed: 12,
+    );
+    final cup = cupCompetitionById('cup:eng_fa')!;
+    final fixture = _cupFinalFixture(cup, state.season, club.id, opponent.id, '2026-05-20');
+    data.appendFixtures(cup.id, [fixture]);
+    state.results[fixture.id] = CupEngine.recordResult(data, state, fixture, 1, 0);
+
+    expect(
+      TrophyEngine.clubCatalog(data, state, club.id).map((comp) => comp.id),
+      contains('cup:eng_fa'),
+    );
+  });
+
   test('победа в кубке добавляет трофей и новость с порядковым номером', () {
     final data = baseData.cloneForCareer();
     final state = CareerState.create(

@@ -31,7 +31,9 @@ class TrophyRoomScreen extends StatelessWidget {
     final total = honours.values.fold<int>(0, (sum, value) => sum + value);
     final current = clubId.isEmpty ? const <String>[] : TrophyEngine.currentSeasonHonours(data, career, clubId);
     final coachTotal = TrophyEngine.coachHonours(data, career);
-    final catalog = TrophyEngine.catalog(data);
+    final catalog = clubId.isEmpty
+        ? const <TrophyCompetition>[]
+        : TrophyEngine.clubCatalog(data, career, clubId);
 
     return Scaffold(
       key: const ValueKey('trophy-room-screen'),
@@ -139,33 +141,41 @@ class TrophyRoomScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Реальная история клубов на начало сезона 2025/26 и все титулы, завоёванные в вашей карьере.',
+                            'Только трофеи вашего клуба: реальная история на начало сезона 2025/26 и победы в вашей карьере.',
                             style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.25),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Изображения трофеев: Images by Woopicx.com',
+                            key: const ValueKey('trophy-credits'),
+                            style: TextStyle(fontSize: 9.5, color: AppColors.textDim, height: 1.2),
                           ),
                           const SizedBox(height: 8),
                           Expanded(
-                            child: GridView.builder(
-                              padding: EdgeInsets.zero,
-                              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: columns,
-                                mainAxisExtent: 154,
-                                crossAxisSpacing: 8,
-                                mainAxisSpacing: 8,
-                              ),
-                              itemCount: catalog.length,
-                              itemBuilder: (context, index) {
-                                final comp = catalog[index];
-                                final count = honours[comp.id] ?? 0;
-                                final wonThisSeason = current.contains(comp.id);
-                                return _TrophyCard(
-                                  key: ValueKey('trophy-card-${comp.id}'),
-                                  competition: comp,
-                                  count: count,
-                                  wonThisSeason: wonThisSeason,
-                                  trophyWord: _trophyWord,
-                                );
-                              },
-                            ),
+                            child: catalog.isEmpty
+                                ? const _EmptyTrophyRoom()
+                                : GridView.builder(
+                                    padding: EdgeInsets.zero,
+                                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: columns,
+                                      mainAxisExtent: 154,
+                                      crossAxisSpacing: 8,
+                                      mainAxisSpacing: 8,
+                                    ),
+                                    itemCount: catalog.length,
+                                    itemBuilder: (context, index) {
+                                      final comp = catalog[index];
+                                      final count = honours[comp.id] ?? 0;
+                                      final wonThisSeason = current.contains(comp.id);
+                                      return _TrophyCard(
+                                        key: ValueKey('trophy-card-${comp.id}'),
+                                        competition: comp,
+                                        count: count,
+                                        wonThisSeason: wonThisSeason,
+                                        trophyWord: _trophyWord,
+                                      );
+                                    },
+                                  ),
                           ),
                         ],
                       );
@@ -175,6 +185,51 @@ class TrophyRoomScreen extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyTrophyRoom extends StatelessWidget {
+  const _EmptyTrophyRoom();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      key: const ValueKey('trophy-empty-state'),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 58,
+              height: 58,
+              decoration: BoxDecoration(
+                color: AppColors.surfaceHigh,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Icon(
+                Icons.emoji_events_outlined,
+                size: 30,
+                color: AppColors.textDim,
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'У клуба пока нет трофеев',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Выиграйте чемпионат, национальный кубок или еврокубок — и они появятся здесь.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
+            ),
+          ],
         ),
       ),
     );

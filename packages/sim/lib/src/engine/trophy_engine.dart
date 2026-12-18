@@ -152,6 +152,22 @@ class TrophyEngine {
   static int clubTotalHonours(GameData data, CareerState state, String clubId) =>
       _total(clubHonours(data, state, clubId));
 
+  /// Турниры, в которых у клуба есть хотя бы один трофей (включая
+  /// национальные кубки и победы в текущей карьере). Порядок — как в каталоге:
+  /// лиги, национальные кубки, еврокубки.
+  static List<TrophyCompetition> clubCatalog(
+    GameData data,
+    CareerState state,
+    String clubId,
+  ) {
+    if (clubId.isEmpty) return const [];
+    final honours = clubHonours(data, state, clubId);
+    return [
+      for (final competition in catalog(data))
+        if ((honours[competition.id] ?? 0) > 0) competition,
+    ];
+  }
+
   static List<String> currentSeasonHonours(
     GameData data,
     CareerState state,
