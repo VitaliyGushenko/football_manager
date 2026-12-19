@@ -371,8 +371,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
-    // Пункта обновлений в главном меню больше нет.
-    expect(find.byKey(const ValueKey('main-menu-about')), findsNothing);
+    // Обучение, справка и «Об игре» доступны из главного меню,
+    // а обновления по-прежнему только в настройках.
+    expect(find.byKey(const ValueKey('main-menu-onboarding')), findsOneWidget);
+    expect(find.byKey(const ValueKey('main-menu-help')), findsOneWidget);
+    expect(find.byKey(const ValueKey('main-menu-about')), findsOneWidget);
     expect(find.text('Об игре и обновления'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('main-menu-settings')));

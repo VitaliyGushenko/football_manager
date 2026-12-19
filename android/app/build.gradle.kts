@@ -1,5 +1,6 @@
 import java.io.FileInputStream
 import java.util.Properties
+import org.gradle.api.GradleException
 
 plugins {
     id("com.android.application")
@@ -44,12 +45,18 @@ android {
 
     buildTypes {
         release {
-            signingConfig = if (keystorePropertiesFile.exists()) {
-                signingConfigs.getByName("release")
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            } else if (project.hasProperty("allowDebugRelease") &&
+                project.property("allowDebugRelease").toString() == "true") {
+                // Явное послабление только для локальной отладочной проверки:
+                // такой APK нельзя публиковать и обновлять поверх релиза.
+                signingConfig = signingConfigs.getByName("debug")
             } else {
-                // Fallback для локальной сборки без ключа: релизный APK не будет
-                // обновляться поверх реального, поэтому CI всегда передаёт ключ.
-                signingConfigs.getByName("debug")
+                throw GradleException(
+                    "Release signing key is missing: create android/key.properties " +
+                        "(storeFile, storePassword, keyAlias, keyPassword) before building release.",
+                )
             }
         }
     }

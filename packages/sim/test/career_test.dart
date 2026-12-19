@@ -323,7 +323,7 @@ void main() {
 
     expect(result.seasonFinished, isTrue);
     // 3 792 матча лиг + 203 матча национальных кубков + 3×189 матчей еврокубков.
-    expect(state.results.length, 5024);
+    expect(state.results.length, 5046);
     expect(state.inbox.length, lessThanOrEqualTo(100));
     expect(state.newsFeed.length, lessThanOrEqualTo(400));
     expect(state.inbox.every((m) => m.id.startsWith('inbox:')), isTrue);

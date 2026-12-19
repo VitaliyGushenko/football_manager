@@ -8355,6 +8355,390 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'\\nПоражений в финалах: {p0}.'**
   String ui_1274(String p0);
+
+  /// No description provided for @helpTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Справка и глоссарий'**
+  String get helpTitle;
+
+  /// No description provided for @helpSubtitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Как играть и что означают механики'**
+  String get helpSubtitle;
+
+  /// No description provided for @glossaryTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Глоссарий'**
+  String get glossaryTitle;
+
+  /// No description provided for @guideTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Как играть'**
+  String get guideTitle;
+
+  /// No description provided for @aboutTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Об игре'**
+  String get aboutTitle;
+
+  /// No description provided for @aboutSubtitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Версия, данные и лицензии'**
+  String get aboutSubtitle;
+
+  /// No description provided for @onboardingTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Добро пожаловать в Coach Career'**
+  String get onboardingTitle;
+
+  /// No description provided for @onboardingSkip.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пропустить'**
+  String get onboardingSkip;
+
+  /// No description provided for @onboardingNext.
+  ///
+  /// In ru, this message translates to:
+  /// **'Далее'**
+  String get onboardingNext;
+
+  /// No description provided for @onboardingStart.
+  ///
+  /// In ru, this message translates to:
+  /// **'Начать карьеру'**
+  String get onboardingStart;
+
+  /// No description provided for @newGameOverwriteTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Перезаписать автосохранение?'**
+  String get newGameOverwriteTitle;
+
+  /// No description provided for @newGameOverwriteBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новая карьера заменит текущее автосохранение. Продолжить?'**
+  String get newGameOverwriteBody;
+
+  /// No description provided for @newGameOverwriteConfirm.
+  ///
+  /// In ru, this message translates to:
+  /// **'Начать заново'**
+  String get newGameOverwriteConfirm;
+
+  /// No description provided for @saveStatusSaved.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сохранено'**
+  String get saveStatusSaved;
+
+  /// No description provided for @saveStatusError.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ошибка сохранения'**
+  String get saveStatusError;
+
+  /// No description provided for @simulationCancelled.
+  ///
+  /// In ru, this message translates to:
+  /// **'Симуляция сезона отменена'**
+  String get simulationCancelled;
+
+  /// No description provided for @seasonSimulating.
+  ///
+  /// In ru, this message translates to:
+  /// **'Симуляция сезона…'**
+  String get seasonSimulating;
+
+  /// No description provided for @cancelSimulation.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отменить'**
+  String get cancelSimulation;
+
+  /// No description provided for @cloudClearButton.
+  ///
+  /// In ru, this message translates to:
+  /// **'Удалить настройки облака'**
+  String get cloudClearButton;
+
+  /// No description provided for @cloudCleared.
+  ///
+  /// In ru, this message translates to:
+  /// **'Настройки облака удалены'**
+  String get cloudCleared;
+
+  /// No description provided for @cloudInvalidUrl.
+  ///
+  /// In ru, this message translates to:
+  /// **'Укажите адрес WebDAV, начинающийся с http:// или https://.'**
+  String get cloudInvalidUrl;
+
+  /// No description provided for @promisesTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Обещания прессы'**
+  String get promisesTitle;
+
+  /// No description provided for @mediaPressureTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Медиадавление'**
+  String get mediaPressureTitle;
+
+  /// No description provided for @inboxReadAll.
+  ///
+  /// In ru, this message translates to:
+  /// **'Прочитать все'**
+  String get inboxReadAll;
+
+  /// No description provided for @inboxAction.
+  ///
+  /// In ru, this message translates to:
+  /// **'Перейти'**
+  String get inboxAction;
+
+  /// No description provided for @onboardingPage1Title.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выберите клуб'**
+  String get onboardingPage1Title;
+
+  /// No description provided for @onboardingPage1Body.
+  ///
+  /// In ru, this message translates to:
+  /// **'В новой игре выберите страну, лигу и клуб. Совет директоров сразу поставит цель на сезон.'**
+  String get onboardingPage1Body;
+
+  /// No description provided for @onboardingPage2Title.
+  ///
+  /// In ru, this message translates to:
+  /// **'Состав и тактика'**
+  String get onboardingPage2Title;
+
+  /// No description provided for @onboardingPage2Body.
+  ///
+  /// In ru, this message translates to:
+  /// **'В хабе откройте клуб, чтобы изучить состав, выбрать схему, роли и указания игрокам.'**
+  String get onboardingPage2Body;
+
+  /// No description provided for @onboardingPage3Title.
+  ///
+  /// In ru, this message translates to:
+  /// **'День матча'**
+  String get onboardingPage3Title;
+
+  /// No description provided for @onboardingPage3Body.
+  ///
+  /// In ru, this message translates to:
+  /// **'Перед матчем доступны пресс-конференция, установка и разбор соперника. В live-матче можно менять тактику и делать замены.'**
+  String get onboardingPage3Body;
+
+  /// No description provided for @onboardingPage4Title.
+  ///
+  /// In ru, this message translates to:
+  /// **'Финансы и трансферы'**
+  String get onboardingPage4Title;
+
+  /// No description provided for @onboardingPage4Body.
+  ///
+  /// In ru, this message translates to:
+  /// **'Следите за зарплатной ведомостью, бюджетом и спонсорами. Рассрочки и селл-он помогают в сделках, но учитывайте будущие платежи.'**
+  String get onboardingPage4Body;
+
+  /// No description provided for @onboardingPage5Title.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сохранение и прогресс'**
+  String get onboardingPage5Title;
+
+  /// No description provided for @onboardingPage5Body.
+  ///
+  /// In ru, this message translates to:
+  /// **'Игра автоматически сохраняется после каждого дня. Ручные слоты и облачная копия доступны в разделе сохранений.'**
+  String get onboardingPage5Body;
+
+  /// No description provided for @helpGlossaryBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сыгранность — сыгранность пары игроков влияет на точность пасов и взаимопонимание. Мораль и форма влияют на игру и развитие. Доверие совета растёт от результатов и падает при провале цели. Давление СМИ усиливается после резких заявлений и неудач. Обещания прессы имеют срок и последствия. Рассрочка — оплата трансфера частями в будущих сезонах. Селл-он — процент бывшему клубу с будущей продажи. Скаутинг — миссии по поиску игроков. Аренда — временный переход с долей зарплаты.'**
+  String get helpGlossaryBody;
+
+  /// No description provided for @aboutBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Coach Career — футбольный менеджер для Android. Данные игроков основаны на открытом датасете FC 26 (CC BY 4.0), календарь — openfootball/football.json (CC0). Проект не связан с Electronic Arts, EA Sports FC, SoFIFA и клубами; эмблемы и названия используются в информационных целях.'**
+  String get aboutBody;
+
+  /// No description provided for @helpSearchHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Поиск по глоссарию'**
+  String get helpSearchHint;
+
+  /// No description provided for @aboutDatasetLabel.
+  ///
+  /// In ru, this message translates to:
+  /// **'Датасет'**
+  String get aboutDatasetLabel;
+
+  /// No description provided for @aboutLicensesButton.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лицензии open source'**
+  String get aboutLicensesButton;
+
+  /// No description provided for @forcedUpdateTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Требуется обновление'**
+  String get forcedUpdateTitle;
+
+  /// No description provided for @forcedUpdateBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Эта версия приложения больше не поддерживается. Установите обновление, чтобы продолжить игру.'**
+  String get forcedUpdateBody;
+
+  /// No description provided for @openSettings.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыть настройки обновления'**
+  String get openSettings;
+
+  /// No description provided for @financeInsufficientFunds.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не хватает средств'**
+  String get financeInsufficientFunds;
+
+  /// No description provided for @ledgerInfrastructure.
+  ///
+  /// In ru, this message translates to:
+  /// **'Инфраструктура'**
+  String get ledgerInfrastructure;
+
+  /// No description provided for @ledgerScouting.
+  ///
+  /// In ru, this message translates to:
+  /// **'Скаутинг'**
+  String get ledgerScouting;
+
+  /// No description provided for @ledgerSponsor.
+  ///
+  /// In ru, this message translates to:
+  /// **'Спонсоры'**
+  String get ledgerSponsor;
+
+  /// No description provided for @hubExitTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выйти в главное меню?'**
+  String get hubExitTitle;
+
+  /// No description provided for @hubExitBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Текущий прогресс сохранён в автосохранении. Вы можете продолжить карьеру позже.'**
+  String get hubExitBody;
+
+  /// No description provided for @hubExitConfirm.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выйти'**
+  String get hubExitConfirm;
+
+  /// No description provided for @promiseStatusActive.
+  ///
+  /// In ru, this message translates to:
+  /// **'активно'**
+  String get promiseStatusActive;
+
+  /// No description provided for @promiseStatusFulfilled.
+  ///
+  /// In ru, this message translates to:
+  /// **'выполнено'**
+  String get promiseStatusFulfilled;
+
+  /// No description provided for @promiseStatusBroken.
+  ///
+  /// In ru, this message translates to:
+  /// **'провалено'**
+  String get promiseStatusBroken;
+
+  /// No description provided for @promiseUntil.
+  ///
+  /// In ru, this message translates to:
+  /// **'до'**
+  String get promiseUntil;
+
+  /// No description provided for @mediaPressureNormal.
+  ///
+  /// In ru, this message translates to:
+  /// **'низкое'**
+  String get mediaPressureNormal;
+
+  /// No description provided for @mediaPressureHigh.
+  ///
+  /// In ru, this message translates to:
+  /// **'высокое'**
+  String get mediaPressureHigh;
+
+  /// No description provided for @inMatchRolesTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Роли игроков'**
+  String get inMatchRolesTitle;
+
+  /// No description provided for @inMatchInstructionsTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Указания игроку'**
+  String get inMatchInstructionsTitle;
+
+  /// No description provided for @skipCancel.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отменить пропуск'**
+  String get skipCancel;
+
+  /// No description provided for @matchReportSubstitutes.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вышедшие на замену'**
+  String get matchReportSubstitutes;
+
+  /// No description provided for @routinePassShort.
+  ///
+  /// In ru, this message translates to:
+  /// **'короткий пас'**
+  String get routinePassShort;
+
+  /// No description provided for @routinePassLong.
+  ///
+  /// In ru, this message translates to:
+  /// **'длинную передачу'**
+  String get routinePassLong;
+
+  /// No description provided for @routineClear.
+  ///
+  /// In ru, this message translates to:
+  /// **'выносит мяч'**
+  String get routineClear;
+
+  /// No description provided for @routineMisplaced.
+  ///
+  /// In ru, this message translates to:
+  /// **'неточная передача'**
+  String get routineMisplaced;
 }
 
 class _AppLocalizationsDelegate

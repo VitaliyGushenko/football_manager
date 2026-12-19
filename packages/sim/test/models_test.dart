@@ -1,4 +1,4 @@
-import 'package:footballmanager_sim/coach_career_sim.dart';
+﻿import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -93,7 +93,7 @@ void main() {
   });
 
   test('Fixture и GameData работают вместе', () {
-    const fixture = Fixture(
+    final fixture = Fixture(
       id: 'fixture:test_1',
       leagueId: 'league:test',
       season: '2025/26',
@@ -176,7 +176,7 @@ void main() {
         ),
       ],
       playersByLeague: const {},
-      fixturesByLeague: const {
+      fixturesByLeague: {
         'league:test': [fixture],
       },
     );

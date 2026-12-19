@@ -122,12 +122,21 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
   String? _lastSeenAssistantAlertId;
   PauseReason? _pauseReason;
   double _continuousNotifyAccum = 0;
+  double _framePublishAccum = 0;
+  bool _skipping = false;
+  bool _cancelSkip = false;
+  double _skipProgress = 0;
+
+  bool get isSkipping => _skipping;
+  double get skipProgress => _skipProgress;
 
   /// Отдельный поток кадрового прогресса: поле перерисовывается каждый кадр,
   /// а боковая панель — только при смене состояния/такта.
   final ValueNotifier<double> _progressNotifier = ValueNotifier<double>(0);
   @override
   ValueListenable<double> get progressListenable => _progressNotifier;
+  final ValueNotifier<double> _skipNotifier = ValueNotifier<double>(0);
+  ValueListenable<double> get skipProgressListenable => _skipNotifier;
 
   final List<FeedEntry> _feed = [];
   final List<MatchReplayFrame> _replayFrames = [];
@@ -266,7 +275,11 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     _progress = (_progress + deltaSeconds / realDuration).clamp(0.0, 1.0).toDouble();
     final beforeFeed = _feed.length;
     _revealUpTo(_progress);
-    _progressNotifier.value = _progress;
+    _framePublishAccum += deltaSeconds;
+    if (_framePublishAccum >= 0.033 || _progress >= 1.0) {
+      _framePublishAccum = 0;
+      _progressNotifier.value = _progress;
+    }
     if (_progress >= 1.0) {
       _finishBeatEffects(beat);
     }
@@ -287,6 +300,7 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
   }
 
   void _onContinuousTick(double elapsedMs) {
+    if (_skipping) return;
     final c = _continuous!;
     if (_waitingForUser ||
         c.phase == MatchPhase.finished ||
@@ -304,7 +318,12 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     c.advance(simDelta);
     final events = _drainContinuousEvents();
     _progress = (_progress + 0.07) % 1.0;
-    _progressNotifier.value = _progress;
+    // Поле получает кадровый прогресс ~30 раз/с, а не на каждый 16-мс тик.
+    _framePublishAccum += simDelta;
+    if (_framePublishAccum >= 0.033) {
+      _framePublishAccum = 0;
+      _progressNotifier.value = _progress;
+    }
     final snap = session.snapshot;
     _displayHomeScore = snap.homeScore;
     _displayAwayScore = snap.awayScore;
@@ -330,9 +349,9 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
       _paused = false;
       _pauseReason = null;
     }
-    // Поле обновляется на каждом значимом событии, но не чаще ~30 кадров/с
-    // в реальном времени: полная перестройка экрана на каждый 16-мс тик
-    // избыточна и съедает батарею.
+    // Полная перестройка экрана — только по значимым событиям/смене состояния
+    // или ~4 раза в секунду для обновления снимка; поле получает кадры через
+    // отдельный progressListenable.
     _continuousNotifyAccum += simDelta;
     final changed = events.isNotEmpty ||
         _displayHomeScore != prevHome ||
@@ -340,7 +359,7 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
         _waitingForUser != wasWaiting ||
         _paused != wasPaused ||
         alert?.id != prevAlertId;
-    if (changed || _continuousNotifyAccum >= 0.03) {
+    if (changed || _continuousNotifyAccum >= 0.25) {
       _continuousNotifyAccum = 0;
       _refreshContinuousBeat();
       notifyListeners();
@@ -361,6 +380,13 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     if (events.isEmpty) return events;
     final snap = session.snapshot;
     for (final e in events) {
+      // В ленту попадают значимые события, а не сотни коротких пасов.
+      final isRoutinePass = e.type == BeatEventType.commentary &&
+          (e.text.contains(ArbStrings.routinePassShort) ||
+              e.text.contains(ArbStrings.routinePassLong) ||
+              e.text.contains(ArbStrings.routineClear) ||
+              e.text.contains(ArbStrings.routineMisplaced));
+      if (isRoutinePass) continue;
       _playSfxForEvent(e.type);
       _feed.add(FeedEntry(
         clockLabel: c.clockLabelForSimTime(e.simTime),
@@ -392,55 +418,64 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     if (notify) notifyListeners();
   }
 
-  void _advanceContinuousTo(double targetSim, {bool waitIfBoundary = true}) {
-    final c = _continuous!;
-    final delta = targetSim - c.simTimeSeconds;
-    if (delta > 0) c.advance(delta + 0.02);
-    _drainContinuousEvents();
-    _refreshContinuousBeat();
-    _progress = 0.0;
-    _progressNotifier.value = 0.0;
+  void _syncScoresFromSession() {
     final snap = session.snapshot;
     _displayHomeScore = snap.homeScore;
     _displayAwayScore = snap.awayScore;
-    if (waitIfBoundary &&
-        (c.phase == MatchPhase.halfTime || c.phase == MatchPhase.finished)) {
-      _waitingForUser = true;
-      _paused = false;
-      _pauseReason = null;
-    }
-    notifyListeners();
   }
 
-  void _skipContinuousHalf() {
-    final c = _continuous!;
-    if (c.phase == MatchPhase.firstHalf) {
-      _advanceContinuousTo(c.firstHalfEndSimulation);
-    } else if (c.phase == MatchPhase.secondHalf) {
-      _advanceContinuousTo(c.matchEndSimulation);
-    }
+  void _beginSkip() {
+    _skipping = true;
+    _cancelSkip = false;
+    _skipProgress = 0;
+    _skipNotifier.value = 0;
+    _paused = false;
+    _pauseReason = null;
   }
 
-  void _skipContinuousToEnd() {
+  void _endSkip() {
+    _skipping = false;
+    _cancelSkip = false;
+    _skipProgress = 0;
+    _skipNotifier.value = 0;
+  }
+
+  void cancelSkip() {
+    if (_skipping) _cancelSkip = true;
+  }
+
+  /// Продвинуть live-симуляцию небольшими порциями, уступая кадр UI-потоку.
+  Future<void> _skipContinuousChunks(
+    bool Function(MatchFlowController c) done,
+    double Function(MatchFlowController c) totalSim,
+  ) async {
     final c = _continuous!;
-    var guard = 0;
-    while (c.phase != MatchPhase.finished && guard++ < 20) {
+    while (!_cancelSkip && !done(this) && !_disposed) {
       if (c.phase == MatchPhase.halfTime) {
         _waitingForUser = false;
         c.startSecondHalf();
         _drainContinuousEvents();
-        continue;
       }
-      final target = c.phase == MatchPhase.firstHalf
-          ? c.firstHalfEndSimulation
-          : c.matchEndSimulation;
-      _advanceContinuousTo(target, waitIfBoundary: false);
+      final ctrl = this;
+      final total = totalSim(ctrl);
+      final current = c.simTimeSeconds;
+      final step = total > current ? (total - current).clamp(0.5, 2.0) : 2.0;
+      c.advance(step.toDouble());
+      _drainContinuousEvents();
+      final elapsed = (c.simTimeSeconds / (total <= 0 ? 1 : total)).clamp(0.0, 1.0).toDouble();
+      _skipProgress = elapsed;
+      _skipNotifier.value = elapsed;
+      _progress = 0.0;
+      _progressNotifier.value = 0.0;
+      _syncScoresFromSession();
+      notifyListeners();
+      // Даём Flutter отрисовать прогресс и обработать отмену.
+      await Future<void>.delayed(const Duration(milliseconds: 1));
     }
-    _waitingForUser = c.phase == MatchPhase.finished;
-    _paused = false;
-    _pauseReason = null;
     _refreshContinuousBeat();
-    notifyListeners();
+    _progress = 0.0;
+    _progressNotifier.value = 0.0;
+    _syncScoresFromSession();
   }
 
   void _beginBeat(MatchBeat beat) {
@@ -658,54 +693,97 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
   }
 
   /// Пропустить текущий тайм до перерыва или финального свистка.
-  void skipCurrentHalf() {
+  /// Не блокирует UI-поток: live-матч продвигается порциями с отменой.
+  Future<void> skipCurrentHalf() async {
+    if (_skipping || _disposed) return;
     if (session.phase == MatchPhase.finished || session.phase == MatchPhase.halfTime) return;
-    if (_continuous != null) {
-      _skipContinuousHalf();
-      return;
+    _beginSkip();
+    try {
+      if (_continuous != null) {
+        final c = _continuous!;
+        final firstHalf = c.phase == MatchPhase.firstHalf;
+        await _skipContinuousChunks(
+          (ctrl) => firstHalf ? c.phase != MatchPhase.firstHalf : c.phase == MatchPhase.finished,
+          (ctrl) => firstHalf ? c.firstHalfEndSimulation : c.matchEndSimulation,
+        );
+        if (_cancelSkip) {
+          _refreshContinuousBeat();
+          _syncScoresFromSession();
+          return;
+        }
+        _refreshContinuousBeat();
+        _syncScoresFromSession();
+        _waitingForUser = c.phase == MatchPhase.halfTime || c.phase == MatchPhase.finished;
+        _paused = false;
+        _pauseReason = null;
+        return;
+      }
+      _completeCurrentSilently();
+      final wasFirstHalf = session.phase == MatchPhase.firstHalf;
+      var guard = 0;
+      while (session.phase != MatchPhase.finished) {
+        if (_cancelSkip) break;
+        final beat = _nextRecordedBeat();
+        _consumeBeatSilently(beat);
+        if (wasFirstHalf && beat.kind == BeatKind.halftime) break;
+        if (!wasFirstHalf && beat.kind == BeatKind.fulltime) break;
+        if (wasFirstHalf && session.phase == MatchPhase.halfTime) break;
+        if (++guard > 2000) break;
+        if (guard % 20 == 0) await Future<void>.delayed(Duration.zero);
+      }
+      final current = _currentBeat;
+      if (current != null && (current.kind == BeatKind.halftime || current.kind == BeatKind.fulltime)) {
+        _waitingForUser = true;
+        _paused = false;
+        _pauseReason = null;
+      } else if (session.phase == MatchPhase.finished) {
+        _waitingForUser = true;
+        _paused = false;
+        _pauseReason = null;
+      }
+    } finally {
+      _endSkip();
+      if (!_disposed) notifyListeners();
     }
-    _completeCurrentSilently();
-    final wasFirstHalf = session.phase == MatchPhase.firstHalf;
-    var guard = 0;
-    while (session.phase != MatchPhase.finished) {
-      final beat = _nextRecordedBeat();
-      _consumeBeatSilently(beat);
-      if (wasFirstHalf && beat.kind == BeatKind.halftime) break;
-      if (!wasFirstHalf && beat.kind == BeatKind.fulltime) break;
-      if (wasFirstHalf && session.phase == MatchPhase.halfTime) break;
-      if (++guard > 2000) break;
-    }
-    final current = _currentBeat;
-    if (current != null && (current.kind == BeatKind.halftime || current.kind == BeatKind.fulltime)) {
-      _waitingForUser = true;
-      _paused = false;
-      _pauseReason = null;
-    } else if (session.phase == MatchPhase.finished) {
-      _waitingForUser = true;
-      _paused = false;
-      _pauseReason = null;
-    }
-    notifyListeners();
   }
 
   /// Пропустить матч целиком (включая перерыв).
-  void skipToEnd() {
+  Future<void> skipToEnd() async {
+    if (_skipping || _disposed) return;
     if (session.phase == MatchPhase.finished) return;
-    if (_continuous != null) {
-      _skipContinuousToEnd();
-      return;
+    _beginSkip();
+    try {
+      if (_continuous != null) {
+        final c = _continuous!;
+        await _skipContinuousChunks(
+          (ctrl) => c.phase == MatchPhase.finished,
+          (ctrl) => c.matchEndSimulation,
+        );
+        _refreshContinuousBeat();
+        _syncScoresFromSession();
+        if (!_cancelSkip) {
+          _waitingForUser = c.phase == MatchPhase.finished;
+          _paused = false;
+          _pauseReason = null;
+        }
+        return;
+      }
+      _completeCurrentSilently();
+      var guard = 0;
+      while (session.phase != MatchPhase.finished) {
+        if (_cancelSkip) break;
+        final beat = _nextRecordedBeat();
+        _consumeBeatSilently(beat);
+        if (++guard > 2000) break;
+        if (guard % 20 == 0) await Future<void>.delayed(Duration.zero);
+      }
+      _waitingForUser = session.phase == MatchPhase.finished;
+      _paused = false;
+      _pauseReason = null;
+    } finally {
+      _endSkip();
+      if (!_disposed) notifyListeners();
     }
-    _completeCurrentSilently();
-    var guard = 0;
-    while (session.phase != MatchPhase.finished) {
-      final beat = _nextRecordedBeat();
-      _consumeBeatSilently(beat);
-      if (++guard > 2000) break;
-    }
-    _waitingForUser = true;
-    _paused = false;
-    _pauseReason = null;
-    notifyListeners();
   }
 
   bool _isHighlight(MatchBeat beat) {
@@ -718,68 +796,78 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
 
   /// Промотать до следующего ключевого события (гол, красная, сейв, перерыв,
   /// конец матча) и остановиться на нём с паузой.
-  void skipToNextHighlight() {
+  Future<void> skipToNextHighlight() async {
+    if (_skipping || _disposed) return;
     if (session.phase == MatchPhase.finished || session.phase == MatchPhase.halfTime) return;
-    if (_continuous != null) {
-      final c = _continuous!;
-      _paused = false;
-      _pauseReason = null;
-      var guard = 0;
-      while (guard++ < 4000 &&
-          c.phase != MatchPhase.halfTime &&
-          c.phase != MatchPhase.finished) {
-        c.advance(0.4);
-        final events = _drainContinuousEvents();
-        _refreshContinuousBeat();
-        if (events.any((e) =>
-            e.type == BeatEventType.goal ||
-            e.type == BeatEventType.save ||
-            e.type == BeatEventType.block ||
-            e.type == BeatEventType.redCard)) {
-          break;
-        }
-      }
-      if (c.phase == MatchPhase.halfTime || c.phase == MatchPhase.finished) {
-        _waitingForUser = true;
+    _beginSkip();
+    try {
+      if (_continuous != null) {
+        final c = _continuous!;
         _paused = false;
         _pauseReason = null;
-      } else {
-        _paused = true;
-        _pauseReason = PauseReason.highlight;
-      }
-      _progress = 0.0;
-      _progressNotifier.value = 0.0;
-      final snap = session.snapshot;
-      _displayHomeScore = snap.homeScore;
-      _displayAwayScore = snap.awayScore;
-      notifyListeners();
-      return;
-    }
-    _completeCurrentSilently();
-    var guard = 0;
-    while (session.phase != MatchPhase.finished && session.phase != MatchPhase.halfTime) {
-      final beat = _nextRecordedBeat();
-      _consumeBeatSilently(beat);
-      if (_isHighlight(beat)) {
-        if (beat.kind == BeatKind.halftime || beat.kind == BeatKind.fulltime || session.phase == MatchPhase.finished) {
+        var guard = 0;
+        while (!_cancelSkip &&
+            guard++ < 4000 &&
+            c.phase != MatchPhase.halfTime &&
+            c.phase != MatchPhase.finished) {
+          c.advance(0.4);
+          final events = _drainContinuousEvents();
+          _refreshContinuousBeat();
+          _syncScoresFromSession();
+          if (events.any((e) =>
+              e.type == BeatEventType.goal ||
+              e.type == BeatEventType.save ||
+              e.type == BeatEventType.block ||
+              e.type == BeatEventType.redCard)) {
+            break;
+          }
+          if (guard % 4 == 0) {
+            _skipNotifier.value = (guard / 4000).clamp(0.0, 1.0);
+            await Future<void>.delayed(const Duration(milliseconds: 1));
+          }
+        }
+        if (c.phase == MatchPhase.halfTime || c.phase == MatchPhase.finished) {
           _waitingForUser = true;
           _paused = false;
           _pauseReason = null;
-        } else {
+        } else if (!_cancelSkip) {
           _paused = true;
           _pauseReason = PauseReason.highlight;
         }
-        notifyListeners();
+        _progress = 0.0;
+        _progressNotifier.value = 0.0;
+        _syncScoresFromSession();
         return;
       }
-      if (++guard > 2000) break;
+      _completeCurrentSilently();
+      var guard = 0;
+      while (session.phase != MatchPhase.finished && session.phase != MatchPhase.halfTime) {
+        if (_cancelSkip) break;
+        final beat = _nextRecordedBeat();
+        _consumeBeatSilently(beat);
+        if (_isHighlight(beat)) {
+          if (beat.kind == BeatKind.halftime || beat.kind == BeatKind.fulltime || session.phase == MatchPhase.finished) {
+            _waitingForUser = true;
+            _paused = false;
+            _pauseReason = null;
+          } else {
+            _paused = true;
+            _pauseReason = PauseReason.highlight;
+          }
+          return;
+        }
+        if (++guard > 2000) break;
+        if (guard % 20 == 0) await Future<void>.delayed(Duration.zero);
+      }
+      if (session.phase == MatchPhase.halfTime || session.phase == MatchPhase.finished) {
+        _waitingForUser = true;
+        _paused = false;
+        _pauseReason = null;
+      }
+    } finally {
+      _endSkip();
+      if (!_disposed) notifyListeners();
     }
-    if (session.phase == MatchPhase.halfTime || session.phase == MatchPhase.finished) {
-      _waitingForUser = true;
-      _paused = false;
-      _pauseReason = null;
-    }
-    notifyListeners();
   }
 
   @override
@@ -787,7 +875,10 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     _disposed = true;
     _timer?.cancel();
     _timer = null;
+    _skipping = false;
+    _cancelSkip = true;
     _progressNotifier.dispose();
+    _skipNotifier.dispose();
     super.dispose();
   }
 }

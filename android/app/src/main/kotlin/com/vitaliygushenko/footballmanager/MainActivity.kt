@@ -3,6 +3,8 @@ package com.vitaliygushenko.footballmanager
 import android.animation.ValueAnimator
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.SoundPool
 import android.net.Uri
@@ -30,6 +32,35 @@ class MainActivity : FlutterActivity() {
     private var ambienceVolume = 0.3f
     private lateinit var soundPool: SoundPool
     private val loadedSounds = mutableMapOf<String, Int>()
+    private var audioFocusRequest: AudioFocusRequest? = null
+
+    private fun requestAudioFocus() {
+        try {
+            val manager = getSystemService(AUDIO_SERVICE) as AudioManager
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(attrs)
+                .setAcceptsDelayedFocusGain(false)
+                .setOnAudioFocusChangeListener { }
+                .build()
+            audioFocusRequest = request
+            manager.requestAudioFocus(request)
+        } catch (_: Exception) {
+            // Аудиофокус недоступен — продолжаем без него.
+        }
+    }
+
+    private fun abandonAudioFocus() {
+        try {
+            val manager = getSystemService(AUDIO_SERVICE) as AudioManager
+            audioFocusRequest?.let { manager.abandonAudioFocusRequest(it) }
+        } catch (_: Exception) {
+        }
+        audioFocusRequest = null
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -218,6 +249,7 @@ class MainActivity : FlutterActivity() {
 
     private fun playMusic(path: String, volume: Float) {
         stopMusicInternal()
+        requestAudioFocus()
         musicVolume = volume
         if (path.isBlank()) return
         val file = assetToCache(path) ?: return
@@ -270,10 +302,12 @@ class MainActivity : FlutterActivity() {
         musicPlayer = null
         currentMusicPath = null
         musicPaused = false
+        if (ambiencePlayer == null) abandonAudioFocus()
     }
 
     private fun playAmbience(path: String, volume: Float) {
         stopAmbienceInternal()
+        requestAudioFocus()
         ambienceVolume = volume
         if (path.isBlank()) return
         val file = assetToCache(path) ?: return
@@ -305,6 +339,7 @@ class MainActivity : FlutterActivity() {
         }
         ambiencePlayer = null
         ambiencePath = null
+        if (musicPlayer == null) abandonAudioFocus()
     }
 
     private fun versionInfo(): Map<String, Any> {

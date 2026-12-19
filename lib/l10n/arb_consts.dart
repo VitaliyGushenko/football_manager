@@ -5,6 +5,76 @@
 class ArbStrings {
   const ArbStrings._();
 
+  static const String routinePassShort = 'короткий пас';
+  static const String routinePassLong = 'длинную передачу';
+  static const String routineClear = 'выносит мяч';
+  static const String routineMisplaced = 'неточная передача';
+
+  static const String inMatchRolesTitle = 'Роли игроков';
+  static const String inMatchInstructionsTitle = 'Указания игроку';
+  static const String skipCancel = 'Отменить пропуск';
+  static const String matchReportSubstitutes = 'Вышедшие на замену';
+
+  static const String hubExitTitle = 'Выйти в главное меню?';
+  static const String hubExitBody = 'Текущий прогресс сохранён в автосохранении. Вы можете продолжить карьеру позже.';
+  static const String hubExitConfirm = 'Выйти';
+  static const String promiseStatusActive = 'активно';
+  static const String promiseStatusFulfilled = 'выполнено';
+  static const String promiseStatusBroken = 'провалено';
+  static const String promiseUntil = 'до';
+  static const String mediaPressureNormal = 'низкое';
+  static const String mediaPressureHigh = 'высокое';
+
+  static const String financeInsufficientFunds = 'Не хватает средств';
+  static const String ledgerInfrastructure = 'Инфраструктура';
+  static const String ledgerScouting = 'Скаутинг';
+  static const String ledgerSponsor = 'Спонсоры';
+
+  static const String helpSearchHint = 'Поиск по глоссарию';
+  static const String aboutDatasetLabel = 'Датасет';
+  static const String aboutLicensesButton = 'Лицензии open source';
+  static const String forcedUpdateTitle = 'Требуется обновление';
+  static const String forcedUpdateBody = 'Эта версия приложения больше не поддерживается. Установите обновление, чтобы продолжить игру.';
+  static const String openSettings = 'Открыть настройки обновления';
+
+  static const String helpTitle = 'Справка и глоссарий';
+  static const String helpSubtitle = 'Как играть и что означают механики';
+  static const String glossaryTitle = 'Глоссарий';
+  static const String guideTitle = 'Как играть';
+  static const String aboutTitle = 'Об игре';
+  static const String aboutSubtitle = 'Версия, данные и лицензии';
+  static const String onboardingTitle = 'Добро пожаловать в Coach Career';
+  static const String onboardingSkip = 'Пропустить';
+  static const String onboardingNext = 'Далее';
+  static const String onboardingStart = 'Начать карьеру';
+  static const String newGameOverwriteTitle = 'Перезаписать автосохранение?';
+  static const String newGameOverwriteBody = 'Новая карьера заменит текущее автосохранение. Продолжить?';
+  static const String newGameOverwriteConfirm = 'Начать заново';
+  static const String saveStatusSaved = 'Сохранено';
+  static const String saveStatusError = 'Ошибка сохранения';
+  static const String simulationCancelled = 'Симуляция сезона отменена';
+  static const String seasonSimulating = 'Симуляция сезона…';
+  static const String cancelSimulation = 'Отменить';
+  static const String cloudClearButton = 'Удалить настройки облака';
+  static const String cloudCleared = 'Настройки облака удалены';
+  static const String cloudInvalidUrl = 'Укажите адрес WebDAV, начинающийся с http:// или https://.';
+  static const String promisesTitle = 'Обещания прессы';
+  static const String mediaPressureTitle = 'Медиадавление';
+  static const String inboxReadAll = 'Прочитать все';
+  static const String inboxAction = 'Перейти';
+  static const String onboardingPage1Title = 'Выберите клуб';
+  static const String onboardingPage1Body = 'В новой игре выберите страну, лигу и клуб. Совет директоров сразу поставит цель на сезон.';
+  static const String onboardingPage2Title = 'Состав и тактика';
+  static const String onboardingPage2Body = 'В хабе откройте клуб, чтобы изучить состав, выбрать схему, роли и указания игрокам.';
+  static const String onboardingPage3Title = 'День матча';
+  static const String onboardingPage3Body = 'Перед матчем доступны пресс-конференция, установка и разбор соперника. В live-матче можно менять тактику и делать замены.';
+  static const String onboardingPage4Title = 'Финансы и трансферы';
+  static const String onboardingPage4Body = 'Следите за зарплатной ведомостью, бюджетом и спонсорами. Рассрочки и селл-он помогают в сделках, но учитывайте будущие платежи.';
+  static const String onboardingPage5Title = 'Сохранение и прогресс';
+  static const String onboardingPage5Body = 'Игра автоматически сохраняется после каждого дня. Ручные слоты и облачная копия доступны в разделе сохранений.';
+  static const String helpGlossaryBody = 'Сыгранность — сыгранность пары игроков влияет на точность пасов и взаимопонимание. Мораль и форма влияют на игру и развитие. Доверие совета растёт от результатов и падает при провале цели. Давление СМИ усиливается после резких заявлений и неудач. Обещания прессы имеют срок и последствия. Рассрочка — оплата трансфера частями в будущих сезонах. Селл-он — процент бывшему клубу с будущей продажи. Скаутинг — миссии по поиску игроков. Аренда — временный переход с долей зарплаты.';
+  static const String aboutBody = 'Coach Career — футбольный менеджер для Android. Данные игроков основаны на открытом датасете FC 26 (CC BY 4.0), календарь — openfootball/football.json (CC0). Проект не связан с Electronic Arts, EA Sports FC, SoFIFA и клубами; эмблемы и названия используются в информационных целях.';
+
   static const String loadingSeason = 'Загрузка данных сезона 2025/26…';
   static const String loadErrorTitle = 'Не удалось загрузить данные игры';
   static const String retry = 'Повторить';

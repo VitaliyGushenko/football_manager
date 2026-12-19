@@ -185,7 +185,7 @@ void main() {
       sw.stop();
       expect(result.seasonFinished, isTrue);
       expect(sw.elapsed, lessThan(const Duration(seconds: 90)));
-      expect(state.results.length, 5024);
+      expect(state.results.length, 5046);
 
       // Ни один клуб не играет два матча в один день.
       final clubDate = <String, String>{};

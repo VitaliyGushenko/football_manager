@@ -287,6 +287,7 @@ class _UpdatesSettingsSectionState extends State<UpdatesSettingsSection> {
               ),
               if (!update.isForcedFor(_current ?? const AppVersion(name: '0.0.0', code: 0)))
                 OutlinedButton(
+                  key: const ValueKey('settings-update-later'),
                   onPressed: _installing
                       ? null
                       : () => setState(() => _check = null),
@@ -294,6 +295,14 @@ class _UpdatesSettingsSectionState extends State<UpdatesSettingsSection> {
                 ),
             ],
           ),
+          if (update.isForcedFor(_current ?? const AppVersion(name: '0.0.0', code: 0))) ...[
+            const SizedBox(height: 6),
+            Text(
+              ArbStrings.forcedUpdateBody,
+              key: const ValueKey('update-forced-block'),
+              style: TextStyle(fontSize: 10.5, color: AppColors.warning, height: 1.25),
+            ),
+          ],
         ] else ...[
           Text(
             ArbStrings.ui_808,

@@ -416,17 +416,24 @@ class _LastMatchCard extends StatelessWidget {
 }
 
 class _InboxDialog extends StatelessWidget {
-  const _InboxDialog({required this.items});
+  const _InboxDialog({
+    required this.items,
+    required this.onAction,
+    required this.onReadAll,
+  });
 
   final List<InboxMessage> items;
+  final Future<void> Function(InboxMessage message) onAction;
+  final VoidCallback onReadAll;
 
   @override
   Widget build(BuildContext context) {
+    final unread = items.where((item) => !item.isRead).length;
     return Dialog(
       insetPadding: const EdgeInsets.all(14),
       backgroundColor: Colors.transparent,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640, maxHeight: 420),
+        constraints: const BoxConstraints(maxWidth: 640, maxHeight: 440),
         child: Panel(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
           child: Column(
@@ -437,6 +444,12 @@ class _InboxDialog extends StatelessWidget {
                   const Expanded(
                     child: SectionTitle(ArbStrings.ui_229, icon: Icons.mail_outline_rounded),
                   ),
+                  if (unread > 0)
+                    TextButton(
+                      key: const ValueKey('inbox-read-all'),
+                      onPressed: onReadAll,
+                      child: const Text(ArbStrings.inboxReadAll),
+                    ),
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
                     tooltip: ArbStrings.close,
@@ -456,40 +469,62 @@ class _InboxDialog extends StatelessWidget {
                         separatorBuilder: (_, index) => Divider(height: 12, color: AppColors.border),
                         itemBuilder: (context, index) {
                           final item = items[index];
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
+                          final hasAction = item.actionType != null &&
+                              item.actionType!.isNotEmpty;
+                          return InkWell(
+                            key: ValueKey('inbox-item-${item.id}'),
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: hasAction ? () => onAction(item) : null,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.surfaceHigher,
-                                      borderRadius: BorderRadius.circular(5),
-                                    ),
-                                    child: Text(
-                                      _categoryLabel(item.category),
-                                      style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: AppColors.teal),
-                                    ),
+                                  Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.surfaceHigher,
+                                          borderRadius: BorderRadius.circular(5),
+                                        ),
+                                        child: Text(
+                                          _categoryLabel(item.category),
+                                          style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: AppColors.teal),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        formatDateRu(item.date),
+                                        style: TextStyle(fontSize: 10, color: AppColors.textDim),
+                                      ),
+                                      const Spacer(),
+                                      if (hasAction)
+                                        TextButton(
+                                          key: ValueKey('inbox-action-${item.id}'),
+                                          onPressed: () => onAction(item),
+                                          style: TextButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                                            minimumSize: const Size(0, 28),
+                                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                          ),
+                                          child: const Text(ArbStrings.inboxAction),
+                                        ),
+                                    ],
                                   ),
-                                  const SizedBox(width: 6),
+                                  const SizedBox(height: 4),
                                   Text(
-                                    formatDateRu(item.date),
-                                    style: TextStyle(fontSize: 10, color: AppColors.textDim),
+                                    item.title,
+                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    item.body,
+                                    style: TextStyle(fontSize: 11.5, color: AppColors.textMuted, height: 1.3),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                item.title,
-                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                item.body,
-                                style: TextStyle(fontSize: 11.5, color: AppColors.textMuted, height: 1.3),
-                              ),
-                            ],
+                            ),
                           );
                         },
                       ),

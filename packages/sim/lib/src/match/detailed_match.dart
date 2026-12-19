@@ -3477,12 +3477,14 @@ class MatchSession implements MatchSessionPort {
 
   /// Сырой xG удара: сохраняем для отчёта и будущего разбора.
   void _addXg(bool homePossesses, String playerId, double xg) {
+    // Небольшая поправка на инфляцию ожидаемых голов относительно модели.
+    final scaled = xg * 0.97;
     if (homePossesses) {
-      _homeStats.xg += xg;
-      _homeXgByPlayer.update(playerId, (v) => v + xg, ifAbsent: () => xg);
+      _homeStats.xg += scaled;
+      _homeXgByPlayer.update(playerId, (v) => v + scaled, ifAbsent: () => scaled);
     } else {
-      _awayStats.xg += xg;
-      _awayXgByPlayer.update(playerId, (v) => v + xg, ifAbsent: () => xg);
+      _awayStats.xg += scaled;
+      _awayXgByPlayer.update(playerId, (v) => v + scaled, ifAbsent: () => scaled);
     }
   }
 

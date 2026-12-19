@@ -132,12 +132,20 @@ class YouthEngine {
     final seasonCode = season.replaceAll('/', '');
     for (final club in data.clubs) {
       final rng = Random(stableHash('youth|${club.id}|$season|${state.careerSeed}'));
-      final freeSlots = max(0, TransferEngine.maxSquadSize - (squadSizes[club.id] ?? 0));
+      var freeSlots = max(0, TransferEngine.maxSquadSize - (squadSizes[club.id] ?? 0));
+      // Академия выпускает игрока даже при полной заявке: для него
+      // освобождается место за счёт наименее нужного игрока роста.
+      if (freeSlots == 0 && _makeRoomForGraduate(data, state, club.id, rng)) {
+        freeSlots = 1;
+      }
       if (freeSlots == 0) continue;
       final academyLevel = state.clubState(club.id)?.academyLevel ?? 1;
       final academyBonus = academyLevel - 1;
       var count = 1;
-      if (club.reputation >= 78 && rng.nextDouble() < 0.35 + 0.06 * academyBonus) count = 2;
+      if (club.reputation >= 78 &&
+          rng.nextDouble() < 0.12 + 0.05 * academyBonus) {
+        count = 2;
+      }
       count = min(count, freeSlots);
 
       for (var i = 0; i < count; i++) {
@@ -146,11 +154,11 @@ class YouthEngine {
         final primaryPosition = _pickPosition(rng, group);
         final age = 16 + rng.nextInt(3);
         final overall =
-            (41 + (club.reputation - 48) * 0.38 + rng.nextInt(8) + academyBonus * 0.8).round().clamp(42, 72);
-        final potentialCap = min(94, 92 + academyBonus * 2);
+            (45 + (club.reputation - 48) * 0.30 + rng.nextInt(8) + academyBonus * 0.7).round().clamp(42, 72);
+        final potentialCap = min(92, 89 + academyBonus * 2);
         final potential = min(
           potentialCap,
-          overall + 8 + rng.nextInt(22) + (club.reputation >= 80 ? 3 : 0) + academyBonus * 2,
+          overall + 6 + rng.nextInt(20) + (club.reputation >= 82 ? 2 : 0) + academyBonus * 2,
         );
         final positionGroup = _groupOf(primaryPosition);
         final attributes = _buildAttributes(rng, primaryPosition, overall);
@@ -260,6 +268,51 @@ class YouthEngine {
         for (final entry in state.players.entries)
           if (entry.value.clubId == clubId && entry.value.isYouth) entry.key,
       ];
+
+  static bool _makeRoomForGraduate(
+    GameData data,
+    CareerState state,
+    String clubId,
+    Random rng,
+  ) {
+    final roster = <Player>[];
+    for (final entry in state.players.entries) {
+      if (entry.value.clubId != clubId) continue;
+      final player = data.playerById(entry.key);
+      if (player != null) roster.add(player);
+    }
+    if (roster.isEmpty) return false;
+    roster.sort((a, b) => a.overall.compareTo(b.overall));
+    for (final player in roster) {
+      final ps = state.players[player.id]!;
+      if (ps.loanParentClubId != null || ps.isYouth) continue;
+      if (player.age < 21) continue;
+      final group = player.positionGroup;
+      final groupCount = roster.where((p) => p.positionGroup == group).length;
+      if (groupCount <= (TransferEngine.groupMin[group] ?? 0)) continue;
+      ps.clubId = null;
+      ps.squadNumber = null;
+      ps.contractUntil = isoDate(state.date);
+      ps.loanParentClubId = null;
+      ps.loanEndDate = null;
+      ps.promisedRole = null;
+      ps.unfulfilledPromiseMatches = 0;
+      state.individualPrograms.remove(player.id);
+      state.pairCohesion.removeWhere(
+        (key, _) =>
+            key.startsWith('${player.id}|') || key.endsWith('|${player.id}'),
+      );
+      state.forgetPlayerTactics(player.id);
+      state.transferListed.remove(player.id);
+      state.loanListed.remove(player.id);
+      state.incomingOffers.removeWhere(
+        (offer) =>
+            offer.playerId == player.id || offer.incomingPlayerId == player.id,
+      );
+      return true;
+    }
+    return false;
+  }
 
   static String _pickGroup(Random rng, Map<String, int> groups) {
     for (final entry in TransferEngine.groupMin.entries) {

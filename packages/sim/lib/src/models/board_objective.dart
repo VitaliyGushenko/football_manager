@@ -61,12 +61,18 @@ class BoardObjectiveRules {
     return index < 0 ? 1 : index + 1;
   }
 
-  /// В лигах без вылета (Испания, Германия, Франция, Италия) используем
-  /// условную зону вылета из трёх команд для целей совета.
-  static int effectiveRelegationSpots(League league) {
-    if (league.relegationSpots > 0) return league.relegationSpots;
-    final n = league.clubIds.length;
-    return n >= 18 ? 3 : 2;
+  /// Реальная зона вылета строго по правилам лиги. Для закрытых лиг
+  /// (без второго дивизиона в датасете) это 0 — фиктивный вылет не используется.
+  static int effectiveRelegationSpots(League league) => league.relegationSpots;
+
+  static League? _upperDivision(GameData data, League league) {
+    if (league.tier <= 1) return null;
+    for (final candidate in data.leagues) {
+      if (candidate.country == league.country && candidate.tier == league.tier - 1) {
+        return candidate;
+      }
+    }
+    return null;
   }
 
   static BoardObjective objectiveFor(GameData data, String leagueId, String clubId) {
@@ -81,21 +87,29 @@ class BoardObjectiveRules {
     final half = (n / 2).round();
 
     if (league.promotionSpots > 0) {
+      final upper = _upperDivision(data, league);
+      final upperName = upper?.name ?? 'высший дивизион';
       if (expected <= 6) {
         return BoardObjective(
           type: 'promotion',
-          text: 'Выйти в Английскую Премьер-лигу',
+          text: 'Выйти в $upperName',
           target: league.promotionSpots,
         );
       }
       if (expected <= half + 2) {
         return BoardObjective(
           type: 'topHalf',
-          text: 'Финишировать в верхней половине Чемпионшипа',
+          text: 'Финишировать в верхней половине турнирной таблицы (${league.name})',
           target: half,
         );
       }
-      return BoardObjective(type: 'avoidRelegation', text: 'Сохранить место в Чемпионшипе', target: safe);
+      // Нижний дивизион без третьего уровня: вылета нет, цель — не провалить сезон.
+      final midTarget = n >= 18 ? n - 3 : n - 2;
+      return BoardObjective(
+        type: 'midTable',
+        text: 'Финишировать не ниже $midTarget-го места в ${league.name}',
+        target: midTarget,
+      );
     }
 
     if (expected <= 2) {
@@ -105,8 +119,26 @@ class BoardObjectiveRules {
       return const BoardObjective(type: 'top4', text: 'Финишировать в топ-4', target: 4);
     }
     if (expected <= 9) {
-      return BoardObjective(type: 'topHalf', text: 'Финишировать в верхней половине таблицы', target: half);
+      return BoardObjective(
+        type: 'topHalf',
+        text: 'Финишировать в верхней половине таблицы (${league.name})',
+        target: half,
+      );
     }
-    return BoardObjective(type: 'avoidRelegation', text: 'Сохранить прописку в лиге', target: safe);
+    if (rel > 0) {
+      return BoardObjective(
+        type: 'avoidRelegation',
+        text: 'Сохранить прописку в лиге (${league.name})',
+        target: safe,
+      );
+    }
+    // Закрытая лига: вылета не существует, поэтому цель — конкретное место,
+    // а не фиктивное «избежание вылета».
+    final midTarget = n >= 18 ? n - 3 : n - 2;
+    return BoardObjective(
+      type: 'midTable',
+      text: 'Финишировать не ниже $midTarget-го места в ${league.name}',
+      target: midTarget,
+    );
   }
 }

@@ -250,6 +250,8 @@ class MatchReport {
     required this.detailed,
     this.review,
     this.expectation,
+    this.shootoutHome,
+    this.shootoutAway,
   });
 
   final String fixtureId;
@@ -274,6 +276,13 @@ class MatchReport {
   /// Предматчевый прогноз (экран подготовки) для сравнения с фактом.
   final PreMatchExpectation? expectation;
 
+  /// Серия пенальти (если матч дошёл до неё в live-движке).
+  final int? shootoutHome;
+  final int? shootoutAway;
+
+  bool get decidedOnPenalties =>
+      shootoutHome != null && shootoutAway != null && shootoutHome != shootoutAway;
+
   /// Сериализация для сохранения последнего матча в сейве.
   Map<String, dynamic> toJson() => {
         'fixtureId': fixtureId,
@@ -293,6 +302,8 @@ class MatchReport {
         'detailed': detailed,
         if (review != null) 'review': review!.toJson(),
         if (expectation != null) 'expectation': expectation!.toJson(),
+        if (shootoutHome != null) 'shootoutHome': shootoutHome,
+        if (shootoutAway != null) 'shootoutAway': shootoutAway,
       };
 
   factory MatchReport.fromJson(Map<String, dynamic> json) {
@@ -327,6 +338,8 @@ class MatchReport {
       expectation: json['expectation'] is Map
           ? PreMatchExpectation.fromJson((json['expectation'] as Map).cast<String, dynamic>())
           : null,
+      shootoutHome: (json['shootoutHome'] as num?)?.toInt(),
+      shootoutAway: (json['shootoutAway'] as num?)?.toInt(),
     );
   }
 }
@@ -413,8 +426,13 @@ class MatchEngine {
     // Удаления учитываются до розыгрыша голов: команда в меньшинстве
     // теряет в атакующей угрозе, а соперник получает небольшое преимущество.
     final redRng = Random(stableHash('red|${fixture.id}|${state.season}|${state.careerSeed}'));
-    final homeHasRed = redRng.nextDouble() < 0.055;
-    final awayHasRed = redRng.nextDouble() < 0.055;
+    double redChance(ResolvedTacticalPlan resolved) =>
+        0.055 +
+        0.025 * max(0, resolved.plan.pressing - 1) +
+        (resolved.plan.mentality == 'attacking' ? 0.015 : 0.0) +
+        (resolved.plan.tempo > 1 ? 0.010 : 0.0);
+    final homeHasRed = redRng.nextDouble() < redChance(homeResolved);
+    final awayHasRed = redRng.nextDouble() < redChance(awayResolved);
     var homeLambda = expected.home.xg.clamp(0.12, 4.2).toDouble();
     var awayLambda = expected.away.xg.clamp(0.12, 4.2).toDouble();
     if (homeHasRed) {
@@ -469,7 +487,14 @@ class MatchEngine {
       addGoal(awayLineup, awayClub.id, awayClub.name, 1 + rng.nextInt(90));
     }
 
-    int addCards(_Lineup lineup, String clubId, String clubName, double expectedYellow, bool hasRed) {
+    int addCards(
+      _Lineup lineup,
+      String clubId,
+      String clubName,
+      double expectedYellow,
+      bool hasRed,
+      double injuryChance,
+    ) {
       // Число жёлтых согласовано с тактической моделью: агрессивный прессинг и
       // жёсткий отбор повышают ожидание, осторожный отбор — понижает.
       final yellowCountForTeam = _poisson(rng, expectedYellow.clamp(0.15, 4.0)).clamp(0, 7);
@@ -498,7 +523,7 @@ class MatchEngine {
         ));
       }
       var injuryCount = 0;
-      if (rng.nextDouble() < 0.14) {
+      if (rng.nextDouble() < injuryChance) {
         final picked = lineup.players[rng.nextInt(lineup.players.length)];
         var weeks = 1 + rng.nextInt(4);
         if (PlayerTraits.has(picked.player, PlayerTrait.injuryProne)) {
@@ -518,8 +543,34 @@ class MatchEngine {
       return injuryCount;
     }
 
-    final homeInjuries = addCards(homeLineup, homeClub.id, homeClub.name, expected.home.yellowCards, homeHasRed);
-    final awayInjuries = addCards(awayLineup, awayClub.id, awayClub.name, expected.away.yellowCards, awayHasRed);
+    double injuryChanceFor(ResolvedTacticalPlan resolved) {
+      final prone = resolved.slots.any(
+        (slot) => PlayerTraits.has(slot.player, PlayerTrait.injuryProne),
+      );
+      return (0.11 +
+              0.03 * resolved.plan.pressing +
+              0.02 * max(0, resolved.plan.tempo - 1) +
+              (prone ? 0.03 : 0.0))
+          .clamp(0.07, 0.28)
+          .toDouble();
+    }
+
+    final homeInjuries = addCards(
+      homeLineup,
+      homeClub.id,
+      homeClub.name,
+      expected.home.yellowCards,
+      homeHasRed,
+      injuryChanceFor(homeResolved),
+    );
+    final awayInjuries = addCards(
+      awayLineup,
+      awayClub.id,
+      awayClub.name,
+      expected.away.yellowCards,
+      awayHasRed,
+      injuryChanceFor(awayResolved),
+    );
 
     void addSubstitutions(_Lineup lineup, List<_LineupPlayer> bench, String clubId, String clubName) {
       final usedOut = <String>{};
@@ -561,8 +612,15 @@ class MatchEngine {
         makeSub(out, event.minute + 1);
       }
 
-      // Плановые замены: самые уставшие полевые игроки.
-      for (final minute in const [62, 70, 78]) {
+      // Плановые замены зависят от счёта и свежести состава: отстающая
+      // команда освежает состав раньше, ведущая — позже и осторожнее.
+      final isHomeClub = clubId == homeClub.id;
+      final teamGoals = isHomeClub ? homeGoals : awayGoals;
+      final oppGoals = isHomeClub ? awayGoals : homeGoals;
+      final subMinutes = teamGoals < oppGoals
+          ? const [58, 66, 74]
+          : (teamGoals > oppGoals ? const [68, 76, 83] : const [62, 70, 78]);
+      for (final minute in subMinutes) {
         if (subsMade >= 5) break;
         final candidates = lineup.players.where((p) {
           final id = p.player.id;
@@ -715,6 +773,34 @@ class MatchEngine {
       return max(minValue, value);
     }
 
+    // Фоновая статистика пасов, дриблинга и перехватов согласована с live:
+    // владение и число владений задают объём пасов, командные стили — точность.
+    int passesFor(ExpectedTeamMetrics side, bool home) {
+      final base = side.expectedPossessions * 1.65 + rng.nextDouble() * 70 - 35;
+      return max(90, base.round());
+    }
+
+    final homePasses = passesFor(expected.home, true);
+    final awayPasses = passesFor(expected.away, false);
+    int completedFor(int passes, ExpectedTeamMetrics side, double p) {
+      final rate = (0.76 + 0.12 * side.possession + (p - 0.5) * 0.18 + rng.nextDouble() * 0.06 - 0.03)
+          .clamp(0.62, 0.93);
+      return (passes * rate).round().clamp(0, passes);
+    }
+
+    final homeCompleted = completedFor(homePasses, expected.home, expected.home.possession);
+    final awayCompleted = completedFor(awayPasses, expected.away, expected.away.possession);
+    final homeLong = (homePasses * (0.15 + rng.nextDouble() * 0.07)).round();
+    final awayLong = (awayPasses * (0.15 + rng.nextDouble() * 0.07)).round();
+    final homeLongCompleted = (homeLong * (0.52 + rng.nextDouble() * 0.15)).round().clamp(0, homeLong);
+    final awayLongCompleted = (awayLong * (0.52 + rng.nextDouble() * 0.15)).round().clamp(0, awayLong);
+    final homeDribbles = max(2, (expected.home.boxEntries * 0.55 + rng.nextDouble() * 8 - 4).round());
+    final awayDribbles = max(2, (expected.away.boxEntries * 0.55 + rng.nextDouble() * 8 - 4).round());
+    final homeDribbleOk = (homeDribbles * (0.48 + rng.nextDouble() * 0.22)).round().clamp(0, homeDribbles);
+    final awayDribbleOk = (awayDribbles * (0.48 + rng.nextDouble() * 0.22)).round().clamp(0, awayDribbles);
+    final homeInterceptions = max(1, (expected.away.expectedPossessions * 0.055 + rng.nextDouble() * 5 - 2.5).round());
+    final awayInterceptions = max(1, (expected.home.expectedPossessions * 0.055 + rng.nextDouble() * 5 - 2.5).round());
+
     return MatchStats(
       homePossession: homePossession,
       awayPossession: awayPossession,
@@ -734,6 +820,20 @@ class MatchEngine {
       awayInjuries: awayInjuries,
       homeXg: double.parse((expected.home.xg * (0.88 + rng.nextDouble() * 0.24)).toStringAsFixed(2)),
       awayXg: double.parse((expected.away.xg * (0.88 + rng.nextDouble() * 0.24)).toStringAsFixed(2)),
+      homePasses: homePasses,
+      awayPasses: awayPasses,
+      homeCompletedPasses: homeCompleted,
+      awayCompletedPasses: awayCompleted,
+      homeLongPasses: homeLong,
+      awayLongPasses: awayLong,
+      homeCompletedLongPasses: homeLongCompleted,
+      awayCompletedLongPasses: awayLongCompleted,
+      homeDribbles: homeDribbles,
+      awayDribbles: awayDribbles,
+      homeSuccessfulDribbles: homeDribbleOk,
+      awaySuccessfulDribbles: awayDribbleOk,
+      homeInterceptions: homeInterceptions,
+      awayInterceptions: awayInterceptions,
     );
   }
 

@@ -139,6 +139,41 @@ class _StartScreenState extends State<StartScreen> {
     );
     setState(() => _starting = true);
     try {
+      // Новая игра не должна молча затирать автосохранение предыдущей карьеры.
+      if (await _repository.hasAutosave()) {
+        if (!mounted) return;
+        final overwrite = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            key: const ValueKey('start-overwrite-dialog'),
+            backgroundColor: AppColors.surface,
+            title: const Text(
+              ArbStrings.newGameOverwriteTitle,
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+            content: Text(
+              ArbStrings.newGameOverwriteBody,
+              style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+            ),
+            actions: [
+              TextButton(
+                key: const ValueKey('start-overwrite-cancel'),
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text(ArbStrings.cancel),
+              ),
+              FilledButton(
+                key: const ValueKey('start-overwrite-confirm'),
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text(ArbStrings.newGameOverwriteConfirm),
+              ),
+            ],
+          ),
+        );
+        if (overwrite != true) {
+          if (mounted) setState(() => _starting = false);
+          return;
+        }
+      }
       // Карьера получает собственный клон датасета: трансферы, прогресс игроков
       // и составы лиг не должны менять базовые данные для новых карьер.
       final careerData = widget.data.cloneForCareer();

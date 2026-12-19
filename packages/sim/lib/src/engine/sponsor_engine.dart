@@ -123,7 +123,36 @@ class SponsorEngine {
     );
   }
 
-  /// В начале нового сезона уменьшает срок действующих контрактов.
+  /// Назначает детерминированный спонсорский контракт клубу ИИ, если у него
+  /// нет активного контракта. Пользователь подписывает спонсора сам.
+  static void _ensureAIClubSponsor(GameData data, CareerState state, String clubId) {
+    if (clubId == state.clubId) return;
+    final clubState = state.clubState(clubId);
+    if (clubState == null) return;
+    if (clubState.sponsorName.isNotEmpty && clubState.sponsorSeasonsLeft > 0) return;
+    final clubOffers = offers(data, state, clubId: clubId);
+    if (clubOffers.isEmpty) return;
+    // Долгосрочный контракт (2 сезона) — стабильный доход и ежегодное продление.
+    final offer = clubOffers.length > 1 ? clubOffers[1] : clubOffers.first;
+    clubState.sponsorName = offer.name;
+    clubState.sponsorAnnualEur = offer.annualEur;
+    clubState.sponsorSeasonsLeft = offer.seasons;
+  }
+
+  /// Дозаполняет спонсорские контракты всех клубов ИИ.
+  static void ensureAIContracts(GameData data, CareerState state) {
+    for (final club in data.clubs) {
+      _ensureAIClubSponsor(data, state, club.id);
+    }
+  }
+
+  /// Стартовые контракты ИИ на первый сезон (без уменьшения срока).
+  static void ensureInitialAIContracts(GameData data, CareerState state) {
+    ensureAIContracts(data, state);
+  }
+
+  /// В начале нового сезона уменьшает срок действующих контрактов и
+  /// автоматически продлевает/заключает спонсорские контракты ИИ-клубов.
   static void processNewSeason(GameData data, CareerState state) {
     for (final club in data.clubs) {
       final clubState = state.clubState(club.id);
@@ -137,5 +166,6 @@ class SponsorEngine {
         clubState.sponsorSeasonsLeft = 0;
       }
     }
+    ensureAIContracts(data, state);
   }
 }

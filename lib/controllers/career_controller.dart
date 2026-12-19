@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 
 import '../services/save/save_repository.dart';
+import '../services/simulation/season_simulator.dart';
 
 import '../l10n/arb_consts.dart';
 /// Причина остановки автоматического прогона дней.
@@ -39,11 +40,24 @@ class CareerController extends ChangeNotifier {
   /// Задержка между днями автоматического прогона.
   static const Duration defaultAutoAdvanceDelay = Duration(milliseconds: 1200);
 
-  final GameData data;
+  GameData data;
   final SaveRepository repository;
   final Duration autoAdvanceDelay;
 
   CareerState _state;
+  SeasonSimulationHandle? _seasonHandle;
+  bool _simulatingSeason = false;
+  int _simulationDone = 0;
+  int _simulationTotal = 1;
+  String? _saveError;
+  bool _saving = false;
+
+  bool get simulatingSeason => _simulatingSeason;
+  double get simulationProgress =>
+      _simulationTotal <= 0 ? 0 : (_simulationDone / _simulationTotal).clamp(0.0, 1.0);
+  int get simulationDaysDone => _simulationDone;
+  String? get saveError => _saveError;
+  bool get saving => _saving;
   bool _busy = false;
   bool _disposed = false;
   bool _autoRunning = false;
@@ -99,7 +113,11 @@ class CareerController extends ChangeNotifier {
   AutoAdvanceStopReason? get autoBlockReason {
     if (_state.careerOver) return AutoAdvanceStopReason.careerOver;
     if (seasonFinished) return AutoAdvanceStopReason.seasonFinished;
-    if (_state.unreadInboxCount > 0) return AutoAdvanceStopReason.inbox;
+    // Автопрогон останавливают только письма, реально требующие действия;
+    // информационные уведомления не должны прерывать симуляцию.
+    if (_state.inbox.any((message) => !message.isRead && message.requiresAction)) {
+      return AutoAdvanceStopReason.inbox;
+    }
     if (matchBlocksAutoAdvance) return AutoAdvanceStopReason.matchDay;
     return null;
   }
@@ -210,17 +228,58 @@ class CareerController extends ChangeNotifier {
     if (_busy) return null;
     pauseAutoAdvance();
     _setBusy(true);
+    _simulatingSeason = true;
+    _simulationDone = 0;
+    _simulationTotal = 1;
+    _notify();
     try {
-      final result = CareerEngine.advanceToEndOfSeason(data, _state);
+      // Доисследование сезона — в фоновом изоляте: UI-поток не блокируется,
+      // прогресс обновляется, операцию можно отменить.
+      final handle = runSeasonSimulation(
+        data: data,
+        state: _state,
+        onProgress: (done, total) {
+          if (_disposed) return;
+          _simulationDone = done;
+          _simulationTotal = total;
+          _notify();
+        },
+      );
+      _seasonHandle = handle;
+      final simulated = await handle.future;
+      _seasonHandle = null;
+      _simulatingSeason = false;
+      if (simulated == null) {
+        _error = ArbStrings.simulationCancelled;
+        _notify();
+        return null;
+      }
+      data = simulated.data;
+      _state = simulated.state;
       _error = null;
       await _autosave();
-      return result;
+      return AdvanceResult(
+        daysAdvanced: simulated.daysAdvanced,
+        userMatch: null,
+        seasonFinished: seasonFinished,
+        days: const [],
+      );
     } catch (error) {
       _error = ArbStrings.ui_903((error));
       return null;
     } finally {
+      _seasonHandle = null;
+      _simulatingSeason = false;
       _setBusy(false);
     }
+  }
+
+  /// Отмена фоновой симуляции сезона.
+  void cancelSeasonSimulation() {
+    final handle = _seasonHandle;
+    if (handle == null) return;
+    _seasonHandle = null;
+    handle.cancel();
   }
 
   /// Готовит день матча, если до него остался ровно один день: симулирует
@@ -446,12 +505,23 @@ class CareerController extends ChangeNotifier {
     if (changed) _notify();
   }
 
-  Future<void> _autosave() async {
+  Future<bool> _autosave() async {
+    _saving = true;
+    _notify();
     try {
       await repository.autosave(_state);
       _lastSavedAt = DateTime.now();
+      _saveError = null;
+      return true;
     } catch (error) {
-      _error = ArbStrings.ui_909((error));
+      _saveError = ArbStrings.ui_909((error));
+      _error = _saveError;
+      // Ошибку автосохранения показываем пользователю, а не глотаем молча.
+      _notify();
+      return false;
+    } finally {
+      _saving = false;
+      _notify();
     }
   }
 

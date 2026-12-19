@@ -88,6 +88,19 @@ def main() -> None:
             err(f'{c["id"]}: бюджет <= 0')
         if c['wageBillEur'] > c['wageBudgetEurPerWeek']:
             err(f'{c["id"]}: ведомость {c["wageBillEur"]} > бюджета {c["wageBudgetEurPerWeek"]}')
+        for key in ('city', 'stadium', 'preferredFormation'):
+            if not c.get(key):
+                err(f'{c["id"]}: пустое поле {key}')
+        if not isinstance(c.get('capacity'), int) or c['capacity'] < 1000:
+            err(f'{c["id"]}: вместимость {c.get("capacity")}')
+        rival_ids = c.get('rivalClubIds') or []
+        if not rival_ids:
+            err(f'{c["id"]}: нет принципиальных соперников')
+
+    for c in clubs:
+        for rival in c.get('rivalClubIds') or []:
+            if rival not in club_by_id or rival == c['id']:
+                err(f'{c["id"]}: некорректный rival {rival}')
 
     if len(leagues) != len(EXPECTED):
         err(f'лиг {len(leagues)}, ожидалось {len(EXPECTED)}')

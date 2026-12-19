@@ -37,7 +37,7 @@ class UpdateService {
   static const String repo = 'football_manager';
   static const String tagPrefix = 'game-v';
   static const String assetPrefix = 'coach-career';
-  static const Duration checkInterval = Duration(hours: 6);
+  static const Duration checkInterval = Duration(hours: 24);
   static const String _channelName = 'coachcareer/updater';
   static const MethodChannel _channel = MethodChannel(_channelName);
 
@@ -239,6 +239,13 @@ class UpdateService {
   }) async {
     final expectedSha = update.sha256.trim().toLowerCase();
     if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(expectedSha)) {
+      throw const UpdateException(ArbStrings.ui_896);
+    }
+    // APK скачивается только с доверенных HTTPS-доменов GitHub.
+    if (!UpdateInfo.isAllowedApkUrl(update.apkUrl)) {
+      throw const UpdateException(ArbStrings.ui_896);
+    }
+    if (!RegExp(r'^[A-Za-z0-9._-]+\.apk$').hasMatch(update.assetName)) {
       throw const UpdateException(ArbStrings.ui_896);
     }
     final directory = await _updatesDirectory();

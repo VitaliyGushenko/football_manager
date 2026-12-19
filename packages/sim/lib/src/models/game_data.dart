@@ -148,6 +148,24 @@ class GameData {
     }
   }
 
+  /// Удаляет завершившего карьеру игрока из всех индексов датасета.
+  void removePlayer(String playerId) {
+    final player = _playersById.remove(playerId);
+    if (player == null) return;
+    final clubId = player.clubId;
+    if (clubId != null) {
+      final list = _playersByClub[clubId];
+      if (list != null) {
+        list.removeWhere((p) => p.id == playerId);
+        if (list.isEmpty) _playersByClub.remove(clubId);
+      }
+    }
+    freeAgents.removeWhere((p) => p.id == playerId);
+    for (final list in playersByLeague.values) {
+      list.removeWhere((p) => p.id == playerId);
+    }
+  }
+
   final Map<String, League> _leaguesById = {};
   final Map<String, Club> _clubsById = {};
   final Map<String, Player> _playersById = {};

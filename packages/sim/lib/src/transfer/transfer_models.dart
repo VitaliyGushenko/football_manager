@@ -33,6 +33,9 @@ class TransferInstallment {
     required this.sellerClubId,
     required this.amountEur,
     required this.dueDate,
+    this.sellOnBeneficiaryClubId,
+    this.sellOnPercent = 0,
+    this.loanFeeEur = 0,
   });
 
   final String id;
@@ -41,6 +44,9 @@ class TransferInstallment {
   final String sellerClubId;
   final int amountEur;
   final String dueDate;
+  final String? sellOnBeneficiaryClubId;
+  final int sellOnPercent;
+  final int loanFeeEur;
 
   factory TransferInstallment.fromJson(Map<String, dynamic> json) => TransferInstallment(
         id: json['id'] as String? ?? 'installment:0',
@@ -49,6 +55,9 @@ class TransferInstallment {
         sellerClubId: json['sellerClubId'] as String? ?? '',
         amountEur: (json['amountEur'] as num?)?.toInt() ?? 0,
         dueDate: json['dueDate'] as String? ?? '',
+        sellOnBeneficiaryClubId: json['sellOnBeneficiaryClubId'] as String?,
+        sellOnPercent: (json['sellOnPercent'] as num?)?.toInt() ?? 0,
+        loanFeeEur: (json['loanFeeEur'] as num?)?.toInt() ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
@@ -58,6 +67,9 @@ class TransferInstallment {
         'sellerClubId': sellerClubId,
         'amountEur': amountEur,
         'dueDate': dueDate,
+        if (sellOnBeneficiaryClubId != null) 'sellOnBeneficiaryClubId': sellOnBeneficiaryClubId,
+        if (sellOnPercent > 0) 'sellOnPercent': sellOnPercent,
+        if (loanFeeEur > 0) 'loanFeeEur': loanFeeEur,
       };
 }
 
@@ -78,6 +90,7 @@ class TransferRecord {
     this.installmentYears = 0,
     this.sellOnPercent = 0,
     this.signingBonusEur = 0,
+    this.loanFeeEur = 0,
   });
 
   final String id;
@@ -104,6 +117,7 @@ class TransferRecord {
   final int installmentYears;
   final int sellOnPercent;
   final int signingBonusEur;
+  final int loanFeeEur;
 
   bool get isSwap => swapPlayerId != null;
 
@@ -123,6 +137,7 @@ class TransferRecord {
         installmentYears: (json['installmentYears'] as num?)?.toInt() ?? 0,
         sellOnPercent: (json['sellOnPercent'] as num?)?.toInt() ?? 0,
         signingBonusEur: (json['signingBonusEur'] as num?)?.toInt() ?? 0,
+        loanFeeEur: (json['loanFeeEur'] as num?)?.toInt() ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
@@ -141,6 +156,7 @@ class TransferRecord {
         if (installmentYears > 0) 'installmentYears': installmentYears,
         if (sellOnPercent > 0) 'sellOnPercent': sellOnPercent,
         if (signingBonusEur > 0) 'signingBonusEur': signingBonusEur,
+        if (loanFeeEur > 0) 'loanFeeEur': loanFeeEur,
       };
 }
 

@@ -1,5 +1,5 @@
 class Fixture {
-  const Fixture({
+  Fixture({
     required this.id,
     required this.leagueId,
     required this.season,
@@ -25,9 +25,9 @@ class Fixture {
   final String? time;
   final String homeClubId;
   final String awayClubId;
-  final String status;
-  final int? homeScore;
-  final int? awayScore;
+  String status;
+  int? homeScore;
+  int? awayScore;
 
   /// Стадия еврокубка: league, playoff, r16, qf, sf, final (null для лиг и кубков).
   final String? stage;
@@ -38,12 +38,23 @@ class Fixture {
   bool get isPlayed => status == 'played' && homeScore != null && awayScore != null;
 
   factory Fixture.fromJson(Map<String, dynamic> json) {
+    final leagueId = json['leagueId'] as String? ?? '';
+    final round = (json['round'] as num?)?.toInt() ?? 0;
+    var label = json['roundLabel'] as String? ?? '';
+    // В датасете сезона-1 встречаются английские подписи туров — приводим к
+    // единому формату «Тур N», чтобы UI не смешивал языки.
+    if (leagueId.startsWith('league:') &&
+        label.isNotEmpty &&
+        !label.startsWith('Тур') &&
+        RegExp(r'^(Matchday|Round)', caseSensitive: false).hasMatch(label)) {
+      label = 'Тур $round';
+    }
     return Fixture(
       id: json['id'] as String,
-      leagueId: json['leagueId'] as String? ?? '',
+      leagueId: leagueId,
       season: json['season'] as String? ?? '',
-      round: (json['round'] as num?)?.toInt() ?? 0,
-      roundLabel: json['roundLabel'] as String? ?? '',
+      round: round,
+      roundLabel: label,
       date: json['date'] as String? ?? '',
       time: json['time'] as String?,
       homeClubId: json['homeClubId'] as String? ?? '',

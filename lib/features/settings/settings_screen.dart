@@ -103,8 +103,9 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                    child: AdaptiveRow(
+                      breakpoint: 760,
+                      spacing: 10,
                       children: [
                         Expanded(
                           flex: 6,
@@ -173,7 +174,6 @@ class SettingsScreen extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
                         Expanded(
                           flex: 4,
                           child: Panel(
@@ -343,6 +343,17 @@ class SettingsScreen extends StatelessWidget {
                                   value: AudioService.instance.ambienceEnabled,
                                   onChanged: (value) => AudioService.instance.setAmbienceEnabled(value),
                                   toggleKey: const ValueKey('settings-ambience-toggle'),
+                                ),
+                                Slider(
+                                  key: const ValueKey('settings-ambience-volume'),
+                                  value: AudioService.instance.ambienceVolume,
+                                  min: 0,
+                                  max: 1,
+                                  divisions: 20,
+                                  activeColor: AppColors.teal,
+                                  onChanged: AudioService.instance.ambienceEnabled
+                                      ? AudioService.instance.setAmbienceVolume
+                                      : null,
                                 ),
                                 const SizedBox(height: 12),
                                 const CloudBackupSection(),

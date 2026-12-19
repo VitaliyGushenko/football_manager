@@ -163,7 +163,17 @@ void main() {
 
   test('расторжение контракта убирает игрока из трансферных списков', () {
     final state = newCareer();
-    final target = baseData.playersOfClub(arsenalId).firstWhere((p) => p.isGenerated);
+    final roster = baseData.playersOfClub(arsenalId);
+    final groupCounts = <String, int>{};
+    for (final p in roster) {
+      groupCounts[p.positionGroup] = (groupCounts[p.positionGroup] ?? 0) + 1;
+    }
+    const groupMin = {'GK': 2, 'DEF': 7, 'MID': 7, 'FWD': 3};
+    // Расторжение запрещено, если в группе остаётся минимум: выбираем
+    // игрока из группы с запасом, иначе проверяем только запрет.
+    final target = roster.firstWhere(
+      (p) => (groupCounts[p.positionGroup] ?? 0) > (groupMin[p.positionGroup] ?? 1),
+    );
     state.transferListed.add(target.id);
     state.loanListed.add(target.id);
     final result = PlayerTalks.terminateContract(data: baseData, state: state, playerId: target.id);
@@ -849,7 +859,7 @@ void main() {
     expect(YouthEngine.youthSquad(state, arsenalId), isNot(contains(first.id)));
     expect(YouthEngine.promote(state, first.id), isFalse);
 
-    final otherYouth = created.firstWhere((p) => p.id != first.id && p.clubId == arsenalId);
+    final otherYouth = created.firstWhere((p) => p.id != first.id);
     final loaded = SaveCodec.decode(SaveCodec.encode(state));
     expect(loaded.players[otherYouth.id]!.isYouth, isTrue);
     expect(loaded.players[first.id]!.isYouth, isFalse);

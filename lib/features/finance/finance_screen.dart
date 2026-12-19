@@ -351,7 +351,7 @@ class FinanceScreen extends StatelessWidget {
               height: 30,
               child: FilledButton(
                 key: ValueKey('facility-upgrade-${type.key}'),
-                onPressed: info.canUpgrade
+                onPressed: info.canUpgrade && canAfford
                     ? () async {
                         final result = FacilitiesEngine.upgrade(data: data, state: career, type: type);
                         if (context.mounted) {
@@ -367,7 +367,7 @@ class FinanceScreen extends StatelessWidget {
                 ),
                 child: Text(
                   info.canUpgrade
-                      ? (canAfford ? formatEuro(info.nextCostEur) : formatEuro(info.nextCostEur))
+                      ? (canAfford ? formatEuro(info.nextCostEur) : ArbStrings.financeInsufficientFunds)
                       : ArbStrings.ui_199,
                   style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800),
                 ),
@@ -477,6 +477,12 @@ class FinanceScreen extends StatelessWidget {
         return AppColors.info;
       case 'contract':
         return AppColors.warning;
+      case 'infrastructure':
+        return AppColors.info;
+      case 'scouting':
+        return AppColors.teal;
+      case 'sponsor':
+        return AppColors.gold;
       default:
         return AppColors.textMuted;
     }
@@ -496,6 +502,12 @@ class FinanceScreen extends StatelessWidget {
         return ArbStrings.ui_205;
       case 'contract':
         return ArbStrings.ui_206;
+      case 'infrastructure':
+        return ArbStrings.ledgerInfrastructure;
+      case 'scouting':
+        return ArbStrings.ledgerScouting;
+      case 'sponsor':
+        return ArbStrings.ledgerSponsor;
       default:
         return category;
     }

@@ -73,7 +73,6 @@ class _CoachCareerAppState extends State<CoachCareerApp> with WidgetsBindingObse
     return MaterialApp(
       onGenerateTitle: (context) => context.l10n.appTitle,
       debugShowCheckedModeBanner: false,
-      locale: const Locale('ru'),
       localizationsDelegates: [
         AppLocalizations.delegate,
         ...GlobalMaterialLocalizations.delegates,

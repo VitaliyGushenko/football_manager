@@ -2,6 +2,8 @@ import 'dart:math';
 
 import '../models/career_state.dart';
 import '../models/game_data.dart';
+import '../models/player.dart';
+import '../models/player_traits.dart';
 
 /// Результат разговора с игроком или контрактного действия.
 class TalkOutcome {
@@ -208,7 +210,16 @@ class PlayerTalks {
     final current = DateTime(state.date.year, state.date.month, state.date.day);
     final yearsLeft = max(0, end.difference(current).inDays) / 365.0;
     final leverage = yearsLeft < 1.0 ? 0.94 : 1.0;
-    final raw = base * overallFactor * ageFactor * formFactor * moraleFactor * leverage;
+    final ambitionFactor = PlayerTraits.has(player, PlayerTrait.ambitious)
+        ? 1.05
+        : (PlayerTraits.has(player, PlayerTrait.loyal) ? 0.96 : 1.0);
+    final raw = base *
+        overallFactor *
+        ageFactor *
+        formFactor *
+        moraleFactor *
+        leverage *
+        ambitionFactor;
     final rounded = (raw / 500).round() * 500;
     return max(1000, min(rounded, (base * 2.5).round() + 5000));
   }
@@ -294,7 +305,13 @@ class PlayerTalks {
         demandWageEur: demand,
       );
     }
-    final endYear = state.date.year + years;
+    // Продление не может сократить действующий контракт: новый срок
+    // отсчитывается от текущей даты окончания, если она позже.
+    final currentEnd = parseIsoDate(ps.contractUntil);
+    final baseYear = currentEnd.year > state.date.year
+        ? currentEnd.year
+        : state.date.year;
+    final endYear = baseYear + years;
     ps.weeklyWageEur = weeklyWageEur;
     ps.contractUntil = '${endYear.toString().padLeft(4, '0')}-06-30';
     ps.addMorale(8);
@@ -332,11 +349,29 @@ class PlayerTalks {
         message: '${player.shortName} находится в аренде — расторгнуть контракт может только его клуб.',
       );
     }
+    // Нельзя оставить клуб без минимальной заявки или позиционной глубины.
+    final roster = <Player>[];
+    for (final entry in state.players.entries) {
+      if (entry.value.clubId != state.clubId) continue;
+      final p = data.playerById(entry.key);
+      if (p != null) roster.add(p);
+    }
+    final group = player.positionGroup;
+    final sameGroup = roster.where((p) => p.positionGroup == group).length;
+    const groupMin = {'GK': 2, 'DEF': 7, 'MID': 7, 'FWD': 3};
+    if (roster.length <= 18 || sameGroup <= (groupMin[group] ?? 1)) {
+      return TalkOutcome(
+        changed: false,
+        message: 'Нельзя расторгнуть контракт: клуб останется без минимально допустимой заявки на позиции.',
+      );
+    }
     final end = parseIsoDate(ps.contractUntil);
     final current = DateTime(state.date.year, state.date.month, state.date.day);
     final days = end.difference(current).inDays;
     final weeks = max(0, days) / 7.0;
-    final compensation = weeks <= 0 ? 0 : (ps.weeklyWageEur * weeks * 0.30 / 1000).round() * 1000;
+    // Компенсация — полный остаток заработной платы по действующему контракту:
+    // 30% позволяли бесплатно пересобирать состав через расторжение.
+    final compensation = weeks <= 0 ? 0 : (ps.weeklyWageEur * weeks / 1000).round() * 1000;
     final club = state.clubState(state.clubId);
     if (club != null && club.balanceEur < compensation) {
       return TalkOutcome(
@@ -362,7 +397,11 @@ class PlayerTalks {
     state.incomingOffers.removeWhere((offer) => offer.playerId == playerId);
     state.playerDuties.remove(playerId);
     state.playerInstructions.remove(playerId);
+    state.individualPrograms.remove(playerId);
     state.pairCohesion.removeWhere((key, _) => key.startsWith('$playerId|') || key.endsWith('|$playerId'));
+    state.incomingOffers.removeWhere(
+      (offer) => offer.playerId == playerId || offer.incomingPlayerId == playerId,
+    );
     state.addInboxMessage(
       category: 'contract',
       title: 'Контракт расторгнут: ${player.shortName}',

@@ -20,6 +20,7 @@ import 'player_stats_engine.dart';
 import 'press_promise_engine.dart';
 import 'progression_engine.dart';
 import 'scouting_engine.dart';
+import 'sponsor_engine.dart';
 
 class DaySummary {
   const DaySummary({
@@ -98,14 +99,43 @@ class CareerEngine {
     return LeagueTable.compute(data, state, leagueId);
   }
 
-  static FixtureResult recordResult(GameData data, CareerState state, Fixture fixture, int homeScore, int awayScore) {
+  static FixtureResult recordResult(
+    GameData data,
+    CareerState state,
+    Fixture fixture,
+    int homeScore,
+    int awayScore, {
+    int? shootoutHome,
+    int? shootoutAway,
+  }) {
+    FixtureResult result;
     if (EuropeanCupEngine.competitionForFixture(fixture) != null) {
-      return EuropeanCupEngine.recordResult(data, state, fixture, homeScore, awayScore);
+      result = EuropeanCupEngine.recordResult(
+        data,
+        state,
+        fixture,
+        homeScore,
+        awayScore,
+        shootoutHome: shootoutHome,
+        shootoutAway: shootoutAway,
+      );
+    } else if (CupEngine.competitionForFixture(fixture) != null) {
+      result = CupEngine.recordResult(
+        data,
+        state,
+        fixture,
+        homeScore,
+        awayScore,
+        shootoutHome: shootoutHome,
+        shootoutAway: shootoutAway,
+      );
+    } else {
+      result = FixtureResult(homeScore: homeScore, awayScore: awayScore);
     }
-    if (CupEngine.competitionForFixture(fixture) != null) {
-      return CupEngine.recordResult(data, state, fixture, homeScore, awayScore);
-    }
-    return FixtureResult(homeScore: homeScore, awayScore: awayScore);
+    fixture.status = 'played';
+    fixture.homeScore = result.homeScore;
+    fixture.awayScore = result.awayScore;
+    return result;
   }
 
   /// Если кубковый матч решился в дополнительное время, добавляет голы ET
@@ -120,7 +150,11 @@ class CareerEngine {
   ) {
     final extraHome = result.homeScore - report.homeScore;
     final extraAway = result.awayScore - report.awayScore;
-    if (extraHome <= 0 && extraAway <= 0) return report;
+    final shootoutHome = result.shootoutHome ?? report.shootoutHome;
+    final shootoutAway = result.shootoutAway ?? report.shootoutAway;
+    final changedShootout = shootoutHome != report.shootoutHome ||
+        shootoutAway != report.shootoutAway;
+    if (extraHome <= 0 && extraAway <= 0 && !changedShootout) return report;
     final rng = Random(stableHash('et_goals|${fixture.id}|${state.season}|${state.careerSeed}'));
     final events = List<MatchEvent>.of(report.events);
     void addGoal(int count, String clubId, String clubName, List<String> lineup) {
@@ -168,6 +202,8 @@ class CareerEngine {
       detailed: report.detailed,
       review: report.review,
       expectation: report.expectation,
+      shootoutHome: shootoutHome,
+      shootoutAway: shootoutAway,
     );
   }
 
@@ -256,7 +292,9 @@ class CareerEngine {
       if (midSeasonOffers.isNotEmpty) state.jobOffers.addAll(midSeasonOffers);
     }
 
-    // Трансферное окно: предложения по игрокам пользователя и сделки клубов ИИ.
+    // Спонсорские контракты ИИ, возврат аренд и трансферное окно.
+    SponsorEngine.ensureAIContracts(data, state);
+    TransferEngine.processLoanReturns(data, state, date);
     TransferEngine.processDailyAI(data, state);
     TransferEngine.settleInstallments(data, state);
     ScoutingEngine.processDaily(data, state, date);
@@ -274,6 +312,24 @@ class CareerEngine {
       PressPromiseEngine.evaluate(data, state, date);
       _applyMediaPressure(state, date);
       _checkPlayerUnhappiness(data, state, date);
+    }
+
+    // Новости о закрытии/дедлайне трансферного окна.
+    if (state.clubId.isNotEmpty &&
+        ((date.month == 8 && date.day == 31) ||
+            (date.month == 2 && date.day == 1))) {
+      final isSummer = date.month == 8;
+      state.addArticle(
+        category: 'transfer',
+        headline: isSummer
+            ? 'Летнее трансферное окно закрыто'
+            : 'Зимнее трансферное окно закрыто',
+        body: isSummer
+            ? 'Клубы завершили летнюю трансферную кампанию. Новые сделки возможны только с января.'
+            : 'Зимнее окно закрыто. Следующая возможность укрепить состав появится летом.',
+        date: date,
+        outletId: 'transfer_radar',
+      );
     }
   }
 
@@ -354,6 +410,22 @@ class CareerEngine {
       final wages = forecast.monthlyWagesEur;
       final revenue = forecast.monthlyRevenueEur;
       clubState.balanceEur += revenue - wages;
+      // Ограничиваем накопление богатства уже в течение сезона, а не только
+      // на межсезонье: иначе баланс успевал вырасти в разы к весне.
+      final baseBalance = club.balanceEur;
+      final balanceCap = max(baseBalance * 2.5, 1000000).round();
+      if (clubState.balanceEur > balanceCap) {
+        final excess = clubState.balanceEur - balanceCap;
+        clubState.balanceEur = balanceCap;
+        if (club.id == state.clubId) {
+          state.addLedgerEntry(
+            category: 'budget',
+            description: 'Резерв и дивиденды владельцам',
+            amountEur: -excess,
+            date: date,
+          );
+        }
+      }
       if (club.id == state.clubId) {
         state.addLedgerEntry(
           category: 'revenue',
@@ -465,7 +537,15 @@ class CareerEngine {
         .map((e) => e.key)
         .toSet();
 
-    final result = recordResult(data, state, fixture, report.homeScore, report.awayScore);
+    final result = recordResult(
+      data,
+      state,
+      fixture,
+      report.homeScore,
+      report.awayScore,
+      shootoutHome: report.shootoutHome,
+      shootoutAway: report.shootoutAway,
+    );
     state.results[fixture.id] = result;
     final effectiveReport = _withExtraTimeReport(data, state, fixture, report, result);
     PlayerStatsEngine.applyMatch(data, state, effectiveReport, inbox: inboxMessages, date: date, fixture: fixture);

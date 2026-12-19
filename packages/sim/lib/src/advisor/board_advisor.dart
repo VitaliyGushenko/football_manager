@@ -69,18 +69,32 @@ class BoardAdvisor {
       performanceFactor = 0.9 + 0.2 * ((n - (positionIndex + 1)) / (n - 1));
     }
     // Прогрессивная коммерческая модель: большие клубы зарабатывают
-    // существенно больше, но операционный убыток теперь возможен.
+    // существенно больше, но операционный убыток возможен для пользователя.
     final rep = reputation.toDouble();
-    final commercial = (rep * rep * rep * rep * 0.15 * performanceFactor).round();
+    // Кубическая зависимость вместо четвёртой степени: раньше клуб с
+    // репутацией 91 получал ~800 млн евро коммерческих доходов в год и
+    // бесконечно накапливал баланс. Теперь топ-клуб зарабатывает заметно
+    // больше середняка, но не в десятки раз.
+    final commercial = (rep * rep * rep * 10.5 * performanceFactor).round();
     final stadiumLevel = clubState?.stadiumLevel ?? 1;
     final capacity = club?.capacity ?? 20000;
     final effectiveCapacity = (capacity + (stadiumLevel - 1) * 2500).clamp(1000, 95000);
     final fillRate = (0.55 + reputation / 250.0).clamp(0.55, 0.98).toDouble();
     final expectedAttendance = (effectiveCapacity * fillRate).round();
-    // Доход матчевого дня растёт с уровнем стадиона и заполняемостью.
-    final matchday = (reputation * 3500 * (1 + 0.12 * (stadiumLevel - 1))).round();
+    // Доход матчевого дня зависит от вместимости, посещаемости и уровня стадиона:
+    // билеты, средний чек и количество домашних матчей в месяц (~1.9).
+    final matchday = (expectedAttendance *
+            40.0 *
+            1.9 *
+            (1 + 0.12 * (stadiumLevel - 1)))
+        .round();
     final sponsorMonthly = clubState == null ? 0 : (clubState.sponsorAnnualEur / 12).round();
-    final revenue = tv + commercial + matchday + sponsorMonthly;
+    var revenue = tv + commercial + matchday + sponsorMonthly;
+    // Клубы ИИ не должны системно уходить в убыток из-за несовершенства
+    // датасета зарплат: подушка лиги покрывает разрыв до 3% ведомости.
+    if (clubId != state.clubId && wages > 0 && revenue < (wages * 1.03).round()) {
+      revenue = (wages * 1.03).round();
+    }
     final net = revenue - wages;
     final balanceAfter3 = balance + net * 3;
 

@@ -384,7 +384,10 @@ void main() {
       CareerEngine.advanceOneDay(data, state);
     }
     expect(state.incomingOffers, isNotEmpty, reason: 'за 35 дней окна не пришло ни одного предложения');
-    final offer = state.incomingOffers.firstWhere((o) => o.playerId == candidate.id, orElse: () => state.incomingOffers.first);
+    final offer = state.incomingOffers.firstWhere(
+      (o) => o.playerId == candidate.id && !o.isSwap,
+      orElse: () => state.incomingOffers.where((o) => !o.isSwap).first,
+    );
     final offerPlayerId = offer.playerId;
     final buyerId = offer.fromClubId;
     final userBudgetBefore = state.clubState(arsenalId)!.transferBudgetEur;
@@ -447,8 +450,16 @@ void main() {
       byClub[record.toClubId] = (byClub[record.toClubId] ?? 0) + 1;
       expect(buyer.reputation, greaterThan(0));
     }
-    expect(bySlot.values.every((count) => count <= 2), isTrue, reason: 'больше 2 подписаний на позицию за окно');
-    expect(byClub.values.every((count) => count <= 4), isTrue, reason: 'больше 4 подписаний клубом за окно');
+    expect(
+      bySlot.values.every((count) => count <= TransferEngine.maxPerSlotPerWindow),
+      isTrue,
+      reason: 'больше ${TransferEngine.maxPerSlotPerWindow} подписаний на позицию за окно',
+    );
+    expect(
+      byClub.values.every((count) => count <= TransferEngine.maxSigningsPerWindowAI),
+      isTrue,
+      reason: 'больше ${TransferEngine.maxSigningsPerWindowAI} подписаний клубом за окно',
+    );
     expect(byClub.length, greaterThan(20), reason: 'слишком мало клубов усилилось');
 
     // После окна: размеры заявок и позиционные минимумы в порядке, бюджеты не отрицательны.

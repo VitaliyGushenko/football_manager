@@ -55,7 +55,13 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
     final review = report.review;
     final userIsHome = report.homeClubId == userClubId;
     final userLineup = userIsHome ? report.homeLineup : report.awayLineup;
-    final rated = userLineup
+    // В отчёт попадают и вышедшие на замену игроки, а не только стартовый состав.
+    final userSubIds = <String>[
+      for (final event in report.events)
+        if (event.clubId == userClubId && event.playerInId != null) event.playerInId!,
+    ];
+    final userRatedIds = {...userLineup, ...userSubIds};
+    final rated = userRatedIds
         .where((id) => report.ratings.containsKey(id))
         .map((id) => MapEntry(id, report.ratings[id]!))
         .toList()

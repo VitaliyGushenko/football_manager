@@ -11,6 +11,7 @@ import '../models/formations.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/player.dart';
+import '../models/player_traits.dart';
 import '../tactics/opponent_plan.dart';
 import '../tactics/pitch_zones.dart';
 import '../tactics/player_instructions.dart';
@@ -68,7 +69,7 @@ class _CPlayer {
   final Player player;
   final _CTeam team;
   String slot;
-  final int slotIndex;
+  int slotIndex;
   PlayerDuty duty;
   List<PlayerInstruction> instructions;
   double familiarity;
@@ -92,7 +93,11 @@ class _CPlayer {
   int assists = 0;
 
   bool get active => onPitch && !sentOff && !injured;
-  double get effectiveness => (familiarity * conditionFactor).clamp(0.72, 1.12);
+  // Домашнее преимущество — небольшой, но реальный бонус в единоборствах и решениях.
+  double get effectiveness => (familiarity *
+          conditionFactor *
+          (team.isHome ? 1.035 : 1.0))
+      .clamp(0.72, 1.16);
   double attr(String key) =>
       ((player.attributes[key] ?? player.overall) / 100.0) * effectiveness;
   String get id => player.id;
@@ -142,6 +147,8 @@ class _CTeam {
   int yellow = 0;
   int red = 0;
   int injuries = 0;
+  int lastAiSubMinute = -99;
+  int lastAiAdaptMinute = -99;
   double xg = 0;
   double momentum = 0;
   final Map<PitchChannel, int> entries = {};
@@ -153,6 +160,11 @@ class _CTeam {
   List<_CPlayer> get activePlayers =>
       players.where((p) => p.active).toList(growable: false)
         ..sort((a, b) => a.slotIndex.compareTo(b.slotIndex));
+  double get averageOverall {
+    final active = activePlayers;
+    if (active.isEmpty) return 60;
+    return active.fold<double>(0, (sum, p) => sum + p.player.overall) / active.length;
+  }
 }
 
 class _CFlight {
@@ -166,6 +178,7 @@ class _CFlight {
     required this.kind,
     this.team,
     this.receiver,
+    this.passer,
     this.shooter,
     this.outcome = 'none',
     this.defender,
@@ -175,6 +188,7 @@ class _CFlight {
   final String kind; // pass | shot | clear
   final _CTeam? team;
   final _CPlayer? receiver;
+  final _CPlayer? passer;
   final _CPlayer? shooter;
   final _CPlayer? defender;
   final String outcome;
@@ -255,7 +269,8 @@ class ContinuousMatchSession implements MatchSessionPort {
         60.0;
     _placeFormation(_home);
     _placeFormation(_away);
-    _setKickoff(_rng.nextBool() ? _home : _away);
+    _firstKickoffTeam = _rng.nextBool() ? _home : _away;
+    _setKickoff(_firstKickoffTeam);
     _snapshotDirty = true;
   }
 
@@ -278,8 +293,16 @@ class ContinuousMatchSession implements MatchSessionPort {
   late final int _firstHalfStoppage;
   late final int _secondHalfStoppage;
   late final double _firstHalfEndSim;
-  late final double _totalSimEnd;
+  late double _totalSimEnd;
+  late final _CTeam _firstKickoffTeam;
   late final AssistantEngine assistant;
+  bool _extraTime = false;
+  double _extraTimeEndSim = 0;
+  int? _shootoutHome;
+  int? _shootoutAway;
+  String? _lastPasserId;
+  String? _lastPassTeamId;
+  double _lastPassSim = -99;
   HalfTimeSummary? _halfTimeSummary;
   AssistantAction? _pendingAssistantAction;
   String? _pendingAssistantProblemKey;
@@ -422,7 +445,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     }
     final firstEnd = 45 * 60 + _firstHalfStoppage;
     final halfElapsed = second - firstEnd;
-    return ((45 * 60 + halfElapsed) / 60).floor().clamp(1, 90);
+    return ((45 * 60 + halfElapsed) / 60).floor().clamp(1, _extraTime ? 120 : 90);
   }
 
   @override
@@ -476,7 +499,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     return '90+${two(extra ~/ 60)}:${two(extra % 60)}';
   }
 
-  int get _minute => (gameSeconds / 60).floor().clamp(1, 90);
+  int get _minute => (gameSeconds / 60).floor().clamp(1, _extraTime ? 120 : 90);
 
   List<ContinuousEvent> drainEvents() {
     final out = List<ContinuousEvent>.of(_pendingUiEvents);
@@ -492,7 +515,8 @@ class ContinuousMatchSession implements MatchSessionPort {
     _simTime = _firstHalfEndSim + 0.01;
     _placeFormation(_home);
     _placeFormation(_away);
-    _setKickoff(_home.isUser ? _away : _home);
+    // Второй тайм начинает команда, не начинавшая первый.
+    _setKickoff(_firstKickoffTeam == _home ? _away : _home);
     _emit(BeatEventType.kickoff, 'Второй тайм начался!', important: true);
     _captureReplayIfDue(force: true);
     _snapshotDirty = true;
@@ -734,6 +758,16 @@ class ContinuousMatchSession implements MatchSessionPort {
         ownX = 4.0 + (ballOwnX / 105.0).clamp(0.0, 1.0) * 8.0;
         ownY = (34.0 + (ballOwnY - 34.0) * 0.22).clamp(26.0, 42.0);
       } else if (inPossession) {
+        // Роль duty реально меняет позицию: атака выше, защита глубже.
+        final dutyPush = switch (p.duty) {
+          PlayerDuty.attack => 4.5,
+          PlayerDuty.defend => -4.5,
+          PlayerDuty.support => 0.0,
+        };
+        ownX += dutyPush;
+        if (p.duty == PlayerDuty.attack) {
+          ownX += 1.5;
+        }
         final phasePush = switch (p.slot) {
           'ST' => 6.0,
           'LW' || 'RW' || 'AM' => 4.0,
@@ -767,6 +801,12 @@ class ContinuousMatchSession implements MatchSessionPort {
         ownX =
             ownX * (1.0 - 0.22 * danger) + lineShift + (ballOwnX - 52.5) * 0.18;
         ownX += mentalityShift * 0.55;
+        // В обороне роль тоже влияет: атакующие остаются выше, защитники глубже.
+        ownX += switch (p.duty) {
+          PlayerDuty.attack => 2.5,
+          PlayerDuty.defend => -2.5,
+          PlayerDuty.support => 0.0,
+        };
         if (_hasInstr(p, IndividualInstruction.holdPosition)) {
           ownX -= 2.5;
         }
@@ -852,6 +892,9 @@ class ContinuousMatchSession implements MatchSessionPort {
     _ownerTeam = team;
     _ownerId = null;
     _flight = null;
+    _lastPasserId = null;
+    _lastPassTeamId = null;
+    _lastEntryTeam = null;
     _ballX = 52.5;
     _ballY = 34;
     _placeFormation(_home);
@@ -876,6 +919,410 @@ class ContinuousMatchSession implements MatchSessionPort {
       kicker.intent = 'kickoff';
     }
     _snapshotDirty = true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Дополнительное время, серия пенальти, травмы и ИИ-замены
+  // ---------------------------------------------------------------------------
+
+  bool _isKnockoutFixture() {
+    if (fixture.leagueId.startsWith('cup:')) return true;
+    if (fixture.leagueId.startsWith('euro:')) {
+      return fixture.stage == 'final' || fixture.leg == 2;
+    }
+    return false;
+  }
+
+  bool _shouldEnterExtraTime() {
+    if (!_isKnockoutFixture()) return false;
+    if (_home.goals != _away.goals) return false;
+    if (fixture.leagueId.startsWith('euro:') && fixture.leg == 2) {
+      Fixture? firstLeg;
+      for (final candidate in data.fixturesOfLeague(fixture.leagueId)) {
+        if (candidate.season != fixture.season || candidate.leg != 1) continue;
+        final sameTeams =
+            (candidate.homeClubId == fixture.homeClubId && candidate.awayClubId == fixture.awayClubId) ||
+                (candidate.homeClubId == fixture.awayClubId && candidate.awayClubId == fixture.homeClubId);
+        if (sameTeams) {
+          firstLeg = candidate;
+          break;
+        }
+      }
+      final firstResult = firstLeg == null ? null : state.results[firstLeg.id];
+      if (firstResult == null) return true;
+      final firstWasHome = firstLeg!.homeClubId == fixture.homeClubId;
+      final currentHomeAgg = firstWasHome
+          ? firstResult.homeScore + _home.goals
+          : firstResult.awayScore + _home.goals;
+      final currentAwayAgg = firstWasHome
+          ? firstResult.awayScore + _away.goals
+          : firstResult.homeScore + _away.goals;
+      return currentHomeAgg == currentAwayAgg;
+    }
+    return true;
+  }
+
+  void _enterExtraTime() {
+    _extraTime = true;
+    final extraSim = 30 * 60 * secondsPerMatchMinute / 60.0;
+    _extraTimeEndSim = _totalSimEnd + extraSim;
+    _totalSimEnd = _extraTimeEndSim;
+    _emit(
+      BeatEventType.info,
+      'Дополнительное время! ${homeClub.name} ${_home.goals}–${_away.goals} ${awayClub.name}',
+      important: true,
+    );
+    _setKickoff(_firstKickoffTeam == _home ? _away : _home);
+    _snapshotDirty = true;
+  }
+
+  void _runShootout() {
+    int scoreSide(_CTeam team, int count) {
+      final opp = _opponentOf(team);
+      final takers = team.activePlayers.where((p) => p.slot != 'GK').toList()
+        ..sort((a, b) {
+          final aSkill = a.attr('finishing') * 0.65 + a.attr('composure') * 0.35;
+          final bSkill = b.attr('finishing') * 0.65 + b.attr('composure') * 0.35;
+          return bSkill.compareTo(aSkill);
+        });
+      final gk = opp.activePlayers.where((p) => p.slot == 'GK').firstOrNull ??
+          opp.activePlayers.firstOrNull;
+      final keeperSkill = gk == null
+          ? 0.5
+          : gk.attr('reflexes') * 0.58 + gk.attr('positioning') * 0.42;
+      var goals = 0;
+      for (var i = 0; i < count; i++) {
+        final taker = takers.isEmpty ? null : takers[i % takers.length];
+        final skill = taker == null
+            ? 0.5
+            : taker.attr('finishing') * 0.65 + taker.attr('composure') * 0.35;
+        final chance = (0.76 + (skill - keeperSkill) * 0.42).clamp(0.50, 0.93);
+        if (_rng.nextDouble() < chance) goals++;
+      }
+      return goals;
+    }
+
+    var homeGoals = scoreSide(_home, 5);
+    var awayGoals = scoreSide(_away, 5);
+    // Sudden death: по одному удару до первого промаха при равенстве.
+    var guard = 0;
+    while (homeGoals == awayGoals && guard++ < 12) {
+      final h = scoreSide(_home, 1);
+      final a = scoreSide(_away, 1);
+      // Каждый раунд пересчитываем одним ударом от следующего исполнителя.
+      homeGoals += h;
+      awayGoals += a;
+    }
+    if (homeGoals == awayGoals) homeGoals += 1;
+    _shootoutHome = homeGoals;
+    _shootoutAway = awayGoals;
+    _emit(
+      BeatEventType.info,
+      'Серия пенальти: ${homeClub.name} $homeGoals–$awayGoals ${awayClub.name}',
+      important: true,
+    );
+  }
+
+  void _finishMatch(int minute) {
+    _phase = MatchPhase.finished;
+    final shootoutNote = _shootoutHome == null
+        ? ''
+        : ' По пенальти: $_shootoutHome:$_shootoutAway.';
+    _emit(
+      BeatEventType.fulltime,
+      'Финальный свисток! ${homeClub.name} ${_home.goals}–${_away.goals} ${awayClub.name}.$shootoutNote',
+      important: true,
+    );
+    _reportEvents.add(
+      MatchEvent(
+        minute: minute,
+        type: MatchEventType.fulltime,
+        text: "$minute' Финальный свисток",
+      ),
+    );
+    _report = _buildReport();
+    _captureReplayIfDue(force: true);
+    _snapshotDirty = true;
+  }
+
+  bool _makeSubstitution(
+    _CTeam team,
+    _CPlayer out,
+    _CBench incoming, {
+    bool forced = false,
+  }) {
+    if (team.subsMade >= 5 || incoming.used || !out.active) return false;
+    final incomingIsGk = incoming.player.primaryPosition == 'GK' ||
+        incoming.player.positionGroup == 'GK';
+    // Нельзя убрать вратаря с поля, если на замену выходит не вратарь.
+    if (out.slot == 'GK' && !incomingIsGk) return false;
+    if (out.slot != 'GK' && incomingIsGk && team.activePlayers.where((p) => p.slot == 'GK').length <= 1) {
+      // Вратарь не может выйти вместо полевого, если это оставит команду без голкипера.
+      return false;
+    }
+    incoming.used = true;
+    team.subsMade++;
+    final newPlayer = _CPlayer(
+      player: incoming.player,
+      team: team,
+      slot: out.slot,
+      slotIndex: out.slotIndex,
+      duty: out.duty,
+      instructions: out.instructions,
+      familiarity: slotFamiliarity(
+        positions: incoming.player.positions,
+        primaryPosition: incoming.player.primaryPosition,
+        slot: out.slot,
+      ),
+      conditionFactor: incoming.conditionFactor,
+    );
+    final nextLineup = List<String>.of(team.plan.lineup);
+    final lineupIndex = nextLineup.indexOf(out.id);
+    if (lineupIndex >= 0) {
+      nextLineup[lineupIndex] = newPlayer.id;
+    } else if (nextLineup.isEmpty) {
+      nextLineup.addAll(team.activePlayers.map((p) => p.id));
+    } else {
+      nextLineup.add(newPlayer.id);
+    }
+    final nextDuties = Map<String, PlayerDuty>.of(team.plan.playerDuties);
+    if (nextDuties.containsKey(out.id)) {
+      nextDuties[newPlayer.id] = nextDuties.remove(out.id)!;
+    }
+    final nextInstructions = Map<String, List<PlayerInstruction>>.of(team.plan.playerInstructions);
+    if (nextInstructions.containsKey(out.id)) {
+      nextInstructions[newPlayer.id] = nextInstructions.remove(out.id)!;
+    }
+    team.plan = team.plan.copyWith(
+      lineup: nextLineup,
+      playerDuties: nextDuties,
+      playerInstructions: nextInstructions,
+    );
+    newPlayer.x = out.x;
+    newPlayer.y = out.y;
+    newPlayer.tx = out.tx;
+    newPlayer.ty = out.ty;
+    newPlayer.energy = 100;
+    out.onPitch = false;
+    team.players.add(newPlayer);
+    _emit(
+      BeatEventType.substitution,
+      '${forced ? 'Вынужденная замена' : 'Замена'}: ${out.player.shortName} → ${newPlayer.player.shortName} (${team.club.shortName})',
+      clubId: team.club.id,
+      playerId: out.id,
+      playerName: out.player.shortName,
+      playerInId: newPlayer.id,
+      playerInName: newPlayer.player.shortName,
+      important: forced,
+    );
+    _reportEvents.add(
+      MatchEvent(
+        minute: _minute,
+        type: MatchEventType.substitution,
+        clubId: team.club.id,
+        playerId: out.id,
+        playerName: out.player.shortName,
+        playerInId: newPlayer.id,
+        playerInName: newPlayer.player.shortName,
+        text: "$_minute' ${forced ? 'Вынужденная замена' : 'Замена'}: ${out.player.shortName} → ${newPlayer.player.shortName}",
+      ),
+    );
+    _snapshotDirty = true;
+    return true;
+  }
+
+  _CBench? _bestBenchFor(_CTeam team, _CPlayer out) {
+    final available = team.bench.where((b) => !b.used).toList(growable: false);
+    if (available.isEmpty) return null;
+    final outIsGk = out.slot == 'GK';
+    final pool = outIsGk
+        ? available
+            .where((b) =>
+                b.player.primaryPosition == 'GK' || b.player.positionGroup == 'GK')
+            .toList(growable: false)
+        : available
+            .where((b) =>
+                b.player.primaryPosition != 'GK' && b.player.positionGroup != 'GK')
+            .toList(growable: false);
+    if (pool.isEmpty) return null;
+    pool.sort((a, b) {
+      final famA = slotFamiliarity(
+        positions: a.player.positions,
+        primaryPosition: a.player.primaryPosition,
+        slot: out.slot,
+      );
+      final famB = slotFamiliarity(
+        positions: b.player.positions,
+        primaryPosition: b.player.primaryPosition,
+        slot: out.slot,
+      );
+      final byFam = famB.compareTo(famA);
+      if (byFam != 0) return byFam;
+      return b.player.overall.compareTo(a.player.overall);
+    });
+    return pool.first;
+  }
+
+  void _forceSubstitute(_CTeam team, _CPlayer out) {
+    final incoming = _bestBenchFor(team, out);
+    if (incoming == null) return;
+    _makeSubstitution(team, out, incoming, forced: true);
+  }
+
+  void _maybeInjury(_CTeam team, int minute) {
+    if (minute <= 0 || minute > 120) return;
+    final active = team.activePlayers;
+    if (active.length < 7) return;
+    final hasProne = active.any((p) => PlayerTraits.has(p.player, PlayerTrait.injuryProne));
+    final intensity = 1.0 +
+        (team.plan.pressing - 1) * 0.14 +
+        (team.plan.tempo - 1) * 0.10;
+    // Базовая вероятность ~0.15 на команду за матч (как в фоновом движке),
+    // растёт от интенсивности и «травматичности» состава.
+    final chance = (0.0017 * intensity * (hasProne ? 1.35 : 1.0)).clamp(0.0004, 0.006);
+    if (_rng.nextDouble() >= chance) return;
+    final victim = active[_rng.nextInt(active.length)];
+    victim.injured = true;
+    team.injuries++;
+    final prone = PlayerTraits.has(victim.player, PlayerTrait.injuryProne);
+    var weeks = 1 + _rng.nextInt(4);
+    if (prone) weeks = (weeks + 1).clamp(1, 6);
+    _emit(
+      BeatEventType.injury,
+      'Травма: ${victim.player.shortName} (${team.club.shortName}) — вне игры на $weeks нед.',
+      clubId: team.club.id,
+      playerId: victim.id,
+      playerName: victim.player.shortName,
+      important: true,
+    );
+    _reportEvents.add(
+      MatchEvent(
+        minute: _minute,
+        type: MatchEventType.injury,
+        clubId: team.club.id,
+        playerId: victim.id,
+        playerName: victim.player.shortName,
+        weeks: weeks,
+        text: "$_minute' Травма: ${victim.player.shortName} (${team.club.name}) — $weeks нед.",
+      ),
+    );
+    _forceSubstitute(team, victim);
+    if (_ownerId == victim.id) {
+      _ownerId = null;
+      _ownerTeam = null;
+    }
+    _snapshotDirty = true;
+  }
+
+  void _sendOff(_CPlayer p, _CTeam team, {required bool secondYellow}) {
+    if (p.sentOff) return;
+    p.sentOff = true;
+    team.red++;
+    _emit(
+      BeatEventType.redCard,
+      secondYellow
+          ? 'Вторая жёлтая и удаление: ${p.player.shortName} (${team.club.shortName}).'
+          : 'Красная карточка: ${p.player.shortName} (${team.club.shortName}).',
+      clubId: team.club.id,
+      playerId: p.id,
+      playerName: p.player.shortName,
+      important: true,
+    );
+    _reportEvents.add(
+      MatchEvent(
+        minute: _minute,
+        type: MatchEventType.redCard,
+        clubId: team.club.id,
+        playerId: p.id,
+        playerName: p.player.shortName,
+        text: "$_minute' ${secondYellow ? 'Вторая жёлтая' : 'Красная карточка'}: ${p.player.shortName} (${team.club.name})",
+      ),
+    );
+    if (_ownerId == p.id) {
+      _ownerId = null;
+      _ownerTeam = null;
+    }
+    // Если удалён вратарь — пытаемся выпустить запасного голкипера.
+    if (p.slot == 'GK') {
+      _forceSubstitute(team, p);
+    }
+    _snapshotDirty = true;
+  }
+
+  void _maybeAiSubstitute(_CTeam team, int minute) {
+    if (minute < 55 || team.subsMade >= 5) return;
+    if (minute - team.lastAiSubMinute < 5) return;
+    final candidates = team.activePlayers
+        .where((p) => p.slot != 'GK')
+        .toList(growable: false);
+    if (candidates.isEmpty) return;
+    candidates.sort((a, b) => a.energy.compareTo(b.energy));
+    final tired = candidates.first;
+    final scoreDiff = team.goals - _opponentOf(team).goals;
+    final threshold = scoreDiff < 0 ? 72.0 : (scoreDiff > 0 ? 55.0 : 62.0);
+    if (tired.energy > threshold) return;
+    final incoming = _bestBenchFor(team, tired);
+    if (incoming == null) return;
+    if (_makeSubstitution(team, tired, incoming)) {
+      team.lastAiSubMinute = minute;
+    }
+  }
+
+  void _maybeAdaptOpponent(_CTeam team, int minute) {
+    if (minute < 55 || minute - team.lastAiAdaptMinute < 10) return;
+    final opp = _opponentOf(team);
+    final diff = team.goals - opp.goals;
+    var nextPlan = team.plan;
+    final changes = <String>[];
+    if (diff < 0 && minute >= 60 && team.plan.mentality != 'attacking') {
+      nextPlan = nextPlan.copyWith(mentality: 'attacking', pressing: 2, tempo: 2);
+      changes.add('ментальность: атакующая');
+      changes.add('прессинг: высокий');
+      changes.add('темп: высокий');
+    } else if (diff > 0 && minute >= 65 &&
+        team.plan.mentality != 'defensive' &&
+        team.plan.mentality != 'cautious') {
+      nextPlan = nextPlan.copyWith(
+        mentality: 'cautious',
+        pressing: math.max(0, team.plan.pressing - 1),
+        tempo: math.max(0, team.plan.tempo - 1),
+      );
+      changes.add('ментальность: осторожная');
+      changes.add('прессинг: ниже');
+      changes.add('темп: ниже');
+    } else if (diff == 0 && minute >= 72 && team.plan.mentality != 'positive' && team.plan.mentality != 'attacking') {
+      nextPlan = nextPlan.copyWith(mentality: 'positive', tempo: 2);
+      changes.add('ментальность: позитивная');
+      changes.add('темп: высокий');
+    }
+    if (changes.isEmpty) return;
+    team.lastAiAdaptMinute = minute;
+    team.plan = nextPlan;
+    _placeFormation(team);
+    _emit(
+      BeatEventType.tactical,
+      'Соперник перестроился (${team.club.shortName}): ${changes.join('; ')}.',
+      clubId: team.club.id,
+      important: true,
+    );
+    _changes.add(
+      MatchChangeRecord(
+        minute: minute,
+        clubId: team.club.id,
+        changes: List.unmodifiable(changes),
+        substitutions: const [],
+        note: 'ai_adaptation',
+      ),
+    );
+    _snapshotDirty = true;
+  }
+
+  void _processMinute(int minute) {
+    _maybeInjury(_home, minute);
+    _maybeInjury(_away, minute);
+    final opp = _oppTeam;
+    _maybeAdaptOpponent(opp, minute);
+    _maybeAiSubstitute(opp, minute);
   }
 
   // ---------------------------------------------------------------------------
@@ -917,30 +1364,24 @@ class ContinuousMatchSession implements MatchSessionPort {
       _snapshotDirty = true;
       return;
     }
-    if (_phase == MatchPhase.secondHalf && _simTime >= _totalSimEnd) {
-      _phase = MatchPhase.finished;
-      _emit(
-        BeatEventType.fulltime,
-        'Финальный свисток! ${homeClub.name} ${_home.goals}–${_away.goals} ${awayClub.name}',
-        important: true,
-      );
-      _reportEvents.add(
-        MatchEvent(
-          minute: 90,
-          type: MatchEventType.fulltime,
-          text: "90' Финальный свисток",
-        ),
-      );
-      _report = _buildReport();
-      _captureReplayIfDue(force: true);
-      _snapshotDirty = true;
+    if (_phase == MatchPhase.secondHalf &&
+        _simTime >= (_extraTime ? _extraTimeEndSim : _totalSimEnd)) {
+      if (!_extraTime && _shouldEnterExtraTime()) {
+        _enterExtraTime();
+        return;
+      }
+      if (_extraTime && _home.goals == _away.goals && _isKnockoutFixture()) {
+        _runShootout();
+      }
+      _finishMatch(_extraTime ? 120 : 90);
       return;
     }
 
-    // Помощник наблюдает за матчем раз в игровую минуту.
+    // Раз в игровую минуту: травмы, ИИ-замены/адаптация и наблюдение помощника.
     final assistantMinute = _assistantMinute;
     if (assistantMinute != _lastAssistantMinute) {
       _lastAssistantMinute = assistantMinute;
+      _processMinute(assistantMinute);
       assistant.observe(_buildAssistantContext());
     }
 
@@ -1008,10 +1449,24 @@ class ContinuousMatchSession implements MatchSessionPort {
       if (_lastPossessionTeam != _ownerTeam) {
         _ownerTeam!.possessions++;
         _lastPossessionTeam = _ownerTeam;
+        _lastEntryTeam = null;
       }
       _ownerTeam!.possessionSeconds += dt * 60 / secondsPerMatchMinute;
+      // Вход в финальную треть считается и после дриблинга, и после паса:
+      // при выходе мяча из зоны или смене владения флаг сбрасывается.
+      final ownerOwnX = _ownX(_ownerTeam!, _ballX);
+      if (ownerOwnX >= 70) {
+        if (_lastEntryTeam != _ownerTeam) {
+          _lastEntryTeam = _ownerTeam;
+          final channel = channelForY(_ballY / 68.0);
+          _ownerTeam!.entries.update(channel, (v) => v + 1, ifAbsent: () => 1);
+        }
+      } else if (_lastEntryTeam == _ownerTeam) {
+        _lastEntryTeam = null;
+      }
     } else if (_flight == null) {
       _lastPossessionTeam = null;
+      _lastEntryTeam = null;
     }
 
     _captureReplayIfDue();
@@ -1332,7 +1787,8 @@ class ContinuousMatchSession implements MatchSessionPort {
     final isForward = const {'ST', 'LW', 'RW', 'AM'}.contains(p.slot);
     final runs =
         p.instructions.any((i) => i.type == IndividualInstruction.runsBehind) ||
-        isForward;
+        isForward ||
+        p.duty == PlayerDuty.attack;
     final line = _offsideLineOwn(team) - 1.2;
     final ballOwnX = _ownX(team, ballX);
     if (runs && ballOwnX > 55) {
@@ -1414,6 +1870,8 @@ class ContinuousMatchSession implements MatchSessionPort {
       p.tackleCooldown = 0.7 + _stableNoise(p.id, _simTime) * 0.5;
       final pressAggressive = _hasInstr(p, IndividualInstruction.pressAggressive);
       final easeOffTackle = _hasInstr(p, IndividualInstruction.easeOffTackle);
+      final qualityEdge = ((team.averageOverall - carrier.team.averageOverall) / 35.0)
+          .clamp(-0.30, 0.30);
       final tackleChance =
           (0.20 +
                   (p.attr('tackling') * 0.75 +
@@ -1421,6 +1879,7 @@ class ContinuousMatchSession implements MatchSessionPort {
                           carrier.attr('dribbling') * 0.75 -
                           carrier.attr('balance') * 0.25) *
                       0.85 +
+                  qualityEdge +
                   (pressAggressive ? 0.06 : 0.0) -
                   (easeOffTackle ? 0.09 : 0.0))
               .clamp(0.05, 0.85);
@@ -1445,7 +1904,13 @@ class ContinuousMatchSession implements MatchSessionPort {
         final yellowChance = (0.10 + (team.plan.pressing * 0.04) +
                 (pressAggressive ? 0.025 : 0.0)) *
             (easeOffTackle ? 0.55 : 1.0);
-        if (_rng.nextDouble() < yellowChance) {
+        final directRedChance = (0.006 +
+                (pressAggressive ? 0.006 : 0.0) +
+                (team.plan.pressing * 0.002)) *
+            (easeOffTackle ? 0.45 : 1.0);
+        if (_rng.nextDouble() < directRedChance) {
+          _sendOff(p, team, secondYellow: false);
+        } else if (_rng.nextDouble() < yellowChance) {
           p.yellowCards++;
           team.yellow++;
           _emit(
@@ -1465,6 +1930,9 @@ class ContinuousMatchSession implements MatchSessionPort {
               text: "$_minute' Жёлтая карточка: ${p.player.shortName}",
             ),
           );
+          if (p.yellowCards >= 2) {
+            _sendOff(p, team, secondYellow: true);
+          }
         }
         _emit(
           BeatEventType.foul,
@@ -1621,7 +2089,17 @@ class ContinuousMatchSession implements MatchSessionPort {
     _ownerId = shooter.id;
     _ownerTeam = team;
     _lastPossessionTeam = team;
+    _lastPasserId = null;
     team.possessions++;
+    // Пенальти — это удар и момент: учитываем в ударах, ударах в створ и xG.
+    team.shots++;
+    team.shotsOnTarget++;
+    team.xg += 0.76;
+    team.shotsByChannel.update(
+      PitchChannel.center,
+      (v) => v + 1,
+      ifAbsent: () => 1,
+    );
     _emit(
       BeatEventType.foul,
       'ПЕНАЛЬТИ! ${team.club.shortName} получает право на 11-метровый удар.',
@@ -1725,6 +2203,8 @@ class ContinuousMatchSession implements MatchSessionPort {
     final lostTeam = victim.team;
     final victimOwnX = lostTeam.isUser ? victim.x : 105 - victim.x;
     if (victimOwnX < 35) lostTeam.turnoversOwnThird++;
+    _lastPasserId = null;
+    _lastPassTeamId = null;
     _ownerId = tackler.id;
     _ownerTeam = team;
     _ballX = bx;
@@ -1790,10 +2270,11 @@ class ContinuousMatchSession implements MatchSessionPort {
         centralAngle &&
         laneClear >= 0.8 &&
         nearestOpp >= 0.75;
+    final dutyShoot = p.duty == PlayerDuty.attack ? 0.08 : 0.0;
     if (canShoot &&
         (inBox ||
             _stableNoise('shot:${p.id}', _simTime) <
-                0.18 + shotChance * 0.32 + (shootMore ? 0.10 : 0.0))) {
+                0.18 + shotChance * 0.32 + (shootMore ? 0.10 : 0.0) + dutyShoot)) {
       _shoot(p, team, opp, goalDist, laneClear, nearestOpp);
       return;
     }
@@ -1948,6 +2429,9 @@ class ContinuousMatchSession implements MatchSessionPort {
       if (team.plan.tempo >= 2 && forward > 0) score += 0.4;
       if (longPass && open < 4.0) score -= 2.0;
       if (forward < -3.0) score -= 0.6;
+      // Роль пасующего: атакующая роль агрессивнее ищет обострение.
+      if (from.duty == PlayerDuty.attack && forward > 0) score += 0.35;
+      if (from.duty == PlayerDuty.defend && !safe) score -= 0.35;
       // Сыгранные партнёры чуть чаще ищут друг друга.
       score += CohesionEngine.pairLevel(state, from.id, r.id) * 0.35;
       if (score > bestScore) {
@@ -2013,7 +2497,9 @@ class ContinuousMatchSession implements MatchSessionPort {
           o.attr('positioning') * 0.10 +
           o.attr('anticipation') * 0.10 +
           (laneLimit - laneDist) * 0.22;
-      final interceptChance = (defenderSkill * passerFactor * 0.9).clamp(
+      final qualityEdge = ((o.team.averageOverall - team.averageOverall) / 40.0)
+          .clamp(-0.35, 0.35);
+      final interceptChance = (defenderSkill * passerFactor * 0.9 * (1 + qualityEdge)).clamp(
         0.02,
         0.72,
       );
@@ -2051,6 +2537,7 @@ class ContinuousMatchSession implements MatchSessionPort {
         kind: 'pass',
         team: team,
         receiver: interceptor,
+        passer: from,
         defender: interceptor,
         outcome: 'intercept',
       );
@@ -2081,6 +2568,7 @@ class ContinuousMatchSession implements MatchSessionPort {
         endTime: _simTime + math.max(0.18, looseDistance / passSpeed),
         kind: 'pass',
         team: team,
+        passer: from,
         outcome: throwIn ? 'throwin' : 'loose',
       );
       _ownerId = null;
@@ -2096,6 +2584,7 @@ class ContinuousMatchSession implements MatchSessionPort {
         kind: 'pass',
         team: team,
         receiver: receiver,
+        passer: from,
         outcome: offside ? 'offside' : 'receive',
       );
       _ownerId = null;
@@ -2122,6 +2611,8 @@ class ContinuousMatchSession implements MatchSessionPort {
         );
     final startX = from.x;
     final startY = from.y;
+    _lastPasserId = null;
+    _lastPassTeamId = null;
     _ownerId = null;
     _ownerTeam = team;
     _flight = _CFlight(
@@ -2170,14 +2661,16 @@ class ContinuousMatchSession implements MatchSessionPort {
         ? ((1.0 - (gkToGoal / 15.0)) * (1.0 - ((gk.y - 34.0).abs() / 16.0)))
               .clamp(0.15, 1.0)
         : 0.0;
-    final xg =
-        (0.03 +
-                0.225 *
-                    angleFactor *
-                    distanceFactor *
-                    (0.30 + finishing * 1.10) *
-                    (laneClear >= 2.5 ? 1.0 : 0.72))
-            .clamp(0.015, 0.42);
+    final qualityEdge = ((team.averageOverall - opp.averageOverall) / 65.0)
+        .clamp(-0.32, 0.32);
+    final xg = ((0.03 +
+                    0.225 *
+                        angleFactor *
+                        distanceFactor *
+                        (0.30 + finishing * 1.10) *
+                        (laneClear >= 2.5 ? 1.0 : 0.72)) *
+                (1 + qualityEdge))
+        .clamp(0.015, 0.48);
     team.shots++;
     team.xg += xg;
     final channel = channelForY(shooter.y / 68.0);
@@ -2341,6 +2834,10 @@ class ContinuousMatchSession implements MatchSessionPort {
       if (f.outcome == 'intercept' && f.receiver != null) {
         final team = f.receiver!.team;
         team.interceptions++;
+        if (f.team != null && _ownX(f.team!, f.endX) < 35) {
+          f.team!.turnoversOwnThird++;
+        }
+        _lastPasserId = null;
         _ownerId = f.receiver!.id;
         _ownerTeam = team;
         _emit(
@@ -2376,6 +2873,8 @@ class ContinuousMatchSession implements MatchSessionPort {
           return;
         }
         if (f.outcome == 'loose') {
+          if (_ownX(f.team!, f.startX) < 35) f.team!.turnoversOwnThird++;
+          _lastPasserId = null;
           _ownerId = null;
           _ownerTeam = null;
           _ballX = f.endX;
@@ -2414,6 +2913,10 @@ class ContinuousMatchSession implements MatchSessionPort {
               0.55,
             );
             if (_rng.nextDouble() < lossChance) {
+              if (_ownX(receiver.team, receiver.x) < 35) {
+                receiver.team.turnoversOwnThird++;
+              }
+              _lastPasserId = null;
               _ownerId = marker.id;
               _ownerTeam = marker.team;
               _ballX = marker.x;
@@ -2443,7 +2946,9 @@ class ContinuousMatchSession implements MatchSessionPort {
           _ballX = f.receiver!.x;
           _ballY = f.receiver!.y;
           f.receiver!.intent = 'receive';
-          _checkEntry(f.team!, f.receiver!.x, f.receiver!.y);
+          _lastPasserId = f.passer?.id;
+          _lastPassTeamId = f.team?.club.id;
+          _lastPassSim = _simTime;
           _snapshotDirty = true;
         }
         return;
@@ -2468,11 +2973,20 @@ class ContinuousMatchSession implements MatchSessionPort {
         _away.goals = team.goals;
       }
       shooter.goals++;
-      final assist = _nearestTeammate(shooter);
+      // Ассист — автор последнего успешного паса партнёру, а не ближайший игрок.
+      final lastPasser = (_lastPasserId != null &&
+              _lastPassTeamId == team.club.id &&
+              _simTime - _lastPassSim <= 14.0)
+          ? _findPlayer(_lastPasserId!)
+          : null;
+      final assist = (lastPasser != null && lastPasser.id != shooter.id)
+          ? lastPasser
+          : null;
       if (assist != null) assist.assists++;
       _emit(
         BeatEventType.goal,
-        'ГОЛ! ${shooter.player.shortName} (${team.club.shortName}) — мяч в сетке! Счёт ${_home.goals}:${_away.goals}.',
+        'ГОЛ! ${shooter.player.shortName} (${team.club.shortName}) — мяч в сетке! Счёт ${_home.goals}:${_away.goals}.'
+            '${assist == null ? '' : ' Ассист: ${assist.player.shortName}.'}',
         clubId: team.club.id,
         playerId: shooter.id,
         playerName: shooter.player.shortName,
@@ -2578,30 +3092,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     _snapshotDirty = true;
   }
 
-  _CPlayer? _nearestTeammate(_CPlayer p) {
-    _CPlayer? best;
-    var bestD = double.infinity;
-    for (final t in p.team.activePlayers) {
-      if (t == p || t.slot == 'GK') continue;
-      final d = _dist(p.x, p.y, t.x, t.y);
-      if (d < bestD) {
-        bestD = d;
-        best = t;
-      }
-    }
-    return best;
-  }
-
   double leagueClamp(double v, double minV, double maxV) => v.clamp(minV, maxV);
-
-  void _checkEntry(_CTeam team, double x, double y) {
-    final ownProg = team.isUser ? x : 105 - x;
-    if (ownProg >= 70 && _lastEntryTeam != team) {
-      _lastEntryTeam = team;
-      final channel = channelForY(y / 68.0);
-      team.entries.update(channel, (v) => v + 1, ifAbsent: () => 1);
-    }
-  }
 
   _CTeam? _lastEntryTeam;
 
@@ -2645,20 +3136,65 @@ class ContinuousMatchSession implements MatchSessionPort {
       if (order.formation != null &&
           formationSlots.containsKey(order.formation) &&
           order.formation != team.plan.formation) {
-        // Переставляем игроков по слотам новой схемы, сохраняя их индексы:
-        // иначе после смены схемы они остаются на позициях старой формации.
+        // Подбираем игроков под слоты новой схемы по знакомству с позицией,
+        // а не по старому индексу слота.
         final newSlots = formationSlots[order.formation]!;
-        for (final p in team.players) {
-          if (!p.active) continue;
-          if (p.slotIndex >= 0 && p.slotIndex < newSlots.length) {
-            final nextSlot = newSlots[p.slotIndex];
-            p.slot = nextSlot;
-            p.familiarity = slotFamiliarity(
-              positions: p.player.positions,
-              primaryPosition: p.player.primaryPosition,
-              slot: nextSlot,
-            );
+        final pool = List<_CPlayer>.of(team.activePlayers);
+        final assigned = <int, _CPlayer>{};
+        for (var i = 0; i < newSlots.length; i++) {
+          final slot = newSlots[i];
+          if (slot != 'GK' || pool.isEmpty) continue;
+          var best = pool.first;
+          var bestScore = double.negativeInfinity;
+          for (final p in pool) {
+            final score = slotFamiliarity(
+                  positions: p.player.positions,
+                  primaryPosition: p.player.primaryPosition,
+                  slot: slot,
+                ) *
+                100 +
+                (p.slot == 'GK' ? 50 : 0);
+            if (score > bestScore) {
+              bestScore = score;
+              best = p;
+            }
           }
+          assigned[i] = best;
+          pool.remove(best);
+        }
+        for (var i = 0; i < newSlots.length; i++) {
+          if (assigned.containsKey(i) || pool.isEmpty) continue;
+          final slot = newSlots[i];
+          var best = pool.first;
+          var bestScore = double.negativeInfinity;
+          for (final p in pool) {
+            if (p.slot == 'GK' && slot != 'GK') continue;
+            final score = slotFamiliarity(
+                  positions: p.player.positions,
+                  primaryPosition: p.player.primaryPosition,
+                  slot: slot,
+                ) *
+                100 +
+                (p.slot == slot ? 12 : 0) +
+                p.player.overall * 0.05;
+            if (score > bestScore) {
+              bestScore = score;
+              best = p;
+            }
+          }
+          assigned[i] = best;
+          pool.remove(best);
+        }
+        for (final entry in assigned.entries) {
+          final p = entry.value;
+          final slot = newSlots[entry.key];
+          p.slot = slot;
+          p.slotIndex = entry.key;
+          p.familiarity = slotFamiliarity(
+            positions: p.player.positions,
+            primaryPosition: p.player.primaryPosition,
+            slot: slot,
+          );
         }
         team.plan = team.plan.copyWith(formation: order.formation);
         changes.add('схема: ${order.formation}');
@@ -2756,78 +3292,11 @@ class ContinuousMatchSession implements MatchSessionPort {
         );
         if (benchIndex < 0) continue;
         final incoming = team.bench[benchIndex];
-        incoming.used = true;
-        team.subsMade++;
-        final newPlayer = _CPlayer(
-          player: incoming.player,
-          team: team,
-          slot: out.slot,
-          slotIndex: out.slotIndex,
-          duty: out.duty,
-          instructions: out.instructions,
-          familiarity: slotFamiliarity(
-            positions: incoming.player.positions,
-            primaryPosition: incoming.player.primaryPosition,
-            slot: out.slot,
-          ),
-          conditionFactor: incoming.conditionFactor,
-        );
-        // Переносим на заменённого игрока тактические привязки плана:
-        // состав, роли и указания должны отражать игроков на поле.
-        final nextLineup = List<String>.of(team.plan.lineup);
-        final lineupIndex = nextLineup.indexOf(out.id);
-        if (lineupIndex >= 0) {
-          nextLineup[lineupIndex] = newPlayer.id;
-        } else if (nextLineup.isEmpty) {
-          nextLineup.addAll(team.activePlayers.map((p) => p.id));
-        } else {
-          nextLineup.add(newPlayer.id);
+        if (!_makeSubstitution(team, out, incoming, forced: false)) {
+          continue;
         }
-        final nextDuties = Map<String, PlayerDuty>.of(team.plan.playerDuties);
-        if (nextDuties.containsKey(out.id)) {
-          nextDuties[newPlayer.id] = nextDuties.remove(out.id)!;
-        }
-        final nextInstructions = Map<String, List<PlayerInstruction>>.of(team.plan.playerInstructions);
-        if (nextInstructions.containsKey(out.id)) {
-          nextInstructions[newPlayer.id] = nextInstructions.remove(out.id)!;
-        }
-        team.plan = team.plan.copyWith(
-          lineup: nextLineup,
-          playerDuties: nextDuties,
-          playerInstructions: nextInstructions,
-        );
-        // Новый игрок выходит на позицию заменённого.
-        newPlayer.x = out.x;
-        newPlayer.y = out.y;
-        newPlayer.tx = out.tx;
-        newPlayer.ty = out.ty;
-        newPlayer.energy = 100;
-        out.onPitch = false;
-        team.players.add(newPlayer);
         appliedSubs.add(
-          MatchSubstitution(outPlayerId: out.id, inPlayerId: newPlayer.id),
-        );
-        _emit(
-          BeatEventType.substitution,
-          'Замена: ${out.player.shortName} → ${newPlayer.player.shortName} (${team.club.shortName})',
-          clubId: team.club.id,
-          playerId: out.id,
-          playerName: out.player.shortName,
-          playerInId: newPlayer.id,
-          playerInName: newPlayer.player.shortName,
-        );
-        _reportEvents.add(
-          MatchEvent(
-            minute: _minute,
-            type: MatchEventType.substitution,
-            clubId: team.club.id,
-            playerId: out.id,
-            playerName: out.player.shortName,
-            playerInId: newPlayer.id,
-            playerInName: newPlayer.player.shortName,
-            text:
-                "$_minute' Замена: ${out.player.shortName} → ${newPlayer.player.shortName}",
-          ),
+          MatchSubstitution(outPlayerId: out.id, inPlayerId: incoming.player.id),
         );
       }
       if (changes.isEmpty && appliedSubs.isEmpty) {
@@ -2917,8 +3386,8 @@ class ContinuousMatchSession implements MatchSessionPort {
           player: p.player,
           duty: p.duty,
           instructions: List<PlayerInstruction>.unmodifiable(p.instructions),
-          familiarity: 1.0,
-          conditionFactor: 1.0,
+          familiarity: p.familiarity,
+          conditionFactor: p.conditionFactor,
           energyFactor: 0.70 + 0.30 * (p.energy / 100.0),
         ),
       );
@@ -3111,7 +3580,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     final totalPoss = _home.possessionSeconds + _away.possessionSeconds;
     final homePct = totalPoss <= 0
         ? 50
-        : ((_home.possessionSeconds / totalPoss) * 100).round().clamp(30, 70);
+        : ((_home.possessionSeconds / totalPoss) * 100).round().clamp(0, 100);
     final awayPct = 100 - homePct;
     final stats = MatchStats(
       homePossession: homePct,
@@ -3234,6 +3703,8 @@ class ContinuousMatchSession implements MatchSessionPort {
       detailed: true,
       review: review,
       expectation: expectation,
+      shootoutHome: _shootoutHome,
+      shootoutAway: _shootoutAway,
     );
   }
 

@@ -535,63 +535,76 @@ TacticalProfile _finalize(_BaseProfile base, _BaseProfile opp) {
   var gkLong = 0;
   var gkShort = 0;
 
-  // Прессинг.
+  // Прессинг: заметный эффект 4–8% на xG за шаг, но с ценой в уязвимости.
   final pEff = _clamp(p + 0.22 * _countInstructions(base.resolved, 'pressAggressive'), -1.0, 1.6);
   final pressQFactor = _clamp((base.pressQuality - 60.0) / 25.0, -0.8, 1.0);
-  attackLog += 0.030 * pEff + 0.012 * pEff * pressQFactor;
-  vulnerabilityLog += 0.022 * pEff;
+  attackLog += 0.052 * pEff + 0.016 * pEff * pressQFactor;
+  vulnerabilityLog += 0.036 * pEff;
   possessionLogit += 0.11 * pEff;
-  entriesLog += 0.05 * pEff;
+  entriesLog += 0.06 * pEff;
   cardRiskLog += 0.09 * pEff;
 
   // Темп.
-  attackLog += 0.035 * t;
-  vulnerabilityLog += 0.022 * t;
+  attackLog += 0.055 * t;
+  vulnerabilityLog += 0.032 * t;
   possessionLogit -= 0.08 * t;
-  shotsLog += 0.08 * t;
-  entriesLog += 0.05 * t;
+  shotsLog += 0.10 * t;
+  entriesLog += 0.06 * t;
 
   // Ширина.
   leftLog += 0.28 * w;
   rightLog += 0.28 * w;
   centerLog -= 0.20 * w;
-  attackLog += 0.010 * w;
+  attackLog += 0.022 * w;
+  vulnerabilityLog += 0.006 * w;
   possessionLogit -= 0.025 * w;
 
   // Стиль паса.
-  attackLog += 0.020 * s;
-  vulnerabilityLog += 0.015 * s;
+  attackLog += 0.046 * s;
+  vulnerabilityLog += 0.024 * s;
   possessionLogit -= 0.10 * s;
-  shotsLog += 0.03 * s;
-  entriesLog += 0.02 * s;
+  shotsLog += 0.05 * s;
+  entriesLog += 0.03 * s;
   final oppPress = opp.pressLevel;
-  if (s > 0) attackLog += 0.020 * s * max(0.0, oppPress);
-  if (s < 0) attackLog -= 0.018 * (-s) * max(0.0, oppPress);
+  if (s > 0) attackLog += 0.025 * s * max(0.0, oppPress);
+  if (s < 0) attackLog -= 0.022 * (-s) * max(0.0, oppPress);
 
   // Линия обороны.
-  attackLog += 0.018 * l;
-  vulnerabilityLog += 0.016 * l + 0.050 * l * opp.runsBehindThreat;
+  attackLog += 0.045 * l;
+  vulnerabilityLog += 0.026 * l + 0.055 * l * opp.runsBehindThreat;
   possessionLogit += 0.05 * l;
-  entriesLog += 0.04 * l;
+  entriesLog += 0.05 * l;
 
-  // Акцент атаки.
+  // Акцент атаки: фланги/центр дают 3–5% к xG, «сбалансированный» —
+  // компактнее и надёжнее в possession, поэтому нет строго доминируемого рычага.
   switch (plan.attackFocus) {
     case 'left':
       leftLog += 0.45;
       centerLog -= 0.05;
       rightLog -= 0.25;
+      attackLog += 0.052;
+      vulnerabilityLog += 0.010;
+      possessionLogit -= 0.02;
       break;
     case 'right':
       rightLog += 0.45;
       centerLog -= 0.05;
       leftLog -= 0.25;
+      attackLog += 0.052;
+      vulnerabilityLog += 0.010;
+      possessionLogit -= 0.02;
       break;
     case 'center':
       centerLog += 0.45;
       leftLog -= 0.12;
       rightLog -= 0.12;
+      attackLog += 0.046;
+      vulnerabilityLog += 0.006;
       break;
     default:
+      attackLog += 0.018;
+      vulnerabilityLog -= 0.010;
+      possessionLogit += 0.02;
       break;
   }
 

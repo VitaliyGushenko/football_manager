@@ -78,6 +78,8 @@ void main() {
     clubState.wageBudgetEurPerWeek = 5000000;
     final upfront = TransferEngine.installmentUpfront(asking, 2);
     final bonus = 500000;
+    // Сначала бюджета хватает только на первый взнос — сделка отклоняется,
+    // потому что проверка учитывает все будущие платежи по рассрочке.
     clubState.transferBudgetEur = upfront + bonus;
     clubState.balanceEur = 900000000;
     final sellerId = state.players[target!.id]!.clubId!;
@@ -97,6 +99,8 @@ void main() {
     expect(rejected.accepted, isFalse);
     expect(rejected.message, contains('Недостаточно трансферного бюджета'));
 
+    // После увеличения бюджета на полную сумму рассрочки и бонус сделка проходит.
+    clubState.transferBudgetEur = asking + bonus;
     final accepted = TransferEngine.bidForPlayer(
       data: data,
       state: state,
@@ -115,7 +119,7 @@ void main() {
     expect(record.sellOnPercent, 20);
     expect(record.signingBonusEur, bonus);
     expect(state.players[target.id]!.clubId, arsenalId);
-    expect(clubState.transferBudgetEur, 0);
+    expect(clubState.transferBudgetEur, asking - upfront);
     expect(clubState.balanceEur, 900000000 - upfront - bonus);
     expect(sellerState.balanceEur, sellerBalanceBefore + upfront);
     expect(state.transferInstallments, hasLength(1));

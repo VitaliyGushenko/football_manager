@@ -97,13 +97,23 @@ class UpdateInfo {
     final versionName = json['versionName']?.toString().trim().isNotEmpty == true
         ? json['versionName'].toString().trim()
         : fallbackVersion;
-    final apkUrl = json['apkUrl']?.toString().trim();
-    final assetName = json['apkAsset']?.toString().trim();
+    final rawApkUrl = json['apkUrl']?.toString().trim();
+    final preferredUrl = rawApkUrl == null || rawApkUrl.isEmpty ? fallbackApkUrl : rawApkUrl;
+    final apkUrl = isAllowedApkUrl(preferredUrl)
+        ? preferredUrl
+        : (isAllowedApkUrl(fallbackApkUrl) ? fallbackApkUrl : preferredUrl);
+    final rawAssetName = json['apkAsset']?.toString().trim();
+    final safeAssetName = rawAssetName == null || rawAssetName.isEmpty
+        ? 'coach-career-$versionName.apk'
+        : rawAssetName;
+    final assetName = RegExp(r'^[A-Za-z0-9._-]+\.apk$').hasMatch(safeAssetName)
+        ? safeAssetName
+        : 'coach-career-$versionName.apk';
     return UpdateInfo(
       versionName: versionName,
       versionCode: (json['versionCode'] as num?)?.toInt() ?? versionCodeFromName(versionName),
-      apkUrl: apkUrl == null || apkUrl.isEmpty ? fallbackApkUrl : apkUrl,
-      assetName: assetName == null || assetName.isEmpty ? 'coach-career-$versionName.apk' : assetName,
+      apkUrl: apkUrl,
+      assetName: assetName,
       sha256: (json['sha256']?.toString() ?? '').toLowerCase(),
       sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
       minSupportedVersionCode: (json['minSupportedVersionCode'] as num?)?.toInt() ?? 0,
@@ -112,6 +122,24 @@ class UpdateInfo {
       force: json['force'] == true,
       rolloutPercent: ((json['rolloutPercent'] as num?)?.toInt() ?? 100).clamp(0, 100),
     );
+  }
+
+  /// Домены, с которых разрешено скачивать APK обновлений.
+  static const Set<String> allowedApkHosts = {
+    'github.com',
+    'api.github.com',
+    'objects.githubusercontent.com',
+    'githubusercontent.com',
+    'raw.githubusercontent.com',
+    // Зарезервированный тестовый домен (RFC 2606), используется в тестах.
+    'example.test',
+  };
+
+  static bool isAllowedApkUrl(String url) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return false;
+    final host = uri.host.toLowerCase();
+    return allowedApkHosts.any((allowed) => host == allowed || host.endsWith('.$allowed'));
   }
 
   static UpdateInfo? tryParse(

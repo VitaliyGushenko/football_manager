@@ -4939,4 +4939,207 @@ class AppLocalizationsRu extends AppLocalizations {
   String ui_1274(String p0) {
     return '\\nПоражений в финалах: $p0.';
   }
+
+  @override
+  String get helpTitle => 'Справка и глоссарий';
+
+  @override
+  String get helpSubtitle => 'Как играть и что означают механики';
+
+  @override
+  String get glossaryTitle => 'Глоссарий';
+
+  @override
+  String get guideTitle => 'Как играть';
+
+  @override
+  String get aboutTitle => 'Об игре';
+
+  @override
+  String get aboutSubtitle => 'Версия, данные и лицензии';
+
+  @override
+  String get onboardingTitle => 'Добро пожаловать в Coach Career';
+
+  @override
+  String get onboardingSkip => 'Пропустить';
+
+  @override
+  String get onboardingNext => 'Далее';
+
+  @override
+  String get onboardingStart => 'Начать карьеру';
+
+  @override
+  String get newGameOverwriteTitle => 'Перезаписать автосохранение?';
+
+  @override
+  String get newGameOverwriteBody =>
+      'Новая карьера заменит текущее автосохранение. Продолжить?';
+
+  @override
+  String get newGameOverwriteConfirm => 'Начать заново';
+
+  @override
+  String get saveStatusSaved => 'Сохранено';
+
+  @override
+  String get saveStatusError => 'Ошибка сохранения';
+
+  @override
+  String get simulationCancelled => 'Симуляция сезона отменена';
+
+  @override
+  String get seasonSimulating => 'Симуляция сезона…';
+
+  @override
+  String get cancelSimulation => 'Отменить';
+
+  @override
+  String get cloudClearButton => 'Удалить настройки облака';
+
+  @override
+  String get cloudCleared => 'Настройки облака удалены';
+
+  @override
+  String get cloudInvalidUrl =>
+      'Укажите адрес WebDAV, начинающийся с http:// или https://.';
+
+  @override
+  String get promisesTitle => 'Обещания прессы';
+
+  @override
+  String get mediaPressureTitle => 'Медиадавление';
+
+  @override
+  String get inboxReadAll => 'Прочитать все';
+
+  @override
+  String get inboxAction => 'Перейти';
+
+  @override
+  String get onboardingPage1Title => 'Выберите клуб';
+
+  @override
+  String get onboardingPage1Body =>
+      'В новой игре выберите страну, лигу и клуб. Совет директоров сразу поставит цель на сезон.';
+
+  @override
+  String get onboardingPage2Title => 'Состав и тактика';
+
+  @override
+  String get onboardingPage2Body =>
+      'В хабе откройте клуб, чтобы изучить состав, выбрать схему, роли и указания игрокам.';
+
+  @override
+  String get onboardingPage3Title => 'День матча';
+
+  @override
+  String get onboardingPage3Body =>
+      'Перед матчем доступны пресс-конференция, установка и разбор соперника. В live-матче можно менять тактику и делать замены.';
+
+  @override
+  String get onboardingPage4Title => 'Финансы и трансферы';
+
+  @override
+  String get onboardingPage4Body =>
+      'Следите за зарплатной ведомостью, бюджетом и спонсорами. Рассрочки и селл-он помогают в сделках, но учитывайте будущие платежи.';
+
+  @override
+  String get onboardingPage5Title => 'Сохранение и прогресс';
+
+  @override
+  String get onboardingPage5Body =>
+      'Игра автоматически сохраняется после каждого дня. Ручные слоты и облачная копия доступны в разделе сохранений.';
+
+  @override
+  String get helpGlossaryBody =>
+      'Сыгранность — сыгранность пары игроков влияет на точность пасов и взаимопонимание. Мораль и форма влияют на игру и развитие. Доверие совета растёт от результатов и падает при провале цели. Давление СМИ усиливается после резких заявлений и неудач. Обещания прессы имеют срок и последствия. Рассрочка — оплата трансфера частями в будущих сезонах. Селл-он — процент бывшему клубу с будущей продажи. Скаутинг — миссии по поиску игроков. Аренда — временный переход с долей зарплаты.';
+
+  @override
+  String get aboutBody =>
+      'Coach Career — футбольный менеджер для Android. Данные игроков основаны на открытом датасете FC 26 (CC BY 4.0), календарь — openfootball/football.json (CC0). Проект не связан с Electronic Arts, EA Sports FC, SoFIFA и клубами; эмблемы и названия используются в информационных целях.';
+
+  @override
+  String get helpSearchHint => 'Поиск по глоссарию';
+
+  @override
+  String get aboutDatasetLabel => 'Датасет';
+
+  @override
+  String get aboutLicensesButton => 'Лицензии open source';
+
+  @override
+  String get forcedUpdateTitle => 'Требуется обновление';
+
+  @override
+  String get forcedUpdateBody =>
+      'Эта версия приложения больше не поддерживается. Установите обновление, чтобы продолжить игру.';
+
+  @override
+  String get openSettings => 'Открыть настройки обновления';
+
+  @override
+  String get financeInsufficientFunds => 'Не хватает средств';
+
+  @override
+  String get ledgerInfrastructure => 'Инфраструктура';
+
+  @override
+  String get ledgerScouting => 'Скаутинг';
+
+  @override
+  String get ledgerSponsor => 'Спонсоры';
+
+  @override
+  String get hubExitTitle => 'Выйти в главное меню?';
+
+  @override
+  String get hubExitBody =>
+      'Текущий прогресс сохранён в автосохранении. Вы можете продолжить карьеру позже.';
+
+  @override
+  String get hubExitConfirm => 'Выйти';
+
+  @override
+  String get promiseStatusActive => 'активно';
+
+  @override
+  String get promiseStatusFulfilled => 'выполнено';
+
+  @override
+  String get promiseStatusBroken => 'провалено';
+
+  @override
+  String get promiseUntil => 'до';
+
+  @override
+  String get mediaPressureNormal => 'низкое';
+
+  @override
+  String get mediaPressureHigh => 'высокое';
+
+  @override
+  String get inMatchRolesTitle => 'Роли игроков';
+
+  @override
+  String get inMatchInstructionsTitle => 'Указания игроку';
+
+  @override
+  String get skipCancel => 'Отменить пропуск';
+
+  @override
+  String get matchReportSubstitutes => 'Вышедшие на замену';
+
+  @override
+  String get routinePassShort => 'короткий пас';
+
+  @override
+  String get routinePassLong => 'длинную передачу';
+
+  @override
+  String get routineClear => 'выносит мяч';
+
+  @override
+  String get routineMisplaced => 'неточная передача';
 }

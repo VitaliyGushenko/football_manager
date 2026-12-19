@@ -17,6 +17,7 @@ import 'cohesion_engine.dart';
 import 'european_cup_engine.dart';
 import 'job_offer_engine.dart';
 import 'league_table.dart';
+import 'press_promise_engine.dart';
 import 'sponsor_engine.dart';
 import 'trophy_engine.dart';
 import 'value_estimator.dart';
@@ -100,14 +101,23 @@ class SeasonEngine {
     for (final league in data.leagues) {
       tables[league.id] = LeagueTable.compute(data, state, league.id);
     }
-    // Таблица для каждого клуба до повышения/понижения — для пересчёта бюджетов.
+    // Таблица и лига каждого клуба до повышения/понижения — для пересчёта
+    // бюджетов и призовых (составы лиг меняются ниже).
     final tableByClubId = <String, List<TableRow>>{};
+    final oldLeagueByClubId = <String, League>{};
     for (final league in data.leagues) {
       final table = tables[league.id]!;
       for (final clubId in league.clubIds) {
         tableByClubId[clubId] = table;
+        oldLeagueByClubId[clubId] = league;
       }
     }
+    final initialTransferBudget = <String, int>{
+      for (final club in data.clubs) club.id: club.transferBudgetEur,
+    };
+    final initialBalance = <String, int>{
+      for (final club in data.clubs) club.id: club.balanceEur,
+    };
     // Участники еврокубков следующего сезона определяются по итоговым таблицам
     // высших дивизионов до изменения составов лиг (повышения/понижения).
     final euroQualifiers = EuropeanCupEngine.qualifiersFromTables(tables);
@@ -117,6 +127,11 @@ class SeasonEngine {
       final index = tables[userLeague]!.indexWhere((row) => row.clubId == state.clubId);
       if (index >= 0) userFinalPosition = index + 1;
     }
+
+    // 1a. Обещания прессы оцениваются до сброса результатов сезона и
+    // изменения составов лиг, чтобы просроченные в межсезонье обещания
+    // не превращались ложно в «проваленные».
+    PressPromiseEngine.evaluate(data, state, DateTime(endYear, 6, 30));
 
     // 1b. Оценка совета директоров: цель сезона, доверие и возможное увольнение.
     BoardSeasonEvaluation? boardEvaluation;
@@ -166,6 +181,8 @@ class SeasonEngine {
     };
     final promotedIds = <String>[];
     final relegatedIds = <String>[];
+    final promotedByLeague = <String, List<String>>{};
+    final relegatedByLeague = <String, List<String>>{};
     final movedIds = <String>{};
     final leaguesByCountry = <String, List<League>>{};
     for (final league in data.leagues) {
@@ -198,6 +215,8 @@ class SeasonEngine {
         movedIds.addAll(relegated);
         promotedIds.addAll(promoted);
         relegatedIds.addAll(relegated);
+        promotedByLeague.putIfAbsent(upper.id, () => <String>[]).addAll(promoted);
+        relegatedByLeague.putIfAbsent(lower.id, () => <String>[]).addAll(relegated);
         newLeagueClubs[upper.id] = [
           ...newLeagueClubs[upper.id]!.where((id) => !relegated.contains(id)),
           ...promoted,
@@ -227,12 +246,24 @@ class SeasonEngine {
     }
     final promotedNames = promotedIds.map(clubName).toList();
     final relegatedNames = relegatedIds.map(clubName).toList();
+    final leagueNameById = {for (final league in data.leagues) league.id: league.name};
+    final promotionLines = <String>[];
+    for (final entry in promotedByLeague.entries) {
+      promotionLines.add(
+        'В ${leagueNameById[entry.key] ?? entry.key} вышли: ${entry.value.map(clubName).join(', ')}.',
+      );
+    }
+    final relegationLines = <String>[];
+    for (final entry in relegatedByLeague.entries) {
+      relegationLines.add(
+        'В ${leagueNameById[entry.key] ?? entry.key} опустились: ${entry.value.map(clubName).join(', ')}.',
+      );
+    }
     if (promotedNames.isNotEmpty) {
       state.addArticle(
         category: 'league',
         headline: 'Повышение и понижение',
-        body: 'Повышение получили: ${promotedNames.join(', ')}. '
-            'Вылетели: ${relegatedNames.join(', ')}.',
+        body: [...promotionLines, ...relegationLines].join(' '),
         date: newDate,
       );
     }
@@ -249,57 +280,100 @@ class SeasonEngine {
       );
     }
 
-    // 3. Призовые пользовательского клуба и бюджеты на новый сезон.
-    if (!dismissed && userLeague != null && userFinalPosition != null) {
-      final leagueSize = tables[userLeague]!.length;
-      final prize = 5000000 + (leagueSize - userFinalPosition) * 2000000;
-      final clubState = state.clubState(state.clubId);
-      if (clubState != null) {
+    // 3. Призовые всех клубов, масштабированные доходами лиги, и бюджеты
+    // на новый сезон. Раньше призовые получал только пользователь, а
+    // фиксированный top-up 40% бесконечно раздувал бюджеты.
+    for (final league in data.leagues) {
+      final table = tables[league.id] ?? const <TableRow>[];
+      final n = table.length;
+      if (n == 0) continue;
+      for (var i = 0; i < n; i++) {
+        final clubId = table[i].clubId;
+        final clubState = state.clubState(clubId);
+        if (clubState == null) continue;
+        final position = i + 1;
+        final prize = leaguePrizeEur(league, position, n);
+        if (dismissed && clubId == previousClubId) continue;
         clubState.balanceEur += prize;
-        clubState.transferBudgetEur += (prize * 0.5).round();
-        state.addLedgerEntry(
-          category: 'prize',
-          description: 'Призовые за сезон ($userFinalPosition-е место)',
-          amountEur: prize,
-          date: newDate,
-        );
-        if (boardEvaluation != null && boardEvaluation.objectiveMet) {
-          final bonus = (clubState.transferBudgetEur * 0.1).round();
-          if (bonus > 0) {
-            clubState.transferBudgetEur += bonus;
-            clubState.balanceEur += bonus;
-            state.addLedgerEntry(
-              category: 'budget',
-              description: 'Бонус совета за выполнение цели сезона',
-              amountEur: bonus,
-              date: newDate,
-            );
-          }
+        clubState.transferBudgetEur += (prize * 0.35).round();
+        if (clubId == state.clubId) {
+          state.addLedgerEntry(
+            category: 'prize',
+            description: 'Призовые за сезон ($position-е место)',
+            amountEur: prize,
+            date: newDate,
+          );
         }
       }
     }
+    if (!dismissed && userLeague != null && userFinalPosition != null) {
+      final clubState = state.clubState(state.clubId);
+      if (clubState != null &&
+          boardEvaluation != null &&
+          boardEvaluation.objectiveMet) {
+        final bonus = (clubState.transferBudgetEur * 0.1).round();
+        if (bonus > 0) {
+          clubState.transferBudgetEur += bonus;
+          clubState.balanceEur += bonus;
+          state.addLedgerEntry(
+            category: 'budget',
+            description: 'Бонус совета за выполнение цели сезона',
+            amountEur: bonus,
+            date: newDate,
+          );
+        }
+      }
+    }
+
+    // Спонсорские контракты ИИ-клубов продлеваются/заключаются до расчёта
+    // бюджетов, чтобы их доход учитывался в финансовом прогнозе.
+    SponsorEngine.processNewSeason(data, state);
+
     for (final club in data.clubs) {
       final clubState = state.clubState(club.id);
       if (clubState == null) continue;
-      final topUp = (club.transferBudgetEur * 0.4).round();
-      clubState.transferBudgetEur += topUp;
-      clubState.balanceEur += topUp;
-      // Пересматриваем зарплатный бюджет на новый сезон по фактическим доходам
-      // клуба (с учётом таблицы прошедшего сезона), а не оставляем статичный.
       final forecast = BoardAdvisor.forecastForClub(
         data,
         state,
         club.id,
-        table: tableByClubId[club.id],
+        table: tableByClubId[club.id] ?? tables[oldLeagueByClubId[club.id]?.id ?? ''],
       );
       final annualRevenue = forecast.monthlyRevenueEur * 12;
       final recalculatedWageBudget = (annualRevenue / 52 * 0.95).round();
-      clubState.wageBudgetEurPerWeek = recalculatedWageBudget > 150000 ? recalculatedWageBudget : 150000;
+      final currentWageBill = TransferEngine.wageBill(state, club.id);
+      clubState.wageBudgetEurPerWeek = max(
+        150000,
+        max(recalculatedWageBudget, (currentWageBill * 1.05).round()),
+      );
+
+      final baseBudget = initialTransferBudget[club.id] ?? club.transferBudgetEur;
+      final budgetCap = max(baseBudget * 2.2, 3000000).round();
+      final targetBudget = max(
+        clubState.transferBudgetEur * 0.95,
+        annualRevenue * 0.55,
+      ).round();
+      clubState.transferBudgetEur = min(budgetCap, targetBudget);
+
+      // Дивиденды/резерв совета: не даём балансу расти бесконечно.
+      final baseBalance = initialBalance[club.id] ?? club.balanceEur;
+      final balanceCap = max(baseBalance * 2.5, 1000000).round();
+      if (clubState.balanceEur > balanceCap) {
+        final excess = clubState.balanceEur - balanceCap;
+        clubState.balanceEur = balanceCap;
+        if (club.id == state.clubId) {
+          state.addLedgerEntry(
+            category: 'budget',
+            description: 'Резерв и дивиденды владельцам',
+            amountEur: -excess,
+            date: newDate,
+          );
+        }
+      }
       if (club.id == state.clubId) {
         state.addLedgerEntry(
           category: 'budget',
           description: 'Бюджет на сезон $newSeason',
-          amountEur: topUp,
+          amountEur: clubState.transferBudgetEur,
           date: newDate,
         );
       }
@@ -343,10 +417,25 @@ class SeasonEngine {
         final mustKeep = roster.length <= 20 || groupCount <= minGroup;
         if (mustKeep) {
           final years = player.age <= 24 ? 3 : (player.age <= 29 ? 2 : 1);
-          ps.contractUntil = '${endYear + years}-06-30';
-          ps.weeklyWageEur = _renewalWage(ps.weeklyWageEur, player.overall, player.age);
-          ps.morale = (ps.morale + 2).clamp(15.0, 98.0).toDouble();
-          autoRenewedUser.add(player.shortName);
+          final newWage = _renewalWage(ps.weeklyWageEur, player.overall, player.age);
+          final userClubState = state.clubState(clubId);
+          final projectedBill = TransferEngine.wageBill(state, clubId) -
+              ps.weeklyWageEur +
+              newWage;
+          final fitsBudget = userClubState == null ||
+              userClubState.wageBudgetEurPerWeek <= 0 ||
+              projectedBill <= userClubState.wageBudgetEurPerWeek;
+          if (fitsBudget) {
+            ps.contractUntil = '${endYear + years}-06-30';
+            ps.weeklyWageEur = newWage;
+            ps.morale = (ps.morale + 2).clamp(15.0, 98.0).toDouble();
+            autoRenewedUser.add(player.shortName);
+          } else {
+            // Авто-продление не должно выводить ведомость за бюджет: игрок
+            // покидает клуб, а заявка добирается доступными свободными агентами.
+            expiredUser.add(player.shortName);
+            _releasePlayer(state, entry.key, newDate);
+          }
         } else {
           expiredUser.add(player.shortName);
           _releasePlayer(state, entry.key, newDate);
@@ -360,7 +449,17 @@ class SeasonEngine {
       final demand = _renewalWage(ps.weeklyWageEur, player.overall, player.age);
       final groupCount = roster.where((p) => p.positionGroup == player.positionGroup).length;
       final minGroup = TransferEngine.groupMin[player.positionGroup] ?? 0;
-      final wanted = player.age <= 33 && player.overall >= teamLevel - 7;
+      // ИИ продлевает не только звёзд, но и глубину состава: иначе каждый
+      // сезон клубы массово отпускали игроков ротации и рынок свободных
+      // агентов разрастался быстрее, чем его успевал поглощать.
+      final minOverall = max(45, teamLevel - 13);
+      // Если в заявке 30 игроков, это не повод отпускать всех, у кого
+      // истёк контракт: лишние при необходимости отсекаются после возврата
+      // аренд. Иначе клубы с полной заявкой массово пополняли рынок
+      // свободных агентов каждый сезон.
+      final wanted = player.age <= 34 &&
+          player.overall >= minOverall &&
+          roster.length <= TransferEngine.maxSquadSize;
       final affordable = clubState != null &&
           wageBill - ps.weeklyWageEur + demand <= clubState.wageBudgetEurPerWeek;
       final mustKeep = groupCount <= minGroup || roster.length <= 20;
@@ -412,7 +511,7 @@ class SeasonEngine {
       if (ps.clubId == state.clubId) retiredUser.add('${player.shortName} (${player.age})');
     }
     for (final id in retireIds) {
-      _retirePlayer(state, id);
+      _retirePlayer(data, state, id);
     }
     if (retiredUser.isNotEmpty) {
       state.addArticle(
@@ -439,19 +538,25 @@ class SeasonEngine {
       var delta = 0;
       if (oldAge <= 21) {
         final cap = max(0, potential - oldOverall);
-        delta = min(cap, 1 + rng.nextInt(2));
-        if (ps.appearances >= 12) {
+        // Умеренный взрослый прирост: раньше молодёжь гарантированно
+        // прибавляла 2–3 overall за сезон, что раздувало долю 80+.
+        delta = min(cap, rng.nextDouble() < 0.55 ? 1 : 0);
+        if (ps.appearances >= 18 && rng.nextDouble() < 0.35) {
           delta = min(cap, delta + 1);
         }
       } else if (oldAge <= 25) {
         final cap = max(0, potential - oldOverall);
-        delta = min(cap, rng.nextInt(2));
-        if (ps.appearances >= 15) delta = min(cap, delta + 1);
-      } else if (oldAge <= 29) {
-        delta = 0;
-      } else if (oldAge <= 31) {
+        delta = min(cap, rng.nextDouble() < 0.30 ? 1 : 0);
+        if (ps.appearances >= 18 && rng.nextDouble() < 0.20) {
+          delta = min(cap, delta + 1);
+        }
+      } else if (oldAge <= 28) {
+        delta = rng.nextDouble() < 0.08 ? 1 : 0;
+      } else if (oldAge <= 30) {
         delta = -rng.nextInt(2);
-      } else if (oldAge <= 33) {
+      } else if (oldAge <= 32) {
+        delta = -(rng.nextDouble() < 0.65 ? 1 : 0);
+      } else if (oldAge <= 34) {
         delta = -1;
       } else {
         delta = -(1 + rng.nextInt(2));
@@ -498,7 +603,12 @@ class SeasonEngine {
       ps.declineProgress = 0;
       ps.declineAttributeLosses = 0;
       ps.morale = (ps.morale * 0.65 + 65 * 0.35).clamp(35.0, 92.0).toDouble();
-      ps.marketValueEur = estimateMarketValue(player.overall, player.potential, player.age);
+      // Пересчитываем стоимость только если рейтинг или возраст реально
+      // изменились: иначе значения датасета затираются одинаковой формулой.
+      if (actualDelta != 0 || oldAge >= 30) {
+        ps.marketValueEur = estimateMarketValue(player.overall, player.potential, player.age);
+        player.marketValueEur = ps.marketValueEur;
+      }
       if (ps.clubId == null) {
         ps.weeklyWageEur = estimateWeeklyWage(player.overall, player.age);
       }
@@ -523,6 +633,10 @@ class SeasonEngine {
     for (final club in data.clubs) {
       _ensureClubMinimums(data, state, club.id, newDate);
     }
+
+    // 6c. Рынок свободных агентов не должен разрастаться бесконечно: самая
+    // возрастная и слабая часть невостребованных игроков завершает карьеру.
+    _trimFreeAgentPool(data, state);
 
     // 7. Новый календарь для сезонов 2+ (круговой метод) и стартовые раунды кубков.
     final newFixturesByLeague = <String, List<Fixture>>{};
@@ -554,10 +668,9 @@ class SeasonEngine {
       ..addAll([for (final list in newFixturesByLeague.values) ...list]);
     data.replaceFixtures(newFixturesByLeague);
 
-    SponsorEngine.processNewSeason(data, state);
-
     state.season = newSeason;
     state.date = newDate;
+    state.coachAge += 1;
     state.results.clear();
     state.matchSummaries.clear();
     CohesionEngine.prune(state);
@@ -642,9 +755,11 @@ class SeasonEngine {
     if (boardEvaluation != null) {
       buffer.write('\n${boardEvaluation.verdict}');
     }
-    if (promotedNames.isNotEmpty) {
-      buffer.write('\nВ АПЛ вышли: ${promotedNames.join(', ')}.');
-      buffer.write('\nВ Чемпионшип опустились: ${relegatedNames.join(', ')}.');
+    for (final line in promotionLines) {
+      buffer.write('\n$line');
+    }
+    for (final line in relegationLines) {
+      buffer.write('\n$line');
     }
     buffer.write('\nЦель нового сезона: ${state.objectiveText.toLowerCase()} '
         '(не ниже ${state.objectiveTarget}-го места).');
@@ -690,7 +805,17 @@ class SeasonEngine {
   /// Доводит заявку клуба до минимальных требований (18 игроков и позиционные
   /// минимумы), подписывая подходящих свободных агентов на год. Нужна как
   /// страховка для старых сохранений и любых нештатных ситуаций.
+  static int leaguePrizeEur(League league, int position, int tableSize) {
+    final tv = max(1000000, league.tvRevenueEurPerSeason);
+    final n = max(1, tableSize);
+    final performance = n <= 1 ? 1.0 : (n - position) / (n - 1);
+    final prize = tv * (0.35 + 0.21 * performance);
+    return max(500000, prize.round());
+  }
+
   static void _ensureClubMinimums(GameData data, CareerState state, String clubId, DateTime date) {
+    final clubState = state.clubState(clubId);
+    final wageBudget = clubState?.wageBudgetEurPerWeek ?? 0;
     for (var guard = 0; guard < 40; guard++) {
       final roster = _roster(data, state, clubId);
       String? missingGroup;
@@ -703,8 +828,10 @@ class SeasonEngine {
       }
       final needSize = roster.length < TransferEngine.minSquadSize;
       if (missingGroup == null && !needSize) break;
+      final projectedBill = TransferEngine.wageBill(state, clubId);
 
       Player? candidate;
+      var candidateWage = 0;
       for (var pass = 0; pass < 2 && candidate == null; pass++) {
         for (final entry in state.players.entries) {
           final ps = entry.value;
@@ -712,15 +839,24 @@ class SeasonEngine {
           final player = data.playerById(entry.key);
           if (player == null || player.age > 34) continue;
           if (pass == 0 && missingGroup != null && player.positionGroup != missingGroup) continue;
-          if (candidate == null || player.overall > candidate.overall) candidate = player;
+          final wage = max(ps.weeklyWageEur, estimateWeeklyWage(player.overall, player.age));
+          if (wageBudget > 0 && projectedBill + wage > wageBudget) continue;
+          if (candidate == null || player.overall > candidate.overall) {
+            candidate = player;
+            candidateWage = wage;
+          }
         }
       }
-      if (candidate == null) break;
+      if (candidate == null) {
+        // Никто из свободных агентов не вписывается в зарплатный бюджет —
+        // не подписываем игрока в обход финансовых правил.
+        break;
+      }
       final ps = state.players[candidate.id]!;
       ps.clubId = clubId;
       ps.squadNumber = _nextSquadNumber(state, clubId);
       ps.contractUntil = '${date.year + 1}-06-30';
-      ps.weeklyWageEur = max(ps.weeklyWageEur, estimateWeeklyWage(candidate.overall, candidate.age));
+      ps.weeklyWageEur = candidateWage;
       ps.morale = max(ps.morale, 60).clamp(15.0, 98.0).toDouble();
       ps.loanParentClubId = null;
       ps.loanEndDate = null;
@@ -757,15 +893,51 @@ class SeasonEngine {
     return 99;
   }
 
-  static void _retirePlayer(CareerState state, String playerId) {
+  static void _retirePlayer(GameData data, CareerState state, String playerId) {
     state.players.remove(playerId);
     state.playerDevelopment.remove(playerId);
     state.newPlayers.removeWhere((player) => player.id == playerId);
+    state.individualPrograms.remove(playerId);
+    state.pairCohesion.removeWhere(
+      (key, _) => key.startsWith('$playerId|') || key.endsWith('|$playerId'),
+    );
+    state.forgetPlayerTactics(playerId);
     state.transferListed.remove(playerId);
     state.loanListed.remove(playerId);
-    state.incomingOffers.removeWhere((offer) => offer.playerId == playerId);
-    state.lineup = state.lineup.where((id) => id != playerId).toList();
-    state.bench = state.bench.where((id) => id != playerId).toList();
+    state.watchlist.remove(playerId);
+    state.incomingOffers.removeWhere(
+      (offer) => offer.playerId == playerId || offer.incomingPlayerId == playerId,
+    );
+    data.removePlayer(playerId);
+  }
+
+  /// Оставляет на рынке свободных агентов ограниченный пул: без этого
+  /// ежегодные отчисления из переполненных заявок и академий накапливались
+  /// бы быстрее, чем клубы успевают подписывать игроков.
+  static void _trimFreeAgentPool(GameData data, CareerState state) {
+    const maxFreeAgents = 360;
+    final freeIds = <String>[
+      for (final entry in state.players.entries)
+        if (entry.value.clubId == null && entry.value.loanParentClubId == null) entry.key,
+    ];
+    if (freeIds.length <= maxFreeAgents) return;
+    freeIds.sort((a, b) {
+      final pa = data.playerById(a);
+      final pb = data.playerById(b);
+      final ageA = pa?.age ?? 99;
+      final ageB = pb?.age ?? 99;
+      final byAge = ageB.compareTo(ageA);
+      if (byAge != 0) return byAge;
+      final overallA = pa?.overall ?? 0;
+      final overallB = pb?.overall ?? 0;
+      final byOverall = overallA.compareTo(overallB);
+      if (byOverall != 0) return byOverall;
+      return a.compareTo(b);
+    });
+    final removeCount = freeIds.length - maxFreeAgents;
+    for (var i = 0; i < removeCount; i++) {
+      _retirePlayer(data, state, freeIds[i]);
+    }
   }
 
   static void _releasePlayer(CareerState state, String playerId, DateTime date) {
@@ -780,11 +952,16 @@ class SeasonEngine {
     ps.promisedRole = null;
     ps.unfulfilledPromiseMatches = 0;
     ps.lastTalkDate = null;
+    state.individualPrograms.remove(playerId);
+    state.pairCohesion.removeWhere(
+      (key, _) => key.startsWith('$playerId|') || key.endsWith('|$playerId'),
+    );
+    state.forgetPlayerTactics(playerId);
     state.transferListed.remove(playerId);
     state.loanListed.remove(playerId);
-    state.incomingOffers.removeWhere((offer) => offer.playerId == playerId);
-    state.lineup = state.lineup.where((id) => id != playerId).toList();
-    state.bench = state.bench.where((id) => id != playerId).toList();
+    state.incomingOffers.removeWhere(
+      (offer) => offer.playerId == playerId || offer.incomingPlayerId == playerId,
+    );
   }
 
   static void _enforceSquadLimit(GameData data, CareerState state, String clubId, DateTime date) {

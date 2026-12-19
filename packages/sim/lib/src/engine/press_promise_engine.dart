@@ -135,7 +135,8 @@ class PressPromiseEngine {
         }
         return points >= 7 || losses <= 1;
       default:
-        return true;
+        // Неизвестный ключ обещания нельзя считать автоматически выполненным.
+        return false;
     }
   }
 

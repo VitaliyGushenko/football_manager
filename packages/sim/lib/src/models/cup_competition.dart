@@ -33,7 +33,7 @@ const List<CupCompetition> cupCompetitions = [
     name: 'Кубок Испании',
     shortName: 'Кубок Испании',
     country: 'Испания',
-    leagueIds: ['league:esp_la_liga'],
+    leagueIds: ['league:esp_la_liga', 'league:esp_la_liga_2'],
   ),
   CupCompetition(
     id: 'cup:ger_pokal',

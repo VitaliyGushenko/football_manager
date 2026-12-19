@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../engine/board_engine.dart';
 import '../engine/european_cup_engine.dart';
+import '../engine/sponsor_engine.dart';
 import '../match/match_engine.dart';
 import '../press/press_models.dart';
 import '../tactics/player_instructions.dart';
@@ -428,6 +429,7 @@ class CareerState {
     this.objectiveType = 'topHalf',
     this.objectiveText = '',
     this.objectiveTarget = 10,
+    this.boardObjectiveMisses = 0,
     this.cupObjectiveText = '',
     this.cupObjectiveTargetRound = 0,
     this.euroObjectiveText = '',
@@ -732,6 +734,9 @@ class CareerState {
   String objectiveText;
   int objectiveTarget;
 
+  /// Сколько сезонов подряд главная цель совета не выполнена.
+  int boardObjectiveMisses;
+
   /// Дополнительные цели совета: национальный кубок и еврокубок.
   String cupObjectiveText;
   int cupObjectiveTargetRound;
@@ -784,6 +789,9 @@ class CareerState {
         goals: 0,
         assists: 0,
         appearances: 0,
+        // Молодые игроки из заявок клубов начинают в академии и могут быть
+        // переведены в основу через YouthEngine.promote.
+        isYouth: player.clubId != null && player.age <= 19,
       );
     }
     final clubs = <String, ClubState>{
@@ -837,6 +845,9 @@ class CareerState {
       description: 'Бюджет клуба на сезон',
       amountEur: clubs[clubId]?.balanceEur ?? club.balanceEur,
     );
+
+    // Спонсоры ИИ-клубов доступны уже с первого сезона.
+    SponsorEngine.ensureInitialAIContracts(data, state);
 
     // Цель совета директоров на первый сезон.
     final objective = BoardObjectiveRules.objectiveFor(data, club.leagueId, club.id);
@@ -975,6 +986,15 @@ class CareerState {
         data.registerPlayer(player, leagueId);
       }
     }
+    // В состоянии нет завершивших карьеру и отчисленных игроков — убираем их
+    // и из восстановленного датасета, чтобы не плодить «призраков».
+    final staleIds = <String>[
+      for (final player in data.allPlayers)
+        if (!players.containsKey(player.id)) player.id,
+    ];
+    for (final id in staleIds) {
+      data.removePlayer(id);
+    }
     if (fixtures.isNotEmpty) {
       final grouped = <String, List<Fixture>>{};
       for (final fixture in fixtures) {
@@ -983,6 +1003,17 @@ class CareerState {
       // В сезоне 1 в fixtures лежат только кубки — лиги из датасета не трогаем;
       // в сезонах 2+ там весь календарь (лиги + кубки) и он заменяется целиком.
       data.mergeFixtures(grouped);
+    }
+    // Синхронизируем статус и счёт матчей с результатами карьеры (в том числе
+    // после загрузки сохранения).
+    for (final fixtures in data.fixturesByLeague.values) {
+      for (final fixture in fixtures) {
+        final result = results[fixture.id];
+        if (result == null) continue;
+        fixture.status = 'played';
+        fixture.homeScore = result.homeScore;
+        fixture.awayScore = result.awayScore;
+      }
     }
     for (final entry in playerDevelopment.entries) {
       final player = data.playerById(entry.key);
@@ -1215,6 +1246,7 @@ class CareerState {
       objectiveType: json['objectiveType'] as String? ?? 'topHalf',
       objectiveText: json['objectiveText'] as String? ?? '',
       objectiveTarget: (json['objectiveTarget'] as num?)?.toInt() ?? 10,
+      boardObjectiveMisses: (json['boardObjectiveMisses'] as num?)?.toInt() ?? 0,
       cupObjectiveText: json['cupObjectiveText'] as String? ?? '',
       cupObjectiveTargetRound: (json['cupObjectiveTargetRound'] as num?)?.toInt() ?? 0,
       euroObjectiveText: json['euroObjectiveText'] as String? ?? '',
@@ -1356,6 +1388,7 @@ class CareerState {
         'objectiveType': objectiveType,
         'objectiveText': objectiveText,
         'objectiveTarget': objectiveTarget,
+        if (boardObjectiveMisses != 0) 'boardObjectiveMisses': boardObjectiveMisses,
         if (cupObjectiveText.isNotEmpty) 'cupObjectiveText': cupObjectiveText,
         if (cupObjectiveTargetRound != 0) 'cupObjectiveTargetRound': cupObjectiveTargetRound,
         if (euroObjectiveText.isNotEmpty) 'euroObjectiveText': euroObjectiveText,

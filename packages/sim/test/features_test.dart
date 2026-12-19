@@ -243,7 +243,11 @@ void main() {
     expect(ok.accepted, isTrue);
     expect(ok.changed, isTrue);
     expect(ps.weeklyWageEur, demand);
-    expect(ps.contractUntil, '${state.date.year + years}-06-30');
+    // Продление не сокращает действующий контракт: новый срок отсчитывается
+    // от более поздней из дат — текущей или уже действующей.
+    final oldEndYear = int.parse(oldContract.substring(0, 4));
+    final baseYear = oldEndYear > state.date.year ? oldEndYear : state.date.year;
+    expect(ps.contractUntil, '${baseYear + years}-06-30');
     expect(ps.contractUntil, isNot(oldContract));
     expect(ps.morale, greaterThan(moraleBefore));
     expect(state.newsFeed.first.category, 'contract');
@@ -254,7 +258,14 @@ void main() {
   test('PlayerTalks: расторжение контракта освобождает игрока и списывает компенсацию', () {
     final state = newCareer();
     final squad = data.playersOfClub(arsenalId);
-    final cheap = squad.where((p) => p.isGenerated).toList()
+    final groupCounts = <String, int>{};
+    for (final p in squad) {
+      groupCounts[p.positionGroup] = (groupCounts[p.positionGroup] ?? 0) + 1;
+    }
+    const groupMin = {'GK': 2, 'DEF': 7, 'MID': 7, 'FWD': 3};
+    final cheap = squad
+        .where((p) => (groupCounts[p.positionGroup] ?? 0) > (groupMin[p.positionGroup] ?? 1))
+        .toList()
       ..sort((a, b) => a.weeklyWageEur.compareTo(b.weeklyWageEur));
     expect(cheap, isNotEmpty);
     final target = cheap.first;

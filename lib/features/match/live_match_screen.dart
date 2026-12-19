@@ -1771,6 +1771,30 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               ),
               const SizedBox(width: 3),
             ],
+            if (c.isSkipping) ...[
+              const SizedBox(width: 8),
+              SizedBox(
+                key: const ValueKey('skip-progress'),
+                width: 90,
+                child: LinearProgressIndicator(
+                  value: c.skipProgress,
+                  minHeight: 6,
+                  backgroundColor: AppColors.surfaceHigher,
+                  color: AppColors.accent,
+                ),
+              ),
+              const SizedBox(width: 4),
+              TextButton(
+                key: const ValueKey('skip-cancel'),
+                onPressed: c.cancelSkip,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  minimumSize: const Size(0, 30),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text(ArbStrings.skipCancel, style: TextStyle(fontSize: 10)),
+              ),
+            ],
           ],
         ),
       ),
@@ -2322,6 +2346,9 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
   late int _passingStyle;
   late int _defensiveLine;
   late String _attackFocus;
+  late Map<String, PlayerDuty> _duties;
+  late Map<String, List<PlayerInstruction>> _instructions;
+  String? _selectedPlayerId;
   bool _showArrows = true;
   bool _showLinks = true;
   String? _comparisonKey;
@@ -2348,11 +2375,19 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
     _passingStyle = s.userPassingStyle.clamp(0, 2);
     _defensiveLine = s.userDefensiveLine.clamp(0, 2);
     _attackFocus = attackFocusKeys.contains(s.userAttackFocus) ? s.userAttackFocus : 'balanced';
+    _duties = {for (final p in _userPlayers) p.playerId: p.duty};
+    _instructions = {
+      for (final p in _userPlayers)
+        p.playerId: widget.career.playerInstructions[p.playerId] == null
+            ? <PlayerInstruction>[]
+            : List<PlayerInstruction>.of(widget.career.playerInstructions[p.playerId]!),
+    };
+    _selectedPlayerId = _userPlayers.isEmpty ? null : _userPlayers.first.playerId;
   }
 
   TacticalPlan _basePlan() {
     final s = widget.initial;
-    return _plan(
+    final base = _plan(
       formation: formationSlots.containsKey(s.userFormation) ? s.userFormation : '4-3-3',
       mentality: mentalityKeys.contains(s.userMentality) ? s.userMentality : 'balanced',
       pressing: s.userPressing.clamp(0, 2),
@@ -2361,6 +2396,16 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
       passingStyle: s.userPassingStyle.clamp(0, 2),
       defensiveLine: s.userDefensiveLine.clamp(0, 2),
       attackFocus: attackFocusKeys.contains(s.userAttackFocus) ? s.userAttackFocus : 'balanced',
+    );
+    return base.copyWith(
+      playerDuties: {for (final p in _userPlayers) p.playerId: p.duty},
+      playerInstructions: {
+        for (final p in _userPlayers)
+          if (widget.career.playerInstructions[p.playerId] != null)
+            p.playerId: List<PlayerInstruction>.of(
+              widget.career.playerInstructions[p.playerId]!,
+            ),
+      },
     );
   }
 
@@ -2385,6 +2430,7 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
     required int defensiveLine,
     required String attackFocus,
   }) {
+    final slotsByPlayer = {for (final p in _userPlayers) p.playerId: p.slot};
     return TacticalPlan(
       formation: formation,
       mentality: mentality,
@@ -2394,8 +2440,45 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
       passingStyle: passingStyle,
       defensiveLine: defensiveLine,
       attackFocus: attackFocus,
-      playerDuties: {for (final p in _userPlayers) p.playerId: p.duty},
+      playerDuties: {
+        for (final p in _userPlayers) p.playerId: _duties[p.playerId] ?? p.duty,
+      },
+      playerInstructions: {
+        for (final entry in _instructions.entries)
+          if (entry.value.isNotEmpty)
+            entry.key: entry.value
+                .where((i) =>
+                    i.type.isAllowedForSlot(slotsByPlayer[entry.key] ?? 'CM') &&
+                    i.isValid)
+                .take(instructionLimitForSlot(slotsByPlayer[entry.key] ?? 'CM'))
+                .toList(growable: false),
+      },
     );
+  }
+
+  void _cycleDuty(String playerId) {
+    final current = _duties[playerId] ??
+        _userPlayers.firstWhere((p) => p.playerId == playerId).duty;
+    final next = switch (current) {
+      PlayerDuty.defend => PlayerDuty.support,
+      PlayerDuty.support => PlayerDuty.attack,
+      PlayerDuty.attack => PlayerDuty.defend,
+    };
+    setState(() => _duties[playerId] = next);
+  }
+
+  void _toggleInstruction(String playerId, IndividualInstruction type) {
+    final player = _userPlayers.firstWhere((p) => p.playerId == playerId);
+    final current = List<PlayerInstruction>.of(_instructions[playerId] ?? const []);
+    final existing = current.indexWhere((i) => i.type == type);
+    if (existing >= 0) {
+      current.removeAt(existing);
+    } else {
+      final limit = instructionLimitForSlot(player.slot);
+      if (current.length >= limit) current.removeAt(0);
+      current.add(PlayerInstruction(type));
+    }
+    setState(() => _instructions[playerId] = current);
   }
 
   List<String?> _lineupFor(String formation) {
@@ -2588,6 +2671,53 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
                                     for (var i = 0; i < passingStyleLabelsRu.length; i++)
                                       _chip(passingStyleLabelsRu[i], _passingStyle == i, () => setState(() => _passingStyle = i)),
                                   ]),
+                                  _group(ArbStrings.inMatchRolesTitle, [
+                                    for (final p in _userPlayers)
+                                      _chip(
+                                        '${p.shortName}: ${(_duties[p.playerId] ?? p.duty).label}',
+                                        false,
+                                        () => _cycleDuty(p.playerId),
+                                        key: ValueKey('inmatch-duty-${p.playerId}'),
+                                      ),
+                                  ]),
+                                  _group(ArbStrings.inMatchInstructionsTitle, [
+                                    for (final p in _userPlayers)
+                                      _chip(
+                                        p.shortName,
+                                        _selectedPlayerId == p.playerId,
+                                        () => setState(() => _selectedPlayerId = p.playerId),
+                                        key: ValueKey('inmatch-select-${p.playerId}'),
+                                      ),
+                                    if (_selectedPlayerId != null)
+                                      for (final type in const [
+                                        IndividualInstruction.stayWide,
+                                        IndividualInstruction.cutInside,
+                                        IndividualInstruction.runsBehind,
+                                        IndividualInstruction.dropDeep,
+                                        IndividualInstruction.holdPosition,
+                                        IndividualInstruction.dribbleMore,
+                                        IndividualInstruction.shootMore,
+                                        IndividualInstruction.crossMore,
+                                        IndividualInstruction.throughBalls,
+                                        IndividualInstruction.pressAggressive,
+                                        IndividualInstruction.easeOffTackle,
+                                      ])
+                                        if (type.isAllowedForSlot(
+                                          _userPlayers
+                                                  .firstWhere((p) =>
+                                                      p.playerId == _selectedPlayerId)
+                                                  .slot,
+                                        ))
+                                          _chip(
+                                            type.label,
+                                            (_instructions[_selectedPlayerId!] ?? const [])
+                                                .any((i) => i.type == type),
+                                            () => _toggleInstruction(
+                                                _selectedPlayerId!, type),
+                                            key: ValueKey(
+                                                'inmatch-instruction-${type.key}'),
+                                          ),
+                                  ]),
                                 ],
                               ),
                             ),
@@ -2678,8 +2808,9 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
     );
   }
 
-  Widget _chip(String label, bool selected, VoidCallback onTap) {
+  Widget _chip(String label, bool selected, VoidCallback onTap, {Key? key}) {
     return InkWell(
+      key: key,
       onTap: onTap,
       borderRadius: BorderRadius.circular(7),
       child: Container(
@@ -2703,6 +2834,21 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
 
   void _apply() {
     final base = _basePlan();
+    final candidate = _candidatePlan();
+    final dutyChanges = <String, PlayerDuty>{};
+    for (final p in _userPlayers) {
+      final next = candidate.dutyFor(p.playerId, p.slot);
+      if (next != p.duty) dutyChanges[p.playerId] = next;
+    }
+    final instructionChanges = <String, List<PlayerInstruction>>{};
+    for (final p in _userPlayers) {
+      final before = base.instructionsFor(p.playerId);
+      final after = candidate.instructionsFor(p.playerId);
+      final same = before.length == after.length &&
+          List.generate(before.length, (i) => before[i] == after[i])
+              .every((sameItem) => sameItem);
+      if (!same) instructionChanges[p.playerId] = after;
+    }
     final orders = CoachOrders(
       formation: _formation != base.formation ? _formation : null,
       mentality: _mentality != base.mentality ? _mentality : null,
@@ -2712,6 +2858,8 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
       passingStyle: _passingStyle != base.passingStyle ? _passingStyle : null,
       defensiveLine: _defensiveLine != base.defensiveLine ? _defensiveLine : null,
       attackFocus: _attackFocus != base.attackFocus ? _attackFocus : null,
+      playerDuties: dutyChanges.isEmpty ? null : dutyChanges,
+      playerInstructions: instructionChanges.isEmpty ? null : instructionChanges,
     );
     Navigator.of(context).pop(orders.isEmpty ? null : orders);
   }
@@ -2749,6 +2897,13 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
     final remaining = s.userSubsRemaining;
     final out = _outId == null ? null : _firstOrNull(onPitch.where((p) => p.playerId == _outId));
     final incoming = _inId == null ? null : _firstOrNull(bench.where((p) => p.playerId == _inId));
+    // Вратаря можно заменить только вратарём, а полевого — полевым.
+    final validPair = out != null &&
+        incoming != null &&
+        remaining > 0 &&
+        ((out.slot == 'GK') == (incoming.positionGroup == 'GK'));
+    final selectingGk = _outId != null && out != null && out.slot == 'GK';
+    final selectingOutfield = _outId != null && out != null && out.slot != 'GK';
     final height = math.min(MediaQuery.sizeOf(context).height * 0.88, 330.0);
     final width = math.min(MediaQuery.sizeOf(context).width - 24, 580.0);
 
@@ -2850,7 +3005,13 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
                                     title: p.shortName,
                                     subtitle: positionLabel(p.primaryPosition),
                                     selected: selected,
-                                    onTap: () => setState(() => _inId = selected ? null : p.playerId),
+                                    onTap: () {
+                                      if ((selectingGk && p.positionGroup != 'GK') ||
+                                          (selectingOutfield && p.positionGroup == 'GK')) {
+                                        return;
+                                      }
+                                      setState(() => _inId = selected ? null : p.playerId);
+                                    },
                                   );
                                 },
                               ),
@@ -2888,7 +3049,7 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
                   const SizedBox(width: 4),
                   FilledButton(
                     key: const ValueKey('confirm-substitution'),
-                    onPressed: out != null && incoming != null && remaining > 0
+                    onPressed: validPair
                         ? () => Navigator.of(context).pop(CoachOrders(substitutions: [
                               MatchSubstitution(outPlayerId: out.playerId, inPlayerId: incoming.playerId),
                             ]))

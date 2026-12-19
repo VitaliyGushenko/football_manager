@@ -76,7 +76,9 @@ class _TrainingScreenState extends State<TrainingScreen> {
   }
 
   List<Player> get _academySquad {
-    final result = _squad.where((player) => player.age <= 20).toList()
+    final result = _squad
+        .where((player) => widget.career.players[player.id]?.isYouth ?? false)
+        .toList()
       ..sort((a, b) {
         final byPotential = b.potential.compareTo(a.potential);
         if (byPotential != 0) return byPotential;
@@ -117,6 +119,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: AppColors.surface,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+        contentPadding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
         title: Text(
           ArbStrings.ui_1086((player.shortName)),
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
@@ -161,7 +165,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           borderRadius: BorderRadius.circular(9),
           onTap: () => Navigator.of(context).pop(value),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(9),
               border: Border.all(
@@ -194,7 +198,9 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       ),
                       Text(
                         description,
-                        style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.25),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
                       ),
                     ],
                   ),
@@ -534,7 +540,10 @@ class _TrainingScreenState extends State<TrainingScreen> {
 
   Widget _buildAcademyTab() {
     final players = _academySquad;
-    final graduates = widget.career.newPlayers.where((p) => p.clubId == widget.career.clubId).length;
+    final graduates = widget.career.newPlayers.where((p) {
+      final ps = widget.career.players[p.id];
+      return ps != null && ps.clubId == widget.career.clubId && !ps.isYouth;
+    }).length;
     final youthTable = YouthLeagueEngine.table(widget.data, widget.career);
     final userPlace = youthTable.indexWhere((row) => row.clubId == widget.career.clubId);
     final leagueRows = <int>[

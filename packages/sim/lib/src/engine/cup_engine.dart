@@ -37,8 +37,10 @@ class CupEngine {
     CareerState state,
     Fixture fixture,
     int homeScore,
-    int awayScore,
-  ) {
+    int awayScore, {
+    int? shootoutHome,
+    int? shootoutAway,
+  }) {
     final cup = competitionForFixture(fixture);
     if (cup == null) return FixtureResult(homeScore: homeScore, awayScore: awayScore);
 
@@ -59,8 +61,18 @@ class CupEngine {
       final etAway = awayScore + et.awayGoals;
       if (etHome != etAway) {
         result = FixtureResult(homeScore: etHome, awayScore: etAway);
+      } else if (shootoutHome != null &&
+          shootoutAway != null &&
+          shootoutHome != shootoutAway) {
+        // Live-движок уже отыграл дополнительное время и серию пенальти.
+        result = FixtureResult(
+          homeScore: etHome,
+          awayScore: etAway,
+          shootoutHome: shootoutHome,
+          shootoutAway: shootoutAway,
+        );
       } else {
-        final (shootoutHome, shootoutAway) = PenaltyShootout.simulate(
+        final (simHome, simAway) = PenaltyShootout.simulate(
           data: data,
           state: state,
           homeClubId: fixture.homeClubId,
@@ -70,8 +82,8 @@ class CupEngine {
         result = FixtureResult(
           homeScore: etHome,
           awayScore: etAway,
-          shootoutHome: shootoutHome,
-          shootoutAway: shootoutAway,
+          shootoutHome: simHome,
+          shootoutAway: simAway,
         );
       }
     }
@@ -106,12 +118,19 @@ class CupEngine {
         body: body,
         date: parseIsoDate(fixture.date),
       );
+      final winnerState = state.clubState(winnerId);
+      if (winnerState != null) {
+        winnerState.balanceEur += 2500000;
+        winnerState.transferBudgetEur += 1000000;
+      }
+      final loserId = winnerId == fixture.homeClubId
+          ? fixture.awayClubId
+          : fixture.homeClubId;
+      final loserState = state.clubState(loserId);
+      if (loserState != null) {
+        loserState.balanceEur += 1000000;
+      }
       if (userWon) {
-        final clubState = state.clubState(state.clubId);
-        if (clubState != null) {
-          clubState.balanceEur += 2500000;
-          clubState.transferBudgetEur += 1000000;
-        }
         state.addLedgerEntry(
           category: 'prize',
           description: 'Победа в ${cup.shortName}',
@@ -125,6 +144,13 @@ class CupEngine {
           date: parseIsoDate(fixture.date),
         );
         state.coachReputation = (state.coachReputation + 4).clamp(20, 95);
+      } else if (userInvolved) {
+        state.addLedgerEntry(
+          category: 'prize',
+          description: 'Финал ${cup.shortName}',
+          amountEur: 1000000,
+          date: parseIsoDate(fixture.date),
+        );
       }
     } else if (userInvolved) {
       final userName = data.clubById(state.clubId)?.name ?? state.clubId;

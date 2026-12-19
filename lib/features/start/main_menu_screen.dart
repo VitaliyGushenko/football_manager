@@ -7,10 +7,15 @@ import '../../l10n/l10n.dart';
 import '../../services/audio/audio_service.dart';
 import '../../services/save/save_repository.dart';
 import '../common/widgets.dart';
+import '../help/help_screen.dart';
 import '../hub/hub_screen.dart';
+import '../onboarding/onboarding_screen.dart';
 import '../saves/save_slots_screen.dart';
 import '../settings/settings_screen.dart';
 import 'new_game_screen.dart';
+import '../../l10n/arb_consts.dart';
+import '../../services/update/update_models.dart';
+import '../../services/update/update_service.dart';
 
 /// Главное меню игры: новая игра, загрузка, настройки и информация.
 class MainMenuScreen extends StatefulWidget {
@@ -38,6 +43,88 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     _repository = widget.repository ?? SaveRepository(data: widget.data);
     AudioService.instance.playMusic('menu');
     _refreshLatestSave();
+    if (widget.repository == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowOnboarding());
+    }
+    _maybeCheckForcedUpdate();
+  }
+
+  Future<void> _maybeShowOnboarding() async {
+    if (!mounted) return;
+    final seen = await AppFlags.isOnboardingSeen();
+    if (!mounted || seen) return;
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => const OnboardingScreen()),
+    );
+  }
+
+  Future<void> _maybeCheckForcedUpdate() async {
+    final service = UpdateService();
+    try {
+      final result = await service.check(force: false);
+      if (!mounted) return;
+      final update = result.status == UpdateCheckStatus.available ? result.update : null;
+      if (update == null || !update.isForcedFor(result.current)) return;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            key: const ValueKey('forced-update-dialog'),
+            backgroundColor: AppColors.surface,
+            title: const Text(
+              ArbStrings.forcedUpdateTitle,
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+            content: Text(
+              '${ArbStrings.forcedUpdateBody}\n${update.versionName}',
+              style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+            ),
+            actions: [
+              FilledButton(
+                key: const ValueKey('forced-update-open-settings'),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => SettingsScreen(
+                        datasetVersion: widget.data.datasetVersion,
+                        season: widget.data.season,
+                      ),
+                    ),
+                  );
+                },
+                child: const Text(ArbStrings.openSettings),
+              ),
+            ],
+          ),
+        ),
+      );
+    } catch (_) {
+      // Проверка обновлений при старте не должна мешать запуску игры.
+    } finally {
+      service.dispose();
+    }
+  }
+
+  Future<void> _openHelp() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const HelpScreen()),
+    );
+  }
+
+  Future<void> _openAbout() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AboutScreen(
+          datasetVersion: widget.data.datasetVersion,
+          season: widget.data.season,
+          leagues: widget.data.leagues.length,
+          clubs: widget.data.clubs.length,
+          players: widget.data.allPlayers.length,
+        ),
+      ),
+    );
   }
 
   Future<void> _refreshLatestSave() async {
@@ -285,7 +372,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     final gap = compact ? 7.0 : 10.0;
     final padding = EdgeInsets.fromLTRB(compact ? 10 : 16, compact ? 9 : 18, compact ? 10 : 16, compact ? 9 : 18);
     final content = Column(
-      mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
           Text(
@@ -339,22 +426,53 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             compact: compact,
             onTap: _openSettings,
           ),
-          if (!compact) ...[
-            const Spacer(),
-            Text(
-              l10n.datasetVersion(widget.data.datasetVersion),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 10,
-                color: AppColors.textDim,
+          SizedBox(height: gap),
+          Row(
+            children: [
+              Expanded(
+                child: _MenuIconButton(
+                  key: const ValueKey('main-menu-onboarding'),
+                  icon: Icons.school_outlined,
+                  label: ArbStrings.onboardingTitle,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<bool>(builder: (_) => const OnboardingScreen()),
+                  ),
+                ),
               ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _MenuIconButton(
+                  key: const ValueKey('main-menu-help'),
+                  icon: Icons.menu_book_outlined,
+                  label: ArbStrings.helpTitle,
+                  onTap: _openHelp,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _MenuIconButton(
+                  key: const ValueKey('main-menu-about'),
+                  icon: Icons.info_outline_rounded,
+                  label: ArbStrings.aboutTitle,
+                  onTap: _openAbout,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            l10n.datasetVersion(widget.data.datasetVersion),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 10,
+              color: AppColors.textDim,
             ),
-          ],
+          ),
         ],
     );
     return Panel(
       padding: padding,
-      child: compact ? SingleChildScrollView(child: content) : content,
+      child: SingleChildScrollView(child: content),
     );
   }
 }
@@ -395,6 +513,49 @@ class _StatPill extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _MenuIconButton extends StatelessWidget {
+  const _MenuIconButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        label: label,
+        child: Material(
+          color: AppColors.surfaceHigh,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () {
+              AudioService.instance.playClick();
+              onTap();
+            },
+            child: Container(
+              height: 44,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Icon(icon, size: 19, color: AppColors.accent),
+            ),
+          ),
+        ),
       ),
     );
   }

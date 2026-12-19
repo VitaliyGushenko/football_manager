@@ -200,15 +200,18 @@ class BoardEngine {
     var delta = 0;
     final reasons = <String>[];
     if (position <= target) {
+      // Недельный плюс ограничен +1: серия хороших недель не должна
+      // перекрывать систематическое невыполнение главной цели сезона.
       delta += 1;
       reasons.add('Позиция в таблице ($position-е место) соответствует цели');
-      if (position <= max(1, target - 2) && target > 1) {
-        delta += 1;
-        reasons.add('Идём с запасом выше цели');
-      }
     }
-    if (position > target + max(2, (n - target) ~/ 3)) {
-      delta -= 1;
+    final behindBy = position - target;
+    if (behindBy > max(2, (n - target) ~/ 3)) {
+      // Недельный штраф остаётся умеренным: систематический провал гасится
+      // итоговой оценкой сезона и счётчиком пропущенных целей, а не серией
+      // недельных обзоров, иначе даже топ-клуб рискует увольнением за
+      // один неудачный отрезок.
+      delta -= behindBy >= 12 ? 2 : 1;
       reasons.add('Отставание от цели в таблице ($position-е место)');
     }
     final clubState = state.clubState(state.clubId);
@@ -248,7 +251,9 @@ class BoardEngine {
     if (objectiveMet) {
       delta = finalPosition == 1 && target > 1 ? 10 : 8;
     } else {
-      delta = -min(15, max(2, finalPosition - target));
+      // Заметное отставание от цели сезона весит больше, чем прежде:
+      // иначе недельные обзоры и второстепенные цели полностью его гасили.
+      delta = -min(25, max(4, (finalPosition - target) * 2));
     }
 
     // Дополнительные цели совета: кубок и еврокубок.
@@ -277,7 +282,13 @@ class BoardEngine {
     final actuallyRelegated =
         league != null && actualRelegationSpots > 0 && finalPosition > n - actualRelegationSpots;
     final missedBadly = finalPosition - target >= 8;
-    final dismissed = confidence <= 20 || missedBadly || (state.objectiveType == 'avoidRelegation' && actuallyRelegated);
+    final previousMisses = state.boardObjectiveMisses;
+    final chronicFailure = !objectiveMet && previousMisses >= 1;
+    final dismissed = confidence <= 20 ||
+        missedBadly ||
+        chronicFailure ||
+        (state.objectiveType == 'avoidRelegation' && actuallyRelegated);
+    state.boardObjectiveMisses = objectiveMet ? 0 : previousMisses + 1;
     final before = state.boardConfidence;
     state.boardConfidence = confidence;
     final actualDelta = confidence - before;

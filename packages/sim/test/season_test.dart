@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:io';
 
 import 'package:footballmanager_sim/coach_career_sim.dart';
@@ -140,12 +140,12 @@ void main() {
     expect(state.incomingOffers, isEmpty);
     // 3 726 матчей лиг (сезоны 2+ — круговой календарь) + 46 стартовых матчей кубков
     // + 432 матча общего этапа еврокубков (3 × 144).
-    expect(state.fixtures, hasLength(4666));
+    expect(state.fixtures, hasLength(4672));
 
     // Выпускники академий добавлены в датасет и карьеру, ветераны 36+ завершили карьеру.
     expect(state.newPlayers, isNotEmpty);
     expect(data.allPlayers.length, greaterThan(baseData.allPlayers.length));
-    expect(state.players.length, lessThan(data.allPlayers.length));
+    expect(state.players.length, lessThanOrEqualTo(data.allPlayers.length));
     expect(
       state.players.keys.every((id) => data.playerById(id) != null),
       isTrue,
@@ -195,9 +195,10 @@ void main() {
         reason: clubId,
       );
     }
-    // Кубки нового сезона перегенерированы: только стартовые раунды 11 национальных кубков.
+    // Кубки нового сезона перегенерированы: только стартовые раунды
+    // национальных кубков (включая клубы Ла Лиги 2 в Кубке Испании).
     final newCups = state.fixtures.where((f) => f.season == '2026/27' && isCupId(f.leagueId)).toList();
-    expect(newCups, hasLength(46));
+    expect(newCups, hasLength(52));
     expect(newCups.every((f) => f.round == 1), isTrue);
     expect(data.fixturesOfLeague('cup:eng_fa').where((f) => f.season == '2026/27'), hasLength(12));
     expect(CareerEngine.isSeasonFinished(data, state), isFalse);

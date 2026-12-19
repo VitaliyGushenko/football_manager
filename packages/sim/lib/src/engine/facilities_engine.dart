@@ -66,7 +66,7 @@ class FacilitiesEngine {
 
   static int costFor(FacilityType type, int currentLevel) {
     final base = switch (type) {
-      FacilityType.stadium => 8000000,
+      FacilityType.stadium => 5500000,
       FacilityType.training => 2500000,
       FacilityType.academy => 2500000,
       FacilityType.medical => 1500000,
@@ -77,7 +77,8 @@ class FacilitiesEngine {
   static String effectSummary(FacilityType type, int level) {
     final extra = level - 1;
     return switch (type) {
-      FacilityType.stadium => 'Доход матчевого дня +${extra * 12}%',
+      FacilityType.stadium =>
+        '+2500 мест и доход матчевого дня +${extra * 12}% (окупаемость 1–3 сезона)',
       FacilityType.training => 'Развитие на тренировках +${extra * 8}%',
       FacilityType.academy => 'Качество выпускников +${extra * 2} к потенциалу',
       FacilityType.medical => 'Сроки травм −${extra * 7}%',

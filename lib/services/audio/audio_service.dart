@@ -21,6 +21,7 @@ class AudioService extends ChangeNotifier {
   bool _ambienceEnabled = true;
   double _musicVolume = 0.55;
   double _sfxVolume = 0.8;
+  double _ambienceVolume = 0.3;
   String? _currentTrack;
   String? _currentAmbience;
   bool _musicPaused = false;
@@ -36,7 +37,7 @@ class AudioService extends ChangeNotifier {
   double get sfxVolume => _sfxVolume;
   String? get currentTrack => _currentTrack;
   String? get currentAmbience => _currentAmbience;
-  double get _ambienceVolume => (_sfxVolume * 0.55).clamp(0.0, 1.0).toDouble();
+  double get ambienceVolume => _ambienceVolume;
 
   Future<void> load() async {
     if (_loaded) return;
@@ -51,6 +52,7 @@ class AudioService extends ChangeNotifier {
         _ambienceEnabled = decoded['ambienceEnabled'] as bool? ?? _ambienceEnabled;
         _musicVolume = ((decoded['musicVolume'] as num?)?.toDouble() ?? _musicVolume).clamp(0.0, 1.0).toDouble();
         _sfxVolume = ((decoded['sfxVolume'] as num?)?.toDouble() ?? _sfxVolume).clamp(0.0, 1.0).toDouble();
+        _ambienceVolume = ((decoded['ambienceVolume'] as num?)?.toDouble() ?? _ambienceVolume).clamp(0.0, 1.0).toDouble();
         notifyListeners();
       }
     } catch (_) {
@@ -76,6 +78,7 @@ class AudioService extends ChangeNotifier {
           'ambienceEnabled': _ambienceEnabled,
           'musicVolume': _musicVolume,
           'sfxVolume': _sfxVolume,
+          'ambienceVolume': _ambienceVolume,
         }),
         flush: true,
       );
@@ -166,10 +169,26 @@ class AudioService extends ChangeNotifier {
   /// Запускает фоновую атмосферу матча (например, шум трибун) поверх музыки.
   Future<void> playAmbience(String name) async {
     _currentAmbience = name;
-    if (!_ambienceEnabled || _sfxVolume <= 0.001) return;
+    if (!_ambienceEnabled || _ambienceVolume <= 0.001) return;
     await _invoke('playAmbience', {
       'path': 'assets/audio/$name.ogg',
       'volume': _ambienceVolume,
+    });
+  }
+
+  void setAmbienceVolume(double value) {
+    final next = value.clamp(0.0, 1.0).toDouble();
+    if ((_ambienceVolume - next).abs() < 0.001) return;
+    _ambienceVolume = next;
+    notifyListeners();
+    _scheduleSave();
+    _pendingMusicVolume = null;
+    _volumeTimer?.cancel();
+    _volumeTimer = Timer(const Duration(milliseconds: 60), () {
+      _volumeTimer = null;
+      if (_currentAmbience != null && _ambienceEnabled) {
+        unawaited(_invoke('setAmbienceVolume', {'volume': _ambienceVolume}));
+      }
     });
   }
 
@@ -192,9 +211,6 @@ class AudioService extends ChangeNotifier {
       final pending = _pendingMusicVolume;
       _pendingMusicVolume = null;
       if (pending != null) unawaited(_invoke('setMusicVolume', {'volume': pending}));
-      if (_currentAmbience != null && _ambienceEnabled) {
-        unawaited(_invoke('setAmbienceVolume', {'volume': _ambienceVolume}));
-      }
     });
   }
 

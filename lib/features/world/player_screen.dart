@@ -123,7 +123,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Widget _buildProfilePanel(Player player, PlayerState ps) {
     final data = widget.data;
     final career = widget.career;
-    final clubId = ps.clubId ?? player.clubId;
+    final clubId = ps.clubId;
     final club = clubId == null ? null : data.clubById(clubId);
     final isOwn = ps.clubId == career.clubId;
     final isLoaned = ps.loanParentClubId != null;

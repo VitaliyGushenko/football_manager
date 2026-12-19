@@ -790,6 +790,10 @@ class AssistantEngine {
             higherIsBetter: false,
             metricLabel: 'удары соперника по нашим воротам',
           ),
+          // Персональная опека — запасной вариант: сначала пробуем
+          // структурные меры (опорник, линия, прессинг), иначе она
+          // перекрывает их по модельной оценке и ломает проверку эффекта.
+          scoreBonus: -0.5,
         ));
       }
     }
@@ -1115,7 +1119,9 @@ class AssistantEngine {
     final avg = outfield.fold<double>(0, (sum, p) => sum + p.energy) / outfield.length;
     final sorted = [...outfield]..sort((a, b) => a.energy.compareTo(b.energy));
     final lowest = sorted.first;
-    if (avg >= 55 && lowest.energy >= 40) return null;
+    // Порог синхронизирован с реальным расходом сил движка (~25–35 за матч):
+    // раньше <55/<40 при дрейфе -0.78/мин были практически недостижимы.
+    if (avg >= 68 && lowest.energy >= 50) return null;
 
     final spec = EvaluationSpec(
       metric: EvaluationMetric.teamEnergy,
@@ -1123,7 +1129,7 @@ class AssistantEngine {
       metricLabel: 'средний запас сил полевых игроков',
       windowMinutes: 6,
       minSample: 1,
-      naturalDriftPerMinute: -0.78,
+      naturalDriftPerMinute: -0.35,
     );
     final candidates = <_ActionCandidate>[];
     void add(_ActionCandidate? c) {
@@ -1639,6 +1645,9 @@ class AssistantEngine {
     var bestScore = double.negativeInfinity;
     for (final p in ctx.userBench) {
       if (p.id == outPlayer.playerId) continue;
+      // Вратаря можно заменить только вратарём, полевого — только полевым.
+      if (outPlayer.slot == 'GK' && p.positionGroup != 'GK') continue;
+      if (outPlayer.slot != 'GK' && p.positionGroup == 'GK') continue;
       final familiarity = slotFamiliarity(positions: p.positions, primaryPosition: p.primaryPosition, slot: outPlayer.slot);
       var score = familiarity * 60.0 + ratingForSlot(p, outPlayer.slot) * 0.4 + p.overall * 0.2;
       if (preferDefensive && p.positionGroup == 'FWD') score -= 25.0;
@@ -1779,6 +1788,30 @@ class AssistantEngine {
     _ActionCandidate? alternative;
     for (final c in ranked.skip(1)) {
       if (c.group != primary.group) {
+        alternative = c;
+        break;
+      }
+    }
+    // Если строгий порог отсеял все остальные группы, всё равно показываем
+    // запасной вариант: игрок сам решит, пробовать ли его, а интерфейс
+    // обещает альтернативу рядом с основной рекомендацией.
+    if (alternative == null) {
+      for (final c in candidates) {
+        if (c.group == primary.group) continue;
+        if (tried.contains(c.group)) continue;
+        if (_conflictsWithInstructions(ctx, c)) continue;
+        if (c.plan == null && c.heuristicGain == null) continue;
+        if (c.plan != null) {
+          final gain = _evaluatePlanGain(ctx, c.plan!);
+          if (gain == null) continue;
+          c.gain = gain.gain;
+          c.risk = gain.risk;
+          c.deltaUserXg = gain.deltaUserXg;
+          c.deltaOpponentXg = gain.deltaOpponentXg;
+        } else {
+          c.gain = c.heuristicGain!;
+          c.risk = 0;
+        }
         alternative = c;
         break;
       }
@@ -1969,9 +2002,14 @@ class AssistantEngine {
       final postValue = current.value;
       final benchmark = eval.baselineValue + spec.naturalDriftPerMinute * elapsed;
       final delta = postValue - benchmark;
-      final verdict = delta >= 1.5
+      // Для энергетических действий «сработало» требует заметного превышения
+      // естественного дрейфа, а не любого положительного отклонения.
+      final threshold = spec.metric == EvaluationMetric.teamEnergy ? 3.0 : 1.5;
+      final verdict = delta >= threshold
           ? AssistantVerdict.worked
-          : (delta >= 0.2 ? AssistantVerdict.partial : (delta <= -2.5 ? AssistantVerdict.worse : AssistantVerdict.noEffect));
+          : (delta >= (spec.metric == EvaluationMetric.teamEnergy ? 1.0 : 0.2)
+              ? AssistantVerdict.partial
+              : (delta <= -2.5 ? AssistantVerdict.worse : AssistantVerdict.noEffect));
       return _EvalOutcome(
         verdict: verdict,
         dataSufficient: true,

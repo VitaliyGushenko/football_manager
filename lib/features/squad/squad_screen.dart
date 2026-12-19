@@ -420,6 +420,7 @@ class _SquadScreenState extends State<SquadScreen> {
                       final player = players[index];
                       return _PlayerRow(
                         player: player,
+                        squadNumber: _playerState(player)?.squadNumber,
                         morale: _playerState(player)?.morale ?? player.morale,
                         expiringLabel: _expiringStatus(player),
                         selected: player.id == _selectedPlayerId,
@@ -834,8 +835,10 @@ class _PlayerRow extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.expiringLabel,
+    this.squadNumber,
   });
 
+  final int? squadNumber;
   final Player player;
   final double morale;
   final bool selected;
@@ -866,7 +869,7 @@ class _PlayerRow extends StatelessWidget {
                 SizedBox(
                   width: 20,
                   child: Text(
-                    '${player.squadNumber ?? '—'}',
+                    '${squadNumber ?? player.squadNumber ?? '-'}',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, fontWeight: FontWeight.w600),
                   ),

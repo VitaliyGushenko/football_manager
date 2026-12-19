@@ -7,9 +7,9 @@
       "shortName": "AFC Bournemouth",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Bournemouth",
+      "stadium": "Vitality Stadium",
+      "capacity": 11307,
       "colors": {
         "primary": "#DA291C",
         "secondary": "#000000"
@@ -24,7 +24,9 @@
       "badgeAsset": "assets/badges/eng_afc_bournemouth.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_brighton_and_hove_albion"
+      ]
     },
     {
       "id": "club:eng_arsenal",
@@ -32,9 +34,9 @@
       "shortName": "Arsenal",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "London",
+      "stadium": "Emirates Stadium",
+      "capacity": 60704,
       "colors": {
         "primary": "#EF0107",
         "secondary": "#FFFFFF"
@@ -47,9 +49,12 @@
       "wageBillEur": 3480500,
       "squadOverall": 86,
       "badgeAsset": "assets/badges/eng_arsenal.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_chelsea",
+        "club:eng_tottenham_hotspur"
+      ]
     },
     {
       "id": "club:eng_aston_villa",
@@ -57,9 +62,9 @@
       "shortName": "Aston Villa",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Birmingham",
+      "stadium": "Villa Park",
+      "capacity": 42784,
       "colors": {
         "primary": "#670E36",
         "secondary": "#95BFE5"
@@ -72,9 +77,12 @@
       "wageBillEur": 2277500,
       "squadOverall": 82,
       "badgeAsset": "assets/badges/eng_aston_villa.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_birmingham_city",
+        "club:eng_wolverhampton_wanderers"
+      ]
     },
     {
       "id": "club:eng_brentford",
@@ -82,9 +90,9 @@
       "shortName": "Brentford",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "London",
+      "stadium": "Gtech Community Stadium",
+      "capacity": 17250,
       "colors": {
         "primary": "#E30613",
         "secondary": "#FFFFFF"
@@ -97,9 +105,11 @@
       "wageBillEur": 1239000,
       "squadOverall": 78,
       "badgeAsset": "assets/badges/eng_brentford.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_fulham_fc"
+      ]
     },
     {
       "id": "club:eng_brighton_and_hove_albion",
@@ -107,9 +117,9 @@
       "shortName": "Brighton & Hove Albion",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Brighton",
+      "stadium": "Amex Stadium",
+      "capacity": 31800,
       "colors": {
         "primary": "#0057B8",
         "secondary": "#FFFFFF"
@@ -122,9 +132,11 @@
       "wageBillEur": 1557000,
       "squadOverall": 79,
       "badgeAsset": "assets/badges/eng_brighton_and_hove_albion.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_afc_bournemouth"
+      ]
     },
     {
       "id": "club:eng_burnley",
@@ -132,9 +144,9 @@
       "shortName": "Burnley",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Burnley",
+      "stadium": "Turf Moor",
+      "capacity": 21944,
       "colors": {
         "primary": "#6C1D45",
         "secondary": "#99D6EA"
@@ -147,9 +159,11 @@
       "wageBillEur": 1062500,
       "squadOverall": 76,
       "badgeAsset": "assets/badges/eng_burnley.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_crystal_palace"
+      ]
     },
     {
       "id": "club:eng_chelsea",
@@ -157,9 +171,9 @@
       "shortName": "Chelsea",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "London",
+      "stadium": "Stamford Bridge",
+      "capacity": 40044,
       "colors": {
         "primary": "#034694",
         "secondary": "#FFFFFF"
@@ -172,9 +186,12 @@
       "wageBillEur": 2589000,
       "squadOverall": 82,
       "badgeAsset": "assets/badges/eng_chelsea.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_arsenal",
+        "club:eng_fulham_fc"
+      ]
     },
     {
       "id": "club:eng_crystal_palace",
@@ -182,9 +199,9 @@
       "shortName": "Crystal Palace",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "London",
+      "stadium": "Selhurst Park",
+      "capacity": 25486,
       "colors": {
         "primary": "#1B458F",
         "secondary": "#C4122E"
@@ -197,9 +214,11 @@
       "wageBillEur": 1479000,
       "squadOverall": 80,
       "badgeAsset": "assets/badges/eng_crystal_palace.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_burnley"
+      ]
     },
     {
       "id": "club:eng_everton",
@@ -207,9 +226,9 @@
       "shortName": "Everton",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Liverpool",
+      "stadium": "Hill Dickinson Stadium",
+      "capacity": 52888,
       "colors": {
         "primary": "#003399",
         "secondary": "#FFFFFF"
@@ -222,9 +241,11 @@
       "wageBillEur": 816000,
       "squadOverall": 79,
       "badgeAsset": "assets/badges/eng_everton.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_liverpool"
+      ]
     },
     {
       "id": "club:eng_fulham_fc",
@@ -232,9 +253,9 @@
       "shortName": "Fulham FC",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "London",
+      "stadium": "Craven Cottage",
+      "capacity": 26800,
       "colors": {
         "primary": "#000000",
         "secondary": "#FFFFFF"
@@ -247,9 +268,12 @@
       "wageBillEur": 1491500,
       "squadOverall": 79,
       "badgeAsset": "assets/badges/eng_fulham_fc.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_brentford",
+        "club:eng_chelsea"
+      ]
     },
     {
       "id": "club:eng_leeds_united",
@@ -257,9 +281,9 @@
       "shortName": "Leeds United",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Leeds",
+      "stadium": "Elland Road",
+      "capacity": 37645,
       "colors": {
         "primary": "#FFCD00",
         "secondary": "#1D428A"
@@ -274,7 +298,9 @@
       "badgeAsset": "assets/badges/eng_leeds_united.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_nottingham_forest"
+      ]
     },
     {
       "id": "club:eng_liverpool",
@@ -282,9 +308,9 @@
       "shortName": "Liverpool",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Liverpool",
+      "stadium": "Anfield",
+      "capacity": 61276,
       "colors": {
         "primary": "#C8102E",
         "secondary": "#F6EB61"
@@ -299,7 +325,10 @@
       "badgeAsset": "assets/badges/eng_liverpool.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_everton",
+        "club:eng_manchester_united"
+      ]
     },
     {
       "id": "club:eng_manchester_city",
@@ -307,9 +336,9 @@
       "shortName": "Manchester City",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Manchester",
+      "stadium": "Etihad Stadium",
+      "capacity": 53400,
       "colors": {
         "primary": "#6CABDD",
         "secondary": "#1C2C5B"
@@ -322,9 +351,11 @@
       "wageBillEur": 3212000,
       "squadOverall": 86,
       "badgeAsset": "assets/badges/eng_manchester_city.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_manchester_united"
+      ]
     },
     {
       "id": "club:eng_manchester_united",
@@ -332,9 +363,9 @@
       "shortName": "Manchester United",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Manchester",
+      "stadium": "Old Trafford",
+      "capacity": 74197,
       "colors": {
         "primary": "#DA291C",
         "secondary": "#FBE122"
@@ -347,9 +378,12 @@
       "wageBillEur": 1729000,
       "squadOverall": 81,
       "badgeAsset": "assets/badges/eng_manchester_united.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_liverpool",
+        "club:eng_manchester_city"
+      ]
     },
     {
       "id": "club:eng_newcastle_united",
@@ -357,9 +391,9 @@
       "shortName": "Newcastle United",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Newcastle",
+      "stadium": "St James' Park",
+      "capacity": 52258,
       "colors": {
         "primary": "#241F20",
         "secondary": "#FFFFFF"
@@ -372,9 +406,11 @@
       "wageBillEur": 2591000,
       "squadOverall": 82,
       "badgeAsset": "assets/badges/eng_newcastle_united.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_sunderland"
+      ]
     },
     {
       "id": "club:eng_nottingham_forest",
@@ -382,9 +418,9 @@
       "shortName": "Nottingham Forest",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Nottingham",
+      "stadium": "City Ground",
+      "capacity": 30404,
       "colors": {
         "primary": "#DD0000",
         "secondary": "#FFFFFF"
@@ -397,9 +433,11 @@
       "wageBillEur": 2007000,
       "squadOverall": 81,
       "badgeAsset": "assets/badges/eng_nottingham_forest.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_leeds_united"
+      ]
     },
     {
       "id": "club:eng_sunderland",
@@ -407,9 +445,9 @@
       "shortName": "Sunderland",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Sunderland",
+      "stadium": "Stadium of Light",
+      "capacity": 49000,
       "colors": {
         "primary": "#EB172B",
         "secondary": "#FFFFFF"
@@ -422,9 +460,11 @@
       "wageBillEur": 1115000,
       "squadOverall": 78,
       "badgeAsset": "assets/badges/eng_sunderland.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_newcastle_united"
+      ]
     },
     {
       "id": "club:eng_tottenham_hotspur",
@@ -432,9 +472,9 @@
       "shortName": "Tottenham Hotspur",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "London",
+      "stadium": "Tottenham Hotspur Stadium",
+      "capacity": 62850,
       "colors": {
         "primary": "#132257",
         "secondary": "#FFFFFF"
@@ -449,7 +489,10 @@
       "badgeAsset": "assets/badges/eng_tottenham_hotspur.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_arsenal",
+        "club:eng_west_ham_united"
+      ]
     },
     {
       "id": "club:eng_west_ham_united",
@@ -457,9 +500,9 @@
       "shortName": "West Ham United",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "London",
+      "stadium": "London Stadium",
+      "capacity": 62500,
       "colors": {
         "primary": "#7A263A",
         "secondary": "#1BB1E7"
@@ -472,9 +515,12 @@
       "wageBillEur": 1253000,
       "squadOverall": 79,
       "badgeAsset": "assets/badges/eng_west_ham_united.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_millwall_fc",
+        "club:eng_tottenham_hotspur"
+      ]
     },
     {
       "id": "club:eng_wolverhampton_wanderers",
@@ -482,9 +528,9 @@
       "shortName": "Wolverhampton Wanderers",
       "country": "ENG",
       "leagueId": "league:eng_premier",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Wolverhampton",
+      "stadium": "Molineux",
+      "capacity": 31750,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -497,9 +543,11 @@
       "wageBillEur": 1135000,
       "squadOverall": 78,
       "badgeAsset": "assets/badges/eng_wolverhampton_wanderers.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_aston_villa"
+      ]
     },
     {
       "id": "club:eng_birmingham_city",
@@ -507,9 +555,9 @@
       "shortName": "Birmingham City",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Birmingham",
+      "stadium": "St Andrew's",
+      "capacity": 29409,
       "colors": {
         "primary": "#0000FF",
         "secondary": "#FFFFFF"
@@ -524,7 +572,9 @@
       "badgeAsset": "assets/badges/eng_birmingham_city.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_aston_villa"
+      ]
     },
     {
       "id": "club:eng_blackburn_rovers",
@@ -532,9 +582,9 @@
       "shortName": "Blackburn Rovers",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Blackburn",
+      "stadium": "Ewood Park",
+      "capacity": 31154,
       "colors": {
         "primary": "#009EE0",
         "secondary": "#FFFFFF"
@@ -547,9 +597,12 @@
       "wageBillEur": 334900,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/eng_blackburn_rovers.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_bristol_city",
+        "club:eng_wrexham"
+      ]
     },
     {
       "id": "club:eng_bristol_city",
@@ -557,9 +610,9 @@
       "shortName": "Bristol City",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Bristol",
+      "stadium": "Ashton Gate",
+      "capacity": 27000,
       "colors": {
         "primary": "#E31B23",
         "secondary": "#FFFFFF"
@@ -572,9 +625,11 @@
       "wageBillEur": 482000,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/eng_bristol_city.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_blackburn_rovers"
+      ]
     },
     {
       "id": "club:eng_charlton_athletic",
@@ -582,9 +637,9 @@
       "shortName": "Charlton Athletic",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "London",
+      "stadium": "The Valley",
+      "capacity": 27111,
       "colors": {
         "primary": "#E30613",
         "secondary": "#FFFFFF"
@@ -597,9 +652,11 @@
       "wageBillEur": 160500,
       "squadOverall": 69,
       "badgeAsset": "assets/badges/eng_charlton_athletic.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_millwall_fc"
+      ]
     },
     {
       "id": "club:eng_coventry_city",
@@ -607,9 +664,9 @@
       "shortName": "Coventry City",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Coventry",
+      "stadium": "Coventry Building Society Arena",
+      "capacity": 32609,
       "colors": {
         "primary": "#66CCFF",
         "secondary": "#1F2A44"
@@ -622,9 +679,11 @@
       "wageBillEur": 545000,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/eng_coventry_city.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_derby_county"
+      ]
     },
     {
       "id": "club:eng_derby_county",
@@ -632,9 +691,9 @@
       "shortName": "Derby County",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Derby",
+      "stadium": "Pride Park",
+      "capacity": 32956,
       "colors": {
         "primary": "#FFFFFF",
         "secondary": "#000000"
@@ -647,9 +706,11 @@
       "wageBillEur": 333500,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/eng_derby_county.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_coventry_city"
+      ]
     },
     {
       "id": "club:eng_hull_city",
@@ -657,9 +718,9 @@
       "shortName": "Hull City",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Hull",
+      "stadium": "MKM Stadium",
+      "capacity": 25586,
       "colors": {
         "primary": "#F5A12D",
         "secondary": "#000000"
@@ -672,9 +733,11 @@
       "wageBillEur": 511000,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/eng_hull_city.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_ipswich_town"
+      ]
     },
     {
       "id": "club:eng_ipswich_town",
@@ -682,9 +745,9 @@
       "shortName": "Ipswich Town",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Ipswich",
+      "stadium": "Portman Road",
+      "capacity": 30311,
       "colors": {
         "primary": "#3A64A3",
         "secondary": "#FFFFFF"
@@ -697,9 +760,11 @@
       "wageBillEur": 852000,
       "squadOverall": 75,
       "badgeAsset": "assets/badges/eng_ipswich_town.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_hull_city"
+      ]
     },
     {
       "id": "club:eng_leicester_city",
@@ -707,9 +772,9 @@
       "shortName": "Leicester City",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Leicester",
+      "stadium": "King Power Stadium",
+      "capacity": 32261,
       "colors": {
         "primary": "#003090",
         "secondary": "#FDBE11"
@@ -722,9 +787,11 @@
       "wageBillEur": 660000,
       "squadOverall": 74,
       "badgeAsset": "assets/badges/eng_leicester_city.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_middlesbrough"
+      ]
     },
     {
       "id": "club:eng_middlesbrough",
@@ -732,9 +799,9 @@
       "shortName": "Middlesbrough",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Middlesbrough",
+      "stadium": "Riverside Stadium",
+      "capacity": 34742,
       "colors": {
         "primary": "#E11B22",
         "secondary": "#FFFFFF"
@@ -747,9 +814,11 @@
       "wageBillEur": 525000,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/eng_middlesbrough.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_leicester_city"
+      ]
     },
     {
       "id": "club:eng_millwall_fc",
@@ -757,9 +826,9 @@
       "shortName": "Millwall FC",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "London",
+      "stadium": "The Den",
+      "capacity": 20146,
       "colors": {
         "primary": "#001D5E",
         "secondary": "#FFFFFF"
@@ -772,9 +841,12 @@
       "wageBillEur": 423000,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/eng_millwall_fc.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_charlton_athletic",
+        "club:eng_west_ham_united"
+      ]
     },
     {
       "id": "club:eng_norwich_city",
@@ -782,9 +854,9 @@
       "shortName": "Norwich City",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Norwich",
+      "stadium": "Carrow Road",
+      "capacity": 27359,
       "colors": {
         "primary": "#FFF200",
         "secondary": "#00A650"
@@ -797,9 +869,11 @@
       "wageBillEur": 452000,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/eng_norwich_city.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_oxford_united"
+      ]
     },
     {
       "id": "club:eng_oxford_united",
@@ -807,9 +881,9 @@
       "shortName": "Oxford United",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Oxford",
+      "stadium": "Kassam Stadium",
+      "capacity": 12500,
       "colors": {
         "primary": "#FFD700",
         "secondary": "#002147"
@@ -822,9 +896,11 @@
       "wageBillEur": 204000,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/eng_oxford_united.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_norwich_city"
+      ]
     },
     {
       "id": "club:eng_portsmouth",
@@ -832,9 +908,9 @@
       "shortName": "Portsmouth",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Portsmouth",
+      "stadium": "Fratton Park",
+      "capacity": 20899,
       "colors": {
         "primary": "#001489",
         "secondary": "#FFFFFF"
@@ -847,9 +923,11 @@
       "wageBillEur": 282000,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/eng_portsmouth.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_southampton"
+      ]
     },
     {
       "id": "club:eng_preston_north_end",
@@ -857,9 +935,9 @@
       "shortName": "Preston North End",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Preston",
+      "stadium": "Deepdale",
+      "capacity": 23404,
       "colors": {
         "primary": "#FFFFFF",
         "secondary": "#1B458F"
@@ -872,9 +950,11 @@
       "wageBillEur": 291900,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/eng_preston_north_end.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_queens_park_rangers"
+      ]
     },
     {
       "id": "club:eng_queens_park_rangers",
@@ -882,9 +962,9 @@
       "shortName": "Queens Park Rangers",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "London",
+      "stadium": "Loftus Road",
+      "capacity": 18439,
       "colors": {
         "primary": "#1D5BA4",
         "secondary": "#FFFFFF"
@@ -897,9 +977,11 @@
       "wageBillEur": 432000,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/eng_queens_park_rangers.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_preston_north_end"
+      ]
     },
     {
       "id": "club:eng_sheffield_united",
@@ -907,9 +989,9 @@
       "shortName": "Sheffield United",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Sheffield",
+      "stadium": "Bramall Lane",
+      "capacity": 32050,
       "colors": {
         "primary": "#EE2737",
         "secondary": "#000000"
@@ -922,9 +1004,11 @@
       "wageBillEur": 794000,
       "squadOverall": 74,
       "badgeAsset": "assets/badges/eng_sheffield_united.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_sheffield_wednesday"
+      ]
     },
     {
       "id": "club:eng_sheffield_wednesday",
@@ -932,9 +1016,9 @@
       "shortName": "Sheffield Wednesday",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Sheffield",
+      "stadium": "Hillsborough",
+      "capacity": 39732,
       "colors": {
         "primary": "#0067B1",
         "secondary": "#FFFFFF"
@@ -947,9 +1031,11 @@
       "wageBillEur": 112550,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/eng_sheffield_wednesday.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_sheffield_united"
+      ]
     },
     {
       "id": "club:eng_southampton",
@@ -957,9 +1043,9 @@
       "shortName": "Southampton",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Southampton",
+      "stadium": "St Mary's Stadium",
+      "capacity": 32384,
       "colors": {
         "primary": "#D71920",
         "secondary": "#FFFFFF"
@@ -972,9 +1058,11 @@
       "wageBillEur": 826800,
       "squadOverall": 73,
       "badgeAsset": "assets/badges/eng_southampton.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_portsmouth"
+      ]
     },
     {
       "id": "club:eng_stoke_city",
@@ -982,9 +1070,9 @@
       "shortName": "Stoke City",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Stoke-on-Trent",
+      "stadium": "Bet365 Stadium",
+      "capacity": 30089,
       "colors": {
         "primary": "#E03A3E",
         "secondary": "#FFFFFF"
@@ -997,9 +1085,11 @@
       "wageBillEur": 437000,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/eng_stoke_city.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_swansea_city"
+      ]
     },
     {
       "id": "club:eng_swansea_city",
@@ -1007,9 +1097,9 @@
       "shortName": "Swansea City",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Swansea",
+      "stadium": "Swansea.com Stadium",
+      "capacity": 21088,
       "colors": {
         "primary": "#FFFFFF",
         "secondary": "#000000"
@@ -1022,9 +1112,11 @@
       "wageBillEur": 389000,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/eng_swansea_city.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_stoke_city"
+      ]
     },
     {
       "id": "club:eng_watford",
@@ -1032,9 +1124,9 @@
       "shortName": "Watford",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Watford",
+      "stadium": "Vicarage Road",
+      "capacity": 22200,
       "colors": {
         "primary": "#FBEE23",
         "secondary": "#ED2127"
@@ -1047,9 +1139,11 @@
       "wageBillEur": 399000,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/eng_watford.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_west_bromwich_albion"
+      ]
     },
     {
       "id": "club:eng_west_bromwich_albion",
@@ -1057,9 +1151,9 @@
       "shortName": "West Bromwich Albion",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "West Bromwich",
+      "stadium": "The Hawthorns",
+      "capacity": 26850,
       "colors": {
         "primary": "#122F67",
         "secondary": "#FFFFFF"
@@ -1072,9 +1166,11 @@
       "wageBillEur": 461000,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/eng_west_bromwich_albion.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_watford"
+      ]
     },
     {
       "id": "club:eng_wrexham",
@@ -1082,9 +1178,9 @@
       "shortName": "Wrexham",
       "country": "ENG",
       "leagueId": "league:eng_championship",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Wrexham",
+      "stadium": "Racecourse Ground",
+      "capacity": 13000,
       "colors": {
         "primary": "#E31B23",
         "secondary": "#FFFFFF"
@@ -1099,7 +1195,9 @@
       "badgeAsset": "assets/badges/eng_wrexham.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:eng_blackburn_rovers"
+      ]
     },
     {
       "id": "club:esp_athletic_club",
@@ -1107,9 +1205,9 @@
       "shortName": "Athletic Club",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Bilbao",
+      "stadium": "San Mames",
+      "capacity": 53289,
       "colors": {
         "primary": "#EE2523",
         "secondary": "#FFFFFF"
@@ -1122,9 +1220,12 @@
       "wageBillEur": 988000,
       "squadOverall": 82,
       "badgeAsset": "assets/badges/esp_athletic_club.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_deportivo_alaves",
+        "club:esp_real_sociedad"
+      ]
     },
     {
       "id": "club:esp_ca_osasuna",
@@ -1132,9 +1233,9 @@
       "shortName": "CA Osasuna",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Pamplona",
+      "stadium": "El Sadar",
+      "capacity": 23576,
       "colors": {
         "primary": "#482E92",
         "secondary": "#FFFFFF"
@@ -1147,9 +1248,12 @@
       "wageBillEur": 599000,
       "squadOverall": 78,
       "badgeAsset": "assets/badges/esp_ca_osasuna.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_elche_cf",
+        "club:esp_real_oviedo"
+      ]
     },
     {
       "id": "club:esp_atletico_madrid",
@@ -1157,9 +1261,9 @@
       "shortName": "Atlético Madrid",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Madrid",
+      "stadium": "Riyadh Air Metropolitano",
+      "capacity": 70460,
       "colors": {
         "primary": "#CB3524",
         "secondary": "#272A6B"
@@ -1172,9 +1276,12 @@
       "wageBillEur": 1784000,
       "squadOverall": 84,
       "badgeAsset": "assets/badges/esp_atletico_madrid.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_rayo_vallecano",
+        "club:esp_real_madrid"
+      ]
     },
     {
       "id": "club:esp_deportivo_alaves",
@@ -1182,9 +1289,9 @@
       "shortName": "Deportivo Alavés",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Vitoria-Gasteiz",
+      "stadium": "Mendizorroza",
+      "capacity": 19840,
       "colors": {
         "primary": "#482E92",
         "secondary": "#FFFFFF"
@@ -1197,9 +1304,11 @@
       "wageBillEur": 460000,
       "squadOverall": 75,
       "badgeAsset": "assets/badges/esp_deportivo_alaves.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_athletic_club"
+      ]
     },
     {
       "id": "club:esp_elche_cf",
@@ -1207,9 +1316,9 @@
       "shortName": "Elche CF",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Elche",
+      "stadium": "Martinez Valero",
+      "capacity": 31388,
       "colors": {
         "primary": "#1D9053",
         "secondary": "#FFFFFF"
@@ -1222,9 +1331,11 @@
       "wageBillEur": 385000,
       "squadOverall": 74,
       "badgeAsset": "assets/badges/esp_elche_cf.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_ca_osasuna"
+      ]
     },
     {
       "id": "club:esp_fc_barcelona",
@@ -1232,9 +1343,9 @@
       "shortName": "FC Barcelona",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Barcelona",
+      "stadium": "Spotify Camp Nou",
+      "capacity": 99354,
       "colors": {
         "primary": "#A50044",
         "secondary": "#004D98"
@@ -1247,9 +1358,12 @@
       "wageBillEur": 2272000,
       "squadOverall": 86,
       "badgeAsset": "assets/badges/esp_fc_barcelona.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_rcd_espanyol",
+        "club:esp_real_madrid"
+      ]
     },
     {
       "id": "club:esp_getafe_cf",
@@ -1257,9 +1371,9 @@
       "shortName": "Getafe CF",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Getafe",
+      "stadium": "Coliseum",
+      "capacity": 16500,
       "colors": {
         "primary": "#1D9053",
         "secondary": "#FFFFFF"
@@ -1272,9 +1386,11 @@
       "wageBillEur": 555000,
       "squadOverall": 77,
       "badgeAsset": "assets/badges/esp_getafe_cf.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_girona_fc"
+      ]
     },
     {
       "id": "club:esp_girona_fc",
@@ -1282,9 +1398,9 @@
       "shortName": "Girona FC",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Girona",
+      "stadium": "Montilivi",
+      "capacity": 14624,
       "colors": {
         "primary": "#034694",
         "secondary": "#FFFFFF"
@@ -1299,7 +1415,9 @@
       "badgeAsset": "assets/badges/esp_girona_fc.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_getafe_cf"
+      ]
     },
     {
       "id": "club:esp_levante_ud",
@@ -1307,9 +1425,9 @@
       "shortName": "Levante UD",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Valencia",
+      "stadium": "Ciutat de Valencia",
+      "capacity": 26354,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -1322,9 +1440,11 @@
       "wageBillEur": 427000,
       "squadOverall": 74,
       "badgeAsset": "assets/badges/esp_levante_ud.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_valencia_cf"
+      ]
     },
     {
       "id": "club:esp_rc_celta",
@@ -1332,9 +1452,9 @@
       "shortName": "RC Celta",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Vigo",
+      "stadium": "Balaidos",
+      "capacity": 29000,
       "colors": {
         "primary": "#C8102E",
         "secondary": "#FFFFFF"
@@ -1349,7 +1469,9 @@
       "badgeAsset": "assets/badges/esp_rc_celta.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_rcd_mallorca"
+      ]
     },
     {
       "id": "club:esp_rcd_espanyol",
@@ -1357,9 +1479,9 @@
       "shortName": "RCD Espanyol",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Barcelona",
+      "stadium": "RCDE Stadium",
+      "capacity": 40000,
       "colors": {
         "primary": "#00954C",
         "secondary": "#FFFFFF"
@@ -1372,9 +1494,11 @@
       "wageBillEur": 410500,
       "squadOverall": 76,
       "badgeAsset": "assets/badges/esp_rcd_espanyol.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_fc_barcelona"
+      ]
     },
     {
       "id": "club:esp_rcd_mallorca",
@@ -1382,9 +1506,9 @@
       "shortName": "RCD Mallorca",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Palma",
+      "stadium": "Son Moix",
+      "capacity": 23142,
       "colors": {
         "primary": "#FFCD00",
         "secondary": "#1D428A"
@@ -1397,9 +1521,11 @@
       "wageBillEur": 624000,
       "squadOverall": 78,
       "badgeAsset": "assets/badges/esp_rcd_mallorca.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_rc_celta"
+      ]
     },
     {
       "id": "club:esp_rayo_vallecano",
@@ -1407,9 +1533,9 @@
       "shortName": "Rayo Vallecano",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Madrid",
+      "stadium": "Estadio de Vallecas",
+      "capacity": 14708,
       "colors": {
         "primary": "#034694",
         "secondary": "#FFFFFF"
@@ -1422,9 +1548,11 @@
       "wageBillEur": 509850,
       "squadOverall": 78,
       "badgeAsset": "assets/badges/esp_rayo_vallecano.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_atletico_madrid"
+      ]
     },
     {
       "id": "club:esp_real_betis_balompie",
@@ -1432,9 +1560,9 @@
       "shortName": "Real Betis Balompié",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Sevilla",
+      "stadium": "Benito Villamarin",
+      "capacity": 60721,
       "colors": {
         "primary": "#00954C",
         "secondary": "#FFFFFF"
@@ -1447,9 +1575,11 @@
       "wageBillEur": 731000,
       "squadOverall": 80,
       "badgeAsset": "assets/badges/esp_real_betis_balompie.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_sevilla_fc"
+      ]
     },
     {
       "id": "club:esp_real_madrid",
@@ -1457,9 +1587,9 @@
       "shortName": "Real Madrid",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Madrid",
+      "stadium": "Santiago Bernabeu",
+      "capacity": 83186,
       "colors": {
         "primary": "#FEBE10",
         "secondary": "#FFFFFF"
@@ -1472,9 +1602,12 @@
       "wageBillEur": 5058000,
       "squadOverall": 87,
       "badgeAsset": "assets/badges/esp_real_madrid.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_atletico_madrid",
+        "club:esp_fc_barcelona"
+      ]
     },
     {
       "id": "club:esp_real_oviedo",
@@ -1482,9 +1615,9 @@
       "shortName": "Real Oviedo",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Oviedo",
+      "stadium": "Carlos Tartiere",
+      "capacity": 30500,
       "colors": {
         "primary": "#482E92",
         "secondary": "#FFFFFF"
@@ -1497,9 +1630,11 @@
       "wageBillEur": 597000,
       "squadOverall": 74,
       "badgeAsset": "assets/badges/esp_real_oviedo.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_ca_osasuna"
+      ]
     },
     {
       "id": "club:esp_real_sociedad",
@@ -1507,9 +1642,9 @@
       "shortName": "Real Sociedad",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "San Sebastian",
+      "stadium": "Reale Arena",
+      "capacity": 39500,
       "colors": {
         "primary": "#0067B1",
         "secondary": "#FFFFFF"
@@ -1522,9 +1657,11 @@
       "wageBillEur": 808000,
       "squadOverall": 80,
       "badgeAsset": "assets/badges/esp_real_sociedad.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_athletic_club"
+      ]
     },
     {
       "id": "club:esp_sevilla_fc",
@@ -1532,9 +1669,9 @@
       "shortName": "Sevilla FC",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Sevilla",
+      "stadium": "Ramon Sanchez-Pizjuan",
+      "capacity": 43883,
       "colors": {
         "primary": "#D00027",
         "secondary": "#FFFFFF"
@@ -1547,9 +1684,11 @@
       "wageBillEur": 661000,
       "squadOverall": 76,
       "badgeAsset": "assets/badges/esp_sevilla_fc.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_real_betis_balompie"
+      ]
     },
     {
       "id": "club:esp_valencia_cf",
@@ -1557,9 +1696,9 @@
       "shortName": "Valencia CF",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Valencia",
+      "stadium": "Mestalla",
+      "capacity": 49430,
       "colors": {
         "primary": "#F18E00",
         "secondary": "#000000"
@@ -1572,9 +1711,12 @@
       "wageBillEur": 748000,
       "squadOverall": 77,
       "badgeAsset": "assets/badges/esp_valencia_cf.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_levante_ud",
+        "club:esp_villarreal_cf"
+      ]
     },
     {
       "id": "club:esp_villarreal_cf",
@@ -1582,9 +1724,9 @@
       "shortName": "Villarreal CF",
       "country": "ESP",
       "leagueId": "league:esp_la_liga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Villarreal",
+      "stadium": "Estadio de la Ceramica",
+      "capacity": 23500,
       "colors": {
         "primary": "#FFE667",
         "secondary": "#005187"
@@ -1597,9 +1739,11 @@
       "wageBillEur": 918500,
       "squadOverall": 80,
       "badgeAsset": "assets/badges/esp_villarreal_cf.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_valencia_cf"
+      ]
     },
     {
       "id": "club:ger_1_fc_heidenheim_1846",
@@ -1607,9 +1751,9 @@
       "shortName": "1. FC Heidenheim 1846",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Heidenheim",
+      "stadium": "Voith-Arena",
+      "capacity": 15000,
       "colors": {
         "primary": "#E32221",
         "secondary": "#000000"
@@ -1622,9 +1766,11 @@
       "wageBillEur": 450500,
       "squadOverall": 74,
       "badgeAsset": "assets/badges/ger_1_fc_heidenheim_1846.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_1_fsv_mainz_05"
+      ]
     },
     {
       "id": "club:ger_1_fc_koln",
@@ -1632,9 +1778,9 @@
       "shortName": "1. FC Köln",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Cologne",
+      "stadium": "RheinEnergieStadion",
+      "capacity": 49670,
       "colors": {
         "primary": "#6CABDD",
         "secondary": "#1C2C5B"
@@ -1647,9 +1793,12 @@
       "wageBillEur": 437000,
       "squadOverall": 75,
       "badgeAsset": "assets/badges/ger_1_fc_koln.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_bayer_04_leverkusen",
+        "club:ger_borussia_monchengladbach"
+      ]
     },
     {
       "id": "club:ger_1_fc_union_berlin",
@@ -1657,9 +1806,9 @@
       "shortName": "1. FC Union Berlin",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Berlin",
+      "stadium": "Stadion An der Alten Forsterei",
+      "capacity": 22012,
       "colors": {
         "primary": "#E32221",
         "secondary": "#000000"
@@ -1672,9 +1821,11 @@
       "wageBillEur": 602500,
       "squadOverall": 76,
       "badgeAsset": "assets/badges/ger_1_fc_union_berlin.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_fc_bayern_munchen"
+      ]
     },
     {
       "id": "club:ger_1_fsv_mainz_05",
@@ -1682,9 +1833,9 @@
       "shortName": "1. FSV Mainz 05",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Mainz",
+      "stadium": "Mewa Arena",
+      "capacity": 33305,
       "colors": {
         "primary": "#034694",
         "secondary": "#FFFFFF"
@@ -1697,9 +1848,11 @@
       "wageBillEur": 549000,
       "squadOverall": 77,
       "badgeAsset": "assets/badges/ger_1_fsv_mainz_05.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_1_fc_heidenheim_1846"
+      ]
     },
     {
       "id": "club:ger_bayer_04_leverkusen",
@@ -1707,9 +1860,9 @@
       "shortName": "Bayer 04 Leverkusen",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Leverkusen",
+      "stadium": "BayArena",
+      "capacity": 30210,
       "colors": {
         "primary": "#E32221",
         "secondary": "#000000"
@@ -1722,9 +1875,11 @@
       "wageBillEur": 1467000,
       "squadOverall": 81,
       "badgeAsset": "assets/badges/ger_bayer_04_leverkusen.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_1_fc_koln"
+      ]
     },
     {
       "id": "club:ger_borussia_dortmund",
@@ -1732,9 +1887,9 @@
       "shortName": "Borussia Dortmund",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Dortmund",
+      "stadium": "Signal Iduna Park",
+      "capacity": 81365,
       "colors": {
         "primary": "#FDE100",
         "secondary": "#000000"
@@ -1747,9 +1902,13 @@
       "wageBillEur": 1145000,
       "squadOverall": 83,
       "badgeAsset": "assets/badges/ger_borussia_dortmund.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_borussia_monchengladbach",
+        "club:ger_fc_bayern_munchen",
+        "club:ger_rb_leipzig"
+      ]
     },
     {
       "id": "club:ger_borussia_monchengladbach",
@@ -1757,9 +1916,9 @@
       "shortName": "Borussia Mönchengladbach",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Monchengladbach",
+      "stadium": "Borussia-Park",
+      "capacity": 54042,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -1774,7 +1933,10 @@
       "badgeAsset": "assets/badges/ger_borussia_monchengladbach.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_1_fc_koln",
+        "club:ger_borussia_dortmund"
+      ]
     },
     {
       "id": "club:ger_eintracht_frankfurt",
@@ -1782,9 +1944,9 @@
       "shortName": "Eintracht Frankfurt",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Frankfurt",
+      "stadium": "Deutsche Bank Park",
+      "capacity": 58000,
       "colors": {
         "primary": "#E1000F",
         "secondary": "#000000"
@@ -1797,9 +1959,11 @@
       "wageBillEur": 659000,
       "squadOverall": 80,
       "badgeAsset": "assets/badges/ger_eintracht_frankfurt.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_fc_augsburg"
+      ]
     },
     {
       "id": "club:ger_fc_augsburg",
@@ -1807,9 +1971,9 @@
       "shortName": "FC Augsburg",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Augsburg",
+      "stadium": "WWK Arena",
+      "capacity": 30660,
       "colors": {
         "primary": "#6CABDD",
         "secondary": "#1C2C5B"
@@ -1822,9 +1986,11 @@
       "wageBillEur": 604000,
       "squadOverall": 76,
       "badgeAsset": "assets/badges/ger_fc_augsburg.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_eintracht_frankfurt"
+      ]
     },
     {
       "id": "club:ger_fc_bayern_munchen",
@@ -1832,9 +1998,9 @@
       "shortName": "FC Bayern München",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Munich",
+      "stadium": "Allianz Arena",
+      "capacity": 75024,
       "colors": {
         "primary": "#DC052D",
         "secondary": "#0066B2"
@@ -1847,9 +2013,13 @@
       "wageBillEur": 1664000,
       "squadOverall": 86,
       "badgeAsset": "assets/badges/ger_fc_bayern_munchen.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_1_fc_union_berlin",
+        "club:ger_borussia_dortmund",
+        "club:ger_tsg_1899_hoffenheim"
+      ]
     },
     {
       "id": "club:ger_fc_st_pauli",
@@ -1857,9 +2027,9 @@
       "shortName": "FC St. Pauli",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Hamburg",
+      "stadium": "Millerntor-Stadion",
+      "capacity": 29546,
       "colors": {
         "primary": "#1D9053",
         "secondary": "#FFFFFF"
@@ -1874,7 +2044,9 @@
       "badgeAsset": "assets/badges/ger_fc_st_pauli.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_hamburger_sv"
+      ]
     },
     {
       "id": "club:ger_hamburger_sv",
@@ -1882,9 +2054,9 @@
       "shortName": "Hamburger SV",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Hamburg",
+      "stadium": "Volksparkstadion",
+      "capacity": 57000,
       "colors": {
         "primary": "#1D9053",
         "secondary": "#FFFFFF"
@@ -1897,9 +2069,11 @@
       "wageBillEur": 548000,
       "squadOverall": 74,
       "badgeAsset": "assets/badges/ger_hamburger_sv.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_fc_st_pauli"
+      ]
     },
     {
       "id": "club:ger_rb_leipzig",
@@ -1907,9 +2081,9 @@
       "shortName": "RB Leipzig",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Leipzig",
+      "stadium": "Red Bull Arena",
+      "capacity": 47069,
       "colors": {
         "primary": "#DD0741",
         "secondary": "#001F47"
@@ -1922,9 +2096,11 @@
       "wageBillEur": 1040000,
       "squadOverall": 80,
       "badgeAsset": "assets/badges/ger_rb_leipzig.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_borussia_dortmund"
+      ]
     },
     {
       "id": "club:ger_sc_freiburg",
@@ -1932,9 +2108,9 @@
       "shortName": "SC Freiburg",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Freiburg",
+      "stadium": "Europa-Park Stadion",
+      "capacity": 34700,
       "colors": {
         "primary": "#1D9053",
         "secondary": "#FFFFFF"
@@ -1949,7 +2125,9 @@
       "badgeAsset": "assets/badges/ger_sc_freiburg.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_sv_werder_bremen"
+      ]
     },
     {
       "id": "club:ger_sv_werder_bremen",
@@ -1957,9 +2135,9 @@
       "shortName": "SV Werder Bremen",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Bremen",
+      "stadium": "Weserstadion",
+      "capacity": 42100,
       "colors": {
         "primary": "#1D9053",
         "secondary": "#FFFFFF"
@@ -1974,7 +2152,9 @@
       "badgeAsset": "assets/badges/ger_sv_werder_bremen.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_sc_freiburg"
+      ]
     },
     {
       "id": "club:ger_tsg_1899_hoffenheim",
@@ -1982,9 +2162,9 @@
       "shortName": "TSG 1899 Hoffenheim",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Sinsheim",
+      "stadium": "PreZero Arena",
+      "capacity": 30150,
       "colors": {
         "primary": "#E32221",
         "secondary": "#000000"
@@ -1999,7 +2179,9 @@
       "badgeAsset": "assets/badges/ger_tsg_1899_hoffenheim.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_fc_bayern_munchen"
+      ]
     },
     {
       "id": "club:ger_vfb_stuttgart",
@@ -2007,9 +2189,9 @@
       "shortName": "VfB Stuttgart",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Stuttgart",
+      "stadium": "MHPArena",
+      "capacity": 60449,
       "colors": {
         "primary": "#E32219",
         "secondary": "#FFFFFF"
@@ -2022,9 +2204,11 @@
       "wageBillEur": 779000,
       "squadOverall": 79,
       "badgeAsset": "assets/badges/ger_vfb_stuttgart.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_vfl_wolfsburg"
+      ]
     },
     {
       "id": "club:ger_vfl_wolfsburg",
@@ -2032,9 +2216,9 @@
       "shortName": "VfL Wolfsburg",
       "country": "GER",
       "leagueId": "league:ger_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Wolfsburg",
+      "stadium": "Volkswagen Arena",
+      "capacity": 30000,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -2047,9 +2231,11 @@
       "wageBillEur": 914800,
       "squadOverall": 78,
       "badgeAsset": "assets/badges/ger_vfl_wolfsburg.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ger_vfb_stuttgart"
+      ]
     },
     {
       "id": "club:fra_aj_auxerre",
@@ -2057,9 +2243,9 @@
       "shortName": "AJ Auxerre",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Auxerre",
+      "stadium": "Stade Abbe-Deschamps",
+      "capacity": 18541,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -2072,9 +2258,12 @@
       "wageBillEur": 309950,
       "squadOverall": 73,
       "badgeAsset": "assets/badges/fra_aj_auxerre.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_angers_sco",
+        "club:fra_toulouse_fc"
+      ]
     },
     {
       "id": "club:fra_as_monaco",
@@ -2082,9 +2271,9 @@
       "shortName": "AS Monaco",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Monaco",
+      "stadium": "Stade Louis II",
+      "capacity": 18523,
       "colors": {
         "primary": "#CE1126",
         "secondary": "#FFFFFF"
@@ -2097,9 +2286,12 @@
       "wageBillEur": 667000,
       "squadOverall": 79,
       "badgeAsset": "assets/badges/fra_as_monaco.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_ogc_nice",
+        "club:fra_olympique_lyonnais"
+      ]
     },
     {
       "id": "club:fra_angers_sco",
@@ -2107,9 +2299,9 @@
       "shortName": "Angers SCO",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Angers",
+      "stadium": "Stade Raymond Kopa",
+      "capacity": 18752,
       "colors": {
         "primary": "#00954C",
         "secondary": "#FFFFFF"
@@ -2122,9 +2314,11 @@
       "wageBillEur": 171750,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/fra_angers_sco.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_aj_auxerre"
+      ]
     },
     {
       "id": "club:fra_fc_lorient",
@@ -2132,9 +2326,9 @@
       "shortName": "FC Lorient",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Lorient",
+      "stadium": "Stade du Moustoir",
+      "capacity": 18110,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -2147,9 +2341,11 @@
       "wageBillEur": 294000,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/fra_fc_lorient.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_fc_metz"
+      ]
     },
     {
       "id": "club:fra_fc_metz",
@@ -2157,9 +2353,9 @@
       "shortName": "FC Metz",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Metz",
+      "stadium": "Stade Saint-Symphorien",
+      "capacity": 25636,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -2172,9 +2368,11 @@
       "wageBillEur": 203000,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/fra_fc_metz.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_fc_lorient"
+      ]
     },
     {
       "id": "club:fra_fc_nantes",
@@ -2182,9 +2380,9 @@
       "shortName": "FC Nantes",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Nantes",
+      "stadium": "Stade de la Beaujoire",
+      "capacity": 37473,
       "colors": {
         "primary": "#482E92",
         "secondary": "#FFFFFF"
@@ -2197,9 +2395,11 @@
       "wageBillEur": 285000,
       "squadOverall": 74,
       "badgeAsset": "assets/badges/fra_fc_nantes.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_le_havre_ac"
+      ]
     },
     {
       "id": "club:fra_le_havre_ac",
@@ -2207,9 +2407,9 @@
       "shortName": "Le Havre AC",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Le Havre",
+      "stadium": "Stade Oceane",
+      "capacity": 25178,
       "colors": {
         "primary": "#8E1F2F",
         "secondary": "#F0BC42"
@@ -2222,9 +2422,11 @@
       "wageBillEur": 189750,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/fra_le_havre_ac.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_fc_nantes"
+      ]
     },
     {
       "id": "club:fra_lille_osc",
@@ -2232,9 +2434,9 @@
       "shortName": "Lille OSC",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Lille",
+      "stadium": "Decathlon Arena",
+      "capacity": 50186,
       "colors": {
         "primary": "#E01E13",
         "secondary": "#003DA5"
@@ -2247,9 +2449,11 @@
       "wageBillEur": 543000,
       "squadOverall": 77,
       "badgeAsset": "assets/badges/fra_lille_osc.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_rc_lens"
+      ]
     },
     {
       "id": "club:fra_ogc_nice",
@@ -2257,9 +2461,9 @@
       "shortName": "OGC Nice",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Nice",
+      "stadium": "Allianz Riviera",
+      "capacity": 36178,
       "colors": {
         "primary": "#A50034",
         "secondary": "#000000"
@@ -2274,7 +2478,9 @@
       "badgeAsset": "assets/badges/fra_ogc_nice.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_as_monaco"
+      ]
     },
     {
       "id": "club:fra_olympique_lyonnais",
@@ -2282,9 +2488,9 @@
       "shortName": "Olympique Lyonnais",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Lyon",
+      "stadium": "Groupama Stadium",
+      "capacity": 59186,
       "colors": {
         "primary": "#DA001A",
         "secondary": "#004A97"
@@ -2297,9 +2503,12 @@
       "wageBillEur": 352000,
       "squadOverall": 77,
       "badgeAsset": "assets/badges/fra_olympique_lyonnais.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_as_monaco",
+        "club:fra_stade_rennais_fc"
+      ]
     },
     {
       "id": "club:fra_olympique_de_marseille",
@@ -2307,9 +2516,9 @@
       "shortName": "Olympique de Marseille",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Marseille",
+      "stadium": "Orange Velodrome",
+      "capacity": 67394,
       "colors": {
         "primary": "#2FAEE0",
         "secondary": "#FFFFFF"
@@ -2324,7 +2533,9 @@
       "badgeAsset": "assets/badges/fra_olympique_de_marseille.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_paris_saint_germain"
+      ]
     },
     {
       "id": "club:fra_paris_fc",
@@ -2332,9 +2543,9 @@
       "shortName": "Paris FC",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Paris",
+      "stadium": "Stade Jean-Bouin",
+      "capacity": 20000,
       "colors": {
         "primary": "#E32221",
         "secondary": "#000000"
@@ -2347,9 +2558,11 @@
       "wageBillEur": 787500,
       "squadOverall": 76,
       "badgeAsset": "assets/badges/fra_paris_fc.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_paris_saint_germain"
+      ]
     },
     {
       "id": "club:fra_paris_saint_germain",
@@ -2357,9 +2570,9 @@
       "shortName": "Paris Saint-Germain",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Paris",
+      "stadium": "Parc des Princes",
+      "capacity": 47929,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -2374,7 +2587,10 @@
       "badgeAsset": "assets/badges/fra_paris_saint_germain.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_olympique_de_marseille",
+        "club:fra_paris_fc"
+      ]
     },
     {
       "id": "club:fra_rc_strasbourg_alsace",
@@ -2382,9 +2598,9 @@
       "shortName": "RC Strasbourg Alsace",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Strasbourg",
+      "stadium": "Stade de la Meinau",
+      "capacity": 26109,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -2397,9 +2613,11 @@
       "wageBillEur": 774000,
       "squadOverall": 76,
       "badgeAsset": "assets/badges/fra_rc_strasbourg_alsace.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_stade_brestois_29"
+      ]
     },
     {
       "id": "club:fra_rc_lens",
@@ -2407,9 +2625,9 @@
       "shortName": "RC Lens",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Lens",
+      "stadium": "Bollaert-Delelis",
+      "capacity": 38223,
       "colors": {
         "primary": "#FFD100",
         "secondary": "#E30613"
@@ -2424,7 +2642,9 @@
       "badgeAsset": "assets/badges/fra_rc_lens.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_lille_osc"
+      ]
     },
     {
       "id": "club:fra_stade_brestois_29",
@@ -2432,9 +2652,9 @@
       "shortName": "Stade Brestois 29",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Brest",
+      "stadium": "Stade Francis-Le Ble",
+      "capacity": 15220,
       "colors": {
         "primary": "#6CABDD",
         "secondary": "#1C2C5B"
@@ -2447,9 +2667,11 @@
       "wageBillEur": 355000,
       "squadOverall": 75,
       "badgeAsset": "assets/badges/fra_stade_brestois_29.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_rc_strasbourg_alsace"
+      ]
     },
     {
       "id": "club:fra_stade_rennais_fc",
@@ -2457,9 +2679,9 @@
       "shortName": "Stade Rennais FC",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Rennes",
+      "stadium": "Roazhon Park",
+      "capacity": 29778,
       "colors": {
         "primary": "#000000",
         "secondary": "#FFFFFF"
@@ -2474,7 +2696,9 @@
       "badgeAsset": "assets/badges/fra_stade_rennais_fc.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_olympique_lyonnais"
+      ]
     },
     {
       "id": "club:fra_toulouse_fc",
@@ -2482,9 +2706,9 @@
       "shortName": "Toulouse FC",
       "country": "FRA",
       "leagueId": "league:fra_ligue_1",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Toulouse",
+      "stadium": "Stadium de Toulouse",
+      "capacity": 33150,
       "colors": {
         "primary": "#FFCD00",
         "secondary": "#1D428A"
@@ -2497,9 +2721,11 @@
       "wageBillEur": 295000,
       "squadOverall": 74,
       "badgeAsset": "assets/badges/fra_toulouse_fc.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:fra_aj_auxerre"
+      ]
     },
     {
       "id": "club:ita_ac_milan",
@@ -2507,9 +2733,9 @@
       "shortName": "AC Milan",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Milan",
+      "stadium": "San Siro",
+      "capacity": 75923,
       "colors": {
         "primary": "#FB090B",
         "secondary": "#000000"
@@ -2522,9 +2748,11 @@
       "wageBillEur": 939000,
       "squadOverall": 82,
       "badgeAsset": "assets/badges/ita_ac_milan.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_inter"
+      ]
     },
     {
       "id": "club:ita_pisa",
@@ -2532,9 +2760,9 @@
       "shortName": "Pisa",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Pisa",
+      "stadium": "Arena Garibaldi",
+      "capacity": 10800,
       "colors": {
         "primary": "#C8102E",
         "secondary": "#FFFFFF"
@@ -2547,9 +2775,11 @@
       "wageBillEur": 250550,
       "squadOverall": 73,
       "badgeAsset": "assets/badges/ita_pisa.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_udinese"
+      ]
     },
     {
       "id": "club:ita_fiorentina",
@@ -2557,9 +2787,9 @@
       "shortName": "Fiorentina",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Florence",
+      "stadium": "Stadio Artemio Franchi",
+      "capacity": 43147,
       "colors": {
         "primary": "#482E92",
         "secondary": "#FFFFFF"
@@ -2572,9 +2802,11 @@
       "wageBillEur": 922000,
       "squadOverall": 79,
       "badgeAsset": "assets/badges/ita_fiorentina.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_cremonese"
+      ]
     },
     {
       "id": "club:ita_roma",
@@ -2582,9 +2814,9 @@
       "shortName": "Roma",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Rome",
+      "stadium": "Stadio Olimpico",
+      "capacity": 70634,
       "colors": {
         "primary": "#8E1F2F",
         "secondary": "#F0BC42"
@@ -2597,9 +2829,11 @@
       "wageBillEur": 1324000,
       "squadOverall": 81,
       "badgeAsset": "assets/badges/ita_roma.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_lazio"
+      ]
     },
     {
       "id": "club:ita_atalanta",
@@ -2607,9 +2841,9 @@
       "shortName": "Atalanta",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Bergamo",
+      "stadium": "Gewiss Stadium",
+      "capacity": 24950,
       "colors": {
         "primary": "#1D71B8",
         "secondary": "#000000"
@@ -2622,9 +2856,11 @@
       "wageBillEur": 1323000,
       "squadOverall": 81,
       "badgeAsset": "assets/badges/ita_atalanta.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_bologna"
+      ]
     },
     {
       "id": "club:ita_bologna",
@@ -2632,9 +2868,9 @@
       "shortName": "Bologna",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Bologna",
+      "stadium": "Stadio Renato Dall'Ara",
+      "capacity": 36462,
       "colors": {
         "primary": "#1A2F48",
         "secondary": "#A21C25"
@@ -2647,9 +2883,11 @@
       "wageBillEur": 954650,
       "squadOverall": 78,
       "badgeAsset": "assets/badges/ita_bologna.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_atalanta"
+      ]
     },
     {
       "id": "club:ita_cagliari",
@@ -2657,9 +2895,9 @@
       "shortName": "Cagliari",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Cagliari",
+      "stadium": "Unipol Domus",
+      "capacity": 16416,
       "colors": {
         "primary": "#FFCD00",
         "secondary": "#1D428A"
@@ -2672,9 +2910,11 @@
       "wageBillEur": 332950,
       "squadOverall": 75,
       "badgeAsset": "assets/badges/ita_cagliari.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_como"
+      ]
     },
     {
       "id": "club:ita_como",
@@ -2682,9 +2922,9 @@
       "shortName": "Como",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Como",
+      "stadium": "Stadio Giuseppe Sinigaglia",
+      "capacity": 13602,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -2697,9 +2937,11 @@
       "wageBillEur": 1330000,
       "squadOverall": 78,
       "badgeAsset": "assets/badges/ita_como.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_cagliari"
+      ]
     },
     {
       "id": "club:ita_inter",
@@ -2707,9 +2949,9 @@
       "shortName": "Inter",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Milan",
+      "stadium": "San Siro",
+      "capacity": 75923,
       "colors": {
         "primary": "#0068A8",
         "secondary": "#000000"
@@ -2722,9 +2964,12 @@
       "wageBillEur": 1035000,
       "squadOverall": 85,
       "badgeAsset": "assets/badges/ita_inter.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_ac_milan",
+        "club:ita_juventus"
+      ]
     },
     {
       "id": "club:ita_genoa",
@@ -2732,9 +2977,9 @@
       "shortName": "Genoa",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Genoa",
+      "stadium": "Stadio Luigi Ferraris",
+      "capacity": 33205,
       "colors": {
         "primary": "#A21C25",
         "secondary": "#002F6C"
@@ -2747,9 +2992,11 @@
       "wageBillEur": 434950,
       "squadOverall": 74,
       "badgeAsset": "assets/badges/ita_genoa.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_sassuolo"
+      ]
     },
     {
       "id": "club:ita_hellas_verona_fc",
@@ -2757,9 +3004,9 @@
       "shortName": "Hellas Verona FC",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Verona",
+      "stadium": "Stadio Marcantonio Bentegodi",
+      "capacity": 31045,
       "colors": {
         "primary": "#FFD200",
         "secondary": "#003DA5"
@@ -2772,9 +3019,11 @@
       "wageBillEur": 350700,
       "squadOverall": 74,
       "badgeAsset": "assets/badges/ita_hellas_verona_fc.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_lecce"
+      ]
     },
     {
       "id": "club:ita_juventus",
@@ -2782,9 +3031,9 @@
       "shortName": "Juventus",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Turin",
+      "stadium": "Allianz Stadium",
+      "capacity": 41507,
       "colors": {
         "primary": "#000000",
         "secondary": "#FFFFFF"
@@ -2797,9 +3046,12 @@
       "wageBillEur": 2350000,
       "squadOverall": 82,
       "badgeAsset": "assets/badges/ita_juventus.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_inter",
+        "club:ita_torino"
+      ]
     },
     {
       "id": "club:ita_parma",
@@ -2807,9 +3059,9 @@
       "shortName": "Parma",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Parma",
+      "stadium": "Stadio Ennio Tardini",
+      "capacity": 22359,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -2822,9 +3074,11 @@
       "wageBillEur": 357000,
       "squadOverall": 74,
       "badgeAsset": "assets/badges/ita_parma.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_napoli"
+      ]
     },
     {
       "id": "club:ita_lazio",
@@ -2832,9 +3086,9 @@
       "shortName": "Lazio",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Rome",
+      "stadium": "Stadio Olimpico",
+      "capacity": 70634,
       "colors": {
         "primary": "#87D8F7",
         "secondary": "#FFFFFF"
@@ -2847,9 +3101,11 @@
       "wageBillEur": 812000,
       "squadOverall": 80,
       "badgeAsset": "assets/badges/ita_lazio.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_roma"
+      ]
     },
     {
       "id": "club:ita_napoli",
@@ -2857,9 +3113,9 @@
       "shortName": "Napoli",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Naples",
+      "stadium": "Diego Armando Maradona",
+      "capacity": 54726,
       "colors": {
         "primary": "#12A0D7",
         "secondary": "#003C82"
@@ -2874,7 +3130,9 @@
       "badgeAsset": "assets/badges/ita_napoli.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_parma"
+      ]
     },
     {
       "id": "club:ita_torino",
@@ -2882,9 +3140,9 @@
       "shortName": "Torino",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Turin",
+      "stadium": "Stadio Olimpico Grande Torino",
+      "capacity": 28177,
       "colors": {
         "primary": "#8A1E03",
         "secondary": "#FFFFFF"
@@ -2897,9 +3155,11 @@
       "wageBillEur": 792000,
       "squadOverall": 77,
       "badgeAsset": "assets/badges/ita_torino.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_juventus"
+      ]
     },
     {
       "id": "club:ita_cremonese",
@@ -2907,9 +3167,9 @@
       "shortName": "Cremonese",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Cremona",
+      "stadium": "Stadio Giovanni Zini",
+      "capacity": 16003,
       "colors": {
         "primary": "#1D9053",
         "secondary": "#FFFFFF"
@@ -2922,9 +3182,11 @@
       "wageBillEur": 430700,
       "squadOverall": 74,
       "badgeAsset": "assets/badges/ita_cremonese.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_fiorentina"
+      ]
     },
     {
       "id": "club:ita_lecce",
@@ -2932,9 +3194,9 @@
       "shortName": "Lecce",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Lecce",
+      "stadium": "Stadio Via del Mare",
+      "capacity": 31533,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -2947,9 +3209,11 @@
       "wageBillEur": 244850,
       "squadOverall": 74,
       "badgeAsset": "assets/badges/ita_lecce.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_hellas_verona_fc"
+      ]
     },
     {
       "id": "club:ita_sassuolo",
@@ -2957,9 +3221,9 @@
       "shortName": "Sassuolo",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Sassuolo",
+      "stadium": "Mapei Stadium",
+      "capacity": 21584,
       "colors": {
         "primary": "#FFCD00",
         "secondary": "#1D428A"
@@ -2972,9 +3236,11 @@
       "wageBillEur": 522000,
       "squadOverall": 75,
       "badgeAsset": "assets/badges/ita_sassuolo.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_genoa"
+      ]
     },
     {
       "id": "club:ita_udinese",
@@ -2982,9 +3248,9 @@
       "shortName": "Udinese",
       "country": "ITA",
       "leagueId": "league:ita_serie_a",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Udine",
+      "stadium": "Bluenergy Stadium",
+      "capacity": 25144,
       "colors": {
         "primary": "#000000",
         "secondary": "#FFFFFF"
@@ -2997,9 +3263,11 @@
       "wageBillEur": 358750,
       "squadOverall": 74,
       "badgeAsset": "assets/badges/ita_udinese.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ita_pisa"
+      ]
     },
     {
       "id": "club:por_avs_futebol_sad",
@@ -3007,9 +3275,9 @@
       "shortName": "AVS Futebol SAD",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "AVS",
+      "stadium": "AVS Arena",
+      "capacity": 15500,
       "colors": {
         "primary": "#6CABDD",
         "secondary": "#1C2C5B"
@@ -3022,9 +3290,12 @@
       "wageBillEur": 96350,
       "squadOverall": 69,
       "badgeAsset": "assets/badges/por_avs_futebol_sad.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_alverca",
+        "club:por_vitoria_sc"
+      ]
     },
     {
       "id": "club:por_cd_nacional",
@@ -3032,9 +3303,9 @@
       "shortName": "CD Nacional",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Nacional",
+      "stadium": "Nacional Arena",
+      "capacity": 15500,
       "colors": {
         "primary": "#6CABDD",
         "secondary": "#1C2C5B"
@@ -3047,9 +3318,11 @@
       "wageBillEur": 99700,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/por_cd_nacional.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_cd_tondela"
+      ]
     },
     {
       "id": "club:por_santa_clara",
@@ -3057,9 +3330,9 @@
       "shortName": "Santa Clara",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Santa Clara",
+      "stadium": "Santa Clara Arena",
+      "capacity": 18500,
       "colors": {
         "primary": "#1D9053",
         "secondary": "#FFFFFF"
@@ -3072,9 +3345,11 @@
       "wageBillEur": 132100,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/por_santa_clara.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_sporting_clube_de_braga"
+      ]
     },
     {
       "id": "club:por_cd_tondela",
@@ -3082,9 +3357,9 @@
       "shortName": "CD Tondela",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Tondela",
+      "stadium": "Tondela Arena",
+      "capacity": 14500,
       "colors": {
         "primary": "#8E1F2F",
         "secondary": "#F0BC42"
@@ -3097,9 +3372,11 @@
       "wageBillEur": 92000,
       "squadOverall": 69,
       "badgeAsset": "assets/badges/por_cd_tondela.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_cd_nacional"
+      ]
     },
     {
       "id": "club:por_estrela_da_amadora",
@@ -3107,9 +3384,9 @@
       "shortName": "Estrela da Amadora",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Estrela da Amadora",
+      "stadium": "Estrela da Amadora Arena",
+      "capacity": 15500,
       "colors": {
         "primary": "#FFCD00",
         "secondary": "#1D428A"
@@ -3122,9 +3399,11 @@
       "wageBillEur": 78500,
       "squadOverall": 69,
       "badgeAsset": "assets/badges/por_estrela_da_amadora.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_casa_pia"
+      ]
     },
     {
       "id": "club:por_casa_pia",
@@ -3132,9 +3411,9 @@
       "shortName": "Casa Pia",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Casa Pia",
+      "stadium": "Casa Pia Arena",
+      "capacity": 16500,
       "colors": {
         "primary": "#8E1F2F",
         "secondary": "#F0BC42"
@@ -3147,9 +3426,11 @@
       "wageBillEur": 129500,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/por_casa_pia.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_estrela_da_amadora"
+      ]
     },
     {
       "id": "club:por_alverca",
@@ -3157,9 +3438,9 @@
       "shortName": "Alverca",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Alverca",
+      "stadium": "Alverca Arena",
+      "capacity": 15500,
       "colors": {
         "primary": "#E32221",
         "secondary": "#000000"
@@ -3172,9 +3453,11 @@
       "wageBillEur": 66800,
       "squadOverall": 69,
       "badgeAsset": "assets/badges/por_alverca.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_avs_futebol_sad"
+      ]
     },
     {
       "id": "club:por_fc_arouca",
@@ -3182,9 +3465,9 @@
       "shortName": "FC Arouca",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Arouca",
+      "stadium": "Arouca Arena",
+      "capacity": 17500,
       "colors": {
         "primary": "#482E92",
         "secondary": "#FFFFFF"
@@ -3197,9 +3480,11 @@
       "wageBillEur": 109500,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/por_fc_arouca.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_famalicao"
+      ]
     },
     {
       "id": "club:por_famalicao",
@@ -3207,9 +3492,9 @@
       "shortName": "Famalicão",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Famalicão",
+      "stadium": "Famalicão Arena",
+      "capacity": 23000,
       "colors": {
         "primary": "#FFCD00",
         "secondary": "#1D428A"
@@ -3222,9 +3507,11 @@
       "wageBillEur": 158000,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/por_famalicao.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_fc_arouca"
+      ]
     },
     {
       "id": "club:por_fc_porto",
@@ -3232,9 +3519,9 @@
       "shortName": "FC Porto",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Porto",
+      "stadium": "Estadio do Dragao",
+      "capacity": 50033,
       "colors": {
         "primary": "#003DA5",
         "secondary": "#FFFFFF"
@@ -3249,7 +3536,10 @@
       "badgeAsset": "assets/badges/por_fc_porto.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_sl_benfica",
+        "club:por_sporting_cp"
+      ]
     },
     {
       "id": "club:por_gd_estoril_praia",
@@ -3257,9 +3547,9 @@
       "shortName": "GD Estoril Praia",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "GD Estoril Praia",
+      "stadium": "GD Estoril Praia Arena",
+      "capacity": 17500,
       "colors": {
         "primary": "#6CABDD",
         "secondary": "#1C2C5B"
@@ -3272,9 +3562,11 @@
       "wageBillEur": 156000,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/por_gd_estoril_praia.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_gil_vicente_fc"
+      ]
     },
     {
       "id": "club:por_gil_vicente_fc",
@@ -3282,9 +3574,9 @@
       "shortName": "Gil Vicente FC",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Gil Vicente",
+      "stadium": "Gil Vicente Arena",
+      "capacity": 18500,
       "colors": {
         "primary": "#FFCD00",
         "secondary": "#1D428A"
@@ -3297,9 +3589,11 @@
       "wageBillEur": 137650,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/por_gil_vicente_fc.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_gd_estoril_praia"
+      ]
     },
     {
       "id": "club:por_moreirense_fc",
@@ -3307,9 +3601,9 @@
       "shortName": "Moreirense FC",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Moreirense",
+      "stadium": "Moreirense Arena",
+      "capacity": 16500,
       "colors": {
         "primary": "#C8102E",
         "secondary": "#FFFFFF"
@@ -3322,9 +3616,11 @@
       "wageBillEur": 127000,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/por_moreirense_fc.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_rio_ave_fc"
+      ]
     },
     {
       "id": "club:por_rio_ave_fc",
@@ -3332,9 +3628,9 @@
       "shortName": "Rio Ave FC",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Rio Ave",
+      "stadium": "Rio Ave Arena",
+      "capacity": 20500,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -3347,9 +3643,11 @@
       "wageBillEur": 208000,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/por_rio_ave_fc.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_moreirense_fc"
+      ]
     },
     {
       "id": "club:por_sl_benfica",
@@ -3357,9 +3655,9 @@
       "shortName": "SL Benfica",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Lisbon",
+      "stadium": "Estadio da Luz",
+      "capacity": 64642,
       "colors": {
         "primary": "#E00000",
         "secondary": "#FFFFFF"
@@ -3374,7 +3672,10 @@
       "badgeAsset": "assets/badges/por_sl_benfica.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_fc_porto",
+        "club:por_sporting_cp"
+      ]
     },
     {
       "id": "club:por_sporting_clube_de_braga",
@@ -3382,9 +3683,9 @@
       "shortName": "Sporting Clube de Braga",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Braga",
+      "stadium": "Estadio Municipal de Braga",
+      "capacity": 30286,
       "colors": {
         "primary": "#1D9053",
         "secondary": "#FFFFFF"
@@ -3399,7 +3700,9 @@
       "badgeAsset": "assets/badges/por_sporting_clube_de_braga.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_santa_clara"
+      ]
     },
     {
       "id": "club:por_sporting_cp",
@@ -3407,9 +3710,9 @@
       "shortName": "Sporting CP",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Lisbon",
+      "stadium": "Estadio Jose Alvalade",
+      "capacity": 50095,
       "colors": {
         "primary": "#008047",
         "secondary": "#FFFFFF"
@@ -3422,9 +3725,12 @@
       "wageBillEur": 465000,
       "squadOverall": 80,
       "badgeAsset": "assets/badges/por_sporting_cp.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_fc_porto",
+        "club:por_sl_benfica"
+      ]
     },
     {
       "id": "club:por_vitoria_sc",
@@ -3432,9 +3738,9 @@
       "shortName": "Vitória SC",
       "country": "POR",
       "leagueId": "league:por_primeira",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Guimaraes",
+      "stadium": "Estadio D. Afonso Henriques",
+      "capacity": 30000,
       "colors": {
         "primary": "#C8102E",
         "secondary": "#FFFFFF"
@@ -3447,9 +3753,11 @@
       "wageBillEur": 148700,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/por_vitoria_sc.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:por_avs_futebol_sad"
+      ]
     },
     {
       "id": "club:ned_ajax",
@@ -3457,9 +3765,9 @@
       "shortName": "Ajax",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Ajax",
+      "stadium": "Ajax Arena",
+      "capacity": 49000,
       "colors": {
         "primary": "#D2122E",
         "secondary": "#FFFFFF"
@@ -3472,9 +3780,11 @@
       "wageBillEur": 359000,
       "squadOverall": 77,
       "badgeAsset": "assets/badges/ned_ajax.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_az_alkmaar"
+      ]
     },
     {
       "id": "club:ned_az_alkmaar",
@@ -3482,9 +3792,9 @@
       "shortName": "AZ Alkmaar",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Alkmaar",
+      "stadium": "AFAS Stadion",
+      "capacity": 19478,
       "colors": {
         "primary": "#8E1F2F",
         "secondary": "#F0BC42"
@@ -3499,7 +3809,9 @@
       "badgeAsset": "assets/badges/ned_az_alkmaar.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_ajax"
+      ]
     },
     {
       "id": "club:ned_fc_groningen",
@@ -3507,9 +3819,9 @@
       "shortName": "FC Groningen",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Groningen",
+      "stadium": "Groningen Arena",
+      "capacity": 14500,
       "colors": {
         "primary": "#00954C",
         "secondary": "#FFFFFF"
@@ -3522,9 +3834,11 @@
       "wageBillEur": 116850,
       "squadOverall": 68,
       "badgeAsset": "assets/badges/ned_fc_groningen.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_excelsior"
+      ]
     },
     {
       "id": "club:ned_fc_twente",
@@ -3532,9 +3846,9 @@
       "shortName": "FC Twente",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Twente",
+      "stadium": "Twente Arena",
+      "capacity": 38500,
       "colors": {
         "primary": "#E32221",
         "secondary": "#000000"
@@ -3547,9 +3861,11 @@
       "wageBillEur": 216800,
       "squadOverall": 73,
       "badgeAsset": "assets/badges/ned_fc_twente.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_fc_utrecht"
+      ]
     },
     {
       "id": "club:ned_fc_utrecht",
@@ -3557,9 +3873,9 @@
       "shortName": "FC Utrecht",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Utrecht",
+      "stadium": "Stadion Galgenwaard",
+      "capacity": 23750,
       "colors": {
         "primary": "#6CABDD",
         "secondary": "#1C2C5B"
@@ -3574,7 +3890,9 @@
       "badgeAsset": "assets/badges/ned_fc_utrecht.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_fc_twente"
+      ]
     },
     {
       "id": "club:ned_fc_volendam",
@@ -3582,9 +3900,9 @@
       "shortName": "FC Volendam",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Volendam",
+      "stadium": "Volendam Arena",
+      "capacity": 11000,
       "colors": {
         "primary": "#6CABDD",
         "secondary": "#1C2C5B"
@@ -3599,7 +3917,9 @@
       "badgeAsset": "assets/badges/ned_fc_volendam.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_feyenoord"
+      ]
     },
     {
       "id": "club:ned_feyenoord",
@@ -3607,9 +3927,9 @@
       "shortName": "Feyenoord",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Rotterdam",
+      "stadium": "De Kuip",
+      "capacity": 51500,
       "colors": {
         "primary": "#E32219",
         "secondary": "#FFFFFF"
@@ -3624,7 +3944,9 @@
       "badgeAsset": "assets/badges/ned_feyenoord.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_fc_volendam"
+      ]
     },
     {
       "id": "club:ned_fortuna_sittard",
@@ -3632,9 +3954,9 @@
       "shortName": "Fortuna Sittard",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Fortuna Sittard",
+      "stadium": "Fortuna Sittard Arena",
+      "capacity": 14500,
       "colors": {
         "primary": "#E32221",
         "secondary": "#000000"
@@ -3647,9 +3969,11 @@
       "wageBillEur": 117450,
       "squadOverall": 69,
       "badgeAsset": "assets/badges/ned_fortuna_sittard.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_go_ahead_eagles"
+      ]
     },
     {
       "id": "club:ned_go_ahead_eagles",
@@ -3657,9 +3981,9 @@
       "shortName": "Go Ahead Eagles",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Go Ahead Eagles",
+      "stadium": "Go Ahead Eagles Arena",
+      "capacity": 17500,
       "colors": {
         "primary": "#C8102E",
         "secondary": "#FFFFFF"
@@ -3672,9 +3996,11 @@
       "wageBillEur": 137400,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/ned_go_ahead_eagles.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_fortuna_sittard"
+      ]
     },
     {
       "id": "club:ned_heracles_almelo",
@@ -3682,9 +4008,9 @@
       "shortName": "Heracles Almelo",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Heracles Almelo",
+      "stadium": "Heracles Almelo Arena",
+      "capacity": 11000,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -3697,9 +4023,11 @@
       "wageBillEur": 92250,
       "squadOverall": 68,
       "badgeAsset": "assets/badges/ned_heracles_almelo.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_nac_breda"
+      ]
     },
     {
       "id": "club:ned_nac_breda",
@@ -3707,9 +4035,9 @@
       "shortName": "NAC Breda",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "NAC Breda",
+      "stadium": "NAC Breda Arena",
+      "capacity": 12000,
       "colors": {
         "primary": "#000000",
         "secondary": "#FFFFFF"
@@ -3722,9 +4050,11 @@
       "wageBillEur": 90800,
       "squadOverall": 67,
       "badgeAsset": "assets/badges/ned_nac_breda.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_heracles_almelo"
+      ]
     },
     {
       "id": "club:ned_nec_nijmegen",
@@ -3732,9 +4062,9 @@
       "shortName": "NEC Nijmegen",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "NEC Nijmegen",
+      "stadium": "NEC Nijmegen Arena",
+      "capacity": 17500,
       "colors": {
         "primary": "#034694",
         "secondary": "#FFFFFF"
@@ -3747,9 +4077,11 @@
       "wageBillEur": 136250,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/ned_nec_nijmegen.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_pec_zwolle"
+      ]
     },
     {
       "id": "club:ned_pec_zwolle",
@@ -3757,9 +4089,9 @@
       "shortName": "PEC Zwolle",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "PEC Zwolle",
+      "stadium": "PEC Zwolle Arena",
+      "capacity": 13500,
       "colors": {
         "primary": "#E32221",
         "secondary": "#000000"
@@ -3772,9 +4104,11 @@
       "wageBillEur": 91250,
       "squadOverall": 68,
       "badgeAsset": "assets/badges/ned_pec_zwolle.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_nec_nijmegen"
+      ]
     },
     {
       "id": "club:ned_psv",
@@ -3782,9 +4116,9 @@
       "shortName": "PSV",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Eindhoven",
+      "stadium": "Philips Stadion",
+      "capacity": 35000,
       "colors": {
         "primary": "#ED1C24",
         "secondary": "#FFFFFF"
@@ -3797,9 +4131,11 @@
       "wageBillEur": 455000,
       "squadOverall": 78,
       "badgeAsset": "assets/badges/ned_psv.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_sc_heerenveen"
+      ]
     },
     {
       "id": "club:ned_excelsior",
@@ -3807,9 +4143,9 @@
       "shortName": "Excelsior",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Excelsior",
+      "stadium": "Excelsior Arena",
+      "capacity": 14500,
       "colors": {
         "primary": "#482E92",
         "secondary": "#FFFFFF"
@@ -3822,9 +4158,11 @@
       "wageBillEur": 124650,
       "squadOverall": 67,
       "badgeAsset": "assets/badges/ned_excelsior.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_fc_groningen"
+      ]
     },
     {
       "id": "club:ned_sc_heerenveen",
@@ -3832,9 +4170,9 @@
       "shortName": "SC Heerenveen",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Heerenveen",
+      "stadium": "Heerenveen Arena",
+      "capacity": 15500,
       "colors": {
         "primary": "#6CABDD",
         "secondary": "#1C2C5B"
@@ -3847,9 +4185,11 @@
       "wageBillEur": 94950,
       "squadOverall": 68,
       "badgeAsset": "assets/badges/ned_sc_heerenveen.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_psv"
+      ]
     },
     {
       "id": "club:ned_sparta_rotterdam",
@@ -3857,9 +4197,9 @@
       "shortName": "Sparta Rotterdam",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Sparta Rotterdam",
+      "stadium": "Sparta Rotterdam Arena",
+      "capacity": 13500,
       "colors": {
         "primary": "#034694",
         "secondary": "#FFFFFF"
@@ -3872,9 +4212,11 @@
       "wageBillEur": 125550,
       "squadOverall": 69,
       "badgeAsset": "assets/badges/ned_sparta_rotterdam.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_telstar"
+      ]
     },
     {
       "id": "club:ned_telstar",
@@ -3882,9 +4224,9 @@
       "shortName": "Telstar",
       "country": "NED",
       "leagueId": "league:ned_eredivisie",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Telstar",
+      "stadium": "Telstar Arena",
+      "capacity": 7000,
       "colors": {
         "primary": "#6CABDD",
         "secondary": "#1C2C5B"
@@ -3897,9 +4239,11 @@
       "wageBillEur": 56650,
       "squadOverall": 65,
       "badgeAsset": "assets/badges/ned_telstar.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:ned_sparta_rotterdam"
+      ]
     },
     {
       "id": "club:bel_cercle_brugge_ksv",
@@ -3907,9 +4251,9 @@
       "shortName": "Cercle Brugge KSV",
       "country": "BEL",
       "leagueId": "league:bel_pro_league",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Cercle Brugge",
+      "stadium": "Cercle Brugge Arena",
+      "capacity": 17500,
       "colors": {
         "primary": "#FFCD00",
         "secondary": "#1D428A"
@@ -3922,9 +4266,11 @@
       "wageBillEur": 137500,
       "squadOverall": 69,
       "badgeAsset": "assets/badges/bel_cercle_brugge_ksv.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:bel_club_brugge_kv"
+      ]
     },
     {
       "id": "club:bel_club_brugge_kv",
@@ -3932,9 +4278,9 @@
       "shortName": "Club Brugge KV",
       "country": "BEL",
       "leagueId": "league:bel_pro_league",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Bruges",
+      "stadium": "Jan Breydel Stadium",
+      "capacity": 29042,
       "colors": {
         "primary": "#0055A4",
         "secondary": "#000000"
@@ -3947,9 +4293,12 @@
       "wageBillEur": 429000,
       "squadOverall": 75,
       "badgeAsset": "assets/badges/bel_club_brugge_kv.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:bel_cercle_brugge_ksv",
+        "club:bel_rsc_anderlecht"
+      ]
     },
     {
       "id": "club:bel_fcv_dender_eh",
@@ -3957,9 +4306,9 @@
       "shortName": "FCV Dender EH",
       "country": "BEL",
       "leagueId": "league:bel_pro_league",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "FCV Dender EH",
+      "stadium": "FCV Dender EH Arena",
+      "capacity": 10000,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -3974,7 +4323,9 @@
       "badgeAsset": "assets/badges/bel_fcv_dender_eh.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:bel_kaa_gent"
+      ]
     },
     {
       "id": "club:bel_kaa_gent",
@@ -3982,9 +4333,9 @@
       "shortName": "KAA Gent",
       "country": "BEL",
       "leagueId": "league:bel_pro_league",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Ghent",
+      "stadium": "Ghelamco Arena",
+      "capacity": 20000,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -3999,7 +4350,9 @@
       "badgeAsset": "assets/badges/bel_kaa_gent.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:bel_fcv_dender_eh"
+      ]
     },
     {
       "id": "club:bel_krc_genk",
@@ -4007,9 +4360,9 @@
       "shortName": "KRC Genk",
       "country": "BEL",
       "leagueId": "league:bel_pro_league",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Genk",
+      "stadium": "Cegeka Arena",
+      "capacity": 23718,
       "colors": {
         "primary": "#000000",
         "secondary": "#FFFFFF"
@@ -4022,9 +4375,11 @@
       "wageBillEur": 350500,
       "squadOverall": 75,
       "badgeAsset": "assets/badges/bel_krc_genk.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:bel_kv_mechelen"
+      ]
     },
     {
       "id": "club:bel_kv_mechelen",
@@ -4032,9 +4387,9 @@
       "shortName": "KV Mechelen",
       "country": "BEL",
       "leagueId": "league:bel_pro_league",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Mechelen",
+      "stadium": "Mechelen Arena",
+      "capacity": 16500,
       "colors": {
         "primary": "#482E92",
         "secondary": "#FFFFFF"
@@ -4047,9 +4402,11 @@
       "wageBillEur": 132100,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/bel_kv_mechelen.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:bel_krc_genk"
+      ]
     },
     {
       "id": "club:bel_kvc_westerlo",
@@ -4057,9 +4414,9 @@
       "shortName": "KVC Westerlo",
       "country": "BEL",
       "leagueId": "league:bel_pro_league",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Westerlo",
+      "stadium": "Westerlo Arena",
+      "capacity": 19500,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -4074,7 +4431,9 @@
       "badgeAsset": "assets/badges/bel_kvc_westerlo.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:bel_oud_heverlee_leuven"
+      ]
     },
     {
       "id": "club:bel_oud_heverlee_leuven",
@@ -4082,9 +4441,9 @@
       "shortName": "Oud-Heverlee Leuven",
       "country": "BEL",
       "leagueId": "league:bel_pro_league",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Oud Heverlee Leuven",
+      "stadium": "Oud Heverlee Leuven Arena",
+      "capacity": 17500,
       "colors": {
         "primary": "#C8102E",
         "secondary": "#FFFFFF"
@@ -4097,9 +4456,11 @@
       "wageBillEur": 185000,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/bel_oud_heverlee_leuven.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:bel_kvc_westerlo"
+      ]
     },
     {
       "id": "club:bel_raal_la_louviere",
@@ -4107,9 +4468,9 @@
       "shortName": "RAAL La Louvière",
       "country": "BEL",
       "leagueId": "league:bel_pro_league",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "RAAL Louvière",
+      "stadium": "RAAL Louvière Arena",
+      "capacity": 10000,
       "colors": {
         "primary": "#1D9053",
         "secondary": "#FFFFFF"
@@ -4124,7 +4485,9 @@
       "badgeAsset": "assets/badges/bel_raal_la_louviere.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:bel_royal_antwerp_fc"
+      ]
     },
     {
       "id": "club:bel_rsc_anderlecht",
@@ -4132,9 +4495,9 @@
       "shortName": "RSC Anderlecht",
       "country": "BEL",
       "leagueId": "league:bel_pro_league",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Brussels",
+      "stadium": "Lotto Park",
+      "capacity": 21500,
       "colors": {
         "primary": "#5E2B97",
         "secondary": "#FFFFFF"
@@ -4147,9 +4510,12 @@
       "wageBillEur": 413000,
       "squadOverall": 73,
       "badgeAsset": "assets/badges/bel_rsc_anderlecht.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:bel_club_brugge_kv",
+        "club:bel_union_saint_gilloise"
+      ]
     },
     {
       "id": "club:bel_royal_antwerp_fc",
@@ -4157,9 +4523,9 @@
       "shortName": "Royal Antwerp FC",
       "country": "BEL",
       "leagueId": "league:bel_pro_league",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Antwerp",
+      "stadium": "Bosuilstadion",
+      "capacity": 16144,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -4172,9 +4538,11 @@
       "wageBillEur": 265000,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/bel_royal_antwerp_fc.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:bel_raal_la_louviere"
+      ]
     },
     {
       "id": "club:bel_sv_zulte_waregem",
@@ -4182,9 +4550,9 @@
       "shortName": "SV Zulte Waregem",
       "country": "BEL",
       "leagueId": "league:bel_pro_league",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Zulte Waregem",
+      "stadium": "Zulte Waregem Arena",
+      "capacity": 11000,
       "colors": {
         "primary": "#000000",
         "secondary": "#FFFFFF"
@@ -4197,9 +4565,11 @@
       "wageBillEur": 114850,
       "squadOverall": 68,
       "badgeAsset": "assets/badges/bel_sv_zulte_waregem.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:bel_royal_charleroi_sporting_club"
+      ]
     },
     {
       "id": "club:bel_sint_truidense_vv",
@@ -4207,9 +4577,9 @@
       "shortName": "Sint-Truidense VV",
       "country": "BEL",
       "leagueId": "league:bel_pro_league",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Sint Truidense VV",
+      "stadium": "Sint Truidense VV Arena",
+      "capacity": 11000,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -4222,9 +4592,11 @@
       "wageBillEur": 130050,
       "squadOverall": 69,
       "badgeAsset": "assets/badges/bel_sint_truidense_vv.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:bel_standard_de_liege"
+      ]
     },
     {
       "id": "club:bel_royal_charleroi_sporting_club",
@@ -4232,9 +4604,9 @@
       "shortName": "Royal Charleroi Sporting Club",
       "country": "BEL",
       "leagueId": "league:bel_pro_league",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Royal Charleroi",
+      "stadium": "Royal Charleroi Arena",
+      "capacity": 16500,
       "colors": {
         "primary": "#C8102E",
         "secondary": "#FFFFFF"
@@ -4247,9 +4619,11 @@
       "wageBillEur": 142650,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/bel_royal_charleroi_sporting_club.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:bel_sv_zulte_waregem"
+      ]
     },
     {
       "id": "club:bel_standard_de_liege",
@@ -4257,9 +4631,9 @@
       "shortName": "Standard de Liège",
       "country": "BEL",
       "leagueId": "league:bel_pro_league",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Liege",
+      "stadium": "Maurice Dufrasne Stadium",
+      "capacity": 27670,
       "colors": {
         "primary": "#00954C",
         "secondary": "#FFFFFF"
@@ -4272,9 +4646,11 @@
       "wageBillEur": 188700,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/bel_standard_de_liege.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:bel_sint_truidense_vv"
+      ]
     },
     {
       "id": "club:bel_union_saint_gilloise",
@@ -4282,9 +4658,9 @@
       "shortName": "Union Saint-Gilloise",
       "country": "BEL",
       "leagueId": "league:bel_pro_league",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Union Gilloise",
+      "stadium": "Union Gilloise Arena",
+      "capacity": 40500,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -4297,9 +4673,11 @@
       "wageBillEur": 315200,
       "squadOverall": 74,
       "badgeAsset": "assets/badges/bel_union_saint_gilloise.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:bel_rsc_anderlecht"
+      ]
     },
     {
       "id": "club:tur_alanyaspor",
@@ -4307,9 +4685,9 @@
       "shortName": "Alanyaspor",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Alanyaspor",
+      "stadium": "Alanyaspor Arena",
+      "capacity": 15500,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -4322,9 +4700,12 @@
       "wageBillEur": 169500,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/tur_alanyaspor.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_antalyaspor",
+        "club:tur_caykur_rizespor"
+      ]
     },
     {
       "id": "club:tur_antalyaspor",
@@ -4332,9 +4713,9 @@
       "shortName": "Antalyaspor",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Antalyaspor",
+      "stadium": "Antalyaspor Arena",
+      "capacity": 15500,
       "colors": {
         "primary": "#1D9053",
         "secondary": "#FFFFFF"
@@ -4347,9 +4728,11 @@
       "wageBillEur": 212050,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/tur_antalyaspor.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_alanyaspor"
+      ]
     },
     {
       "id": "club:tur_besiktas_jk",
@@ -4357,9 +4740,9 @@
       "shortName": "Beşiktaş JK",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Istanbul",
+      "stadium": "Tupas Stadium",
+      "capacity": 42590,
       "colors": {
         "primary": "#000000",
         "secondary": "#FFFFFF"
@@ -4372,9 +4755,12 @@
       "wageBillEur": 736500,
       "squadOverall": 77,
       "badgeAsset": "assets/badges/tur_besiktas_jk.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_fenerbahce_sk",
+        "club:tur_galatasaray_sk"
+      ]
     },
     {
       "id": "club:tur_eyupspor",
@@ -4382,9 +4768,9 @@
       "shortName": "Eyüpspor",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Eyüpspor",
+      "stadium": "Eyüpspor Arena",
+      "capacity": 15500,
       "colors": {
         "primary": "#6CABDD",
         "secondary": "#1C2C5B"
@@ -4397,9 +4783,11 @@
       "wageBillEur": 246850,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/tur_eyupspor.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_fatih_karagumruk"
+      ]
     },
     {
       "id": "club:tur_fatih_karagumruk",
@@ -4407,9 +4795,9 @@
       "shortName": "Fatih Karagümrük",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Fatih Karagümrük",
+      "stadium": "Fatih Karagümrük Arena",
+      "capacity": 12000,
       "colors": {
         "primary": "#482E92",
         "secondary": "#FFFFFF"
@@ -4422,9 +4810,11 @@
       "wageBillEur": 216550,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/tur_fatih_karagumruk.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_eyupspor"
+      ]
     },
     {
       "id": "club:tur_fenerbahce_sk",
@@ -4432,9 +4822,9 @@
       "shortName": "Fenerbahçe SK",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Istanbul",
+      "stadium": "Sukru Saracoglu Stadium",
+      "capacity": 50509,
       "colors": {
         "primary": "#163A6B",
         "secondary": "#FFED00"
@@ -4449,7 +4839,10 @@
       "badgeAsset": "assets/badges/tur_fenerbahce_sk.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_besiktas_jk",
+        "club:tur_galatasaray_sk"
+      ]
     },
     {
       "id": "club:tur_galatasaray_sk",
@@ -4457,9 +4850,9 @@
       "shortName": "Galatasaray SK",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Istanbul",
+      "stadium": "Rams Park",
+      "capacity": 52223,
       "colors": {
         "primary": "#A90432",
         "secondary": "#FDB912"
@@ -4472,9 +4865,12 @@
       "wageBillEur": 1140500,
       "squadOverall": 82,
       "badgeAsset": "assets/badges/tur_galatasaray_sk.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "possession",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_besiktas_jk",
+        "club:tur_fenerbahce_sk"
+      ]
     },
     {
       "id": "club:tur_gaziantep_fk",
@@ -4482,9 +4878,9 @@
       "shortName": "Gaziantep FK",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Gaziantep",
+      "stadium": "Gaziantep Arena",
+      "capacity": 16500,
       "colors": {
         "primary": "#FFCD00",
         "secondary": "#1D428A"
@@ -4497,9 +4893,11 @@
       "wageBillEur": 213900,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/tur_gaziantep_fk.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_genclerbirligi_sk"
+      ]
     },
     {
       "id": "club:tur_genclerbirligi_sk",
@@ -4507,9 +4905,9 @@
       "shortName": "Gençlerbirliği SK",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Gençlerbirliği",
+      "stadium": "Gençlerbirliği Arena",
+      "capacity": 16500,
       "colors": {
         "primary": "#1D9053",
         "secondary": "#FFFFFF"
@@ -4522,9 +4920,11 @@
       "wageBillEur": 217000,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/tur_genclerbirligi_sk.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_gaziantep_fk"
+      ]
     },
     {
       "id": "club:tur_goztepe_sk",
@@ -4532,9 +4932,9 @@
       "shortName": "Göztepe SK",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Göztepe",
+      "stadium": "Göztepe Arena",
+      "capacity": 13500,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -4549,7 +4949,9 @@
       "badgeAsset": "assets/badges/tur_goztepe_sk.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_kasmpasa_sk"
+      ]
     },
     {
       "id": "club:tur_kasmpasa_sk",
@@ -4557,9 +4959,9 @@
       "shortName": "Kasımpaşa SK",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Kasımpaşa",
+      "stadium": "Kasımpaşa Arena",
+      "capacity": 12000,
       "colors": {
         "primary": "#C8102E",
         "secondary": "#FFFFFF"
@@ -4572,9 +4974,11 @@
       "wageBillEur": 158000,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/tur_kasmpasa_sk.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_goztepe_sk"
+      ]
     },
     {
       "id": "club:tur_kayserispor",
@@ -4582,9 +4986,9 @@
       "shortName": "Kayserispor",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Kayserispor",
+      "stadium": "Kayserispor Arena",
+      "capacity": 13500,
       "colors": {
         "primary": "#034694",
         "secondary": "#FFFFFF"
@@ -4597,9 +5001,11 @@
       "wageBillEur": 199500,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/tur_kayserispor.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_kocaelispor"
+      ]
     },
     {
       "id": "club:tur_kocaelispor",
@@ -4607,9 +5013,9 @@
       "shortName": "Kocaelispor",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Kocaelispor",
+      "stadium": "Kocaelispor Arena",
+      "capacity": 15500,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -4622,9 +5028,11 @@
       "wageBillEur": 282500,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/tur_kocaelispor.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_kayserispor"
+      ]
     },
     {
       "id": "club:tur_konyaspor",
@@ -4632,9 +5040,9 @@
       "shortName": "Konyaspor",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Konyaspor",
+      "stadium": "Konyaspor Arena",
+      "capacity": 12000,
       "colors": {
         "primary": "#FFCD00",
         "secondary": "#1D428A"
@@ -4647,9 +5055,11 @@
       "wageBillEur": 173500,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/tur_konyaspor.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_medipol_basaksehir_fk"
+      ]
     },
     {
       "id": "club:tur_samsunspor",
@@ -4657,9 +5067,9 @@
       "shortName": "Samsunspor",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Samsunspor",
+      "stadium": "Samsunspor Arena",
+      "capacity": 20500,
       "colors": {
         "primary": "#C8102E",
         "secondary": "#FFFFFF"
@@ -4674,7 +5084,9 @@
       "badgeAsset": "assets/badges/tur_samsunspor.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_trabzonspor"
+      ]
     },
     {
       "id": "club:tur_trabzonspor",
@@ -4682,9 +5094,9 @@
       "shortName": "Trabzonspor",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Trabzon",
+      "stadium": "Papara Park",
+      "capacity": 40782,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -4697,9 +5109,11 @@
       "wageBillEur": 681500,
       "squadOverall": 76,
       "badgeAsset": "assets/badges/tur_trabzonspor.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_samsunspor"
+      ]
     },
     {
       "id": "club:tur_caykur_rizespor",
@@ -4707,9 +5121,9 @@
       "shortName": "Çaykur Rizespor",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Çaykur Rizespor",
+      "stadium": "Çaykur Rizespor Arena",
+      "capacity": 19500,
       "colors": {
         "primary": "#FFCD00",
         "secondary": "#1D428A"
@@ -4722,9 +5136,11 @@
       "wageBillEur": 228000,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/tur_caykur_rizespor.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_alanyaspor"
+      ]
     },
     {
       "id": "club:tur_medipol_basaksehir_fk",
@@ -4732,9 +5148,9 @@
       "shortName": "Medipol Başakşehir FK",
       "country": "TUR",
       "leagueId": "league:tur_super_lig",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Medipol Başakşehir",
+      "stadium": "Medipol Başakşehir Arena",
+      "capacity": 36500,
       "colors": {
         "primary": "#FFCD00",
         "secondary": "#1D428A"
@@ -4747,9 +5163,11 @@
       "wageBillEur": 361000,
       "squadOverall": 74,
       "badgeAsset": "assets/badges/tur_medipol_basaksehir_fk.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:tur_konyaspor"
+      ]
     },
     {
       "id": "club:aut_fk_austria_wien",
@@ -4757,9 +5175,9 @@
       "shortName": "FK Austria Wien",
       "country": "AUT",
       "leagueId": "league:aut_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Vienna",
+      "stadium": "Generali Arena",
+      "capacity": 17500,
       "colors": {
         "primary": "#000000",
         "secondary": "#FFFFFF"
@@ -4772,9 +5190,11 @@
       "wageBillEur": 130250,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/aut_fk_austria_wien.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:aut_sk_rapid"
+      ]
     },
     {
       "id": "club:aut_blau_wei_linz",
@@ -4782,9 +5202,9 @@
       "shortName": "Blau-Weiß Linz",
       "country": "AUT",
       "leagueId": "league:aut_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Blau Weiß Linz",
+      "stadium": "Blau Weiß Linz Arena",
+      "capacity": 10000,
       "colors": {
         "primary": "#8E1F2F",
         "secondary": "#F0BC42"
@@ -4797,9 +5217,11 @@
       "wageBillEur": 104850,
       "squadOverall": 67,
       "badgeAsset": "assets/badges/aut_blau_wei_linz.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:aut_fc_red_bull_salzburg"
+      ]
     },
     {
       "id": "club:aut_grazer_ak_1902",
@@ -4807,9 +5229,9 @@
       "shortName": "Grazer AK 1902",
       "country": "AUT",
       "leagueId": "league:aut_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Grazer",
+      "stadium": "Grazer Arena",
+      "capacity": 7000,
       "colors": {
         "primary": "#00954C",
         "secondary": "#FFFFFF"
@@ -4822,9 +5244,11 @@
       "wageBillEur": 62500,
       "squadOverall": 65,
       "badgeAsset": "assets/badges/aut_grazer_ak_1902.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:aut_sk_sturm_graz"
+      ]
     },
     {
       "id": "club:aut_lask_linz",
@@ -4832,9 +5256,9 @@
       "shortName": "LASK Linz",
       "country": "AUT",
       "leagueId": "league:aut_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "LASK Linz",
+      "stadium": "LASK Linz Arena",
+      "capacity": 36500,
       "colors": {
         "primary": "#482E92",
         "secondary": "#FFFFFF"
@@ -4847,9 +5271,11 @@
       "wageBillEur": 224000,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/aut_lask_linz.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:aut_sc_rheindorf_altach"
+      ]
     },
     {
       "id": "club:aut_fc_red_bull_salzburg",
@@ -4857,9 +5283,9 @@
       "shortName": "FC Red Bull Salzburg",
       "country": "AUT",
       "leagueId": "league:aut_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Salzburg",
+      "stadium": "Red Bull Arena Salzburg",
+      "capacity": 30188,
       "colors": {
         "primary": "#D2001E",
         "secondary": "#FFFFFF"
@@ -4872,9 +5298,11 @@
       "wageBillEur": 215600,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/aut_fc_red_bull_salzburg.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:aut_blau_wei_linz"
+      ]
     },
     {
       "id": "club:aut_sk_rapid",
@@ -4882,9 +5310,9 @@
       "shortName": "SK Rapid",
       "country": "AUT",
       "leagueId": "league:aut_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Vienna",
+      "stadium": "Allianz Stadion",
+      "capacity": 28345,
       "colors": {
         "primary": "#007A3D",
         "secondary": "#FFFFFF"
@@ -4897,9 +5325,11 @@
       "wageBillEur": 205850,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/aut_sk_rapid.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:aut_fk_austria_wien"
+      ]
     },
     {
       "id": "club:aut_sc_rheindorf_altach",
@@ -4907,9 +5337,9 @@
       "shortName": "SC Rheindorf Altach",
       "country": "AUT",
       "leagueId": "league:aut_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Rheindorf Altach",
+      "stadium": "Rheindorf Altach Arena",
+      "capacity": 8000,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -4924,7 +5354,9 @@
       "badgeAsset": "assets/badges/aut_sc_rheindorf_altach.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:aut_lask_linz"
+      ]
     },
     {
       "id": "club:aut_sv_ried",
@@ -4932,9 +5364,9 @@
       "shortName": "SV Ried",
       "country": "AUT",
       "leagueId": "league:aut_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Ried",
+      "stadium": "Ried Arena",
+      "capacity": 7000,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -4947,9 +5379,11 @@
       "wageBillEur": 89300,
       "squadOverall": 66,
       "badgeAsset": "assets/badges/aut_sv_ried.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:aut_tsv_hartberg"
+      ]
     },
     {
       "id": "club:aut_sk_sturm_graz",
@@ -4957,9 +5391,9 @@
       "shortName": "SK Sturm Graz",
       "country": "AUT",
       "leagueId": "league:aut_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Graz",
+      "stadium": "Merkur Arena",
+      "capacity": 16364,
       "colors": {
         "primary": "#6CABDD",
         "secondary": "#1C2C5B"
@@ -4972,9 +5406,11 @@
       "wageBillEur": 237000,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/aut_sk_sturm_graz.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:aut_grazer_ak_1902"
+      ]
     },
     {
       "id": "club:aut_tsv_hartberg",
@@ -4982,9 +5418,9 @@
       "shortName": "TSV Hartberg",
       "country": "AUT",
       "leagueId": "league:aut_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Hartberg",
+      "stadium": "Hartberg Arena",
+      "capacity": 9000,
       "colors": {
         "primary": "#E32221",
         "secondary": "#000000"
@@ -4997,9 +5433,11 @@
       "wageBillEur": 83850,
       "squadOverall": 66,
       "badgeAsset": "assets/badges/aut_tsv_hartberg.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:aut_sv_ried"
+      ]
     },
     {
       "id": "club:aut_wsg_tirol",
@@ -5007,9 +5445,9 @@
       "shortName": "WSG Tirol",
       "country": "AUT",
       "leagueId": "league:aut_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Tirol",
+      "stadium": "Tirol Arena",
+      "capacity": 9000,
       "colors": {
         "primary": "#8E1F2F",
         "secondary": "#F0BC42"
@@ -5022,9 +5460,11 @@
       "wageBillEur": 78600,
       "squadOverall": 66,
       "badgeAsset": "assets/badges/aut_wsg_tirol.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:aut_wolfsberger_ac"
+      ]
     },
     {
       "id": "club:aut_wolfsberger_ac",
@@ -5032,9 +5472,9 @@
       "shortName": "Wolfsberger AC",
       "country": "AUT",
       "leagueId": "league:aut_bundesliga",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Wolfsberger",
+      "stadium": "Wolfsberger Arena",
+      "capacity": 14500,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -5047,9 +5487,11 @@
       "wageBillEur": 135500,
       "squadOverall": 69,
       "badgeAsset": "assets/badges/aut_wolfsberger_ac.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:aut_wsg_tirol"
+      ]
     },
     {
       "id": "club:sco_aberdeen",
@@ -5057,9 +5499,9 @@
       "shortName": "Aberdeen",
       "country": "SCO",
       "leagueId": "league:sco_premiership",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Aberdeen",
+      "stadium": "Pittodrie Stadium",
+      "capacity": 20866,
       "colors": {
         "primary": "#034694",
         "secondary": "#FFFFFF"
@@ -5072,9 +5514,11 @@
       "wageBillEur": 151300,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/sco_aberdeen.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:sco_falkirk"
+      ]
     },
     {
       "id": "club:sco_celtic",
@@ -5082,9 +5526,9 @@
       "shortName": "Celtic",
       "country": "SCO",
       "leagueId": "league:sco_premiership",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Glasgow",
+      "stadium": "Celtic Park",
+      "capacity": 60411,
       "colors": {
         "primary": "#018749",
         "secondary": "#FFFFFF"
@@ -5097,9 +5541,11 @@
       "wageBillEur": 995000,
       "squadOverall": 77,
       "badgeAsset": "assets/badges/sco_celtic.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:sco_rangers_fc"
+      ]
     },
     {
       "id": "club:sco_dundee_fc",
@@ -5107,9 +5553,9 @@
       "shortName": "Dundee FC",
       "country": "SCO",
       "leagueId": "league:sco_premiership",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Dundee",
+      "stadium": "Dundee Arena",
+      "capacity": 7000,
       "colors": {
         "primary": "#034694",
         "secondary": "#FFFFFF"
@@ -5124,7 +5570,9 @@
       "badgeAsset": "assets/badges/sco_dundee_fc.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:sco_dundee_united_fc"
+      ]
     },
     {
       "id": "club:sco_dundee_united_fc",
@@ -5132,9 +5580,9 @@
       "shortName": "Dundee United FC",
       "country": "SCO",
       "leagueId": "league:sco_premiership",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Dundee",
+      "stadium": "Dundee Arena",
+      "capacity": 8000,
       "colors": {
         "primary": "#000000",
         "secondary": "#FFFFFF"
@@ -5147,9 +5595,11 @@
       "wageBillEur": 64350,
       "squadOverall": 66,
       "badgeAsset": "assets/badges/sco_dundee_united_fc.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:sco_dundee_fc"
+      ]
     },
     {
       "id": "club:sco_falkirk",
@@ -5157,9 +5607,9 @@
       "shortName": "Falkirk",
       "country": "SCO",
       "leagueId": "league:sco_premiership",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Falkirk",
+      "stadium": "Falkirk Arena",
+      "capacity": 7000,
       "colors": {
         "primary": "#FFCD00",
         "secondary": "#1D428A"
@@ -5172,9 +5622,11 @@
       "wageBillEur": 60500,
       "squadOverall": 63,
       "badgeAsset": "assets/badges/sco_falkirk.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:sco_aberdeen"
+      ]
     },
     {
       "id": "club:sco_hearts",
@@ -5182,9 +5634,9 @@
       "shortName": "Hearts",
       "country": "SCO",
       "leagueId": "league:sco_premiership",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Edinburgh",
+      "stadium": "Tynecastle Park",
+      "capacity": 19852,
       "colors": {
         "primary": "#6CABDD",
         "secondary": "#1C2C5B"
@@ -5199,7 +5651,9 @@
       "badgeAsset": "assets/badges/sco_hearts.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:sco_hibernian"
+      ]
     },
     {
       "id": "club:sco_hibernian",
@@ -5207,9 +5661,9 @@
       "shortName": "Hibernian",
       "country": "SCO",
       "leagueId": "league:sco_premiership",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Edinburgh",
+      "stadium": "Easter Road",
+      "capacity": 20421,
       "colors": {
         "primary": "#E32221",
         "secondary": "#000000"
@@ -5222,9 +5676,11 @@
       "wageBillEur": 108300,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/sco_hibernian.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:sco_hearts"
+      ]
     },
     {
       "id": "club:sco_kilmarnock",
@@ -5232,9 +5688,9 @@
       "shortName": "Kilmarnock",
       "country": "SCO",
       "leagueId": "league:sco_premiership",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Kilmarnock",
+      "stadium": "Kilmarnock Arena",
+      "capacity": 7000,
       "colors": {
         "primary": "#000000",
         "secondary": "#FFFFFF"
@@ -5247,9 +5703,11 @@
       "wageBillEur": 50500,
       "squadOverall": 65,
       "badgeAsset": "assets/badges/sco_kilmarnock.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:sco_livingston_fc"
+      ]
     },
     {
       "id": "club:sco_livingston_fc",
@@ -5257,9 +5715,9 @@
       "shortName": "Livingston FC",
       "country": "SCO",
       "leagueId": "league:sco_premiership",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Livingston",
+      "stadium": "Livingston Arena",
+      "capacity": 7000,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -5272,9 +5730,11 @@
       "wageBillEur": 72300,
       "squadOverall": 65,
       "badgeAsset": "assets/badges/sco_livingston_fc.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:sco_kilmarnock"
+      ]
     },
     {
       "id": "club:sco_motherwell_fc",
@@ -5282,9 +5742,9 @@
       "shortName": "Motherwell FC",
       "country": "SCO",
       "leagueId": "league:sco_premiership",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Motherwell",
+      "stadium": "Motherwell Arena",
+      "capacity": 9000,
       "colors": {
         "primary": "#034694",
         "secondary": "#FFFFFF"
@@ -5297,9 +5757,11 @@
       "wageBillEur": 94550,
       "squadOverall": 66,
       "badgeAsset": "assets/badges/sco_motherwell_fc.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:sco_st_mirren"
+      ]
     },
     {
       "id": "club:sco_rangers_fc",
@@ -5307,9 +5769,9 @@
       "shortName": "Rangers FC",
       "country": "SCO",
       "leagueId": "league:sco_premiership",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Glasgow",
+      "stadium": "Ibrox Stadium",
+      "capacity": 50817,
       "colors": {
         "primary": "#1B458F",
         "secondary": "#E4002B"
@@ -5324,7 +5786,9 @@
       "badgeAsset": "assets/badges/sco_rangers_fc.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "balanced",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:sco_celtic"
+      ]
     },
     {
       "id": "club:sco_st_mirren",
@@ -5332,9 +5796,9 @@
       "shortName": "St. Mirren",
       "country": "SCO",
       "leagueId": "league:sco_premiership",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "St. Mirren",
+      "stadium": "St. Mirren Arena",
+      "capacity": 7000,
       "colors": {
         "primary": "#8E1F2F",
         "secondary": "#F0BC42"
@@ -5347,9 +5811,11 @@
       "wageBillEur": 48950,
       "squadOverall": 65,
       "badgeAsset": "assets/badges/sco_st_mirren.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:sco_motherwell_fc"
+      ]
     },
     {
       "id": "club:esp_ad_ceuta_fc",
@@ -5357,9 +5823,9 @@
       "shortName": "AD Ceuta FC",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "AD Ceuta",
+      "stadium": "AD Ceuta Arena",
+      "capacity": 9000,
       "colors": {
         "primary": "#FFCD00",
         "secondary": "#1D428A"
@@ -5372,9 +5838,11 @@
       "wageBillEur": 72000,
       "squadOverall": 67,
       "badgeAsset": "assets/badges/esp_ad_ceuta_fc.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_albacete_balompie"
+      ]
     },
     {
       "id": "club:esp_albacete_balompie",
@@ -5382,9 +5850,9 @@
       "shortName": "Albacete Balompié",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Albacete Balompié",
+      "stadium": "Albacete Balompié Arena",
+      "capacity": 12000,
       "colors": {
         "primary": "#8E1F2F",
         "secondary": "#F0BC42"
@@ -5397,9 +5865,11 @@
       "wageBillEur": 125300,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/esp_albacete_balompie.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_ad_ceuta_fc"
+      ]
     },
     {
       "id": "club:esp_burgos_cf",
@@ -5407,9 +5877,9 @@
       "shortName": "Burgos CF",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Burgos",
+      "stadium": "Burgos Arena",
+      "capacity": 14500,
       "colors": {
         "primary": "#8E1F2F",
         "secondary": "#F0BC42"
@@ -5422,9 +5892,11 @@
       "wageBillEur": 91150,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/esp_burgos_cf.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_cd_castellon"
+      ]
     },
     {
       "id": "club:esp_cd_castellon",
@@ -5432,9 +5904,9 @@
       "shortName": "CD Castellón",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Castellón",
+      "stadium": "Castellón Arena",
+      "capacity": 12000,
       "colors": {
         "primary": "#482E92",
         "secondary": "#FFFFFF"
@@ -5447,9 +5919,11 @@
       "wageBillEur": 104500,
       "squadOverall": 68,
       "badgeAsset": "assets/badges/esp_cd_castellon.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_burgos_cf"
+      ]
     },
     {
       "id": "club:esp_cd_leganes",
@@ -5457,9 +5931,9 @@
       "shortName": "CD Leganés",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Leganés",
+      "stadium": "Leganés Arena",
+      "capacity": 19500,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -5472,9 +5946,11 @@
       "wageBillEur": 179750,
       "squadOverall": 72,
       "badgeAsset": "assets/badges/esp_cd_leganes.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_cd_mirandes"
+      ]
     },
     {
       "id": "club:esp_cd_mirandes",
@@ -5482,9 +5958,9 @@
       "shortName": "CD Mirandés",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Mirandés",
+      "stadium": "Mirandés Arena",
+      "capacity": 15500,
       "colors": {
         "primary": "#034694",
         "secondary": "#FFFFFF"
@@ -5499,7 +5975,9 @@
       "badgeAsset": "assets/badges/esp_cd_mirandes.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_cd_leganes"
+      ]
     },
     {
       "id": "club:esp_cultural_leonesa",
@@ -5507,9 +5985,9 @@
       "shortName": "Cultural Leonesa",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Cultural Leonesa",
+      "stadium": "Cultural Leonesa Arena",
+      "capacity": 12000,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -5522,9 +6000,11 @@
       "wageBillEur": 116000,
       "squadOverall": 68,
       "badgeAsset": "assets/badges/esp_cultural_leonesa.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_cadiz_cf"
+      ]
     },
     {
       "id": "club:esp_cadiz_cf",
@@ -5532,9 +6012,9 @@
       "shortName": "Cádiz CF",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Cádiz",
+      "stadium": "Cádiz Arena",
+      "capacity": 17500,
       "colors": {
         "primary": "#C8102E",
         "secondary": "#FFFFFF"
@@ -5547,9 +6027,11 @@
       "wageBillEur": 125500,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/esp_cadiz_cf.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_cultural_leonesa"
+      ]
     },
     {
       "id": "club:esp_cordoba_cf",
@@ -5557,9 +6039,9 @@
       "shortName": "Córdoba CF",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Córdoba",
+      "stadium": "Córdoba Arena",
+      "capacity": 13500,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -5572,9 +6054,11 @@
       "wageBillEur": 130500,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/esp_cordoba_cf.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_fc_andorra"
+      ]
     },
     {
       "id": "club:esp_fc_andorra",
@@ -5582,9 +6066,9 @@
       "shortName": "FC Andorra",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Andorra",
+      "stadium": "Andorra Arena",
+      "capacity": 13500,
       "colors": {
         "primary": "#FFCD00",
         "secondary": "#1D428A"
@@ -5599,7 +6083,9 @@
       "badgeAsset": "assets/badges/esp_fc_andorra.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_cordoba_cf"
+      ]
     },
     {
       "id": "club:esp_granada_cf",
@@ -5607,9 +6093,9 @@
       "shortName": "Granada CF",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Granada",
+      "stadium": "Granada Arena",
+      "capacity": 14500,
       "colors": {
         "primary": "#6CABDD",
         "secondary": "#1C2C5B"
@@ -5622,9 +6108,11 @@
       "wageBillEur": 84900,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/esp_granada_cf.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_malaga_cf"
+      ]
     },
     {
       "id": "club:esp_malaga_cf",
@@ -5632,9 +6120,9 @@
       "shortName": "Málaga CF",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Málaga",
+      "stadium": "Málaga Arena",
+      "capacity": 15500,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -5647,9 +6135,11 @@
       "wageBillEur": 91050,
       "squadOverall": 69,
       "badgeAsset": "assets/badges/esp_malaga_cf.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "5-3-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_granada_cf"
+      ]
     },
     {
       "id": "club:esp_rc_deportivo_de_la_coruna",
@@ -5657,9 +6147,9 @@
       "shortName": "RC Deportivo de La Coruña",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Coruña",
+      "stadium": "Coruña Arena",
+      "capacity": 19500,
       "colors": {
         "primary": "#FDB913",
         "secondary": "#231F20"
@@ -5674,7 +6164,9 @@
       "badgeAsset": "assets/badges/esp_rc_deportivo_de_la_coruna.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_racing_santander"
+      ]
     },
     {
       "id": "club:esp_racing_santander",
@@ -5682,9 +6174,9 @@
       "shortName": "Racing Santander",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Racing Santander",
+      "stadium": "Racing Santander Arena",
+      "capacity": 18500,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -5697,9 +6189,11 @@
       "wageBillEur": 151500,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/esp_racing_santander.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_rc_deportivo_de_la_coruna"
+      ]
     },
     {
       "id": "club:esp_real_sociedad_de_futbol_b",
@@ -5707,9 +6201,9 @@
       "shortName": "Real Sociedad de Fútbol B",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Sociedad Fútbol B",
+      "stadium": "Sociedad Fútbol B Arena",
+      "capacity": 10000,
       "colors": {
         "primary": "#8E1F2F",
         "secondary": "#F0BC42"
@@ -5722,9 +6216,11 @@
       "wageBillEur": 33350,
       "squadOverall": 64,
       "badgeAsset": "assets/badges/esp_real_sociedad_de_futbol_b.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_real_sporting_de_gijon"
+      ]
     },
     {
       "id": "club:esp_real_sporting_de_gijon",
@@ -5732,9 +6228,9 @@
       "shortName": "Real Sporting de Gijón",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Gijón",
+      "stadium": "Gijón Arena",
+      "capacity": 17500,
       "colors": {
         "primary": "#034694",
         "secondary": "#FFFFFF"
@@ -5747,9 +6243,11 @@
       "wageBillEur": 158000,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/esp_real_sporting_de_gijon.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_real_sociedad_de_futbol_b"
+      ]
     },
     {
       "id": "club:esp_real_valladolid_cf",
@@ -5757,9 +6255,9 @@
       "shortName": "Real Valladolid CF",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Valladolid",
+      "stadium": "Valladolid Arena",
+      "capacity": 19500,
       "colors": {
         "primary": "#8E1F2F",
         "secondary": "#F0BC42"
@@ -5774,7 +6272,9 @@
       "badgeAsset": "assets/badges/esp_real_valladolid_cf.png",
       "preferredFormation": "4-2-3-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_real_zaragoza"
+      ]
     },
     {
       "id": "club:esp_real_zaragoza",
@@ -5782,9 +6282,9 @@
       "shortName": "Real Zaragoza",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Zaragoza",
+      "stadium": "Zaragoza Arena",
+      "capacity": 18500,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -5797,9 +6297,11 @@
       "wageBillEur": 175000,
       "squadOverall": 71,
       "badgeAsset": "assets/badges/esp_real_zaragoza.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-4-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_real_valladolid_cf"
+      ]
     },
     {
       "id": "club:esp_sd_eibar",
@@ -5807,9 +6309,9 @@
       "shortName": "SD Eibar",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Eibar",
+      "stadium": "Eibar Arena",
+      "capacity": 15500,
       "colors": {
         "primary": "#1D9053",
         "secondary": "#FFFFFF"
@@ -5822,9 +6324,11 @@
       "wageBillEur": 144000,
       "squadOverall": 70,
       "badgeAsset": "assets/badges/esp_sd_eibar.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "3-5-2",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_sd_huesca"
+      ]
     },
     {
       "id": "club:esp_sd_huesca",
@@ -5832,9 +6336,9 @@
       "shortName": "SD Huesca",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Huesca",
+      "stadium": "Huesca Arena",
+      "capacity": 13500,
       "colors": {
         "primary": "#C8102E",
         "secondary": "#FFFFFF"
@@ -5847,9 +6351,11 @@
       "wageBillEur": 128500,
       "squadOverall": 69,
       "badgeAsset": "assets/badges/esp_sd_huesca.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-3-3",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_sd_eibar"
+      ]
     },
     {
       "id": "club:esp_ud_almeria",
@@ -5857,9 +6363,9 @@
       "shortName": "UD Almería",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Almería",
+      "stadium": "Almería Arena",
+      "capacity": 21500,
       "colors": {
         "primary": "#004170",
         "secondary": "#DA291C"
@@ -5872,9 +6378,11 @@
       "wageBillEur": 153600,
       "squadOverall": 73,
       "badgeAsset": "assets/badges/esp_ud_almeria.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_ud_las_palmas"
+      ]
     },
     {
       "id": "club:esp_ud_las_palmas",
@@ -5882,9 +6390,9 @@
       "shortName": "UD Las Palmas",
       "country": "ESP",
       "leagueId": "league:esp_la_liga_2",
-      "city": null,
-      "stadium": null,
-      "capacity": null,
+      "city": "Las Palmas",
+      "stadium": "Las Palmas Arena",
+      "capacity": 24000,
       "colors": {
         "primary": "#1D9053",
         "secondary": "#FFFFFF"
@@ -5897,9 +6405,11 @@
       "wageBillEur": 150700,
       "squadOverall": 73,
       "badgeAsset": "assets/badges/esp_ud_las_palmas.png",
-      "preferredFormation": "4-2-3-1",
+      "preferredFormation": "4-1-4-1",
       "preferredStyle": "counter",
-      "rivalClubIds": []
+      "rivalClubIds": [
+        "club:esp_ud_almeria"
+      ]
     }
   ]
 }

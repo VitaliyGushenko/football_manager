@@ -358,7 +358,7 @@ class _WorldScreenState extends State<WorldScreen> {
 
   String _playerClubLabel(Player player, CareerState career) {
     final ps = career.playerState(player.id);
-    final clubId = ps?.clubId ?? player.clubId;
+    final clubId = ps?.clubId;
     if (clubId == null) return ArbStrings.ui_684;
     return widget.data.clubById(clubId)?.shortName ?? clubId;
   }

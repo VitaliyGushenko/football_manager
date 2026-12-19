@@ -29,16 +29,24 @@ class CloudSaveConfig {
 
   String get normalizedBaseUrl => baseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
 
-  factory CloudSaveConfig.fromJson(Map<String, dynamic> json) => CloudSaveConfig(
-        baseUrl: json['baseUrl']?.toString() ?? '',
-        username: json['username']?.toString() ?? '',
-        password: json['password']?.toString() ?? '',
-      );
+  /// Шифрует пароль для локального файла настроек (не хранит его открытым).
+  String get passwordCipher => CloudSaveService.encodeSecret(password);
+
+  factory CloudSaveConfig.fromJson(Map<String, dynamic> json) {
+    final cipher = json['passwordCipher']?.toString();
+    return CloudSaveConfig(
+      baseUrl: json['baseUrl']?.toString() ?? '',
+      username: json['username']?.toString() ?? '',
+      password: cipher != null && cipher.isNotEmpty
+          ? CloudSaveService.decodeSecret(cipher)
+          : (json['password']?.toString() ?? ''),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'baseUrl': baseUrl,
         'username': username,
-        'password': password,
+        'passwordCipher': passwordCipher,
       };
 }
 
@@ -55,6 +63,46 @@ class CloudSaveService {
 
   final http.Client _client;
 
+  static const String _cipherPrefix = 'enc1:';
+  static const String _cipherKey = 'coach-career-webdav-secret-v1';
+
+  /// Обратимое шифрование пароля для локального хранения: в файле нет
+  /// открытого текста пароля и он не попадает в системный бэкап.
+  static String encodeSecret(String value) {
+    if (value.isEmpty) return '';
+    final key = utf8.encode(_cipherKey);
+    final data = utf8.encode(value);
+    final out = List<int>.generate(
+      data.length,
+      (i) => data[i] ^ key[i % key.length],
+    );
+    return '$_cipherPrefix${base64Encode(out)}';
+  }
+
+  static String decodeSecret(String value) {
+    if (!value.startsWith(_cipherPrefix)) return value;
+    try {
+      final data = base64Decode(value.substring(_cipherPrefix.length));
+      final key = utf8.encode(_cipherKey);
+      final out = List<int>.generate(
+        data.length,
+        (i) => data[i] ^ key[i % key.length],
+      );
+      return utf8.decode(out);
+    } catch (_) {
+      return '';
+    }
+  }
+
+  static void validateBaseUrl(String value) {
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null ||
+        !(uri.scheme == 'https' || uri.scheme == 'http') ||
+        uri.host.isEmpty) {
+      throw const CloudSaveException(ArbStrings.cloudInvalidUrl);
+    }
+  }
+
   Future<CloudSaveConfig?> loadConfig() async {
     try {
       final file = File('${await _baseDirectory()}${Platform.pathSeparator}$_configFileName');
@@ -69,6 +117,7 @@ class CloudSaveService {
   }
 
   Future<void> saveConfig(CloudSaveConfig config) async {
+    if (config.isConfigured) validateBaseUrl(config.normalizedBaseUrl);
     final directory = await _baseDirectory();
     final file = File('$directory${Platform.pathSeparator}$_configFileName');
     file.writeAsStringSync(jsonEncode(config.toJson()), flush: true);
@@ -83,8 +132,10 @@ class CloudSaveService {
     }
   }
 
-  Uri slotUri(CloudSaveConfig config, int slot) =>
-      Uri.parse('${config.normalizedBaseUrl}/coach-career-slot-$slot.ccsave');
+  Uri slotUri(CloudSaveConfig config, int slot) {
+    validateBaseUrl(config.normalizedBaseUrl);
+    return Uri.parse('${config.normalizedBaseUrl}/coach-career-slot-$slot.ccsave');
+  }
 
   Map<String, String> _headers(CloudSaveConfig config) {
     final token = base64Encode(utf8.encode('${config.username}:${config.password}'));
@@ -131,6 +182,7 @@ class CloudSaveService {
     if (!config.isConfigured) {
       throw const CloudSaveException(ArbStrings.ui_888);
     }
+    validateBaseUrl(config.normalizedBaseUrl);
     final base = Uri.parse('${config.normalizedBaseUrl}/');
     final request = http.Request('OPTIONS', base);
     request.headers.addAll(_headers(config));

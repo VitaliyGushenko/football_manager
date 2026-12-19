@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:io';
 
 import 'package:footballmanager_sim/coach_career_sim.dart';
@@ -177,7 +177,7 @@ void main() {
 
       // Новая заявка и календарь нового сезона.
       expect(state.results, isEmpty);
-      expect(state.fixtures, hasLength(4666));
+      expect(state.fixtures, hasLength(4672));
       expect(state.incomingOffers, isEmpty);
       expect(state.clubs.values.every((cs) => cs.matchesPlayed == 0), isTrue);
       expect(state.players.values.where((ps) => ps.clubId != null).every((ps) => ps.appearances == 0 && ps.minutesPlayed == 0), isTrue);

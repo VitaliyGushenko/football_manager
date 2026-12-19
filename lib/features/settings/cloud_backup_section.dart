@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import '../../l10n/l10n.dart';
 import '../../services/cloud/cloud_save_service.dart';
+import '../../l10n/arb_consts.dart';
 import '../common/widgets.dart';
 
 /// Настройки опционального WebDAV-облака для резервных копий сохранений.
@@ -61,6 +62,30 @@ class _CloudBackupSectionState extends State<CloudBackupSection> {
       setState(() {
         _busy = false;
         _message = config.isConfigured ? context.l10n.cloudSaved : context.l10n.cloudDisabled;
+        _messageGood = true;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _message = context.l10n.cloudSaveFailed('$error');
+        _messageGood = false;
+      });
+    }
+  }
+
+  Future<void> _clearConfig() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await _service.clearConfig();
+      if (!mounted) return;
+      _urlController.clear();
+      _loginController.clear();
+      _passwordController.clear();
+      setState(() {
+        _busy = false;
+        _message = ArbStrings.cloudCleared;
         _messageGood = true;
       });
     } catch (error) {
@@ -168,6 +193,12 @@ class _CloudBackupSectionState extends State<CloudBackupSection> {
               onPressed: _busy ? null : _testConnection,
               icon: const Icon(Icons.cloud_sync_outlined, size: 15),
               label: Text(l10n.cloudTestButton),
+            ),
+            OutlinedButton.icon(
+              key: const ValueKey('cloud-clear-config'),
+              onPressed: _busy ? null : _clearConfig,
+              icon: const Icon(Icons.delete_outline_rounded, size: 15),
+              label: const Text(ArbStrings.cloudClearButton),
             ),
           ],
         ),

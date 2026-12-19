@@ -185,8 +185,10 @@ class TrainingEngine {
         // Опыт развивающей инфраструктуры: тренировочная база ускоряет прогресс.
         final trainingFacility = state.clubState(state.clubId)?.trainingLevel ?? 1;
         final facilityFactor = 1.0 + 0.08 * (trainingFacility - 1);
-        final traitFactor = PlayerTraits.has(player, PlayerTrait.workhorse) ? 1.08 : 1.0;
-        final points = 1.15 *
+        var traitFactor = PlayerTraits.has(player, PlayerTrait.workhorse) ? 1.08 : 1.0;
+        if (PlayerTraits.has(player, PlayerTrait.leader)) traitFactor += 0.04;
+        if (PlayerTraits.has(player, PlayerTrait.loyal)) traitFactor += 0.02;
+        final points = 1.05 *
             ageFactor *
             gapFactor *
             focusFactor *
@@ -252,21 +254,22 @@ class TrainingEngine {
   }
 
   static double ageGrowthFactor(int age) {
-    if (age <= 19) return 1.5;
-    if (age <= 22) return 1.3;
-    if (age <= 25) return 1.05;
-    if (age <= 28) return 0.8;
-    if (age <= 30) return 0.55;
-    if (age <= 32) return 0.35;
-    return 0.15;
+    if (age <= 19) return 1.40;
+    if (age <= 22) return 1.18;
+    if (age <= 25) return 0.90;
+    if (age <= 28) return 0.58;
+    if (age <= 30) return 0.36;
+    if (age <= 32) return 0.20;
+    return 0.08;
   }
 
   static double declineAgeFactor(int age) {
-    if (age < 30) return 0;
-    if (age <= 31) return 0.35;
-    if (age <= 33) return 0.65;
-    if (age <= 35) return 1.0;
-    return 1.3;
+    if (age < 29) return 0;
+    if (age <= 30) return 0.25;
+    if (age <= 32) return 0.58;
+    if (age <= 34) return 0.92;
+    if (age <= 36) return 1.28;
+    return 1.55;
   }
 
   /// Постепенный возрастной спад: атрибуты теряются, каждые 3 потери снижают overall.
