@@ -53,9 +53,10 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     this.secondsPerMatchMinute = 4.5,
     this.autoPauseOnRedCard = true,
     this.autoPauseOnImportant = false,
+    this.forceContinuous,
   }) {
-    final useContinuous =
-        kReleaseMode || const bool.fromEnvironment('CONTINUOUS_MATCH');
+    final useContinuous = forceContinuous ??
+        (kReleaseMode || const bool.fromEnvironment('CONTINUOUS_MATCH'));
     if (useContinuous) {
       final continuous = ContinuousMatchSession(
         data: data,
@@ -101,6 +102,9 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
   /// Ставить ли паузу при важных (не срочных) сигналах помощника.
   bool autoPauseOnImportant;
 
+  /// Принудительный выбор движка матча (для тестов release-пути).
+  final bool? forceContinuous;
+
   late final MatchSessionPort session;
   MatchSession? _legacy;
   ContinuousMatchSession? _continuous;
@@ -122,7 +126,6 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
   String? _lastSeenAssistantAlertId;
   PauseReason? _pauseReason;
   double _continuousNotifyAccum = 0;
-  double _framePublishAccum = 0;
   bool _skipping = false;
   bool _cancelSkip = false;
   double _skipProgress = 0;
@@ -275,11 +278,7 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     _progress = (_progress + deltaSeconds / realDuration).clamp(0.0, 1.0).toDouble();
     final beforeFeed = _feed.length;
     _revealUpTo(_progress);
-    _framePublishAccum += deltaSeconds;
-    if (_framePublishAccum >= 0.033 || _progress >= 1.0) {
-      _framePublishAccum = 0;
-      _progressNotifier.value = _progress;
-    }
+    _progressNotifier.value = _progress;
     if (_progress >= 1.0) {
       _finishBeatEffects(beat);
     }
@@ -317,13 +316,12 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     final prevAway = _displayAwayScore;
     c.advance(simDelta);
     final events = _drainContinuousEvents();
+    // Положения игроков и мяча должны обновляться каждый тик таймера (~60 Гц):
+    // иначе поле движется рывками. Боковую панель обновляем реже, через
+    // notifyListeners ниже.
+    _refreshContinuousBeat();
     _progress = (_progress + 0.07) % 1.0;
-    // Поле получает кадровый прогресс ~30 раз/с, а не на каждый 16-мс тик.
-    _framePublishAccum += simDelta;
-    if (_framePublishAccum >= 0.033) {
-      _framePublishAccum = 0;
-      _progressNotifier.value = _progress;
-    }
+    _progressNotifier.value = _progress;
     final snap = session.snapshot;
     _displayHomeScore = snap.homeScore;
     _displayAwayScore = snap.awayScore;
@@ -361,7 +359,6 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
         alert?.id != prevAlertId;
     if (changed || _continuousNotifyAccum >= 0.25) {
       _continuousNotifyAccum = 0;
-      _refreshContinuousBeat();
       notifyListeners();
     }
   }

@@ -805,4 +805,65 @@ void main() {
     expect(restoredAgain, isNotNull);
     expect(restoredAgain!.coachName, 'Первый');
   });
+
+  testWidgets('кнопка назад из хаба возвращает в меню после подтверждения', (tester) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final base = _loadDatasetFromFiles();
+    final data = base.cloneForCareer();
+    final state = CareerState.create(
+      data: data,
+      clubId: 'club:eng_arsenal',
+      coachName: 'Тестовый тренер',
+      coachNationality: 'Россия',
+      coachAge: 40,
+      careerSeed: 13,
+    );
+    final tempDir = Directory.systemTemp.createTempSync('coach_career_exit_hub_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+    final repository = SaveRepository(directoryOverride: tempDir, data: base);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: ElevatedButton(
+              key: const ValueKey('open-career-hub'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => HubScreen(
+                    data: data,
+                    baseData: base,
+                    initialCareer: state,
+                    repository: repository,
+                  ),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('open-career-hub')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('hub-exit-back')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('hub-exit-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('hub-exit-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('hub-exit-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('open-career-hub')), findsOneWidget);
+    expect(find.byKey(const ValueKey('hub-exit-dialog')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

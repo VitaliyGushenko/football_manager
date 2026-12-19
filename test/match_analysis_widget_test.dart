@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:footballmanager/app/theme.dart';
 import 'package:footballmanager/features/match/live_match_screen.dart';
+import 'package:footballmanager/features/match/match_flow_controller.dart';
 import 'package:footballmanager/features/pre_match/pre_match_analysis_screen.dart';
 import 'package:footballmanager/features/tactics/tactics_screen.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
@@ -50,6 +51,24 @@ void main() {
 
   setUpAll(() {
     data = _loadData();
+  });
+
+  testWidgets('continuous live-матч обновляет поле каждый тик, а не 4 раза в секунду', (tester) async {
+    final state = _newCareer(data);
+    final fixture = _nextFixture(data);
+    final controller = MatchFlowController(
+      data: data,
+      career: state,
+      fixture: fixture,
+      forceContinuous: true,
+    );
+    addTearDown(controller.dispose);
+    final beforeBeat = controller.currentBeat;
+    var progressUpdates = 0;
+    controller.progressListenable.addListener(() => progressUpdates++);
+    await tester.pump(const Duration(milliseconds: 64));
+    expect(progressUpdates, greaterThanOrEqualTo(3));
+    expect(identical(controller.currentBeat, beforeBeat), isFalse);
   });
 
   testWidgets('конструктор тактики на поле: карточка игрока, указание, смена схемы и сохранение', (tester) async {

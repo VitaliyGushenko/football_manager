@@ -101,39 +101,55 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     }
   }
 
+  bool _exitDialogOpen = false;
+
+  Future<void> _returnToMainMenu() async {
+    await _controller.commitExternalChange();
+    if (!mounted) return;
+    // Возвращаемся к корневому маршруту (главному меню), даже если карьера была
+    // начата через экран выбора клуба. Императивный pop() обходит PopScope.
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
   Future<void> _confirmExitHub() async {
+    if (_exitDialogOpen) return;
     if (_controller.busy && !_controller.autoRunning) return;
     _pauseAutoForInteraction();
-    final leave = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        key: const ValueKey('hub-exit-dialog'),
-        backgroundColor: AppColors.surface,
-        title: const Text(
-          ArbStrings.hubExitTitle,
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-        ),
-        content: Text(
-          ArbStrings.hubExitBody,
-          style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
-        ),
-        actions: [
-          TextButton(
-            key: const ValueKey('hub-exit-cancel'),
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text(ArbStrings.cancel),
+    _exitDialogOpen = true;
+    bool? leave;
+    try {
+      leave = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          key: const ValueKey('hub-exit-dialog'),
+          backgroundColor: AppColors.surface,
+          title: const Text(
+            ArbStrings.hubExitTitle,
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
           ),
-          FilledButton(
-            key: const ValueKey('hub-exit-confirm'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text(ArbStrings.hubExitConfirm),
+          content: Text(
+            ArbStrings.hubExitBody,
+            style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
           ),
-        ],
-      ),
-    );
+          actions: [
+            TextButton(
+              key: const ValueKey('hub-exit-cancel'),
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text(ArbStrings.cancel),
+            ),
+            FilledButton(
+              key: const ValueKey('hub-exit-confirm'),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text(ArbStrings.hubExitConfirm),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      _exitDialogOpen = false;
+    }
     if (leave == true && mounted) {
-      await _controller.commitExternalChange();
-      if (mounted) Navigator.of(context).maybePop();
+      await _returnToMainMenu();
     }
   }
 
@@ -585,7 +601,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
                   Align(
                     alignment: Alignment.center,
                     child: FilledButton.icon(
-                      onPressed: () => Navigator.of(context).maybePop(),
+                      onPressed: _returnToMainMenu,
                       icon: const Icon(Icons.logout_rounded, size: 17),
                       label: const Text(ArbStrings.ui_219),
                     ),
@@ -998,6 +1014,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
         final narrow = constraints.maxWidth < 560;
         final gap = compact ? 2.0 : 6.0;
         final backButton = IconButton(
+          key: const ValueKey('hub-exit-back'),
           onPressed: _confirmExitHub,
           tooltip: ArbStrings.ui_226,
           style: IconButton.styleFrom(
@@ -1244,7 +1261,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
                   ),
                 if (seasonFinished && state.careerOver)
                   FilledButton.icon(
-                    onPressed: () => Navigator.of(context).maybePop(),
+                    onPressed: _returnToMainMenu,
                     icon: const Icon(Icons.logout_rounded, size: 17),
                     label: const Text(ArbStrings.ui_219),
                   ),
