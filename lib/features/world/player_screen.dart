@@ -12,6 +12,7 @@ import 'match_centre_dialog.dart';
 import 'world_helpers.dart';
 import 'world_widgets.dart';
 
+import '../../l10n/arb_consts.dart';
 /// Страница игрока любой команды: профиль, статистика по турнирам, журнал
 /// матчей, атрибуты, трансферная история и доступные действия.
 class PlayerScreen extends StatefulWidget {
@@ -88,9 +89,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               WorldHeader(
-                title: player?.shortName ?? 'Игрок',
+                title: player?.shortName ?? ArbStrings.ui_531,
                 subtitle: player == null
-                    ? 'Профиль игрока'
+                    ? ArbStrings.ui_857
                     : '${positionFullLabel(player.primaryPosition)} · ${ageText(player.age)} · ${player.nationality.nameRu}',
                 icon: Icons.person_rounded,
               ),
@@ -99,12 +100,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 child: player == null || ps == null
                     ? Center(
                         child: Text(
-                          'Игрок не найден в текущей карьере',
+                          ArbStrings.ui_858,
                           style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                         ),
                       )
-                    : Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                    : AdaptiveRow(
+                        breakpoint: 760,
                         children: [
                           Expanded(flex: 5, child: _buildProfilePanel(player, ps)),
                           const SizedBox(width: 10),
@@ -130,10 +131,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final primary = colorFromHex(club?.colors.primary ?? '#1B5E20');
     final secondary = colorFromHex(club?.colors.secondary ?? '#FFFFFF');
     final groupTitles = <AttributeGroup, String>{
-      AttributeGroup.goalkeeping: 'Вратарские навыки',
-      AttributeGroup.technical: 'Техника',
-      AttributeGroup.mental: 'Ментальность',
-      AttributeGroup.physical: 'Физика',
+      AttributeGroup.goalkeeping: ArbStrings.ui_538,
+      AttributeGroup.technical: ArbStrings.ui_539,
+      AttributeGroup.mental: ArbStrings.ui_540,
+      AttributeGroup.physical: ArbStrings.ui_541,
     };
     final groups = <AttributeGroup>[
       if (player.isGoalkeeper) AttributeGroup.goalkeeping,
@@ -209,7 +210,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         )
                       else
                         Text(
-                          'Свободный агент',
+                          ArbStrings.ui_684,
                           style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.textMuted),
                         ),
                     ],
@@ -222,28 +223,94 @@ class _PlayerScreenState extends State<PlayerScreen> {
               spacing: 6,
               runSpacing: 5,
               children: [
-                MetricPill(label: 'Рейтинг', value: '${player.overall}', valueColor: ratingColor(player.overall)),
-                MetricPill(label: 'Потенциал', value: '${player.potential}', valueColor: ratingColor(player.potential)),
-                MetricPill(label: 'Стоимость', value: formatEuro(ps.marketValueEur)),
-                MetricPill(label: 'Зарплата', value: formatWage(ps.weeklyWageEur)),
+                MetricPill(label: ArbStrings.ui_700, value: '${player.overall}', valueColor: ratingColor(player.overall)),
                 MetricPill(
-                  label: 'Контракт',
+                  label: ArbStrings.ui_542,
+                  value: ps.clubId == career.clubId
+                      ? '${player.potential}'
+                      : '${(player.potential - 4).clamp(player.overall, 99)}–${(player.potential + 4).clamp(40, 99)}',
+                  valueColor: ratingColor(player.potential),
+                ),
+                MetricPill(label: ArbStrings.ui_548, value: formatEuro(ps.marketValueEur)),
+                MetricPill(label: ArbStrings.ui_496, value: formatWage(ps.weeklyWageEur)),
+                MetricPill(
+                  label: ArbStrings.ui_497,
                   value: ps.contractUntil.length >= 4 ? ps.contractUntil.substring(0, 4) : '—',
                 ),
-                MetricPill(label: 'Матчи', value: '${ps.appearances}'),
-                MetricPill(label: 'Голы', value: '${ps.goals}'),
-                MetricPill(label: 'Ассисты', value: '${ps.assists}'),
-                MetricPill(label: 'Ср. рейтинг', value: avg),
+                MetricPill(label: ArbStrings.ui_408, value: '${ps.appearances}'),
+                MetricPill(label: ArbStrings.ui_322, value: '${ps.goals}'),
+                MetricPill(label: ArbStrings.ui_557, value: '${ps.assists}'),
+                MetricPill(label: ArbStrings.ui_556, value: avg),
               ],
             ),
             if (ps.injuryWeeks > 0 || ps.suspensionMatches > 0) ...[
               const SizedBox(height: 6),
               Text(
                 [
-                  if (ps.injuryWeeks > 0) 'Травма: ${ps.injuryWeeks} нед.',
-                  if (ps.suspensionMatches > 0) 'Дисквалификация: ${ps.suspensionMatches} матч(а).',
+                  if (ps.injuryWeeks > 0) ArbStrings.ui_1121((ps.injuryWeeks)),
+                  if (ps.suspensionMatches > 0) ArbStrings.ui_1122((ps.suspensionMatches)),
                 ].join(' '),
                 style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.danger),
+              ),
+            ],
+            if (isOwn && ps.isYouth) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      ArbStrings.ui_859,
+                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.info),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  OutlinedButton(
+                    key: const ValueKey('player-promote-youth'),
+                    onPressed: () async {
+                      if (!YouthEngine.promote(career, player.id)) return;
+                      final callback = widget.onChanged;
+                      if (callback != null) await callback();
+                      if (mounted) setState(() {});
+                    },
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 28),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
+                    ),
+                    child: const Text(ArbStrings.ui_860),
+                  ),
+                ],
+              ),
+            ],
+            if (PlayerTraits.of(player).isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 5,
+                runSpacing: 4,
+                children: [
+                  for (final trait in PlayerTraits.of(player))
+                    Tooltip(
+                      message: trait.description,
+                      child: Container(
+                        key: ValueKey('player-trait-${trait.name}'),
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.accent.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(7),
+                          border: Border.all(color: AppColors.accent.withValues(alpha: 0.35)),
+                        ),
+                        child: Text(
+                          trait.label,
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.accent,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ],
             const SizedBox(height: 8),
@@ -262,7 +329,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
                     ),
                     icon: Icon(Icons.forum_outlined, size: 15, color: AppColors.accent),
-                    label: const Text('Действия'),
+                    label: const Text(ArbStrings.ui_560),
                   )
                 else if (!isLoaned) ...[
                   FilledButton.icon(
@@ -275,7 +342,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
                     ),
                     icon: Icon(isFree ? Icons.person_add_alt_1_rounded : Icons.shopping_cart_checkout_rounded, size: 15),
-                    label: Text(isFree ? 'Подписать' : 'Предложить трансфер'),
+                    label: Text(isFree ? ArbStrings.ui_198 : ArbStrings.ui_861),
                   ),
                   if (!isFree)
                     OutlinedButton.icon(
@@ -288,7 +355,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
                       ),
                       icon: const Icon(Icons.swap_horiz_rounded, size: 15),
-                      label: const Text('Запросить аренду'),
+                      label: const Text(ArbStrings.ui_760),
                     ),
                 ],
                 if (!isOwn)
@@ -312,7 +379,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       color: AppColors.gold,
                     ),
                     label: Text(
-                      widget.career.isWatched(player.id) ? 'Убрать из наблюдения' : 'В список наблюдения',
+                      widget.career.isWatched(player.id) ? ArbStrings.ui_712 : ArbStrings.ui_713,
                     ),
                   ),
               ],
@@ -320,23 +387,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
             if (isLoaned) ...[
               const SizedBox(height: 5),
               Text(
-                'Игрок в аренде у ${data.clubById(ps.loanParentClubId!)?.name ?? 'другого клуба'} до ${ps.loanEndDate ?? 'конца сезона'}.',
+                ArbStrings.ui_1179((data.clubById(ps.loanParentClubId!)?.name ?? ArbStrings.ui_1238), (ps.loanEndDate ?? ArbStrings.ui_1239)),
                 style: TextStyle(fontSize: 10, color: AppColors.info, height: 1.25),
               ),
             ],
             const SizedBox(height: 9),
-            StatusBar(label: 'Мораль', value: ps.morale, color: moraleColor(ps.morale), suffix: moraleText(ps.morale)),
+            StatusBar(label: ArbStrings.ui_495, value: ps.morale, color: moraleColor(ps.morale), suffix: moraleText(ps.morale)),
             const SizedBox(height: 4),
-            StatusBar(label: 'Физика', value: ps.fitness, color: fitnessColor(ps.fitness), suffix: '${ps.fitness.round()}%'),
+            StatusBar(label: ArbStrings.ui_541, value: ps.fitness, color: fitnessColor(ps.fitness), suffix: '${ps.fitness.round()}%'),
             const SizedBox(height: 4),
             StatusBar(
-              label: 'Форма',
+              label: ArbStrings.ui_265,
               value: (ps.form + 1) * 50,
               color: formColor(ps.form),
               suffix: formText(ps.form),
             ),
             const SizedBox(height: 10),
-            const SectionTitle('Статистика по турнирам', icon: Icons.bar_chart_rounded),
+            const SectionTitle(ArbStrings.ui_862, icon: Icons.bar_chart_rounded),
             const SizedBox(height: 4),
             _buildCompetitionStats(ps),
             const SizedBox(height: 10),
@@ -379,7 +446,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           Padding(
             padding: EdgeInsets.only(bottom: 4),
             child: Text(
-              'Разбивка по турнирам появится после матчей в этой карьере. Ниже — суммарная статистика.',
+              ArbStrings.ui_863,
               style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.25),
             ),
           )
@@ -411,7 +478,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         Container(height: 1, color: AppColors.border, margin: const EdgeInsets.symmetric(vertical: 3)),
         _CompStatRow(
           key: const ValueKey('player-comp-total'),
-          name: 'Итого',
+          name: ArbStrings.ui_864,
           apps: ps.appearances,
           goals: ps.goals,
           assists: ps.assists,
@@ -435,13 +502,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SectionTitle('Журнал матчей · ${log.length}', icon: Icons.history_rounded),
+            SectionTitle(ArbStrings.ui_1180((log.length)), icon: Icons.history_rounded),
             const SizedBox(height: 4),
             if (log.isEmpty)
               Padding(
                 padding: EdgeInsets.only(bottom: 6),
                 child: Text(
-                  'Матчей в этом сезоне пока нет.',
+                  ArbStrings.ui_865,
                   style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                 ),
               )
@@ -461,11 +528,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
             const SizedBox(height: 10),
             _buildPartnerSection(player, ps),
             const SizedBox(height: 10),
-            SectionTitle('Трансферы игрока · ${transfers.length}', icon: Icons.swap_horiz_rounded),
+            SectionTitle(ArbStrings.ui_1181((transfers.length)), icon: Icons.swap_horiz_rounded),
             const SizedBox(height: 4),
             if (transfers.isEmpty)
               Text(
-                'Переходов в этой карьере не было.',
+                ArbStrings.ui_866,
                 style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
               )
             else
@@ -493,16 +560,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              '${record.fromClubId == null ? 'Свободный агент' : (data.clubById(record.fromClubId!)?.shortName ?? '—')} → '
-                              '${data.clubById(record.toClubId)?.shortName ?? '—'}',
+                              ArbStrings.ui_1267(
+                                (record.fromClubId == null
+                                    ? ArbStrings.ui_684
+                                    : (data.clubById(record.fromClubId!)?.shortName ?? ArbStrings.ui_1259)),
+                                (data.clubById(record.toClubId)?.shortName ?? ArbStrings.ui_1259),
+                              ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700),
                             ),
                             Text(
                               record.isLoan
-                                  ? 'Аренда · ${record.loanWageSharePct}% зарплаты'
-                                  : (record.fromClubId == null ? 'Свободный агент' : '${formatEuro(record.feeEur)} · ${record.years} лет'),
+                                  ? ArbStrings.ui_1182((record.loanWageSharePct))
+                                  : (record.fromClubId == null ? ArbStrings.ui_684 : ArbStrings.ui_1183((formatEuro(record.feeEur)), (record.years))),
                               style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
                             ),
                           ],
@@ -554,11 +625,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionTitle('Связи с партнёрами · ${entries.length}', icon: Icons.handshake_outlined),
+        SectionTitle(ArbStrings.ui_1184((entries.length)), icon: Icons.handshake_outlined),
         const SizedBox(height: 4),
         if (entries.isEmpty)
           Text(
-            'Игрок ещё не накопил совместных минут с партнёрами — сыгранность появится по ходу сезона.',
+            ArbStrings.ui_867,
             style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.25),
           )
         else
@@ -566,7 +637,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             WorldPlayerTile(
               key: ValueKey('player-partner-${entry.id}'),
               player: data.playerById(entry.id)!,
-              subtitle: 'Сыграно вместе: ${entry.minutes} мин · ${entry.matches} матчей',
+              subtitle: ArbStrings.ui_1185((entry.minutes), (entry.matches)),
               trailing: Text(
                 '${(entry.level * 100).round()}%',
                 style: TextStyle(
@@ -605,12 +676,12 @@ class _StatsHeader extends StatelessWidget {
       padding: EdgeInsets.only(bottom: 2, left: 4, right: 4),
       child: Row(
         children: [
-          Expanded(child: Text('ТУРНИР', style: style)),
-          SizedBox(width: 24, child: Text('И', textAlign: TextAlign.center, style: style)),
-          SizedBox(width: 22, child: Text('Г', textAlign: TextAlign.center, style: style)),
-          SizedBox(width: 22, child: Text('А', textAlign: TextAlign.center, style: style)),
-          SizedBox(width: 34, child: Text('МИН', textAlign: TextAlign.center, style: style)),
-          SizedBox(width: 34, child: Text('РЕЙТ', textAlign: TextAlign.center, style: style)),
+          Expanded(child: Text(ArbStrings.ui_868, style: style)),
+          SizedBox(width: 24, child: Text(ArbStrings.ui_178, textAlign: TextAlign.center, style: style)),
+          SizedBox(width: 22, child: Text(ArbStrings.ui_836, textAlign: TextAlign.center, style: style)),
+          SizedBox(width: 22, child: Text(ArbStrings.ui_837, textAlign: TextAlign.center, style: style)),
+          SizedBox(width: 34, child: Text(ArbStrings.ui_869, textAlign: TextAlign.center, style: style)),
+          SizedBox(width: 34, child: Text(ArbStrings.ui_835, textAlign: TextAlign.center, style: style)),
         ],
       ),
     );
@@ -725,10 +796,10 @@ class _MatchLogTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (entry.goals > 0) _badge('Г ${entry.goals}', AppColors.accent),
-                if (entry.assists > 0) _badge('П ${entry.assists}', AppColors.teal),
-                if (entry.yellowCards > 0) _badge('ЖК ${entry.yellowCards}', AppColors.warning),
-                if (entry.redCards > 0) _badge('КК ${entry.redCards}', AppColors.danger),
+                if (entry.goals > 0) _badge(ArbStrings.ui_1186((entry.goals)), AppColors.accent),
+                if (entry.assists > 0) _badge(ArbStrings.ui_1187((entry.assists)), AppColors.teal),
+                if (entry.yellowCards > 0) _badge(ArbStrings.ui_1188((entry.yellowCards)), AppColors.warning),
+                if (entry.redCards > 0) _badge(ArbStrings.ui_1189((entry.redCards)), AppColors.danger),
                 const SizedBox(width: 2),
                 Icon(Icons.chevron_right_rounded, size: 15, color: AppColors.textDim),
               ],

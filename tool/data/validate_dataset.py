@@ -40,6 +40,7 @@ EXPECTED = {
     'league:eng_premier': (20, 380),
     'league:eng_championship': (24, 552),
     'league:esp_la_liga': (20, 380),
+    'league:esp_la_liga_2': (22, 462),
     'league:ger_bundesliga': (18, 306),
     'league:fra_ligue_1': (18, 306),
     'league:ita_serie_a': (20, 380),

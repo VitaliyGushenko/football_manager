@@ -118,7 +118,9 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final data = base.cloneForCareer();
-    final club = data.clubs.firstWhere((item) => !data.baselineHonours.containsKey(item.id));
+    final club = data.clubs.first;
+    // Имитируем клуб без трофеев, удалив его базовую историю из клона датасета.
+    data.baselineHonours.remove(club.id);
     final career = CareerState.create(
       data: data,
       clubId: club.id,

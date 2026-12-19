@@ -97,8 +97,11 @@ class MatchSession implements MatchSessionPort {
   final Fixture fixture;
 
   /// Предматчевый прогноз экрана подготовки (если матч запущен из него).
+  @override
   final PreMatchExpectation? expectation;
+  @override
   late final Club homeClub;
+  @override
   late final Club awayClub;
   late final Random _rng;
   late final Random _ratingRng;
@@ -147,17 +150,24 @@ class MatchSession implements MatchSessionPort {
   MatchReport? _report;
   HalfTimeSummary? _halfTimeSummary;
 
+  @override
   bool get userIsHome => _home.isUser;
+  @override
   Club get userClub => _home.isUser ? homeClub : awayClub;
+  @override
   Club get opponentClub => _home.isUser ? awayClub : homeClub;
+  @override
   MatchPhase get phase => _phase;
   int get clockSeconds => _clock;
   int get homeScore => _home.goals;
   int get awayScore => _away.goals;
+  @override
   MatchReport? get report => _report;
+  @override
   HalfTimeSummary? get halfTimeSummary => _halfTimeSummary;
 
   /// Ручной разбор «Разобрать сейчас» по текущим метрикам.
+  @override
   AssistantManualReview manualAssistantReview() {
     final ctx = _buildAssistantContext();
     if (_phase == MatchPhase.halfTime) {
@@ -166,19 +176,27 @@ class MatchSession implements MatchSessionPort {
     return assistant.manualReview(ctx);
   }
 
+  @override
   List<MatchChangeRecord> get changes => List<MatchChangeRecord>.unmodifiable(_changes);
   List<MatchChangeRecord> get opponentChanges => List<MatchChangeRecord>.unmodifiable(_opponentChanges);
   List<MatchEvent> get reportEvents => List<MatchEvent>.unmodifiable(_reportEvents);
+  @override
   List<AssistantMessage> get assistantMessages => assistant.messages;
+  @override
   AssistantRecommendation? get activeAssistantAlert => assistant.activeAlert;
+  @override
   AssistantEvaluationInfo? get pendingAssistantEvaluation => assistant.pendingEvaluation;
+  @override
   int get assistantUnreadCount => assistant.unreadCount;
 
+  @override
   void markAssistantRead() => assistant.markAllRead();
 
+  @override
   void dismissAssistantAlert() => assistant.dismissActiveAlert(_currentMinute);
 
   /// Ставит в очередь действие, выбранное из карточки помощника.
+  @override
   void queueAssistantAction(AssistantRecommendation recommendation, AssistantAction action) {
     if (_phase == MatchPhase.finished) return;
     _pendingAssistantAction = action;
@@ -190,10 +208,12 @@ class MatchSession implements MatchSessionPort {
   /// Текущий контекст для помощника (используется также в тестах сценариев).
   AssistantContext get assistantContext => _buildAssistantContext();
   bool get hasPendingOrders => _pendingOrders.isNotEmpty;
+  @override
   int get firstHalfStoppageSeconds => _firstHalfStoppage;
   int get secondHalfStoppageSeconds => _secondHalfStoppage;
 
   /// Текущий тактический план пользователя (с учётом всех применённых изменений).
+  @override
   TacticalPlan get userCurrentPlan => _userTeam.toPlan();
 
   _TeamState get _userTeam => _home.isUser ? _home : _away;
@@ -218,12 +238,14 @@ class MatchSession implements MatchSessionPort {
         secondHalf: _phase == MatchPhase.secondHalf || _phase == MatchPhase.finished,
       );
 
+  @override
   String get displayClock => clockLabelForInternal(_clock);
 
   /// Подпись времени на такте при прогрессе 0..1.
   ///
   /// У перерыва и второго тайма одно и то же внутреннее время, но разные
   /// подписи: `45+2:10` на свистке и `45:00` на старте второго тайма.
+  @override
   String clockLabelAt(MatchBeat beat, double progress) {
     final second = beat.secondAt(progress);
     final secondHalf = beat.kind == BeatKind.fulltime ||
@@ -232,12 +254,14 @@ class MatchSession implements MatchSessionPort {
   }
 
   /// Ставит изменения тренера в очередь. Они вступят в силу перед следующим тактом.
+  @override
   void queueOrders(CoachOrders orders) {
     if (orders.isEmpty || _phase == MatchPhase.finished) return;
     _pendingOrders.add(orders);
   }
 
   /// Текущий снимок для интерфейса.
+  @override
   MatchSnapshot get snapshot => MatchSnapshot(
         phase: _phase,
         clockSeconds: _clock,

@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../advisor/board_advisor.dart';
 import '../models/attribute_defs.dart';
 import '../models/career_state.dart';
 import '../models/fixture.dart';
@@ -16,6 +17,7 @@ import 'cohesion_engine.dart';
 import 'european_cup_engine.dart';
 import 'job_offer_engine.dart';
 import 'league_table.dart';
+import 'sponsor_engine.dart';
 import 'trophy_engine.dart';
 import 'value_estimator.dart';
 import 'youth_engine.dart';
@@ -98,6 +100,14 @@ class SeasonEngine {
     for (final league in data.leagues) {
       tables[league.id] = LeagueTable.compute(data, state, league.id);
     }
+    // Таблица для каждого клуба до повышения/понижения — для пересчёта бюджетов.
+    final tableByClubId = <String, List<TableRow>>{};
+    for (final league in data.leagues) {
+      final table = tables[league.id]!;
+      for (final clubId in league.clubIds) {
+        tableByClubId[clubId] = table;
+      }
+    }
     // Участники еврокубков следующего сезона определяются по итоговым таблицам
     // высших дивизионов до изменения составов лиг (повышения/понижения).
     final euroQualifiers = EuropeanCupEngine.qualifiersFromTables(tables);
@@ -149,35 +159,56 @@ class SeasonEngine {
       }
     }
 
-    // 2. Повышение/понижение АПЛ ↔ Чемпионшип (3 вверх / 3 вниз).
+    // 2. Повышение/понижение по правилам лиг: для каждой пары соседних
+    // дивизионов одной страны с заданными promotionSpots/relegationSpots.
     final newLeagueClubs = <String, List<String>>{
       for (final league in data.leagues) league.id: List<String>.of(league.clubIds),
     };
     final promotedIds = <String>[];
     final relegatedIds = <String>[];
-    const premierId = 'league:eng_premier';
-    const championshipId = 'league:eng_championship';
-    final premierTable = tables[premierId];
-    final championshipTable = tables[championshipId];
-    if (premierTable != null &&
-        championshipTable != null &&
-        premierTable.length >= 3 &&
-        championshipTable.length >= 3) {
-      final relegated = premierTable.sublist(premierTable.length - 3).map((row) => row.clubId).toList();
-      final promoted = championshipTable.sublist(0, 3).map((row) => row.clubId).toList();
-      relegatedIds.addAll(relegated);
-      promotedIds.addAll(promoted);
-      newLeagueClubs[premierId] = [
-        ...newLeagueClubs[premierId]!.where((id) => !relegated.contains(id)),
-        ...promoted,
-      ]..sort((a, b) => clubName(a).compareTo(clubName(b)));
-      newLeagueClubs[championshipId] = [
-        ...newLeagueClubs[championshipId]!.where((id) => !promoted.contains(id)),
-        ...relegated,
-      ]..sort((a, b) => clubName(a).compareTo(clubName(b)));
+    final movedIds = <String>{};
+    final leaguesByCountry = <String, List<League>>{};
+    for (final league in data.leagues) {
+      leaguesByCountry.putIfAbsent(league.country, () => <League>[]).add(league);
+    }
+    for (final countryLeagues in leaguesByCountry.values) {
+      countryLeagues.sort((a, b) => a.tier.compareTo(b.tier));
+      for (var i = 0; i + 1 < countryLeagues.length; i++) {
+        final upper = countryLeagues[i];
+        final lower = countryLeagues[i + 1];
+        if (lower.tier != upper.tier + 1) continue;
+        if (lower.promotionSpots <= 0 || upper.relegationSpots <= 0) continue;
+        final upperTable = tables[upper.id];
+        final lowerTable = tables[lower.id];
+        if (upperTable == null || lowerTable == null) continue;
+        final spots = min(lower.promotionSpots, upper.relegationSpots);
+        if (spots <= 0 || upperTable.length < spots || lowerTable.length < spots) continue;
+        final relegated = upperTable
+            .sublist(upperTable.length - spots)
+            .map((row) => row.clubId)
+            .where((id) => !movedIds.contains(id))
+            .toList();
+        final promoted = lowerTable
+            .sublist(0, spots)
+            .map((row) => row.clubId)
+            .where((id) => !movedIds.contains(id))
+            .toList();
+        if (promoted.isEmpty || relegated.isEmpty) continue;
+        movedIds.addAll(promoted);
+        movedIds.addAll(relegated);
+        promotedIds.addAll(promoted);
+        relegatedIds.addAll(relegated);
+        newLeagueClubs[upper.id] = [
+          ...newLeagueClubs[upper.id]!.where((id) => !relegated.contains(id)),
+          ...promoted,
+        ]..sort((a, b) => clubName(a).compareTo(clubName(b)));
+        newLeagueClubs[lower.id] = [
+          ...newLeagueClubs[lower.id]!.where((id) => !promoted.contains(id)),
+          ...relegated,
+        ]..sort((a, b) => clubName(a).compareTo(clubName(b)));
+      }
     }
     for (final entry in newLeagueClubs.entries) {
-      if (entry.key == premierId || entry.key == championshipId) continue;
       entry.value.sort((a, b) => clubName(a).compareTo(clubName(b)));
     }
     state.leagueClubs
@@ -200,7 +231,8 @@ class SeasonEngine {
       state.addArticle(
         category: 'league',
         headline: 'Повышение и понижение',
-        body: 'В АПЛ вышли: ${promotedNames.join(', ')}. В Чемпионшип опустились: ${relegatedNames.join(', ')}.',
+        body: 'Повышение получили: ${promotedNames.join(', ')}. '
+            'Вылетели: ${relegatedNames.join(', ')}.',
         date: newDate,
       );
     }
@@ -252,6 +284,17 @@ class SeasonEngine {
       final topUp = (club.transferBudgetEur * 0.4).round();
       clubState.transferBudgetEur += topUp;
       clubState.balanceEur += topUp;
+      // Пересматриваем зарплатный бюджет на новый сезон по фактическим доходам
+      // клуба (с учётом таблицы прошедшего сезона), а не оставляем статичный.
+      final forecast = BoardAdvisor.forecastForClub(
+        data,
+        state,
+        club.id,
+        table: tableByClubId[club.id],
+      );
+      final annualRevenue = forecast.monthlyRevenueEur * 12;
+      final recalculatedWageBudget = (annualRevenue / 52 * 0.95).round();
+      clubState.wageBudgetEurPerWeek = recalculatedWageBudget > 150000 ? recalculatedWageBudget : 150000;
       if (club.id == state.clubId) {
         state.addLedgerEntry(
           category: 'budget',
@@ -510,6 +553,8 @@ class SeasonEngine {
       ..clear()
       ..addAll([for (final list in newFixturesByLeague.values) ...list]);
     data.replaceFixtures(newFixturesByLeague);
+
+    SponsorEngine.processNewSeason(data, state);
 
     state.season = newSeason;
     state.date = newDate;

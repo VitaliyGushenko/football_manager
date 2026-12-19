@@ -346,28 +346,54 @@ class PressAnswerMemory {
 }
 
 class PressPromise {
-  const PressPromise({
+  PressPromise({
     required this.date,
     required this.key,
     required this.answerText,
+    this.deadline = '',
+    this.status = active,
   });
+
+  static const String active = 'active';
+  static const String fulfilled = 'fulfilled';
+  static const String broken = 'broken';
 
   final String date;
   final String key;
   final String answerText;
 
+  /// ISO-дата, к которой обещание должно быть выполнено (пустая — без срока).
+  final String deadline;
+
+  /// `active` | `fulfilled` | `broken`.
+  String status;
+
   String get label => PressPromises.label(key);
+
+  bool get isActive => status == active;
+
+  bool isExpired(DateTime date) {
+    if (!isActive || deadline.isEmpty) return false;
+    final y = date.year.toString().padLeft(4, '0');
+    final m = date.month.toString().padLeft(2, '0');
+    final d = date.day.toString().padLeft(2, '0');
+    return '$y-$m-$d'.compareTo(deadline) >= 0;
+  }
 
   factory PressPromise.fromJson(Map<String, dynamic> json) => PressPromise(
         date: json['date'] as String? ?? '',
         key: json['key'] as String? ?? '',
         answerText: json['answerText'] as String? ?? '',
+        deadline: json['deadline'] as String? ?? '',
+        status: json['status'] as String? ?? active,
       );
 
   Map<String, dynamic> toJson() => {
         'date': date,
         'key': key,
         'answerText': answerText,
+        if (deadline.isNotEmpty) 'deadline': deadline,
+        'status': status,
       };
 }
 

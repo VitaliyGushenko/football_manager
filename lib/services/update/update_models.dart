@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:footballmanager_sim/coach_career_sim.dart' show stableHash;
+
 /// Числовое сравнение версий: «1.10» новее «1.9».
 int compareVersions(String a, String b) {
   final left = _parts(a);
@@ -78,6 +80,14 @@ class UpdateInfo {
   bool isNewerThan(AppVersion current) => versionCode > current.code;
 
   bool isForcedFor(AppVersion current) => force || current.code < minSupportedVersionCode;
+
+  /// Детерминированное попадание устройства в поэтапный rollout (0–100%).
+  bool isIncludedInRollout(String seed) {
+    if (rolloutPercent >= 100) return true;
+    if (rolloutPercent <= 0) return false;
+    final bucket = stableHash('rollout|$seed|$versionCode') % 100;
+    return bucket < rolloutPercent;
+  }
 
   factory UpdateInfo.fromManifest(
     Map<String, dynamic> json, {

@@ -1,11 +1,37 @@
+import 'dart:math';
+
 import '../models/career_state.dart';
 import '../models/cup_competition.dart';
 import '../models/european_competition.dart';
 import '../models/fixture.dart';
 import '../models/game_data.dart';
+import '../models/hash.dart';
 import '../models/league.dart';
 import 'cup_engine.dart';
 import 'league_table.dart';
+
+/// История отдельного трофея клуба: годы побед, финалы и статус в текущем сезоне.
+class TrophyHistory {
+  const TrophyHistory({
+    required this.competitionId,
+    required this.wins,
+    required this.runnerUp,
+    required this.winYears,
+    required this.finalYears,
+  });
+
+  final String competitionId;
+  final int wins;
+  final int runnerUp;
+
+  /// Годы побед (по возрастанию). Для базовой истории — детерминированная реконструкция.
+  final List<int> winYears;
+
+  /// Годы финалов (победы + поражения в финалах).
+  final List<int> finalYears;
+
+  int get finals => wins + runnerUp;
+}
 
 /// Описание турнира для трофейной комнаты.
 class TrophyCompetition {
@@ -231,9 +257,10 @@ class TrophyEngine {
   }) {
     final club = data.clubById(winnerId);
     if (club == null) return;
-    final honours = clubHonours(data, state, winnerId);
-    final competitionCount = honours[league.id] ?? 1;
-    final totalCount = _total(honours);
+    // Архив сезона уже добавлен, поэтому считаем историю по базе и архивам:
+    // текущий сезон ещё не переключён и не должен учитываться второй раз.
+    final competitionCount = historicalCompetitionCount(data, state, winnerId, league.id);
+    final totalCount = _historicalTotal(data, state, winnerId);
     state.addArticle(
       category: 'trophy',
       headline: '${league.name}: ${club.name} — ${ordinalRu(competitionCount)} титул чемпиона в истории клуба',
@@ -244,6 +271,18 @@ class TrophyEngine {
       competitionId: league.id,
       relatedClubIds: [winnerId],
     );
+  }
+
+  static int _historicalTotal(GameData data, CareerState state, String clubId) {
+    var total = 0;
+    final baseline = data.baselineHonours[clubId];
+    if (baseline != null) total += _total(baseline);
+    for (final archive in state.seasonHistory) {
+      for (final comp in archive.competitions.values) {
+        if (comp.winnerClubId == clubId) total++;
+      }
+    }
+    return total;
   }
 
   static int _archivedWinnerCount(
@@ -269,5 +308,87 @@ class TrophyEngine {
   ) {
     final baseline = data.baselineHonours[clubId]?[competitionId] ?? 0;
     return baseline + _archivedWinnerCount(state, clubId, competitionId);
+  }
+
+  static int _seasonEndYear(String season) {
+    final start = int.tryParse(season.split('/').first) ?? 2025;
+    return start + 1;
+  }
+
+  static List<int> _baselineYears(String clubId, String competitionId, int count) {
+    if (count <= 0) return const [];
+    final rng = Random(stableHash('trophy_years|$clubId|$competitionId|v1'));
+    final years = <int>{};
+    var guard = 0;
+    while (years.length < count && guard < count * 40) {
+      guard++;
+      years.add(1880 + rng.nextInt(146)); // 1880..2025
+    }
+    var fallback = 2025;
+    while (years.length < count && fallback >= 1800) {
+      years.add(fallback--);
+    }
+    return years.toList()..sort();
+  }
+
+  static List<int> _runnerUpYears(
+    String clubId,
+    String competitionId,
+    int runnerUp,
+    Set<int> taken,
+  ) {
+    if (runnerUp <= 0) return const [];
+    final rng = Random(stableHash('trophy_finals|$clubId|$competitionId|v1'));
+    final years = <int>{};
+    var guard = 0;
+    while (years.length < runnerUp && guard < runnerUp * 50) {
+      guard++;
+      final year = 1880 + rng.nextInt(146);
+      if (!taken.contains(year)) years.add(year);
+    }
+    var fallback = 2024;
+    while (years.length < runnerUp && fallback >= 1800) {
+      if (!taken.contains(fallback)) years.add(fallback);
+      fallback--;
+    }
+    return years.toList()..sort();
+  }
+
+  /// История трофея: годы побед, финалы и поражения в финалах.
+  static TrophyHistory history(
+    GameData data,
+    CareerState state,
+    String clubId,
+    String competitionId, {
+    String? excludeFixtureId,
+  }) {
+    final baseline = data.baselineHonours[clubId]?[competitionId] ?? 0;
+    final careerYears = <int>[];
+    for (final archive in state.seasonHistory) {
+      final comp = archive.competition(competitionId);
+      if (comp?.winnerClubId == clubId) {
+        careerYears.add(_seasonEndYear(archive.season));
+      }
+    }
+    final current = currentSeasonWinners(data, state, excludeFixtureId: excludeFixtureId);
+    if (current[competitionId] == clubId) {
+      careerYears.add(_seasonEndYear(state.season));
+    }
+    final winYears = <int>[
+      ..._baselineYears(clubId, competitionId, baseline),
+      ...careerYears,
+    ]..sort();
+    final wins = winYears.length;
+    final seed = stableHash('trophy_ru|$clubId|$competitionId|$wins');
+    final runnerUp = wins == 0 ? 0 : max(1, (wins * 0.35).round() + seed % 3);
+    final runnerUpYears = _runnerUpYears(clubId, competitionId, runnerUp, winYears.toSet());
+    final finalYears = <int>[...winYears, ...runnerUpYears]..sort();
+    return TrophyHistory(
+      competitionId: competitionId,
+      wins: wins,
+      runnerUp: runnerUp,
+      winYears: List.unmodifiable(winYears),
+      finalYears: List.unmodifiable(finalYears),
+    );
   }
 }

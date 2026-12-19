@@ -3,9 +3,11 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/start/main_menu_screen.dart';
+import '../l10n/l10n.dart';
 import '../services/audio/audio_service.dart';
 import '../services/data/dataset_loader.dart';
 import '../services/save/save_repository.dart';
+import 'accessibility.dart';
 import 'theme.dart';
 import 'theme_controller.dart';
 
@@ -49,6 +51,14 @@ class _CoachCareerAppState extends State<CoachCareerApp> with WidgetsBindingObse
     }
   }
 
+  @override
+  void didChangePlatformBrightness() {
+    super.didChangePlatformBrightness();
+    AppThemeController.instance.onBrightnessChanged(
+      WidgetsBinding.instance.platformDispatcher.platformBrightness,
+    );
+  }
+
   void _onThemeChanged() {
     _applySystemUi();
     if (mounted) setState(() {});
@@ -61,9 +71,22 @@ class _CoachCareerAppState extends State<CoachCareerApp> with WidgetsBindingObse
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Coach Career',
+      onGenerateTitle: (context) => context.l10n.appTitle,
       debugShowCheckedModeBanner: false,
+      locale: const Locale('ru'),
+      localizationsDelegates: [
+        AppLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
       theme: buildAppTheme(),
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(textScaler: AppAccessibility.wrapTextScaler(media.textScaler)),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: DatasetGate(loader: widget.loader, repository: widget.repository),
     );
   }
@@ -144,7 +167,7 @@ class _LoadingScreen extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                'Загрузка данных сезона 2025/26…',
+                context.l10n.loadingSeason,
                 style: TextStyle(fontSize: 12, color: AppColors.textMuted),
               ),
               const SizedBox(height: 16),
@@ -179,9 +202,9 @@ class _ErrorScreen extends StatelessWidget {
               children: [
                 Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 38),
                 const SizedBox(height: 10),
-                const Text(
-                  'Не удалось загрузить данные игры',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                Text(
+                  context.l10n.loadErrorTitle,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -195,7 +218,7 @@ class _ErrorScreen extends StatelessWidget {
                 FilledButton.icon(
                   onPressed: onRetry,
                   icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: const Text('Повторить'),
+                  label: Text(context.l10n.retry),
                 ),
               ],
             ),

@@ -25,6 +25,42 @@ class TransferInterest {
   bool get refuses => level == 'refuse';
 }
 
+class TransferInstallment {
+  const TransferInstallment({
+    required this.id,
+    required this.playerId,
+    required this.buyerClubId,
+    required this.sellerClubId,
+    required this.amountEur,
+    required this.dueDate,
+  });
+
+  final String id;
+  final String playerId;
+  final String buyerClubId;
+  final String sellerClubId;
+  final int amountEur;
+  final String dueDate;
+
+  factory TransferInstallment.fromJson(Map<String, dynamic> json) => TransferInstallment(
+        id: json['id'] as String? ?? 'installment:0',
+        playerId: json['playerId'] as String? ?? '',
+        buyerClubId: json['buyerClubId'] as String? ?? '',
+        sellerClubId: json['sellerClubId'] as String? ?? '',
+        amountEur: (json['amountEur'] as num?)?.toInt() ?? 0,
+        dueDate: json['dueDate'] as String? ?? '',
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'playerId': playerId,
+        'buyerClubId': buyerClubId,
+        'sellerClubId': sellerClubId,
+        'amountEur': amountEur,
+        'dueDate': dueDate,
+      };
+}
+
 class TransferRecord {
   const TransferRecord({
     required this.id,
@@ -39,6 +75,9 @@ class TransferRecord {
     this.loanWageSharePct = 50,
     this.swapPlayerId,
     this.dealId,
+    this.installmentYears = 0,
+    this.sellOnPercent = 0,
+    this.signingBonusEur = 0,
   });
 
   final String id;
@@ -60,6 +99,12 @@ class TransferRecord {
   final String? swapPlayerId;
   final String? dealId;
 
+  /// Рассрочка: число платежей (0/1 — оплата сразу), селл-он в пользу
+  /// продавца при следующей продаже (0–30%) и подписной бонус игроку.
+  final int installmentYears;
+  final int sellOnPercent;
+  final int signingBonusEur;
+
   bool get isSwap => swapPlayerId != null;
 
   factory TransferRecord.fromJson(Map<String, dynamic> json) => TransferRecord(
@@ -75,6 +120,9 @@ class TransferRecord {
         loanWageSharePct: (json['loanWageSharePct'] as num?)?.toInt() ?? 50,
         swapPlayerId: json['swapPlayerId'] as String?,
         dealId: json['dealId'] as String?,
+        installmentYears: (json['installmentYears'] as num?)?.toInt() ?? 0,
+        sellOnPercent: (json['sellOnPercent'] as num?)?.toInt() ?? 0,
+        signingBonusEur: (json['signingBonusEur'] as num?)?.toInt() ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
@@ -90,6 +138,9 @@ class TransferRecord {
         'loanWageSharePct': loanWageSharePct,
         if (swapPlayerId != null) 'swapPlayerId': swapPlayerId,
         if (dealId != null) 'dealId': dealId,
+        if (installmentYears > 0) 'installmentYears': installmentYears,
+        if (sellOnPercent > 0) 'sellOnPercent': sellOnPercent,
+        if (signingBonusEur > 0) 'signingBonusEur': signingBonusEur,
       };
 }
 
@@ -110,6 +161,9 @@ class TransferOffer {
     required this.expiresDate,
     this.incomingPlayerId,
     this.cashAdjustmentEur = 0,
+    this.installmentYears = 0,
+    this.sellOnPercent = 0,
+    this.signingBonusEur = 0,
   });
 
   final String id;
@@ -131,6 +185,9 @@ class TransferOffer {
   /// Обмен: доплата со стороны ИИ пользователю (положительная — ИИ платит,
   /// отрицательная — пользователь доплачивает ИИ).
   final int cashAdjustmentEur;
+  final int installmentYears;
+  final int sellOnPercent;
+  final int signingBonusEur;
 
   bool get isSwap => incomingPlayerId != null;
 
@@ -149,6 +206,9 @@ class TransferOffer {
         expiresDate: json['expiresDate'] as String? ?? '',
         incomingPlayerId: json['incomingPlayerId'] as String?,
         cashAdjustmentEur: (json['cashAdjustmentEur'] as num?)?.toInt() ?? 0,
+        installmentYears: (json['installmentYears'] as num?)?.toInt() ?? 0,
+        sellOnPercent: (json['sellOnPercent'] as num?)?.toInt() ?? 0,
+        signingBonusEur: (json['signingBonusEur'] as num?)?.toInt() ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
@@ -166,6 +226,9 @@ class TransferOffer {
         'expiresDate': expiresDate,
         if (incomingPlayerId != null) 'incomingPlayerId': incomingPlayerId,
         if (cashAdjustmentEur != 0) 'cashAdjustmentEur': cashAdjustmentEur,
+        if (installmentYears > 0) 'installmentYears': installmentYears,
+        if (sellOnPercent > 0) 'sellOnPercent': sellOnPercent,
+        if (signingBonusEur > 0) 'signingBonusEur': signingBonusEur,
       };
 }
 

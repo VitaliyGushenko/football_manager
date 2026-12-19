@@ -7,6 +7,7 @@ import '../common/widgets.dart';
 import 'globe_view.dart';
 import 'start_screen.dart';
 
+import '../../l10n/arb_consts.dart';
 /// Экран создания новой карьеры: глобус → страна → лига → выбор клуба.
 class NewGameScreen extends StatefulWidget {
   const NewGameScreen({
@@ -73,8 +74,8 @@ class _NewGameScreenState extends State<NewGameScreen> {
               _buildHeader(context),
               const SizedBox(height: 8),
               Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: AdaptiveRow(
+                  breakpoint: 760,
                   children: [
                     Expanded(
                       flex: 6,
@@ -84,7 +85,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             const SectionTitle(
-                              'Глобус Европы',
+                              ArbStrings.ui_572,
                               icon: Icons.public_rounded,
                             ),
                             const SizedBox(height: 2),
@@ -106,7 +107,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
                                 const SizedBox(width: 4),
                                 Flexible(
                                   child: Text(
-                                    'Вращайте глобус перетаскиванием и нажмите на страну, чтобы выбрать лигу и клуб',
+                                    ArbStrings.ui_573,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -147,7 +148,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
         IconButton(
           key: const ValueKey('new-game-back'),
           onPressed: () => Navigator.of(context).maybePop(),
-          tooltip: 'Назад в главное меню',
+          tooltip: ArbStrings.ui_574,
           style: IconButton.styleFrom(
             backgroundColor: AppColors.surfaceHigh,
             side: BorderSide(color: AppColors.border),
@@ -182,7 +183,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'Новая игра',
+                ArbStrings.newGame,
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w900,
@@ -190,7 +191,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
                 ),
               ),
               Text(
-                'Выберите страну, лигу и клуб для начала карьеры',
+                ArbStrings.ui_575,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
@@ -198,12 +199,18 @@ class _NewGameScreenState extends State<NewGameScreen> {
             ],
           ),
         ),
-        Text(
-          '${widget.data.leagues.length} лиг · ${widget.data.clubs.length} клубов',
-          style: TextStyle(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textMuted,
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            ArbStrings.ui_1058((widget.data.leagues.length), (widget.data.clubs.length)),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textMuted,
+            ),
           ),
         ),
       ],
@@ -214,10 +221,10 @@ class _NewGameScreenState extends State<NewGameScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionTitle('Страны', icon: Icons.flag_outlined),
+        const SectionTitle(ArbStrings.ui_576, icon: Icons.flag_outlined),
         const SizedBox(height: 4),
         Text(
-          'В игре доступны ${playableCountries.length} стран. Кликните по стране на глобусе или выберите из списка.',
+          ArbStrings.ui_1059((playableCountries.length)),
           style: TextStyle(
             fontSize: 11,
             color: AppColors.textMuted,
@@ -271,8 +278,8 @@ class _NewGameScreenState extends State<NewGameScreen> {
                   ),
                   Text(
                     leagues.length == 1
-                        ? '1 лига · выберите турнир'
-                        : '${leagues.length} лиги · выберите турнир',
+                        ? ArbStrings.ui_577
+                        : ArbStrings.ui_1060((leagues.length)),
                     style: TextStyle(
                       fontSize: 10.5,
                       color: AppColors.textMuted,
@@ -290,7 +297,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               child: const Text(
-                'Другая страна',
+                ArbStrings.ui_578,
                 style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
               ),
             ),
@@ -301,7 +308,7 @@ class _NewGameScreenState extends State<NewGameScreen> {
           child: leagues.isEmpty
               ? Center(
                   child: Text(
-                    'Для этой страны пока нет лиг',
+                    ArbStrings.ui_579,
                     style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                   ),
                 )
@@ -422,7 +429,7 @@ class _LeagueCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${league.tier == 1 ? 'Высший дивизион' : 'Второй дивизион'} · ${league.clubIds.length} клубов',
+                      ArbStrings.ui_1061((league.tier == 1 ? ArbStrings.ui_1231 : ArbStrings.ui_1232), (league.clubIds.length)),
                       style: TextStyle(
                         fontSize: 10,
                         color: AppColors.textMuted,

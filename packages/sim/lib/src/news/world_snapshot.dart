@@ -8,10 +8,9 @@ class WorldSnapshot {
   WorldSnapshot._({
     required this.date,
     required this.tables,
-    required Map<String, TableRow> rows,
-    required Map<String, int> positions,
-  })  : _rows = rows,
-        _positions = positions;
+    required this._rows,
+    required this._positions,
+  });
 
   final DateTime date;
   final Map<String, List<TableRow>> tables;

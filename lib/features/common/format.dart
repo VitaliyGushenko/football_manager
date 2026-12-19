@@ -1,15 +1,16 @@
+import '../../l10n/arb_consts.dart';
 const Map<String, String> _countryNamesRu = {
-  'ENG': 'Англия',
-  'ESP': 'Испания',
-  'GER': 'Германия',
-  'FRA': 'Франция',
-  'ITA': 'Италия',
-  'POR': 'Португалия',
-  'NED': 'Нидерланды',
-  'BEL': 'Бельгия',
-  'TUR': 'Турция',
-  'AUT': 'Австрия',
-  'SCO': 'Шотландия',
+  'ENG': ArbStrings.ui_102,
+  'ESP': ArbStrings.ui_103,
+  'GER': ArbStrings.ui_104,
+  'FRA': ArbStrings.ui_105,
+  'ITA': ArbStrings.ui_106,
+  'POR': ArbStrings.ui_107,
+  'NED': ArbStrings.ui_108,
+  'BEL': ArbStrings.ui_109,
+  'TUR': ArbStrings.ui_110,
+  'AUT': ArbStrings.ui_111,
+  'SCO': ArbStrings.ui_112,
 };
 
 String countryNameRu(String code) => _countryNamesRu[code] ?? code;
@@ -32,7 +33,7 @@ String formatEuro(int value) {
   return '$sign€$abs';
 }
 
-String formatWage(int weeklyEur) => '${formatEuro(weeklyEur)}/нед';
+String formatWage(int weeklyEur) => ArbStrings.ui_933((formatEuro(weeklyEur)));
 
 String formatNumber(int value) {
   final text = value.abs().toString();
@@ -45,12 +46,12 @@ String formatNumber(int value) {
 }
 
 const List<String> _monthsRuShort = [
-  'янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек',
+  ArbStrings.ui_113, ArbStrings.ui_114, ArbStrings.ui_115, ArbStrings.ui_116, ArbStrings.ui_117, ArbStrings.ui_118, ArbStrings.ui_119, ArbStrings.ui_120, ArbStrings.ui_121, ArbStrings.ui_122, ArbStrings.ui_123, ArbStrings.ui_124,
 ];
 
 const List<String> _monthsRuFull = [
-  'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
-  'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря',
+  ArbStrings.ui_125, ArbStrings.ui_126, ArbStrings.ui_127, ArbStrings.ui_128, ArbStrings.ui_117, ArbStrings.ui_129,
+  ArbStrings.ui_130, ArbStrings.ui_131, ArbStrings.ui_132, ArbStrings.ui_133, ArbStrings.ui_134, ArbStrings.ui_135,
 ];
 
 String formatDateRu(String isoDate) {
@@ -75,39 +76,45 @@ String formatDateTimeShort(DateTime date) {
   return '${formatShortDate(date)} $hh:$mm';
 }
 
-String formatHeight(int cm) => cm <= 0 ? '—' : '$cm см';
+String formatHeight(int cm) => cm <= 0 ? '—' : ArbStrings.ui_939((cm));
 
-String ageText(int age) {
-  final mod10 = age % 10;
-  final mod100 = age % 100;
-  if (mod10 == 1 && mod100 != 11) return '$age год';
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return '$age года';
-  return '$age лет';
+String _pluralRu(int count, String one, String few, String many) {
+  final n = count.abs();
+  final mod10 = n % 10;
+  final mod100 = n % 100;
+  if (mod10 == 1 && mod100 != 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
 }
+
+String formatCountRu(int count, String one, String few, String many) =>
+    '$count ${_pluralRu(count, one, few, many)}';
+
+String ageText(int age) => formatCountRu(age, ArbStrings.ui_136, ArbStrings.ui_137, ArbStrings.ui_138);
 
 String formatFoot(String foot) {
   switch (foot) {
     case 'left':
-      return 'Левая';
+      return ArbStrings.ui_139;
     case 'right':
-      return 'Правая';
+      return ArbStrings.ui_140;
     default:
-      return 'Обе';
+      return ArbStrings.ui_141;
   }
 }
 
 String moraleText(double morale) {
-  if (morale >= 80) return 'Отличное';
-  if (morale >= 65) return 'Хорошее';
-  if (morale >= 50) return 'Нормальное';
-  if (morale >= 35) return 'Плохое';
-  return 'Критическое';
+  if (morale >= 80) return ArbStrings.ui_142;
+  if (morale >= 65) return ArbStrings.ui_143;
+  if (morale >= 50) return ArbStrings.ui_144;
+  if (morale >= 35) return ArbStrings.ui_145;
+  return ArbStrings.ui_146;
 }
 
 String formText(double form) {
-  if (form >= 0.5) return 'Отличная';
-  if (form >= 0.15) return 'Хорошая';
-  if (form > -0.15) return 'Средняя';
-  if (form > -0.5) return 'Плохая';
-  return 'Очень плохая';
+  if (form >= 0.5) return ArbStrings.ui_147;
+  if (form >= 0.15) return ArbStrings.ui_148;
+  if (form > -0.15) return ArbStrings.ui_149;
+  if (form > -0.5) return ArbStrings.ui_150;
+  return ArbStrings.ui_151;
 }

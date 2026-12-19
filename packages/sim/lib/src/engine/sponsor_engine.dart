@@ -1,0 +1,141 @@
+import 'dart:math';
+
+import '../models/career_state.dart';
+import '../models/game_data.dart';
+import '../models/hash.dart';
+import '../models/sponsor_models.dart';
+
+/// Спонсорские контракты: сезонные предложения, подписной бонус, срок и
+/// влияние репутации/инфраструктуры на годовой доход.
+class SponsorEngine {
+  const SponsorEngine._();
+
+  static const List<String> _sponsorNames = [
+    'Apex Sports',
+    'Nordic Energy',
+    'Fly Emirates',
+    'Global Bank',
+    'Stellar Telecom',
+    'Iberia Airlines',
+    'Volt Motors',
+    'Atlas Insurance',
+    'Vanguard Tech',
+    'Crown Beverages',
+  ];
+
+  static bool hasActiveSponsor(CareerState state, [String? clubId]) {
+    final clubState = state.clubState(clubId ?? state.clubId);
+    return clubState != null && clubState.sponsorName.isNotEmpty && clubState.sponsorSeasonsLeft > 0;
+  }
+
+  /// Детерминированные предложения на текущий сезон.
+  static List<SponsorOffer> offers(GameData data, CareerState state, {String? clubId}) {
+    final targetClubId = clubId ?? state.clubId;
+    final club = data.clubById(targetClubId);
+    final clubState = state.clubState(targetClubId);
+    if (club == null || clubState == null) return const [];
+    final rng = Random(stableHash('sponsors|$targetClubId|${state.season}|${state.careerSeed}'));
+    final stadiumBoost = 1 + 0.06 * (clubState.stadiumLevel - 1);
+    final base = (club.reputation * club.reputation * 1800 * stadiumBoost).round();
+    final seasonCode = state.season.replaceAll('/', '');
+    final offset = rng.nextInt(_sponsorNames.length);
+    final names = [
+      for (var i = 0; i < 3; i++) _sponsorNames[(offset + i * 3) % _sponsorNames.length],
+    ];
+    final result = <SponsorOffer>[
+      SponsorOffer(
+        id: 'sponsor:$seasonCode:$targetClubId:0',
+        name: names[0],
+        annualEur: (base * 1.08).round(),
+        seasons: 1,
+        signingBonusEur: (base * 0.06).round(),
+      ),
+      SponsorOffer(
+        id: 'sponsor:$seasonCode:$targetClubId:1',
+        name: names[1],
+        annualEur: (base * 0.96).round(),
+        seasons: 2,
+        signingBonusEur: (base * 0.08).round(),
+      ),
+      SponsorOffer(
+        id: 'sponsor:$seasonCode:$targetClubId:2',
+        name: names[2],
+        annualEur: (base * 0.86).round(),
+        seasons: 3,
+        signingBonusEur: (base * 0.10).round(),
+      ),
+    ];
+    return List.unmodifiable(result);
+  }
+
+  static SponsorResult accept({
+    required GameData data,
+    required CareerState state,
+    required String offerId,
+  }) {
+    final clubState = state.clubState(state.clubId);
+    if (clubState == null) {
+      return const SponsorResult(success: false, message: 'Клуб не найден.');
+    }
+    if (hasActiveSponsor(state)) {
+      return SponsorResult(
+        success: false,
+        message: 'У клуба уже действует контракт со спонсором «${clubState.sponsorName}».',
+      );
+    }
+    SponsorOffer? offer;
+    for (final candidate in offers(data, state)) {
+      if (candidate.id == offerId) {
+        offer = candidate;
+        break;
+      }
+    }
+    if (offer == null) {
+      return const SponsorResult(success: false, message: 'Предложение спонсора больше не актуально.');
+    }
+    clubState.sponsorName = offer.name;
+    clubState.sponsorAnnualEur = offer.annualEur;
+    clubState.sponsorSeasonsLeft = offer.seasons;
+    if (offer.signingBonusEur > 0) {
+      clubState.balanceEur += offer.signingBonusEur;
+      state.addLedgerEntry(
+        category: 'sponsor',
+        description: 'Подписной бонус: ${offer.name}',
+        amountEur: offer.signingBonusEur,
+        date: state.date,
+      );
+    }
+    state.addInboxMessage(
+      category: 'finance',
+      title: 'Спонсорский контракт: ${offer.name}',
+      body: 'Клуб подписал контракт с «${offer.name}» на ${offer.seasons} сез. '
+          'Годовой доход: ${(offer.annualEur / 1000000).toStringAsFixed(1)} млн евро, '
+          'подписной бонус: ${(offer.signingBonusEur / 1000000).toStringAsFixed(1)} млн евро.',
+      requiresAction: false,
+      actionType: 'finance',
+      targetId: offer.id,
+      date: state.date,
+    );
+    return SponsorResult(
+      success: true,
+      message: 'Контракт с «${offer.name}» подписан на ${offer.seasons} сез.',
+      offer: offer,
+    );
+  }
+
+  /// В начале нового сезона уменьшает срок действующих контрактов.
+  static void processNewSeason(GameData data, CareerState state) {
+    for (final club in data.clubs) {
+      final clubState = state.clubState(club.id);
+      if (clubState == null || clubState.sponsorName.isEmpty) continue;
+      if (clubState.sponsorSeasonsLeft > 0) {
+        clubState.sponsorSeasonsLeft -= 1;
+      }
+      if (clubState.sponsorSeasonsLeft <= 0) {
+        clubState.sponsorName = '';
+        clubState.sponsorAnnualEur = 0;
+        clubState.sponsorSeasonsLeft = 0;
+      }
+    }
+  }
+}

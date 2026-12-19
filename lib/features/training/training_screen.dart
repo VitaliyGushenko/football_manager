@@ -5,6 +5,7 @@ import '../../app/theme.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 
+import '../../l10n/arb_consts.dart';
 class TrainingScreen extends StatefulWidget {
   const TrainingScreen({
     super.key,
@@ -32,6 +33,19 @@ class _TrainingScreenState extends State<TrainingScreen> {
   late int _intensity;
   late Map<String, String> _programs;
   int _tab = 0;
+  String? _scoutSlot;
+  String? _scoutMessage;
+
+  Future<void> _startScoutMission(String slot, int budgetEur) async {
+    final result = ScoutingEngine.startMission(
+      data: widget.data,
+      state: widget.career,
+      slot: slot,
+      budgetEur: budgetEur,
+    );
+    setState(() => _scoutMessage = result.message);
+    await widget.onSaved?.call();
+  }
 
   @override
   void initState() {
@@ -94,7 +108,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
 
   String _programLabel(String playerId) {
     final key = _programKeyFor(playerId);
-    return key == null ? 'Как в команде' : 'Индивидуально: ${TrainingEngine.focusLabel(key)}';
+    return key == null ? ArbStrings.ui_664 : ArbStrings.ui_1085((TrainingEngine.focusLabel(key)));
   }
 
   Future<void> _openProgramDialog(Player player) async {
@@ -104,7 +118,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       builder: (context) => AlertDialog(
         backgroundColor: AppColors.surface,
         title: Text(
-          'Индивидуальная программа · ${player.shortName}',
+          ArbStrings.ui_1086((player.shortName)),
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
         ),
         content: SizedBox(
@@ -114,7 +128,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _programOption(context, '__team__', 'Как в команде', 'Игрок тренируется по общему фокусу команды.', current == null),
+                _programOption(context, '__team__', ArbStrings.ui_664, ArbStrings.ui_665, current == null),
                 for (final focus in TrainingEngine.focuses)
                   _programOption(context, focus.key, focus.label, focus.description, current == focus.key),
               ],
@@ -122,7 +136,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Отмена')),
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text(ArbStrings.cancel)),
         ],
       ),
     );
@@ -196,11 +210,11 @@ class _TrainingScreenState extends State<TrainingScreen> {
   String get _intensityHint {
     switch (_intensity) {
       case 0:
-        return 'Лёгкая нагрузка: игроки быстрее восстанавливают физику, но прогрессируют медленнее.';
+        return ArbStrings.ui_666;
       case 2:
-        return 'Интенсивная нагрузка: тренировочный прогресс выше, но физика снижается быстрее.';
+        return ArbStrings.ui_667;
       default:
-        return 'Обычная нагрузка: сбалансированное соотношение прогресса и восстановления.';
+        return ArbStrings.ui_668;
     }
   }
 
@@ -217,7 +231,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
         icon: const Icon(Icons.check_rounded, size: 16),
-        label: const Text('Сохранить', style: TextStyle(fontSize: 12.5)),
+        label: const Text(ArbStrings.saveButton, style: TextStyle(fontSize: 12.5)),
       ),
     );
     final body = Column(
@@ -228,7 +242,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
             children: [
               IconButton(
                 onPressed: () => Navigator.of(context).maybePop(),
-                tooltip: 'Назад',
+                tooltip: ArbStrings.back,
                 style: IconButton.styleFrom(
                   backgroundColor: AppColors.surfaceHigh,
                   side: BorderSide(color: AppColors.border),
@@ -255,9 +269,9 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('Тренировки', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.05)),
+                    const Text(ArbStrings.ui_35, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.05)),
                     Text(
-                      '${club?.name ?? ''} · обновление каждую неделю, по понедельникам',
+                      ArbStrings.ui_1087((club?.name ?? '')),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
@@ -272,13 +286,22 @@ class _TrainingScreenState extends State<TrainingScreen> {
         if (!widget.embedded) const SizedBox(height: 6),
         Row(
           children: [
-            _tabChip('Тренировки', 0),
-            const SizedBox(width: 6),
-            _tabChip('Академия', 1),
-            const SizedBox(width: 6),
-            _tabChip('Скауты', 2),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _tabChip(ArbStrings.ui_35, 0),
+                    const SizedBox(width: 6),
+                    _tabChip(ArbStrings.ui_669, 1),
+                    const SizedBox(width: 6),
+                    _tabChip(ArbStrings.ui_670, 2),
+                  ],
+                ),
+              ),
+            ),
             if (widget.embedded) ...[
-              const Spacer(),
+              const SizedBox(width: 6),
               saveButton,
             ],
           ],
@@ -308,7 +331,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
       selected: selected,
       showCheckmark: false,
       visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       labelPadding: const EdgeInsets.symmetric(horizontal: 2),
       selectedColor: AppColors.accent.withValues(alpha: 0.15),
@@ -330,8 +353,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
   Widget _buildTrainingTab() {
     final focusInfo = TrainingEngine.focusInfo(_focus);
     final advice = TacticsAdvisor.trainingAdvice(widget.data, widget.career);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return AdaptiveRow(
+      breakpoint: 760,
       children: [
         Expanded(
           flex: 6,
@@ -342,7 +365,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SectionTitle('Фокус тренировок', icon: Icons.fitness_center_rounded),
+                  const SectionTitle(ArbStrings.ui_671, icon: Icons.fitness_center_rounded),
                   const SizedBox(height: 5),
                   for (final focus in TrainingEngine.focuses)
                     Padding(
@@ -405,7 +428,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       ),
                     ),
                   const SizedBox(height: 4),
-                  const SectionTitle('Интенсивность', icon: Icons.speed_rounded),
+                  const SectionTitle(ArbStrings.ui_672, icon: Icons.speed_rounded),
                   const SizedBox(height: 5),
                   Row(
                     children: [
@@ -454,12 +477,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   ),
                   const SizedBox(height: 8),
                   ExplainCard(
-                    title: 'Совет штаба',
+                    title: ArbStrings.ui_673,
                     icon: Icons.support_agent_rounded,
                     color: AppColors.info,
                     evidence: [
-                      'Рекомендуемый фокус: ${TrainingEngine.focusLabel(advice.focusKey)} — ${advice.reason}',
-                      'Текущий фокус: ${TrainingEngine.focusLabel(_focus)}.',
+                      ArbStrings.ui_1088((TrainingEngine.focusLabel(advice.focusKey)), (advice.reason)),
+                      ArbStrings.ui_917((TrainingEngine.focusLabel(_focus))),
                     ],
                     actions: [
                       if (_focus != advice.focusKey)
@@ -474,7 +497,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                             textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
                           ),
                           icon: const Icon(Icons.check_rounded, size: 14),
-                          label: Text('Выбрать «${TrainingEngine.focusLabel(advice.focusKey)}»'),
+                          label: Text(ArbStrings.ui_1089((TrainingEngine.focusLabel(advice.focusKey)))),
                         ),
                     ],
                   ),
@@ -491,11 +514,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SectionTitle('Прогресс игроков · $focusInfo', icon: Icons.trending_up_rounded),
+                SectionTitle(ArbStrings.ui_1090((focusInfo)), icon: Icons.trending_up_rounded),
                 const SizedBox(height: 2),
                 Text(
-                  'Шкала показывает накопленный прогресс до следующего улучшения атрибута. '
-                  'Травмированные игроки не тренируются. Нажмите на игрока, чтобы назначить индивидуальную программу.',
+                  ArbStrings.ui_1091,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.25),
                 ),
                 const SizedBox(height: 5),
@@ -511,8 +535,14 @@ class _TrainingScreenState extends State<TrainingScreen> {
   Widget _buildAcademyTab() {
     final players = _academySquad;
     final graduates = widget.career.newPlayers.where((p) => p.clubId == widget.career.clubId).length;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final youthTable = YouthLeagueEngine.table(widget.data, widget.career);
+    final userPlace = youthTable.indexWhere((row) => row.clubId == widget.career.clubId);
+    final leagueRows = <int>[
+      for (var i = 0; i < youthTable.length && i < 5; i++) i,
+      if (userPlace >= 5) userPlace,
+    ];
+    return AdaptiveRow(
+      breakpoint: 760,
       children: [
         Expanded(
           flex: 5,
@@ -523,12 +553,10 @@ class _TrainingScreenState extends State<TrainingScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SectionTitle('Академия и молодёжь', icon: Icons.school_outlined),
+                  const SectionTitle(ArbStrings.ui_674, icon: Icons.school_outlined),
                   const SizedBox(height: 6),
                   Text(
-                    'Игроки до 20 лет — ближайший резерв клуба. Футболисты до 19 лет регулярно набирают '
-                    'игровой опыт в молодёжной команде, даже если редко выходят в основе, и поэтому быстрее '
-                    'прогрессируют. Индивидуальная программа помогает точечно развивать их сильные качества.',
+                    ArbStrings.ui_1092,
                     style: TextStyle(fontSize: 10.5, color: AppColors.textDim, height: 1.35),
                   ),
                   const SizedBox(height: 8),
@@ -536,15 +564,100 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      MetricPill(label: 'Игроков до 20', value: '${players.length}'),
-                      MetricPill(label: 'Выпускников академии', value: '$graduates'),
+                      MetricPill(label: ArbStrings.ui_675, value: '${players.length}'),
+                      MetricPill(label: ArbStrings.ui_676, value: '$graduates'),
                       if (players.isNotEmpty)
-                        MetricPill(label: 'Лучший потенциал', value: '${players.first.potential}'),
+                        MetricPill(label: ArbStrings.ui_677, value: '${players.first.potential}'),
+                      if (userPlace >= 0)
+                        MetricPill(
+                          label: ArbStrings.ui_678,
+                          value: ArbStrings.ui_1093((userPlace + 1)),
+                          valueColor: AppColors.accent,
+                        ),
                     ],
                   ),
+                  if (youthTable.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    const SectionTitle(ArbStrings.ui_678, icon: Icons.emoji_events_outlined),
+                    const SizedBox(height: 4),
+                    Container(
+                      key: const ValueKey('youth-league-table'),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceHigh,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        children: [
+                          for (final index in leagueRows)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 1.5),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 18,
+                                    child: Text(
+                                      '${index + 1}',
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: youthTable[index].clubId == widget.career.clubId
+                                            ? AppColors.accent
+                                            : AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Text(
+                                      widget.data.clubById(youthTable[index].clubId)?.shortName ??
+                                          youthTable[index].clubId,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: youthTable[index].clubId == widget.career.clubId
+                                            ? FontWeight.w800
+                                            : FontWeight.w500,
+                                        color: AppColors.text,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 26,
+                                    child: Text(
+                                      '${youthTable[index].played}',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 28,
+                                    child: Text(
+                                      '${youthTable[index].points}',
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.text,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      ArbStrings.ui_1094,
+                      style: TextStyle(fontSize: 9, color: AppColors.textMuted, height: 1.25),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   Text(
-                    'Нажмите на игрока справа, чтобы выбрать индивидуальную программу развития.',
+                    ArbStrings.ui_679,
                     style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.3),
                   ),
                 ],
@@ -560,13 +673,13 @@ class _TrainingScreenState extends State<TrainingScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SectionTitle('Молодёжь · ${players.length}', icon: Icons.auto_awesome_outlined),
+                SectionTitle(ArbStrings.ui_1095((players.length)), icon: Icons.auto_awesome_outlined),
                 const SizedBox(height: 3),
                 Expanded(
                   child: players.isEmpty
                       ? Center(
                           child: Text(
-                            'В клубе нет игроков до 20 лет',
+                            ArbStrings.ui_680,
                             style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                           ),
                         )
@@ -582,34 +695,143 @@ class _TrainingScreenState extends State<TrainingScreen> {
 
   Widget _buildScoutsTab() {
     final recommendations = ScoutingEngine.recommendations(widget.data, widget.career);
+    final profile = SquadProfile.build(widget.data, widget.career, widget.career.clubId);
+    final missions = widget.career.scoutingMissions;
+    final active = missions.where((m) => m.isActive).toList();
+    final completed = missions.where((m) => m.isCompleted).toList().reversed.take(3).toList();
+    final needSlots = [for (final need in profile.needs.take(4)) need.slot];
+    final availableSlots = [
+      ...needSlots,
+      ...ScoutingEngine.slotNamesRu.keys.where((s) => !needSlots.contains(s)),
+    ];
+    final selectedSlot = _scoutSlot != null && availableSlots.contains(_scoutSlot)
+        ? _scoutSlot!
+        : availableSlots.first;
+    final rows = <Widget>[];
+    if (active.isNotEmpty) {
+      rows.add(Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Text(
+          ArbStrings.ui_1096((active.map((m) => ArbStrings.ui_1234((ScoutingEngine.slotNamesRu[m.slot] ?? m.slot), (m.daysLeft(widget.career.date)))).join(', '))),
+          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.accent),
+        ),
+      ));
+    }
+    for (final mission in completed) {
+      rows.add(Padding(
+        padding: const EdgeInsets.only(top: 4, bottom: 3),
+        child: Text(
+          ArbStrings.ui_1097((ScoutingEngine.slotNamesRu[mission.slot] ?? mission.slot), (formatEuro(mission.budgetEur))),
+          style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.teal, letterSpacing: 0.4),
+        ),
+      ));
+      for (final rec in mission.reports) {
+        rows.add(Padding(padding: const EdgeInsets.only(bottom: 4), child: _buildScoutRow(rec)));
+      }
+      if (mission.reports.isEmpty) {
+        rows.add(Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(ArbStrings.ui_681, style: TextStyle(fontSize: 10, color: AppColors.textMuted)),
+        ));
+      }
+    }
+    if (rows.isNotEmpty && recommendations.isNotEmpty) {
+      rows.add(Padding(
+        padding: const EdgeInsets.only(top: 4, bottom: 3),
+        child: Text(
+          ArbStrings.ui_682,
+          style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.accent, letterSpacing: 0.4),
+        ),
+      ));
+    }
+    for (final rec in recommendations) {
+      rows.add(Padding(padding: const EdgeInsets.only(bottom: 4), child: _buildScoutRow(rec)));
+    }
     return Panel(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionTitle('Отчёт скаутов · ${recommendations.length}', icon: Icons.travel_explore_rounded),
+          SectionTitle(ArbStrings.ui_1098((recommendations.length)), icon: Icons.travel_explore_rounded),
           const SizedBox(height: 2),
           Text(
-            'Цели подобраны под потребности состава, трансферный и зарплатный бюджеты и репутацию клуба. '
-            'Оценка скаута — примерный диапазон рейтинга. Открыть цели и перейти к игроку можно на экране «Трансферы» — '
-            'вкладка «Рекомендации».',
+            ArbStrings.ui_1099,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.25),
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Container(
+                height: 28,
+                padding: const EdgeInsets.symmetric(horizontal: 7),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceHigh,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: selectedSlot,
+                    isDense: true,
+                    dropdownColor: AppColors.surfaceHigh,
+                    style: TextStyle(fontSize: 10.5, color: AppColors.text, fontWeight: FontWeight.w700),
+                    items: [
+                      for (final slot in availableSlots)
+                        DropdownMenuItem(
+                          value: slot,
+                          child: Text(ScoutingEngine.slotNamesRu[slot] ?? slot, style: TextStyle(fontSize: 10.5, color: AppColors.text)),
+                        ),
+                    ],
+                    onChanged: (value) => setState(() => _scoutSlot = value),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 5),
+              for (final budget in ScoutingEngine.missionBudgets)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: SizedBox(
+                      height: 28,
+                      child: OutlinedButton(
+                        key: ValueKey('scout-mission-start-$budget'),
+                        onPressed: () => _startScoutMission(selectedSlot, budget),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          minimumSize: const Size(0, 28),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: Text(
+                          ArbStrings.ui_1100((budget >= 6000000 ? ArbStrings.ui_1235 : (budget >= 3000000 ? ArbStrings.ui_1236 : ArbStrings.ui_1237))),
+                          style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            _scoutMessage ??
+                ArbStrings.ui_1101((formatEuro(ScoutingEngine.missionCost(ScoutingEngine.missionBudgets.first))), (formatEuro(ScoutingEngine.missionCost(ScoutingEngine.missionBudgets.last))), (ScoutingEngine.missionDurationDays)),
+            style: TextStyle(fontSize: 9, color: AppColors.textDim),
+          ),
+          const SizedBox(height: 4),
           Expanded(
-            child: recommendations.isEmpty
+            child: rows.isEmpty
                 ? Center(
                     child: Text(
-                      'Скауты не нашли доступных усилений под текущие задачи и бюджет.',
+                      ArbStrings.ui_683,
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                     ),
                   )
-                : ListView.separated(
+                : ListView(
                     padding: EdgeInsets.zero,
-                    itemCount: recommendations.length,
-                    separatorBuilder: (_, index) => const SizedBox(height: 4),
-                    itemBuilder: (context, index) => _buildScoutRow(recommendations[index]),
+                    children: rows,
                   ),
           ),
         ],
@@ -664,7 +886,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      '${ageText(player.age)} · ${currentClub?.name ?? 'Свободный агент'}',
+                      ArbStrings.ui_1263((ageText(player.age)), (currentClub?.name ?? ArbStrings.ui_684)),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 9, color: AppColors.textMuted),
@@ -684,19 +906,19 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   runSpacing: 2,
                   children: [
                     Text(
-                      'Оценка скаута: ${rec.estimatedMin}–${rec.estimatedMax}',
+                      ArbStrings.ui_1102((rec.estimatedMin), (rec.estimatedMax)),
                       style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.teal),
                     ),
                     Text(
-                      'Потенциал: до ${player.potential}',
+                      ArbStrings.ui_1103((rec.potentialMin ?? (player.potential - 3)), (rec.potentialMax ?? (player.potential + 3))),
                       style: TextStyle(fontSize: 10, color: AppColors.textMuted),
                     ),
                     Text(
-                      rec.askingPriceEur == 0 ? 'Свободный агент' : 'Цена: ${formatEuro(rec.askingPriceEur)}',
+                      rec.askingPriceEur == 0 ? ArbStrings.ui_684 : ArbStrings.ui_1104((formatEuro(rec.askingPriceEur))),
                       style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.accent),
                     ),
                     Text(
-                      'Зарплата: ${formatWage(rec.wageDemandEur)}',
+                      ArbStrings.ui_1105((formatWage(rec.wageDemandEur))),
                       style: TextStyle(fontSize: 10, color: AppColors.textMuted),
                     ),
                   ],
@@ -711,7 +933,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
 
   Widget _buildSquadList(List<Player> players) {
     if (players.isEmpty) {
-      return Center(child: Text('В команде нет игроков', style: TextStyle(fontSize: 11.5, color: AppColors.textMuted)));
+      return Center(child: Text(ArbStrings.ui_685, style: TextStyle(fontSize: 11.5, color: AppColors.textMuted)));
     }
     return ListView.builder(
       padding: EdgeInsets.zero,
@@ -781,7 +1003,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                             ),
                           ),
                           Text(
-                            '${player.age} л. · пот. ${player.potential}',
+                            ArbStrings.ui_1106((player.age), (player.potential)),
                             style: TextStyle(fontSize: 9, color: AppColors.textMuted),
                           ),
                         ],
@@ -802,7 +1024,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                           ),
                           const SizedBox(width: 5),
                           Text(
-                            injured ? 'Травма ${ps?.injuryWeeks ?? 0} нед.' : '${(progress * 100).round()}% · +$gains/3',
+                            injured ? ArbStrings.ui_1107((ps?.injuryWeeks ?? 0)) : '${(progress * 100).round()}% · +$gains/3',
                             style: TextStyle(
                               fontSize: 8.5,
                               fontWeight: FontWeight.w700,

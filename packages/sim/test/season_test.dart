@@ -130,8 +130,8 @@ void main() {
     final transition = SeasonEngine.startNextSeason(data, state);
     expect(transition.success, isTrue, reason: transition.message);
     expect(transition.newSeason, '2026/27');
-    expect(transition.promoted, hasLength(3));
-    expect(transition.relegated, hasLength(3));
+    expect(transition.promoted, hasLength(6));
+    expect(transition.relegated, hasLength(6));
     expect(state.season, '2026/27');
     expect(isoDate(state.date), '2026-07-01');
     expect(state.results, isEmpty);
@@ -140,7 +140,7 @@ void main() {
     expect(state.incomingOffers, isEmpty);
     // 3 726 матчей лиг (сезоны 2+ — круговой календарь) + 46 стартовых матчей кубков
     // + 432 матча общего этапа еврокубков (3 × 144).
-    expect(state.fixtures, hasLength(4204));
+    expect(state.fixtures, hasLength(4666));
 
     // Выпускники академий добавлены в датасет и карьеру, ветераны 36+ завершили карьеру.
     expect(state.newPlayers, isNotEmpty);

@@ -134,8 +134,10 @@ class YouthEngine {
       final rng = Random(stableHash('youth|${club.id}|$season|${state.careerSeed}'));
       final freeSlots = max(0, TransferEngine.maxSquadSize - (squadSizes[club.id] ?? 0));
       if (freeSlots == 0) continue;
+      final academyLevel = state.clubState(club.id)?.academyLevel ?? 1;
+      final academyBonus = academyLevel - 1;
       var count = 1;
-      if (club.reputation >= 78 && rng.nextDouble() < 0.35) count = 2;
+      if (club.reputation >= 78 && rng.nextDouble() < 0.35 + 0.06 * academyBonus) count = 2;
       count = min(count, freeSlots);
 
       for (var i = 0; i < count; i++) {
@@ -143,8 +145,13 @@ class YouthEngine {
         final group = _pickGroup(rng, groups);
         final primaryPosition = _pickPosition(rng, group);
         final age = 16 + rng.nextInt(3);
-        final overall = (41 + (club.reputation - 48) * 0.38 + rng.nextInt(8)).round().clamp(42, 72);
-        final potential = min(92, overall + 8 + rng.nextInt(22) + (club.reputation >= 80 ? 3 : 0));
+        final overall =
+            (41 + (club.reputation - 48) * 0.38 + rng.nextInt(8) + academyBonus * 0.8).round().clamp(42, 72);
+        final potentialCap = min(94, 92 + academyBonus * 2);
+        final potential = min(
+          potentialCap,
+          overall + 8 + rng.nextInt(22) + (club.reputation >= 80 ? 3 : 0) + academyBonus * 2,
+        );
         final positionGroup = _groupOf(primaryPosition);
         final attributes = _buildAttributes(rng, primaryPosition, overall);
         final goalkeeping = positionGroup == 'GK' ? _buildGoalkeeping(rng, overall) : <String, int>{};
@@ -229,6 +236,7 @@ class YouthEngine {
           goals: 0,
           assists: 0,
           appearances: 0,
+          isYouth: true,
         );
         state.newPlayers.add(player);
         created.add(player);
@@ -238,6 +246,20 @@ class YouthEngine {
     }
     return created;
   }
+
+  /// Переводит выпускника академии из молодёжной команды в основной состав.
+  static bool promote(CareerState state, String playerId) {
+    final ps = state.players[playerId];
+    if (ps == null || !ps.isYouth || ps.clubId == null || ps.clubId != state.clubId) return false;
+    ps.isYouth = false;
+    ps.addMorale(6);
+    return true;
+  }
+
+  static List<String> youthSquad(CareerState state, String clubId) => [
+        for (final entry in state.players.entries)
+          if (entry.value.clubId == clubId && entry.value.isYouth) entry.key,
+      ];
 
   static String _pickGroup(Random rng, Map<String, int> groups) {
     for (final entry in TransferEngine.groupMin.entries) {

@@ -9,6 +9,7 @@ import 'player_screen.dart';
 import 'world_helpers.dart';
 import 'world_widgets.dart';
 
+import '../../l10n/arb_consts.dart';
 /// Матч-центр: счёт, авторы голов, карточки и составы (для подробных матчей
 /// пользователя). Клубы и игроки кликабельны.
 Future<void> showMatchCentreDialog(
@@ -49,7 +50,7 @@ class _MatchCentreDialog extends StatelessWidget {
     if (fixture == null) {
       return _shell(
         context,
-        Text('Матч не найден', style: TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
+        Text(ArbStrings.ui_850, style: TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
       );
     }
     final summary = career.matchSummaries[fixtureId];
@@ -99,7 +100,7 @@ class _MatchCentreDialog extends StatelessWidget {
               competition?.name ?? fixture.leagueId,
               formatDateRu(fixture.date),
               if (fixture.roundLabel.isNotEmpty) fixture.roundLabel,
-              if (shootoutHome != null && shootoutAway != null) 'Пенальти: $shootoutHome:$shootoutAway',
+              if (shootoutHome != null && shootoutAway != null) ArbStrings.ui_1176((shootoutHome), (shootoutAway)),
             ].join(' · '),
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
@@ -109,7 +110,7 @@ class _MatchCentreDialog extends StatelessWidget {
             child: !played
                 ? Center(
                     child: Text(
-                      'Матч ещё не сыгран',
+                      ArbStrings.ui_851,
                       style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                     ),
                   )
@@ -121,13 +122,13 @@ class _MatchCentreDialog extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const SectionTitle('Ход матча', icon: Icons.timeline_rounded),
+                            const SectionTitle(ArbStrings.ui_852, icon: Icons.timeline_rounded),
                             const SizedBox(height: 4),
                             Expanded(
                               child: summary == null
                                   ? Center(
                                       child: Text(
-                                        'Подробности матча недоступны — сохранён только счёт.',
+                                        ArbStrings.ui_853,
                                         textAlign: TextAlign.center,
                                         style: TextStyle(fontSize: 11, color: AppColors.textMuted),
                                       ),
@@ -143,14 +144,14 @@ class _MatchCentreDialog extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const SectionTitle('Составы', icon: Icons.groups_2_outlined),
+                            const SectionTitle(ArbStrings.ui_854, icon: Icons.groups_2_outlined),
                             const SizedBox(height: 4),
                             Expanded(
                               child: summary == null ||
                                       (summary.homeLineup.isEmpty && summary.awayLineup.isEmpty)
                                   ? Center(
                                       child: Text(
-                                        'Составы сохраняются для матчей вашего клуба.',
+                                        ArbStrings.ui_855,
                                         textAlign: TextAlign.center,
                                         style: TextStyle(fontSize: 11, color: AppColors.textMuted),
                                       ),
@@ -187,7 +188,7 @@ class _MatchCentreDialog extends StatelessWidget {
                 alignment: Alignment.centerRight,
                 child: FilledButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Закрыть'),
+                  child: const Text(ArbStrings.close),
                 ),
               ),
             ],
@@ -271,8 +272,8 @@ class _EventTimeline extends StatelessWidget {
         order: 0,
         icon: Icons.sports_soccer_rounded,
         color: AppColors.accent,
-        title: 'Гол: ${scorer?.shortName ?? '—'} ($clubName)',
-        subtitle: assist == null ? null : 'Ассист: ${assist.shortName}',
+        title: ArbStrings.ui_1177((scorer?.shortName ?? '—'), (clubName)),
+        subtitle: assist == null ? null : ArbStrings.ui_1178((assist.shortName)),
       ));
     }
     for (final card in summary.cards) {
@@ -283,12 +284,16 @@ class _EventTimeline extends StatelessWidget {
         order: 1,
         icon: Icons.square_rounded,
         color: card.red ? AppColors.danger : AppColors.warning,
-        title: '${card.red ? 'Красная карточка' : 'Жёлтая карточка'}: ${player?.shortName ?? '—'} ($clubName)',
+        title: ArbStrings.ui_1266(
+          (card.red ? ArbStrings.ui_1257 : ArbStrings.ui_1258),
+          (player?.shortName ?? ArbStrings.ui_1259),
+          (clubName),
+        ),
       ));
     }
     if (rows.isEmpty) {
       return Center(
-        child: Text('Голов и карточек не было', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+        child: Text(ArbStrings.ui_856, style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
       );
     }
     rows.sort((a, b) {

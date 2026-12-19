@@ -185,7 +185,7 @@ void main() {
       sw.stop();
       expect(result.seasonFinished, isTrue);
       expect(sw.elapsed, lessThan(const Duration(seconds: 90)));
-      expect(state.results.length, 4562);
+      expect(state.results.length, 5024);
 
       // Ни один клуб не играет два матча в один день.
       final clubDate = <String, String>{};
@@ -346,9 +346,13 @@ void main() {
       stage: 'final',
     );
     final drawResult = EuropeanCupEngine.recordResult(drawData, drawState, drawFixture, 1, 1);
-    expect(drawResult.decidedOnPenalties, isTrue);
-    expect(drawResult.shootoutHome, isNot(drawResult.shootoutAway));
     drawState.results[drawFixture.id] = drawResult;
     expect(EuropeanCupEngine.tieWinner(drawData, drawState, drawFixture), isNotNull);
+    if (drawResult.homeScore == drawResult.awayScore) {
+      expect(drawResult.decidedOnPenalties, isTrue);
+      expect(drawResult.shootoutHome, isNot(drawResult.shootoutAway));
+    } else {
+      expect(drawResult.decidedOnPenalties, isFalse);
+    }
   });
 }

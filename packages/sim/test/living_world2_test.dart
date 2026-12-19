@@ -190,16 +190,24 @@ void main() {
     expect(again, hasLength(1));
   });
 
-  test('прогноз бюджета учитывает результаты команды и защищён от софтлока', () {
+  test('прогноз бюджета учитывает результаты команды и может быть дефицитным', () {
     final data = baseData.cloneForCareer();
     final state = newCareer(data);
     final initial = BoardAdvisor.forecast(data, state);
     expect(initial.monthlyRevenueEur, greaterThan(0));
-    // Даже с огромной ведомостью доходы покрывают её с небольшим запасом (защита от софтлока).
-    final clubState = state.clubState(arsenalId)!;
-    clubState.wageBudgetEurPerWeek = 1000;
-    final before = BoardAdvisor.forecast(data, state);
-    expect(before.warnings.any((warning) => warning.contains('превышает бюджет')), isTrue);
-    expect(before.monthlyRevenueEur, greaterThanOrEqualTo((before.monthlyWagesEur * 1.03).floor()));
+    expect(initial.monthlyNetEur, initial.monthlyRevenueEur - initial.monthlyWagesEur);
+    // Искусственной гарантии безубыточности больше нет: у клуба с большой
+    // ведомостью (Реал Мадрид) прогноз отрицательный и есть предупреждение.
+    final madridState = CareerState.create(
+      data: data,
+      clubId: 'club:esp_real_madrid',
+      coachName: 'Тренер',
+      coachNationality: 'Россия',
+      coachAge: 35,
+      careerSeed: 31,
+    );
+    final before = BoardAdvisor.forecast(data, madridState);
+    expect(before.monthlyNetEur, lessThan(0));
+    expect(before.warnings.any((warning) => warning.contains('превышают доходы')), isTrue);
   });
 }

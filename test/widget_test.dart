@@ -59,8 +59,8 @@ void main() {
   testWidgets('DatasetLoader читает реальные ассеты приложения', (tester) async {
     final data = await tester.runAsync(() => DatasetLoader.load());
     expect(data, isNotNull);
-    expect(data!.leagues.length, 12);
-    expect(data.clubs.length, 214);
+    expect(data!.leagues.length, 13);
+    expect(data.clubs.length, 236);
     expect(data.playersOfClub('club:eng_arsenal').length, inInclusiveRange(25, 30));
   });
 
@@ -762,5 +762,44 @@ void main() {
     await repository.delete(1);
     expect(await repository.load(1), isNull);
     expect((await repository.listSlots())[1], isNull);
+  });
+
+  test('SaveRepository: повреждённый основной сейв восстанавливается из .bak и не портит резерв', () async {
+    final data = _loadDatasetFromFiles();
+    final tempDir = Directory.systemTemp.createTempSync('coach_career_backup_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+    final repository = SaveRepository(directoryOverride: tempDir, data: data);
+    CareerState makeState(String coachName) => CareerState.create(
+          data: data,
+          clubId: 'club:eng_arsenal',
+          coachName: coachName,
+          coachNationality: 'Франция',
+          coachAge: 45,
+          careerSeed: 1,
+        );
+
+    await repository.save(1, makeState('Первый'));
+    await repository.save(1, makeState('Второй'));
+    final mainFile = File('${tempDir.path}${Platform.pathSeparator}slot_1.json.gz');
+    final backupFile = File('${mainFile.path}.bak');
+    expect(mainFile.existsSync(), isTrue);
+    expect(backupFile.existsSync(), isTrue);
+
+    // Имитируем повреждение основного файла.
+    mainFile.writeAsBytesSync(utf8.encode('повреждённый файл'));
+    final restored = await repository.load(1);
+    expect(restored, isNotNull);
+    expect(restored!.coachName, 'Первый');
+    expect(repository.lastError, contains('резервная копия'));
+
+    // После загрузки main должен быть восстановлен, чтобы следующее сохранение
+    // не перезаписало хороший .bak битым содержимым.
+    await repository.save(1, makeState('Третий'));
+    mainFile.writeAsBytesSync(utf8.encode('снова повреждён'));
+    final restoredAgain = await repository.load(1);
+    expect(restoredAgain, isNotNull);
+    expect(restoredAgain!.coachName, 'Первый');
   });
 }

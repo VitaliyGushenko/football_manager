@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import '../contract/player_talks.dart' show formatEuroShort;
 import '../models/career_state.dart';
 import '../models/game_data.dart';
@@ -17,6 +15,10 @@ class BoardBudgetForecast {
     required this.wageBillEur,
     required this.wageBudgetEurPerWeek,
     required this.warnings,
+    this.stadiumCapacity = 0,
+    this.expectedAttendance = 0,
+    this.matchdayRevenueEur = 0,
+    this.sponsorMonthlyEur = 0,
   });
 
   final int monthlyRevenueEur;
@@ -27,6 +29,10 @@ class BoardBudgetForecast {
   final int wageBillEur;
   final int wageBudgetEurPerWeek;
   final List<String> warnings;
+  final int stadiumCapacity;
+  final int expectedAttendance;
+  final int matchdayRevenueEur;
+  final int sponsorMonthlyEur;
 }
 
 /// Помощник по финансам и совету директоров: считает прогноз бюджета по тем же
@@ -34,10 +40,20 @@ class BoardBudgetForecast {
 class BoardAdvisor {
   const BoardAdvisor._();
 
-  static BoardBudgetForecast forecast(GameData data, CareerState state) {
-    final club = data.clubById(state.clubId);
-    final clubState = state.clubState(state.clubId);
-    final wageBill = TransferEngine.wageBill(state, state.clubId);
+  static BoardBudgetForecast forecast(GameData data, CareerState state) =>
+      forecastForClub(data, state, state.clubId);
+
+  /// Прогноз для любого клуба: используется и помощником пользователя,
+  /// и ежемесячным P&L всех клубов лиги.
+  static BoardBudgetForecast forecastForClub(
+    GameData data,
+    CareerState state,
+    String clubId, {
+    List<TableRow>? table,
+  }) {
+    final club = data.clubById(clubId);
+    final clubState = state.clubState(clubId);
+    final wageBill = TransferEngine.wageBill(state, clubId);
     final wageBudget = clubState?.wageBudgetEurPerWeek ?? 0;
     final balance = clubState?.balanceEur ?? 0;
     final league = club == null ? null : data.leagueById(club.leagueId);
@@ -45,18 +61,26 @@ class BoardAdvisor {
     final wages = (wageBill * 52 / 12).round();
     final tv = ((league?.tvRevenueEurPerSeason ?? 0) / 12).round();
     // Коммерческие доходы зависят от места в таблице: от 0.9 (низ таблицы) до 1.1 (лидеры).
-    final table = club == null ? const <TableRow>[] : LeagueTable.compute(data, state, club.id);
-    final positionIndex = table.indexWhere((row) => row.clubId == club?.id);
+    final tableRows = table ?? (club == null ? const <TableRow>[] : LeagueTable.compute(data, state, club.leagueId));
+    final positionIndex = tableRows.indexWhere((row) => row.clubId == club?.id);
     var performanceFactor = 1.0;
-    if (positionIndex >= 0 && table.length > 1 && table[positionIndex].played > 0) {
-      final n = table.length;
+    if (positionIndex >= 0 && tableRows.length > 1 && tableRows[positionIndex].played > 0) {
+      final n = tableRows.length;
       performanceFactor = 0.9 + 0.2 * ((n - (positionIndex + 1)) / (n - 1));
     }
-    final commercial = (reputation * reputation * 300 * performanceFactor).round();
-    final matchday = reputation * 3500;
-    final calculated = tv + commercial + matchday;
-    // Защита от софтлока: даже при больших зарплатах базовые доходы покрывают не менее 3% сверх ведомости.
-    final revenue = max(calculated, (wages * 1.03).round());
+    // Прогрессивная коммерческая модель: большие клубы зарабатывают
+    // существенно больше, но операционный убыток теперь возможен.
+    final rep = reputation.toDouble();
+    final commercial = (rep * rep * rep * rep * 0.15 * performanceFactor).round();
+    final stadiumLevel = clubState?.stadiumLevel ?? 1;
+    final capacity = club?.capacity ?? 20000;
+    final effectiveCapacity = (capacity + (stadiumLevel - 1) * 2500).clamp(1000, 95000);
+    final fillRate = (0.55 + reputation / 250.0).clamp(0.55, 0.98).toDouble();
+    final expectedAttendance = (effectiveCapacity * fillRate).round();
+    // Доход матчевого дня растёт с уровнем стадиона и заполняемостью.
+    final matchday = (reputation * 3500 * (1 + 0.12 * (stadiumLevel - 1))).round();
+    final sponsorMonthly = clubState == null ? 0 : (clubState.sponsorAnnualEur / 12).round();
+    final revenue = tv + commercial + matchday + sponsorMonthly;
     final net = revenue - wages;
     final balanceAfter3 = balance + net * 3;
 
@@ -66,6 +90,9 @@ class BoardAdvisor {
     }
     if (balance < 0) {
       warnings.add('Баланс клуба отрицательный (${formatEuroShort(balance)}) — совет недоволен.');
+    }
+    if (net < 0) {
+      warnings.add('Расходы на зарплаты превышают доходы на ${formatEuroShort(-net)} в месяц — клуб теряет деньги.');
     }
     if (balanceAfter3 < 0) {
       warnings.add('Через 3 месяца баланс уйдёт в минус (${formatEuroShort(balanceAfter3)}) — сократите расходы или продайте игроков.');
@@ -82,6 +109,10 @@ class BoardAdvisor {
       wageBillEur: wageBill,
       wageBudgetEurPerWeek: wageBudget,
       warnings: List.unmodifiable(warnings),
+      stadiumCapacity: effectiveCapacity,
+      expectedAttendance: expectedAttendance,
+      matchdayRevenueEur: matchday,
+      sponsorMonthlyEur: sponsorMonthly,
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import '../common/widgets.dart';
 
+import '../../l10n/arb_consts.dart';
 Future<void> showPressConferenceDialog(
   BuildContext context, {
   required CareerState career,
@@ -193,7 +194,7 @@ class _PressDialogState extends State<_PressDialog> {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               child: const Text(
-                'Пропустить',
+                ArbStrings.ui_434,
                 style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
               ),
             ),
@@ -210,7 +211,7 @@ class _PressDialogState extends State<_PressDialog> {
                 border: Border.all(color: AppColors.accent.withValues(alpha: 0.32)),
               ),
               child: Text(
-                _isFollowUp ? 'Уточняющий вопрос' : 'Вопрос ${_index + 1} из $total',
+                _isFollowUp ? ArbStrings.ui_435 : ArbStrings.ui_1019((_index + 1), (total)),
                 style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accent),
               ),
             ),
@@ -290,7 +291,7 @@ class _PressDialogState extends State<_PressDialog> {
                               if (_answer!.toneLabel.isNotEmpty) ...[
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Тон: ${_answer!.toneLabel} · ${_answer!.effectiveImpression}',
+                                  ArbStrings.ui_1020((_answer!.toneLabel), (_answer!.effectiveImpression)),
                                   style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                                 ),
                               ],
@@ -312,7 +313,7 @@ class _PressDialogState extends State<_PressDialog> {
             child: FilledButton(
               key: const ValueKey('press-next'),
               onPressed: _next,
-              child: Text(_nextIsFollowUp ? 'Уточнить' : (isLast ? 'Готово' : 'Далее')),
+              child: Text(_nextIsFollowUp ? ArbStrings.ui_436 : (isLast ? ArbStrings.ui_437 : ArbStrings.ui_438)),
             ),
           ),
         ],
@@ -324,12 +325,12 @@ class _PressDialogState extends State<_PressDialog> {
     final answered = _responses.length;
     final headline = _skipped
         ? (_responses.isEmpty
-            ? 'Пресс-конференция пропущена'
-            : 'Вы досрочно завершили общение с прессой')
-        : 'Пресс-конференция завершена';
+            ? ArbStrings.ui_439
+            : ArbStrings.ui_440)
+        : ArbStrings.ui_441;
     final note = _skipped
-        ? 'Пресса обязательно отметит, что тренер не стал отвечать на все вопросы.'
-        : 'Пресса отреагирует на это завтра: в ленте появятся заметки и разные взгляды на ваши слова.';
+        ? ArbStrings.ui_442
+        : ArbStrings.ui_443;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -358,7 +359,7 @@ class _PressDialogState extends State<_PressDialog> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Ответов дано: $answered',
+                  ArbStrings.ui_1021((answered)),
                   style: TextStyle(fontSize: 11, color: AppColors.textMuted, fontWeight: FontWeight.w700),
                 ),
                 if (_responses.isNotEmpty) ...[
@@ -402,7 +403,7 @@ class _PressDialogState extends State<_PressDialog> {
           child: FilledButton(
             key: const ValueKey('press-close'),
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Закрыть'),
+            child: const Text(ArbStrings.close),
           ),
         ),
       ],

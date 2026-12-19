@@ -7,12 +7,14 @@ import '../../app/theme.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 
+import '../../l10n/arb_consts.dart';
 class FinanceScreen extends StatelessWidget {
   const FinanceScreen({
     super.key,
     required this.data,
     required this.career,
     this.embedded = false,
+    this.onChanged,
   });
 
   final GameData data;
@@ -20,6 +22,7 @@ class FinanceScreen extends StatelessWidget {
 
   /// Встроенный режим: без собственного Scaffold, шапки и кнопки «Назад».
   final bool embedded;
+  final Future<void> Function()? onChanged;
 
   Club? get _club => data.clubById(career.clubId);
   ClubState? get _clubState => career.clubState(career.clubId);
@@ -37,10 +40,13 @@ class FinanceScreen extends StatelessWidget {
       if (entry.value.clubId == career.clubId) squadValue += entry.value.marketValueEur;
     }
     final ledger = career.ledger.reversed.toList(growable: false);
-    final body = Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final body = AdaptiveRow(
+      breakpoint: 760,
       children: [
-        Expanded(flex: 4, child: _buildBudgets(clubState, wageBill, wageBudget, wageRoom, squadSize, squadValue)),
+        Expanded(
+          flex: 4,
+          child: _buildBudgets(context, clubState, wageBill, wageBudget, wageRoom, squadSize, squadValue),
+        ),
         const SizedBox(width: 10),
         Expanded(flex: 6, child: _buildLedger(ledger)),
       ],
@@ -60,7 +66,7 @@ class FinanceScreen extends StatelessWidget {
                 children: [
                   IconButton(
                     onPressed: () => Navigator.of(context).maybePop(),
-                    tooltip: 'Назад',
+                    tooltip: ArbStrings.back,
                     style: IconButton.styleFrom(
                       backgroundColor: AppColors.surfaceHigh,
                       side: BorderSide(color: AppColors.border),
@@ -87,7 +93,7 @@ class FinanceScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text('Финансы', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.05)),
+                        const Text(ArbStrings.ui_188, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.05)),
                         Text(
                           '${club?.name ?? ''} · ${career.season}',
                           maxLines: 1,
@@ -109,6 +115,7 @@ class FinanceScreen extends StatelessWidget {
   }
 
   Widget _buildBudgets(
+    BuildContext context,
     ClubState? clubState,
     int wageBill,
     int wageBudget,
@@ -117,6 +124,7 @@ class FinanceScreen extends StatelessWidget {
     int squadValue,
   ) {
     final utilization = wageBudget <= 0 ? 0.0 : (wageBill / wageBudget).clamp(0.0, 1.0);
+    final forecast = BoardAdvisor.forecast(data, career);
     return Panel(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: SingleChildScrollView(
@@ -124,28 +132,28 @@ class FinanceScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SectionTitle('Бюджеты', icon: Icons.account_balance_wallet_outlined),
+            const SectionTitle(ArbStrings.ui_189, icon: Icons.account_balance_wallet_outlined),
             const SizedBox(height: 6),
             _FinanceCard(
-              title: 'Баланс клуба',
+              title: ArbStrings.ui_51,
               value: formatEuro(clubState?.balanceEur ?? 0),
-              subtitle: 'Свободные средства клуба',
+              subtitle: ArbStrings.ui_190,
               color: AppColors.accent,
               icon: Icons.account_balance_outlined,
             ),
             const SizedBox(height: 6),
             _FinanceCard(
-              title: 'Трансферный бюджет',
+              title: ArbStrings.ui_54,
               value: formatEuro(clubState?.transferBudgetEur ?? 0),
-              subtitle: 'Доступно на покупку игроков',
+              subtitle: ArbStrings.ui_191,
               color: AppColors.teal,
               icon: Icons.swap_horiz_rounded,
             ),
             const SizedBox(height: 6),
             _FinanceCard(
-              title: 'Зарплатная ведомость',
-              value: '${formatEuro(wageBill)}/нед',
-              subtitle: 'Бюджет ${formatEuro(wageBudget)}/нед · свободно ${formatEuro(wageRoom)}/нед',
+              title: ArbStrings.ui_52,
+              value: ArbStrings.ui_933((formatEuro(wageBill))),
+              subtitle: ArbStrings.ui_956((formatEuro(wageBudget)), (formatEuro(wageRoom))),
               color: AppColors.warning,
               icon: Icons.payments_outlined,
             ),
@@ -164,15 +172,206 @@ class FinanceScreen extends StatelessWidget {
               spacing: 6,
               runSpacing: 5,
               children: [
-                MetricPill(label: 'Игроков', value: '$squadSize'),
-                MetricPill(label: 'Стоимость состава', value: formatEuro(squadValue)),
+                MetricPill(label: ArbStrings.ui_192, value: '$squadSize'),
+                MetricPill(label: ArbStrings.ui_193, value: formatEuro(squadValue)),
               ],
             ),
             const SizedBox(height: 8),
             Text(
-              'Доходы: ТВ, спонсоры и коммерция. Расходы: зарплаты (ежемесячно), трансферы и компенсации. '
-              'В конце сезона клуб получает призовые и бюджет на новый сезон.',
+              ArbStrings.ui_957((forecast.expectedAttendance), (forecast.stadiumCapacity), (formatEuro(forecast.matchdayRevenueEur)), (forecast.monthlyNetEur >= 0 ? '+' : ''), (formatEuro(forecast.monthlyNetEur))),
+              style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.3),
+            ),
+            if (career.transferInstallments.any(
+              (item) => item.buyerClubId == career.clubId || item.sellerClubId == career.clubId,
+            )) ...[
+              const SizedBox(height: 8),
+              const SectionTitle(ArbStrings.ui_194, icon: Icons.event_repeat_rounded),
+              const SizedBox(height: 4),
+              for (final item in career.transferInstallments.where(
+                (item) => item.buyerClubId == career.clubId || item.sellerClubId == career.clubId,
+              ))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Text(
+                    ArbStrings.ui_958((data.playerById(item.playerId)?.shortName ?? ArbStrings.ui_531), (item.buyerClubId == career.clubId ? ArbStrings.ui_1221 : ArbStrings.ui_1222), (formatEuro(item.amountEur)), (item.dueDate)),
+                    key: ValueKey('finance-installment-${item.id}'),
+                    style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.25),
+                  ),
+                ),
+            ],
+            const SizedBox(height: 8),
+            const SectionTitle(ArbStrings.ui_195, icon: Icons.apartment_rounded),
+            const SizedBox(height: 4),
+            for (final type in FacilityType.values) _buildFacilityRow(context, type),
+            const SizedBox(height: 8),
+            const SectionTitle(ArbStrings.ui_196, icon: Icons.handshake_outlined),
+            const SizedBox(height: 4),
+            _buildSponsorSection(context),
+            const SizedBox(height: 6),
+            Text(
+              ArbStrings.ui_959,
               style: TextStyle(fontSize: 10, color: AppColors.textDim, height: 1.3),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSponsorSection(BuildContext context) {
+    final clubState = _clubState;
+    if (clubState != null && clubState.sponsorName.isNotEmpty && clubState.sponsorSeasonsLeft > 0) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceHigh,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              clubState.sponsorName,
+              key: const ValueKey('sponsor-active'),
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 1),
+            Text(
+              ArbStrings.ui_960((formatEuro(clubState.sponsorAnnualEur)), (clubState.sponsorSeasonsLeft)),
+              style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
+            ),
+          ],
+        ),
+      );
+    }
+    final offers = SponsorEngine.offers(data, career);
+    if (offers.isEmpty) {
+      return Text(ArbStrings.ui_197, style: TextStyle(fontSize: 10, color: AppColors.textMuted));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final offer in offers)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceHigh,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          offer.name,
+                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
+                        ),
+                        Text(
+                          ArbStrings.ui_961((formatEuro(offer.annualEur)), (offer.seasons), (formatEuro(offer.signingBonusEur))),
+                          style: TextStyle(fontSize: 9, color: AppColors.textMuted, height: 1.2),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  SizedBox(
+                    height: 28,
+                    child: OutlinedButton(
+                      key: ValueKey('sponsor-accept-${offer.seasons}'),
+                      onPressed: () async {
+                        final result = SponsorEngine.accept(
+                          data: data,
+                          state: career,
+                          offerId: offer.id,
+                        );
+                        if (context.mounted) {
+                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(result.message)));
+                        }
+                        await onChanged?.call();
+                      },
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(0, 28),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text(ArbStrings.ui_198, style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildFacilityRow(BuildContext context, FacilityType type) {
+    final info = FacilitiesEngine.info(career, type);
+    final canAfford = (_clubState?.balanceEur ?? 0) >= info.nextCostEur;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceHigh,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    ArbStrings.ui_962((type.label), (info.level), (info.maxLevel)),
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    info.effectSummary,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            SizedBox(
+              height: 30,
+              child: FilledButton(
+                key: ValueKey('facility-upgrade-${type.key}'),
+                onPressed: info.canUpgrade
+                    ? () async {
+                        final result = FacilitiesEngine.upgrade(data: data, state: career, type: type);
+                        if (context.mounted) {
+                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(result.message)));
+                        }
+                        await onChanged?.call();
+                      }
+                    : null,
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 30),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(
+                  info.canUpgrade
+                      ? (canAfford ? formatEuro(info.nextCostEur) : formatEuro(info.nextCostEur))
+                      : ArbStrings.ui_199,
+                  style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800),
+                ),
+              ),
             ),
           ],
         ),
@@ -186,12 +385,12 @@ class FinanceScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionTitle('Леджер операций · ${ledger.length}', icon: Icons.receipt_long_outlined),
+          SectionTitle(ArbStrings.ui_963((ledger.length)), icon: Icons.receipt_long_outlined),
           const SizedBox(height: 5),
           Expanded(
             child: ledger.isEmpty
                 ? Center(
-                    child: Text('Операций пока нет', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                    child: Text(ArbStrings.ui_200, style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                   )
                 : ListView.separated(
                     padding: EdgeInsets.zero,
@@ -286,17 +485,17 @@ class FinanceScreen extends StatelessWidget {
   String _categoryLabel(String category) {
     switch (category) {
       case 'transfer':
-        return 'Трансферы';
+        return ArbStrings.ui_201;
       case 'wages':
-        return 'Зарплаты';
+        return ArbStrings.ui_202;
       case 'revenue':
-        return 'Доходы';
+        return ArbStrings.ui_203;
       case 'prize':
-        return 'Призовые';
+        return ArbStrings.ui_204;
       case 'budget':
-        return 'Бюджет';
+        return ArbStrings.ui_205;
       case 'contract':
-        return 'Контракты';
+        return ArbStrings.ui_206;
       default:
         return category;
     }

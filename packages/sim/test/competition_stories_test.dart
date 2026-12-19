@@ -84,8 +84,8 @@ void main() {
       }
     }
 
-    // 12 лиг + 11 национальных кубков + 3 еврокубка.
-    expect(collected.length, 26, reason: 'прогнозы должны выйти для всех турниров, найдено: ${collected.keys.toList()}');
+    // 13 лиг + 11 национальных кубков + 3 еврокубка.
+    expect(collected.length, 27, reason: 'прогнозы должны выйти для всех турниров, найдено: ${collected.keys.toList()}');
     final expectedPrefix = 'story:preview:';
     expect(collected.keys.every((id) => id.startsWith(expectedPrefix)), isTrue);
     for (final entry in collected.entries) {
@@ -186,7 +186,10 @@ void main() {
     // Борьба за выживание — только там, где в игре реально есть зона вылета.
     expect(
       byCategory['relegation']!.every((a) =>
-          a.competitionId == 'league:eng_premier' || a.competitionId == 'league:eng_championship'),
+          a.competitionId == 'league:eng_premier' ||
+          a.competitionId == 'league:eng_championship' ||
+          a.competitionId == 'league:esp_la_liga' ||
+          a.competitionId == 'league:esp_la_liga_2'),
       isTrue,
     );
   });
@@ -204,7 +207,10 @@ void main() {
       expect(article.competitionId, isNotNull);
       expect(article.storyId, startsWith('story:season_review:'));
       final isRelegatingLeague =
-          article.competitionId == 'league:eng_premier' || article.competitionId == 'league:eng_championship';
+          article.competitionId == 'league:eng_premier' ||
+          article.competitionId == 'league:eng_championship' ||
+          article.competitionId == 'league:esp_la_liga' ||
+          article.competitionId == 'league:esp_la_liga_2';
       if (!isRelegatingLeague) {
         expect(article.body.contains('покидают лигу'), isFalse, reason: article.body);
         expect(article.lead.contains('покидают лигу'), isFalse, reason: article.lead);

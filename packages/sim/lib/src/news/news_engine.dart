@@ -835,8 +835,11 @@ class _MatchFacts {
     var value = 0;
     if (derby) value += 5;
     if (upset) value += 5;
-    if (thrashing) value += 4;
-    else if (bigWin) value += 1;
+    if (thrashing) {
+      value += 4;
+    } else if (bigWin) {
+      value += 1;
+    }
     if (topClash) value += 3;
     if (goalFest) value += 2;
     return value;
@@ -1314,8 +1317,11 @@ class _RoundMatch {
 
   int get importance {
     var value = 0;
-    if (margin >= 3) value += 4;
-    else if (margin > 0) value += 1;
+    if (margin >= 3) {
+      value += 4;
+    } else if (margin > 0) {
+      value += 1;
+    }
     if (!isDraw && loser.reputation - winner.reputation >= 5) value += 5;
     if (home.rivalClubIds.contains(away.id) || away.rivalClubIds.contains(home.id)) value += 3;
     value += (homeScore + awayScore) ~/ 2;

@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import 'update_models.dart';
 
+import '../../l10n/arb_consts.dart';
 class UpdateException implements Exception {
   const UpdateException(this.message);
 
@@ -27,7 +28,10 @@ class UpdateCancelled implements Exception {
 /// кэш APK, системный установщик, обязательная проверка SHA-256 и отдельный
 /// `update.json` в ассетах релиза.
 class UpdateService {
-  UpdateService({http.Client? client}) : _client = client ?? http.Client();
+  UpdateService({http.Client? client, this.rolloutSeed}) : _client = client ?? http.Client();
+
+  /// Необязательный идентификатор устройства/установки для rollout-гейта.
+  final String? rolloutSeed;
 
   static const String owner = 'VitaliyGushenko';
   static const String repo = 'football_manager';
@@ -72,6 +76,15 @@ class UpdateService {
         return UpdateCheckResult(status: UpdateCheckStatus.upToDate, current: current);
       }
       if (update.isNewerThan(current)) {
+        final forced = update.isForcedFor(current);
+        final included = forced || update.isIncludedInRollout(rolloutSeed ?? '${current.name}:${current.code}');
+        if (!included) {
+          return UpdateCheckResult(
+            status: UpdateCheckStatus.upToDate,
+            current: current,
+            message: ArbStrings.ui_1212((update.versionName)),
+          );
+        }
         return UpdateCheckResult(status: UpdateCheckStatus.available, current: current, update: update);
       }
       return UpdateCheckResult(status: UpdateCheckStatus.upToDate, current: current);
@@ -107,13 +120,13 @@ class UpdateService {
     final response = await _client.get(uri, headers: _jsonHeaders).timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) {
       if (response.statusCode == 403) {
-        throw const UpdateException('GitHub API временно ограничил запросы');
+        throw const UpdateException(ArbStrings.ui_892);
       }
-      throw UpdateException('GitHub API ответил HTTP ${response.statusCode}');
+      throw UpdateException(ArbStrings.ui_1213((response.statusCode)));
     }
     final decoded = jsonDecode(utf8.decode(response.bodyBytes));
     if (decoded is! List) {
-      throw const UpdateException('Не удалось разобрать список релизов GitHub');
+      throw const UpdateException(ArbStrings.ui_893);
     }
     final candidates = <_ReleaseCandidate>[];
     for (final item in decoded) {
@@ -164,7 +177,7 @@ class UpdateService {
         )
         .timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) {
-      throw UpdateException('github.com ответил HTTP ${response.statusCode}');
+      throw UpdateException(ArbStrings.ui_1214((response.statusCode)));
     }
     final matches = RegExp(r'releases/tag/game-v([0-9][0-9.]*)')
         .allMatches(response.body)
@@ -172,7 +185,7 @@ class UpdateService {
         .toSet()
         .toList();
     if (matches.isEmpty) {
-      throw const UpdateException('В ленте GitHub нет релизов game-v*');
+      throw const UpdateException(ArbStrings.ui_894);
     }
     matches.sort((a, b) => compareVersions(b, a));
     final version = matches.first;
@@ -185,7 +198,7 @@ class UpdateService {
       fallbackVersion: version,
     );
     if (info == null || info.versionName.isEmpty) {
-      throw const UpdateException('В релизе нет корректного update.json');
+      throw const UpdateException(ArbStrings.ui_895);
     }
     return info;
   }
@@ -197,7 +210,7 @@ class UpdateService {
       response = await _get(_withCacheBuster(url));
     }
     if (response.statusCode != 200) {
-      throw UpdateException('HTTP ${response.statusCode} для $url');
+      throw UpdateException(ArbStrings.ui_1215((response.statusCode), (url)));
     }
     return utf8.decode(response.bodyBytes);
   }
@@ -224,8 +237,12 @@ class UpdateService {
     void Function(double progress)? onProgress,
     bool Function()? isCancelled,
   }) async {
+    final expectedSha = update.sha256.trim().toLowerCase();
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(expectedSha)) {
+      throw const UpdateException(ArbStrings.ui_896);
+    }
     final directory = await _updatesDirectory();
-    for (final entity in directory.listSync()) {
+    await for (final entity in directory.list()) {
       if (entity is File) {
         await entity.delete();
       }
@@ -235,7 +252,7 @@ class UpdateService {
     request.headers['User-Agent'] = 'coach-career-android';
     final response = await _client.send(request).timeout(const Duration(seconds: 30));
     if (response.statusCode != 200) {
-      throw UpdateException('Сервер вернул HTTP ${response.statusCode}');
+      throw UpdateException(ArbStrings.ui_1216((response.statusCode)));
     }
     final total = response.contentLength ?? update.sizeBytes;
     var received = 0;
@@ -262,16 +279,16 @@ class UpdateService {
 
     if (received < 10000) {
       await file.delete();
-      throw const UpdateException('Файл слишком мал — похоже, скачалась страница вместо APK');
+      throw const UpdateException(ArbStrings.ui_897);
     }
     if (update.sizeBytes > 0 && received != update.sizeBytes) {
       await file.delete();
-      throw UpdateException('Размер не совпал: ожидалось ${update.sizeBytes}, получено $received');
+      throw UpdateException(ArbStrings.ui_1217((update.sizeBytes), (received)));
     }
     final actual = (await sha256.bind(file.openRead()).first).toString();
-    if (update.sha256.isNotEmpty && actual.toLowerCase() != update.sha256) {
+    if (actual.toLowerCase() != expectedSha) {
       await file.delete();
-      throw const UpdateException('SHA-256 не совпал: файл повреждён или подменён');
+      throw const UpdateException(ArbStrings.ui_898);
     }
     return file;
   }
@@ -280,7 +297,7 @@ class UpdateService {
     if (!await canInstall()) {
       await openInstallPermission();
       throw const UpdateException(
-        'Разрешите установку из этого источника и нажмите «Установить» ещё раз.',
+        ArbStrings.ui_899,
       );
     }
     await _channel.invokeMethod<void>('installApk', {'path': file.path});
@@ -362,8 +379,8 @@ class UpdateService {
 
   static String _humanError(Object error) {
     if (error is UpdateException) return error.message;
-    if (error is TimeoutException) return 'Таймаут соединения с GitHub';
-    if (error is SocketException) return 'Нет соединения с интернетом';
+    if (error is TimeoutException) return ArbStrings.ui_900;
+    if (error is SocketException) return ArbStrings.ui_901;
     return error.toString();
   }
 

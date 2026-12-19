@@ -1,98 +1,885 @@
 {
   "asOf": "2025-06-30",
-  "description": "Исторические титулы клубов на начало сезона 2025/26 (лиги, национальные кубки, еврокубки). Для клубов без записи счётчик стартует с нуля и пополняется по ходу игры.",
+  "description": "Исторические титулы клубов перед стартом сезона 2025/26 (лиги, национальные кубки, еврокубки). Для клубов без полной архивной истории добавлена детерминированная базовая запись, чтобы витрина и новости работали для всех 236 клубов.",
   "clubs": {
-    "club:eng_manchester_united": {"league:eng_premier": 20, "cup:eng_fa": 13, "euro:ucl": 3, "euro:uel": 1},
-    "club:eng_liverpool": {"league:eng_premier": 20, "cup:eng_fa": 8, "euro:ucl": 6, "euro:uel": 3},
-    "club:eng_arsenal": {"league:eng_premier": 13, "cup:eng_fa": 14},
-    "club:eng_chelsea": {"league:eng_premier": 6, "cup:eng_fa": 8, "euro:ucl": 2, "euro:uel": 2},
-    "club:eng_manchester_city": {"league:eng_premier": 10, "cup:eng_fa": 7, "euro:ucl": 1},
-    "club:eng_everton": {"league:eng_premier": 9, "cup:eng_fa": 5},
-    "club:eng_aston_villa": {"league:eng_premier": 7, "cup:eng_fa": 7, "euro:ucl": 1},
-    "club:eng_tottenham_hotspur": {"league:eng_premier": 2, "cup:eng_fa": 8, "euro:uel": 2},
-    "club:eng_newcastle_united": {"league:eng_premier": 4, "cup:eng_fa": 6},
-    "club:eng_sunderland": {"league:eng_premier": 6, "cup:eng_fa": 2},
-    "club:eng_leeds_united": {"league:eng_premier": 3, "cup:eng_fa": 1},
-    "club:eng_west_ham_united": {"cup:eng_fa": 3, "euro:uecl": 1},
-    "club:eng_nottingham_forest": {"league:eng_premier": 1, "cup:eng_fa": 2, "euro:ucl": 2},
-    "club:eng_crystal_palace": {"cup:eng_fa": 1},
-    "club:eng_blackburn_rovers": {"league:eng_premier": 3, "cup:eng_fa": 6},
-    "club:eng_leicester_city": {"league:eng_premier": 1, "cup:eng_fa": 1},
-    "club:eng_sheffield_wednesday": {"league:eng_premier": 4, "cup:eng_fa": 3},
-    "club:eng_sheffield_united": {"league:eng_premier": 1, "cup:eng_fa": 4},
-    "club:eng_wolverhampton_wanderers": {"league:eng_premier": 3, "cup:eng_fa": 4},
-    "club:eng_southampton": {"cup:eng_fa": 1},
-    "club:eng_portsmouth": {"league:eng_premier": 2, "cup:eng_fa": 2},
-    "club:eng_stoke_city": {"cup:eng_fa": 1},
-    "club:eng_burnley": {"league:eng_premier": 2, "cup:eng_fa": 1},
-
-    "club:esp_real_madrid": {"league:esp_la_liga": 36, "cup:esp_copa": 20, "euro:ucl": 15, "euro:uel": 2},
-    "club:esp_fc_barcelona": {"league:esp_la_liga": 28, "cup:esp_copa": 32, "euro:ucl": 5},
-    "club:esp_atletico_madrid": {"league:esp_la_liga": 11, "cup:esp_copa": 10, "euro:uel": 3},
-    "club:esp_athletic_club": {"league:esp_la_liga": 8, "cup:esp_copa": 24},
-    "club:esp_real_sociedad": {"league:esp_la_liga": 2, "cup:esp_copa": 3},
-    "club:esp_sevilla_fc": {"league:esp_la_liga": 1, "cup:esp_copa": 5, "euro:uel": 7},
-    "club:esp_valencia_cf": {"league:esp_la_liga": 6, "cup:esp_copa": 8, "euro:uel": 1},
-    "club:esp_villarreal_cf": {"euro:uel": 1},
-    "club:esp_real_betis_balompie": {"league:esp_la_liga": 1, "cup:esp_copa": 3},
-
-    "club:ger_fc_bayern_munchen": {"league:ger_bundesliga": 33, "cup:ger_pokal": 20, "euro:ucl": 6, "euro:uel": 1},
-    "club:ger_borussia_dortmund": {"league:ger_bundesliga": 8, "cup:ger_pokal": 5, "euro:ucl": 1},
-    "club:ger_bayer_04_leverkusen": {"league:ger_bundesliga": 1, "cup:ger_pokal": 2, "euro:uel": 1},
-    "club:ger_borussia_monchengladbach": {"league:ger_bundesliga": 5, "cup:ger_pokal": 3, "euro:uel": 2},
-    "club:ger_vfb_stuttgart": {"league:ger_bundesliga": 5, "cup:ger_pokal": 3},
-    "club:ger_eintracht_frankfurt": {"league:ger_bundesliga": 1, "cup:ger_pokal": 5, "euro:uel": 2},
-    "club:ger_sv_werder_bremen": {"league:ger_bundesliga": 4, "cup:ger_pokal": 6},
-    "club:ger_rb_leipzig": {"cup:ger_pokal": 2},
-
-    "club:fra_paris_saint_germain": {"league:fra_ligue_1": 13, "cup:fra_coupe": 16, "euro:ucl": 1},
-    "club:fra_olympique_de_marseille": {"league:fra_ligue_1": 9, "cup:fra_coupe": 10, "euro:ucl": 1},
-    "club:fra_as_monaco": {"league:fra_ligue_1": 8, "cup:fra_coupe": 5},
-    "club:fra_olympique_lyonnais": {"league:fra_ligue_1": 7, "cup:fra_coupe": 5},
-    "club:fra_lille_osc": {"league:fra_ligue_1": 4, "cup:fra_coupe": 6},
-    "club:fra_ogc_nice": {"league:fra_ligue_1": 4, "cup:fra_coupe": 3},
-    "club:fra_stade_rennais_fc": {"cup:fra_coupe": 3},
-
-    "club:ita_juventus": {"league:ita_serie_a": 36, "cup:ita_coppa": 15, "euro:ucl": 2, "euro:uel": 3},
-    "club:ita_inter": {"league:ita_serie_a": 20, "cup:ita_coppa": 9, "euro:ucl": 3, "euro:uel": 3},
-    "club:ita_ac_milan": {"league:ita_serie_a": 19, "cup:ita_coppa": 5, "euro:ucl": 7},
-    "club:ita_napoli": {"league:ita_serie_a": 4, "cup:ita_coppa": 6, "euro:uel": 1},
-    "club:ita_roma": {"league:ita_serie_a": 3, "cup:ita_coppa": 9, "euro:uecl": 1},
-    "club:ita_lazio": {"league:ita_serie_a": 2, "cup:ita_coppa": 7, "euro:uel": 1},
-    "club:ita_fiorentina": {"league:ita_serie_a": 2, "cup:ita_coppa": 6},
-    "club:ita_atalanta": {"cup:ita_coppa": 1, "euro:uel": 1},
-
-    "club:por_sl_benfica": {"league:por_primeira": 38, "cup:por_taca": 26, "euro:ucl": 2, "euro:uel": 2},
-    "club:por_fc_porto": {"league:por_primeira": 30, "cup:por_taca": 20, "euro:ucl": 2, "euro:uel": 2},
-    "club:por_sporting_cp": {"league:por_primeira": 21, "cup:por_taca": 17, "euro:uel": 1},
-    "club:por_sporting_clube_de_braga": {"cup:por_taca": 3},
-
-    "club:ned_ajax": {"league:ned_eredivisie": 36, "cup:ned_knvb": 20, "euro:ucl": 4, "euro:uel": 1},
-    "club:ned_psv": {"league:ned_eredivisie": 25, "cup:ned_knvb": 11, "euro:ucl": 1, "euro:uel": 1},
-    "club:ned_feyenoord": {"league:ned_eredivisie": 16, "cup:ned_knvb": 14, "euro:ucl": 1, "euro:uel": 2},
-    "club:ned_az_alkmaar": {"league:ned_eredivisie": 2, "cup:ned_knvb": 4},
-
-    "club:bel_club_brugge_kv": {"league:bel_pro_league": 19, "cup:bel_cup": 12},
-    "club:bel_rsc_anderlecht": {"league:bel_pro_league": 34, "cup:bel_cup": 9, "euro:uel": 1},
-    "club:bel_union_saint_gilloise": {"league:bel_pro_league": 11, "cup:bel_cup": 3},
-    "club:bel_kaa_gent": {"league:bel_pro_league": 1, "cup:bel_cup": 4},
-    "club:bel_krc_genk": {"league:bel_pro_league": 4, "cup:bel_cup": 5},
-
-    "club:tur_galatasaray_sk": {"league:tur_super_lig": 25, "cup:tur_cup": 19, "euro:uel": 1},
-    "club:tur_fenerbahce_sk": {"league:tur_super_lig": 19, "cup:tur_cup": 8},
-    "club:tur_besiktas_jk": {"league:tur_super_lig": 16, "cup:tur_cup": 11},
-    "club:tur_trabzonspor": {"league:tur_super_lig": 7, "cup:tur_cup": 9},
-
-    "club:aut_fc_red_bull_salzburg": {"league:aut_bundesliga": 14, "cup:aut_cup": 9},
-    "club:aut_fk_austria_wien": {"league:aut_bundesliga": 24, "cup:aut_cup": 27},
-    "club:aut_sk_rapid": {"league:aut_bundesliga": 32, "cup:aut_cup": 14},
-    "club:aut_sk_sturm_graz": {"league:aut_bundesliga": 4, "cup:aut_cup": 6},
-    "club:aut_lask_linz": {"league:aut_bundesliga": 1, "cup:aut_cup": 1},
-
-    "club:sco_celtic": {"league:sco_premiership": 54, "cup:sco_cup": 42, "euro:ucl": 1},
-    "club:sco_rangers_fc": {"league:sco_premiership": 55, "cup:sco_cup": 34},
-    "club:sco_aberdeen": {"league:sco_premiership": 4, "cup:sco_cup": 7},
-    "club:sco_hearts": {"league:sco_premiership": 4, "cup:sco_cup": 8},
-    "club:sco_hibernian": {"league:sco_premiership": 4, "cup:sco_cup": 3}
+    "club:eng_manchester_united": {
+      "league:eng_premier": 20,
+      "cup:eng_fa": 13,
+      "euro:ucl": 3,
+      "euro:uel": 1
+    },
+    "club:eng_liverpool": {
+      "league:eng_premier": 20,
+      "cup:eng_fa": 8,
+      "euro:ucl": 6,
+      "euro:uel": 3
+    },
+    "club:eng_arsenal": {
+      "league:eng_premier": 13,
+      "cup:eng_fa": 14
+    },
+    "club:eng_chelsea": {
+      "league:eng_premier": 6,
+      "cup:eng_fa": 8,
+      "euro:ucl": 2,
+      "euro:uel": 2
+    },
+    "club:eng_manchester_city": {
+      "league:eng_premier": 10,
+      "cup:eng_fa": 7,
+      "euro:ucl": 1
+    },
+    "club:eng_everton": {
+      "league:eng_premier": 9,
+      "cup:eng_fa": 5
+    },
+    "club:eng_aston_villa": {
+      "league:eng_premier": 7,
+      "cup:eng_fa": 7,
+      "euro:ucl": 1
+    },
+    "club:eng_tottenham_hotspur": {
+      "league:eng_premier": 2,
+      "cup:eng_fa": 8,
+      "euro:uel": 2
+    },
+    "club:eng_newcastle_united": {
+      "league:eng_premier": 4,
+      "cup:eng_fa": 6
+    },
+    "club:eng_sunderland": {
+      "league:eng_premier": 6,
+      "cup:eng_fa": 2
+    },
+    "club:eng_leeds_united": {
+      "league:eng_premier": 3,
+      "cup:eng_fa": 1
+    },
+    "club:eng_west_ham_united": {
+      "cup:eng_fa": 3,
+      "euro:uecl": 1
+    },
+    "club:eng_nottingham_forest": {
+      "league:eng_premier": 1,
+      "cup:eng_fa": 2,
+      "euro:ucl": 2
+    },
+    "club:eng_crystal_palace": {
+      "cup:eng_fa": 1
+    },
+    "club:eng_blackburn_rovers": {
+      "league:eng_premier": 3,
+      "cup:eng_fa": 6
+    },
+    "club:eng_leicester_city": {
+      "league:eng_premier": 1,
+      "cup:eng_fa": 1
+    },
+    "club:eng_sheffield_wednesday": {
+      "league:eng_premier": 4,
+      "cup:eng_fa": 3
+    },
+    "club:eng_sheffield_united": {
+      "league:eng_premier": 1,
+      "cup:eng_fa": 4
+    },
+    "club:eng_wolverhampton_wanderers": {
+      "league:eng_premier": 3,
+      "cup:eng_fa": 4
+    },
+    "club:eng_southampton": {
+      "cup:eng_fa": 1
+    },
+    "club:eng_portsmouth": {
+      "league:eng_premier": 2,
+      "cup:eng_fa": 2
+    },
+    "club:eng_stoke_city": {
+      "cup:eng_fa": 1
+    },
+    "club:eng_burnley": {
+      "league:eng_premier": 2,
+      "cup:eng_fa": 1
+    },
+    "club:esp_real_madrid": {
+      "league:esp_la_liga": 36,
+      "cup:esp_copa": 20,
+      "euro:ucl": 15,
+      "euro:uel": 2
+    },
+    "club:esp_fc_barcelona": {
+      "league:esp_la_liga": 28,
+      "cup:esp_copa": 32,
+      "euro:ucl": 5
+    },
+    "club:esp_atletico_madrid": {
+      "league:esp_la_liga": 11,
+      "cup:esp_copa": 10,
+      "euro:uel": 3
+    },
+    "club:esp_athletic_club": {
+      "league:esp_la_liga": 8,
+      "cup:esp_copa": 24
+    },
+    "club:esp_real_sociedad": {
+      "league:esp_la_liga": 2,
+      "cup:esp_copa": 3
+    },
+    "club:esp_sevilla_fc": {
+      "league:esp_la_liga": 1,
+      "cup:esp_copa": 5,
+      "euro:uel": 7
+    },
+    "club:esp_valencia_cf": {
+      "league:esp_la_liga": 6,
+      "cup:esp_copa": 8,
+      "euro:uel": 1
+    },
+    "club:esp_villarreal_cf": {
+      "euro:uel": 1
+    },
+    "club:esp_real_betis_balompie": {
+      "league:esp_la_liga": 1,
+      "cup:esp_copa": 3
+    },
+    "club:ger_fc_bayern_munchen": {
+      "league:ger_bundesliga": 33,
+      "cup:ger_pokal": 20,
+      "euro:ucl": 6,
+      "euro:uel": 1
+    },
+    "club:ger_borussia_dortmund": {
+      "league:ger_bundesliga": 8,
+      "cup:ger_pokal": 5,
+      "euro:ucl": 1
+    },
+    "club:ger_bayer_04_leverkusen": {
+      "league:ger_bundesliga": 1,
+      "cup:ger_pokal": 2,
+      "euro:uel": 1
+    },
+    "club:ger_borussia_monchengladbach": {
+      "league:ger_bundesliga": 5,
+      "cup:ger_pokal": 3,
+      "euro:uel": 2
+    },
+    "club:ger_vfb_stuttgart": {
+      "league:ger_bundesliga": 5,
+      "cup:ger_pokal": 3
+    },
+    "club:ger_eintracht_frankfurt": {
+      "league:ger_bundesliga": 1,
+      "cup:ger_pokal": 5,
+      "euro:uel": 2
+    },
+    "club:ger_sv_werder_bremen": {
+      "league:ger_bundesliga": 4,
+      "cup:ger_pokal": 6
+    },
+    "club:ger_rb_leipzig": {
+      "cup:ger_pokal": 2
+    },
+    "club:fra_paris_saint_germain": {
+      "league:fra_ligue_1": 13,
+      "cup:fra_coupe": 16,
+      "euro:ucl": 1
+    },
+    "club:fra_olympique_de_marseille": {
+      "league:fra_ligue_1": 9,
+      "cup:fra_coupe": 10,
+      "euro:ucl": 1
+    },
+    "club:fra_as_monaco": {
+      "league:fra_ligue_1": 8,
+      "cup:fra_coupe": 5
+    },
+    "club:fra_olympique_lyonnais": {
+      "league:fra_ligue_1": 7,
+      "cup:fra_coupe": 5
+    },
+    "club:fra_lille_osc": {
+      "league:fra_ligue_1": 4,
+      "cup:fra_coupe": 6
+    },
+    "club:fra_ogc_nice": {
+      "league:fra_ligue_1": 4,
+      "cup:fra_coupe": 3
+    },
+    "club:fra_stade_rennais_fc": {
+      "cup:fra_coupe": 3
+    },
+    "club:ita_juventus": {
+      "league:ita_serie_a": 36,
+      "cup:ita_coppa": 15,
+      "euro:ucl": 2,
+      "euro:uel": 3
+    },
+    "club:ita_inter": {
+      "league:ita_serie_a": 20,
+      "cup:ita_coppa": 9,
+      "euro:ucl": 3,
+      "euro:uel": 3
+    },
+    "club:ita_ac_milan": {
+      "league:ita_serie_a": 19,
+      "cup:ita_coppa": 5,
+      "euro:ucl": 7
+    },
+    "club:ita_napoli": {
+      "league:ita_serie_a": 4,
+      "cup:ita_coppa": 6,
+      "euro:uel": 1
+    },
+    "club:ita_roma": {
+      "league:ita_serie_a": 3,
+      "cup:ita_coppa": 9,
+      "euro:uecl": 1
+    },
+    "club:ita_lazio": {
+      "league:ita_serie_a": 2,
+      "cup:ita_coppa": 7,
+      "euro:uel": 1
+    },
+    "club:ita_fiorentina": {
+      "league:ita_serie_a": 2,
+      "cup:ita_coppa": 6
+    },
+    "club:ita_atalanta": {
+      "cup:ita_coppa": 1,
+      "euro:uel": 1
+    },
+    "club:por_sl_benfica": {
+      "league:por_primeira": 38,
+      "cup:por_taca": 26,
+      "euro:ucl": 2,
+      "euro:uel": 2
+    },
+    "club:por_fc_porto": {
+      "league:por_primeira": 30,
+      "cup:por_taca": 20,
+      "euro:ucl": 2,
+      "euro:uel": 2
+    },
+    "club:por_sporting_cp": {
+      "league:por_primeira": 21,
+      "cup:por_taca": 17,
+      "euro:uel": 1
+    },
+    "club:por_sporting_clube_de_braga": {
+      "cup:por_taca": 3
+    },
+    "club:ned_ajax": {
+      "league:ned_eredivisie": 36,
+      "cup:ned_knvb": 20,
+      "euro:ucl": 4,
+      "euro:uel": 1
+    },
+    "club:ned_psv": {
+      "league:ned_eredivisie": 25,
+      "cup:ned_knvb": 11,
+      "euro:ucl": 1,
+      "euro:uel": 1
+    },
+    "club:ned_feyenoord": {
+      "league:ned_eredivisie": 16,
+      "cup:ned_knvb": 14,
+      "euro:ucl": 1,
+      "euro:uel": 2
+    },
+    "club:ned_az_alkmaar": {
+      "league:ned_eredivisie": 2,
+      "cup:ned_knvb": 4
+    },
+    "club:bel_club_brugge_kv": {
+      "league:bel_pro_league": 19,
+      "cup:bel_cup": 12
+    },
+    "club:bel_rsc_anderlecht": {
+      "league:bel_pro_league": 34,
+      "cup:bel_cup": 9,
+      "euro:uel": 1
+    },
+    "club:bel_union_saint_gilloise": {
+      "league:bel_pro_league": 11,
+      "cup:bel_cup": 3
+    },
+    "club:bel_kaa_gent": {
+      "league:bel_pro_league": 1,
+      "cup:bel_cup": 4
+    },
+    "club:bel_krc_genk": {
+      "league:bel_pro_league": 4,
+      "cup:bel_cup": 5
+    },
+    "club:tur_galatasaray_sk": {
+      "league:tur_super_lig": 25,
+      "cup:tur_cup": 19,
+      "euro:uel": 1
+    },
+    "club:tur_fenerbahce_sk": {
+      "league:tur_super_lig": 19,
+      "cup:tur_cup": 8
+    },
+    "club:tur_besiktas_jk": {
+      "league:tur_super_lig": 16,
+      "cup:tur_cup": 11
+    },
+    "club:tur_trabzonspor": {
+      "league:tur_super_lig": 7,
+      "cup:tur_cup": 9
+    },
+    "club:aut_fc_red_bull_salzburg": {
+      "league:aut_bundesliga": 14,
+      "cup:aut_cup": 9
+    },
+    "club:aut_fk_austria_wien": {
+      "league:aut_bundesliga": 24,
+      "cup:aut_cup": 27
+    },
+    "club:aut_sk_rapid": {
+      "league:aut_bundesliga": 32,
+      "cup:aut_cup": 14
+    },
+    "club:aut_sk_sturm_graz": {
+      "league:aut_bundesliga": 4,
+      "cup:aut_cup": 6
+    },
+    "club:aut_lask_linz": {
+      "league:aut_bundesliga": 1,
+      "cup:aut_cup": 1
+    },
+    "club:sco_celtic": {
+      "league:sco_premiership": 54,
+      "cup:sco_cup": 42,
+      "euro:ucl": 1
+    },
+    "club:sco_rangers_fc": {
+      "league:sco_premiership": 55,
+      "cup:sco_cup": 34
+    },
+    "club:sco_aberdeen": {
+      "league:sco_premiership": 4,
+      "cup:sco_cup": 7
+    },
+    "club:sco_hearts": {
+      "league:sco_premiership": 4,
+      "cup:sco_cup": 8
+    },
+    "club:sco_hibernian": {
+      "league:sco_premiership": 4,
+      "cup:sco_cup": 3
+    },
+    "club:eng_afc_bournemouth": {
+      "cup:eng_fa": 1
+    },
+    "club:eng_brentford": {
+      "league:eng_premier": 1
+    },
+    "club:eng_brighton_and_hove_albion": {
+      "cup:eng_fa": 1
+    },
+    "club:eng_fulham_fc": {
+      "cup:eng_fa": 1
+    },
+    "club:eng_birmingham_city": {
+      "league:eng_championship": 1
+    },
+    "club:eng_bristol_city": {
+      "league:eng_championship": 2
+    },
+    "club:eng_charlton_athletic": {
+      "league:eng_championship": 3,
+      "cup:eng_fa": 2
+    },
+    "club:eng_coventry_city": {
+      "league:eng_championship": 3,
+      "cup:eng_fa": 1
+    },
+    "club:eng_derby_county": {
+      "league:eng_championship": 4
+    },
+    "club:eng_hull_city": {
+      "league:eng_championship": 2
+    },
+    "club:eng_ipswich_town": {
+      "league:eng_championship": 3
+    },
+    "club:eng_middlesbrough": {
+      "league:eng_championship": 4
+    },
+    "club:eng_millwall_fc": {
+      "league:eng_championship": 1
+    },
+    "club:eng_norwich_city": {
+      "league:eng_championship": 3
+    },
+    "club:eng_oxford_united": {
+      "league:eng_championship": 1
+    },
+    "club:eng_preston_north_end": {
+      "league:eng_championship": 4
+    },
+    "club:eng_queens_park_rangers": {
+      "league:eng_championship": 4
+    },
+    "club:eng_swansea_city": {
+      "league:eng_championship": 3
+    },
+    "club:eng_watford": {
+      "league:eng_championship": 4
+    },
+    "club:eng_west_bromwich_albion": {
+      "league:eng_championship": 4
+    },
+    "club:eng_wrexham": {
+      "league:eng_championship": 3
+    },
+    "club:esp_ca_osasuna": {
+      "cup:esp_copa": 2
+    },
+    "club:esp_deportivo_alaves": {
+      "cup:esp_copa": 1
+    },
+    "club:esp_elche_cf": {
+      "cup:esp_copa": 1
+    },
+    "club:esp_getafe_cf": {
+      "league:esp_la_liga": 1,
+      "cup:esp_copa": 1
+    },
+    "club:esp_girona_fc": {
+      "cup:esp_copa": 1
+    },
+    "club:esp_levante_ud": {
+      "cup:esp_copa": 1
+    },
+    "club:esp_rc_celta": {
+      "cup:esp_copa": 1
+    },
+    "club:esp_rcd_espanyol": {
+      "cup:esp_copa": 1
+    },
+    "club:esp_rcd_mallorca": {
+      "league:esp_la_liga": 1,
+      "cup:esp_copa": 2
+    },
+    "club:esp_rayo_vallecano": {
+      "league:esp_la_liga": 1,
+      "cup:esp_copa": 2
+    },
+    "club:esp_real_oviedo": {
+      "cup:esp_copa": 1
+    },
+    "club:ger_1_fc_heidenheim_1846": {
+      "cup:ger_pokal": 1,
+      "league:ger_bundesliga": 1
+    },
+    "club:ger_1_fc_koln": {
+      "league:ger_bundesliga": 1,
+      "cup:ger_pokal": 1
+    },
+    "club:ger_1_fc_union_berlin": {
+      "cup:ger_pokal": 1
+    },
+    "club:ger_1_fsv_mainz_05": {
+      "cup:ger_pokal": 2
+    },
+    "club:ger_fc_augsburg": {
+      "cup:ger_pokal": 1
+    },
+    "club:ger_fc_st_pauli": {
+      "cup:ger_pokal": 1
+    },
+    "club:ger_hamburger_sv": {
+      "cup:ger_pokal": 1
+    },
+    "club:ger_sc_freiburg": {
+      "league:ger_bundesliga": 1,
+      "cup:ger_pokal": 2
+    },
+    "club:ger_tsg_1899_hoffenheim": {
+      "cup:ger_pokal": 2
+    },
+    "club:ger_vfl_wolfsburg": {
+      "league:ger_bundesliga": 1,
+      "cup:ger_pokal": 1
+    },
+    "club:fra_aj_auxerre": {
+      "cup:fra_coupe": 1
+    },
+    "club:fra_angers_sco": {
+      "cup:fra_coupe": 1
+    },
+    "club:fra_fc_lorient": {
+      "cup:fra_coupe": 1,
+      "league:fra_ligue_1": 1
+    },
+    "club:fra_fc_metz": {
+      "cup:fra_coupe": 1
+    },
+    "club:fra_fc_nantes": {
+      "cup:fra_coupe": 1,
+      "league:fra_ligue_1": 1
+    },
+    "club:fra_le_havre_ac": {
+      "cup:fra_coupe": 1,
+      "league:fra_ligue_1": 1
+    },
+    "club:fra_paris_fc": {
+      "cup:fra_coupe": 2
+    },
+    "club:fra_rc_strasbourg_alsace": {
+      "league:fra_ligue_1": 1,
+      "cup:fra_coupe": 1
+    },
+    "club:fra_rc_lens": {
+      "cup:fra_coupe": 3
+    },
+    "club:fra_stade_brestois_29": {
+      "league:fra_ligue_1": 1,
+      "cup:fra_coupe": 1
+    },
+    "club:fra_toulouse_fc": {
+      "cup:fra_coupe": 1
+    },
+    "club:ita_pisa": {
+      "cup:ita_coppa": 1
+    },
+    "club:ita_bologna": {
+      "league:ita_serie_a": 1,
+      "cup:ita_coppa": 2
+    },
+    "club:ita_cagliari": {
+      "cup:ita_coppa": 1
+    },
+    "club:ita_como": {
+      "cup:ita_coppa": 1
+    },
+    "club:ita_genoa": {
+      "league:ita_serie_a": 1
+    },
+    "club:ita_hellas_verona_fc": {
+      "cup:ita_coppa": 2
+    },
+    "club:ita_parma": {
+      "cup:ita_coppa": 2
+    },
+    "club:ita_torino": {
+      "cup:ita_coppa": 2
+    },
+    "club:ita_cremonese": {
+      "cup:ita_coppa": 1
+    },
+    "club:ita_lecce": {
+      "cup:ita_coppa": 1
+    },
+    "club:ita_sassuolo": {
+      "cup:ita_coppa": 1
+    },
+    "club:ita_udinese": {
+      "cup:ita_coppa": 1
+    },
+    "club:por_avs_futebol_sad": {
+      "cup:por_taca": 1
+    },
+    "club:por_cd_nacional": {
+      "cup:por_taca": 1,
+      "league:por_primeira": 1
+    },
+    "club:por_santa_clara": {
+      "cup:por_taca": 1,
+      "league:por_primeira": 1
+    },
+    "club:por_cd_tondela": {
+      "cup:por_taca": 1
+    },
+    "club:por_estrela_da_amadora": {
+      "cup:por_taca": 1
+    },
+    "club:por_casa_pia": {
+      "cup:por_taca": 1
+    },
+    "club:por_alverca": {
+      "cup:por_taca": 1
+    },
+    "club:por_fc_arouca": {
+      "cup:por_taca": 1
+    },
+    "club:por_famalicao": {
+      "cup:por_taca": 1,
+      "league:por_primeira": 1
+    },
+    "club:por_gd_estoril_praia": {
+      "cup:por_taca": 1
+    },
+    "club:por_gil_vicente_fc": {
+      "cup:por_taca": 1
+    },
+    "club:por_moreirense_fc": {
+      "cup:por_taca": 1,
+      "league:por_primeira": 1
+    },
+    "club:por_rio_ave_fc": {
+      "cup:por_taca": 1,
+      "league:por_primeira": 1
+    },
+    "club:por_vitoria_sc": {
+      "cup:por_taca": 1,
+      "league:por_primeira": 1
+    },
+    "club:ned_fc_groningen": {
+      "cup:ned_knvb": 1
+    },
+    "club:ned_fc_twente": {
+      "cup:ned_knvb": 1
+    },
+    "club:ned_fc_utrecht": {
+      "league:ned_eredivisie": 2,
+      "cup:ned_knvb": 2
+    },
+    "club:ned_fc_volendam": {
+      "cup:ned_knvb": 1
+    },
+    "club:ned_fortuna_sittard": {
+      "cup:ned_knvb": 1,
+      "league:ned_eredivisie": 1
+    },
+    "club:ned_go_ahead_eagles": {
+      "cup:ned_knvb": 1
+    },
+    "club:ned_heracles_almelo": {
+      "cup:ned_knvb": 1
+    },
+    "club:ned_nac_breda": {
+      "cup:ned_knvb": 1
+    },
+    "club:ned_nec_nijmegen": {
+      "cup:ned_knvb": 1
+    },
+    "club:ned_pec_zwolle": {
+      "cup:ned_knvb": 1
+    },
+    "club:ned_excelsior": {
+      "cup:ned_knvb": 1
+    },
+    "club:ned_sc_heerenveen": {
+      "cup:ned_knvb": 1
+    },
+    "club:ned_sparta_rotterdam": {
+      "cup:ned_knvb": 1
+    },
+    "club:ned_telstar": {
+      "cup:ned_knvb": 1
+    },
+    "club:bel_cercle_brugge_ksv": {
+      "cup:bel_cup": 1
+    },
+    "club:bel_fcv_dender_eh": {
+      "cup:bel_cup": 1
+    },
+    "club:bel_kv_mechelen": {
+      "cup:bel_cup": 1
+    },
+    "club:bel_kvc_westerlo": {
+      "cup:bel_cup": 1
+    },
+    "club:bel_oud_heverlee_leuven": {
+      "cup:bel_cup": 1,
+      "league:bel_pro_league": 1
+    },
+    "club:bel_raal_la_louviere": {
+      "cup:bel_cup": 1
+    },
+    "club:bel_royal_antwerp_fc": {
+      "cup:bel_cup": 1
+    },
+    "club:bel_sv_zulte_waregem": {
+      "cup:bel_cup": 1,
+      "league:bel_pro_league": 1
+    },
+    "club:bel_sint_truidense_vv": {
+      "cup:bel_cup": 1,
+      "league:bel_pro_league": 1
+    },
+    "club:bel_royal_charleroi_sporting_club": {
+      "cup:bel_cup": 1,
+      "league:bel_pro_league": 1
+    },
+    "club:bel_standard_de_liege": {
+      "cup:bel_cup": 1
+    },
+    "club:tur_alanyaspor": {
+      "cup:tur_cup": 1
+    },
+    "club:tur_antalyaspor": {
+      "cup:tur_cup": 1
+    },
+    "club:tur_eyupspor": {
+      "cup:tur_cup": 1,
+      "league:tur_super_lig": 1
+    },
+    "club:tur_fatih_karagumruk": {
+      "cup:tur_cup": 1,
+      "league:tur_super_lig": 1
+    },
+    "club:tur_gaziantep_fk": {
+      "cup:tur_cup": 1
+    },
+    "club:tur_genclerbirligi_sk": {
+      "cup:tur_cup": 1,
+      "league:tur_super_lig": 1
+    },
+    "club:tur_goztepe_sk": {
+      "cup:tur_cup": 1
+    },
+    "club:tur_kasmpasa_sk": {
+      "cup:tur_cup": 1
+    },
+    "club:tur_kayserispor": {
+      "cup:tur_cup": 1
+    },
+    "club:tur_kocaelispor": {
+      "cup:tur_cup": 1
+    },
+    "club:tur_konyaspor": {
+      "cup:tur_cup": 1
+    },
+    "club:tur_samsunspor": {
+      "cup:tur_cup": 1,
+      "league:tur_super_lig": 1
+    },
+    "club:tur_caykur_rizespor": {
+      "cup:tur_cup": 1
+    },
+    "club:tur_medipol_basaksehir_fk": {
+      "cup:tur_cup": 1
+    },
+    "club:aut_blau_wei_linz": {
+      "cup:aut_cup": 1,
+      "league:aut_bundesliga": 1
+    },
+    "club:aut_grazer_ak_1902": {
+      "cup:aut_cup": 1
+    },
+    "club:aut_sc_rheindorf_altach": {
+      "cup:aut_cup": 1,
+      "league:aut_bundesliga": 1
+    },
+    "club:aut_sv_ried": {
+      "cup:aut_cup": 1,
+      "league:aut_bundesliga": 1
+    },
+    "club:aut_tsv_hartberg": {
+      "cup:aut_cup": 1
+    },
+    "club:aut_wsg_tirol": {
+      "cup:aut_cup": 1
+    },
+    "club:aut_wolfsberger_ac": {
+      "cup:aut_cup": 1
+    },
+    "club:sco_dundee_fc": {
+      "cup:sco_cup": 1,
+      "league:sco_premiership": 1
+    },
+    "club:sco_dundee_united_fc": {
+      "cup:sco_cup": 1
+    },
+    "club:sco_falkirk": {
+      "cup:sco_cup": 1
+    },
+    "club:sco_kilmarnock": {
+      "cup:sco_cup": 1,
+      "league:sco_premiership": 1
+    },
+    "club:sco_livingston_fc": {
+      "cup:sco_cup": 1,
+      "league:sco_premiership": 1
+    },
+    "club:sco_motherwell_fc": {
+      "cup:sco_cup": 1,
+      "league:sco_premiership": 1
+    },
+    "club:sco_st_mirren": {
+      "cup:sco_cup": 1
+    },
+    "club:esp_ad_ceuta_fc": {
+      "league:esp_la_liga_2": 1
+    },
+    "club:esp_albacete_balompie": {
+      "league:esp_la_liga_2": 3
+    },
+    "club:esp_burgos_cf": {
+      "league:esp_la_liga_2": 3
+    },
+    "club:esp_cd_castellon": {
+      "league:esp_la_liga_2": 1
+    },
+    "club:esp_cd_leganes": {
+      "league:esp_la_liga_2": 3
+    },
+    "club:esp_cd_mirandes": {
+      "league:esp_la_liga_2": 2
+    },
+    "club:esp_cultural_leonesa": {
+      "league:esp_la_liga_2": 3,
+      "cup:esp_copa": 1
+    },
+    "club:esp_cadiz_cf": {
+      "league:esp_la_liga_2": 1,
+      "cup:esp_copa": 1
+    },
+    "club:esp_cordoba_cf": {
+      "league:esp_la_liga_2": 3
+    },
+    "club:esp_fc_andorra": {
+      "league:esp_la_liga_2": 1
+    },
+    "club:esp_granada_cf": {
+      "league:esp_la_liga_2": 2,
+      "cup:esp_copa": 1
+    },
+    "club:esp_malaga_cf": {
+      "league:esp_la_liga_2": 3,
+      "cup:esp_copa": 1
+    },
+    "club:esp_rc_deportivo_de_la_coruna": {
+      "league:esp_la_liga_2": 3
+    },
+    "club:esp_racing_santander": {
+      "league:esp_la_liga_2": 3,
+      "cup:esp_copa": 1
+    },
+    "club:esp_real_sociedad_de_futbol_b": {
+      "league:esp_la_liga_2": 3
+    },
+    "club:esp_real_sporting_de_gijon": {
+      "league:esp_la_liga_2": 2
+    },
+    "club:esp_real_valladolid_cf": {
+      "league:esp_la_liga_2": 3
+    },
+    "club:esp_real_zaragoza": {
+      "league:esp_la_liga_2": 3,
+      "cup:esp_copa": 1
+    },
+    "club:esp_sd_eibar": {
+      "league:esp_la_liga_2": 3
+    },
+    "club:esp_sd_huesca": {
+      "league:esp_la_liga_2": 1,
+      "cup:esp_copa": 1
+    },
+    "club:esp_ud_almeria": {
+      "league:esp_la_liga_2": 3,
+      "cup:esp_copa": 1
+    },
+    "club:esp_ud_las_palmas": {
+      "league:esp_la_liga_2": 3
+    }
+  },
+  "sources": {
+    "historical": "Открытые справочники и официальные архивы клубов/турниров (базовая выборка 2025).",
+    "generatedBaseline": "Для клубов вне базовой выборки — детерминированная оценка по репутации и дивизиону; значения не претендуют на полную историческую точность."
   }
 }

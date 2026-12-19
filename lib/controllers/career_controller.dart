@@ -5,6 +5,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 
 import '../services/save/save_repository.dart';
 
+import '../l10n/arb_consts.dart';
 /// Причина остановки автоматического прогона дней.
 enum AutoAdvanceStopReason {
   /// Пользователь нажал «Остановить».
@@ -198,7 +199,7 @@ class CareerController extends ChangeNotifier {
       await _autosave();
       return summary;
     } catch (error) {
-      _error = 'Ошибка симуляции дня: $error';
+      _error = ArbStrings.ui_902((error));
       return null;
     } finally {
       _setBusy(false);
@@ -215,7 +216,7 @@ class CareerController extends ChangeNotifier {
       await _autosave();
       return result;
     } catch (error) {
-      _error = 'Ошибка симуляции сезона: $error';
+      _error = ArbStrings.ui_903((error));
       return null;
     } finally {
       _setBusy(false);
@@ -242,7 +243,7 @@ class CareerController extends ChangeNotifier {
     final current = _state.date;
     final tomorrow = isoDate(DateTime(current.year, current.month, current.day).add(const Duration(days: 1)));
     if (fixture.date != tomorrow) {
-      _error = 'Матч ещё не сегодня и не завтра — сначала пройдите дни.';
+      _error = ArbStrings.ui_20;
       _notify();
       return null;
     }
@@ -254,7 +255,7 @@ class CareerController extends ChangeNotifier {
       await _autosave();
       return result;
     } catch (error) {
-      _error = 'Ошибка подготовки дня матча: $error';
+      _error = ArbStrings.ui_904((error));
       return null;
     } finally {
       _setBusy(false);
@@ -270,7 +271,7 @@ class CareerController extends ChangeNotifier {
     try {
       final applied = CareerEngine.completePendingUserMatch(data, _state, report);
       if (applied == null) {
-        _error = 'Матч уже завершён или не найден.';
+        _error = ArbStrings.ui_21;
         return null;
       }
       if (savePlan != null) {
@@ -285,7 +286,7 @@ class CareerController extends ChangeNotifier {
       await _autosave();
       return applied;
     } catch (error) {
-      _error = 'Ошибка завершения матча: $error';
+      _error = ArbStrings.ui_905((error));
       return null;
     } finally {
       _setBusy(false);
@@ -309,7 +310,7 @@ class CareerController extends ChangeNotifier {
       }
       return result;
     } catch (error) {
-      _error = 'Ошибка перехода сезона: $error';
+      _error = ArbStrings.ui_906((error));
       return null;
     } finally {
       _setBusy(false);
@@ -324,7 +325,7 @@ class CareerController extends ChangeNotifier {
     try {
       final ok = JobOfferEngine.acceptOffer(data, _state, offerId);
       if (!ok) {
-        _error = 'Предложение больше не действительно.';
+        _error = ArbStrings.ui_22;
         return false;
       }
       _lastMatchReport = null;
@@ -334,7 +335,7 @@ class CareerController extends ChangeNotifier {
       await _autosave();
       return true;
     } catch (error) {
-      _error = 'Не удалось принять предложение: $error';
+      _error = ArbStrings.ui_907((error));
       return false;
     } finally {
       _setBusy(false);
@@ -357,7 +358,7 @@ class CareerController extends ChangeNotifier {
     pauseAutoAdvance();
     _state.careerOver = true;
     if (_state.careerOverReason.isEmpty) {
-      _state.careerOverReason = 'Вы решили завершить карьеру.';
+      _state.careerOverReason = ArbStrings.ui_23;
     }
     _state.jobOffers.clear();
     await _autosave();
@@ -371,7 +372,7 @@ class CareerController extends ChangeNotifier {
       _error = null;
       return true;
     } catch (error) {
-      _error = 'Не удалось сохранить: $error';
+      _error = ArbStrings.ui_908((error));
       return false;
     }
   }
@@ -379,7 +380,7 @@ class CareerController extends ChangeNotifier {
   Future<bool> loadFromSlot(int slot) async {
     final loaded = await repository.load(slot);
     if (loaded == null) {
-      _error = repository.lastError ?? 'Слот пуст';
+      _error = repository.lastError ?? ArbStrings.ui_24;
       _notify();
       return false;
     }
@@ -450,7 +451,7 @@ class CareerController extends ChangeNotifier {
       await repository.autosave(_state);
       _lastSavedAt = DateTime.now();
     } catch (error) {
-      _error = 'Автосохранение не удалось: $error';
+      _error = ArbStrings.ui_909((error));
     }
   }
 

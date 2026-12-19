@@ -225,6 +225,30 @@ class TacticalModel {
     final awayProfile = _finalize(baseAway, baseHome);
 
     final homeAdv = context.includeHomeAdvantage ? 1.0 : 0.0;
+    // Поздняя стадия матча и счёт меняют риск и давление: отстающая команда
+    // раскрывается и создаёт больше моментов, а также чаще владеет мячом.
+    final minute = context.minute.clamp(0, 90);
+    final urgency = ((minute - 55) / 35.0).clamp(0.0, 1.0).toDouble();
+    final scoreDiff = (context.homeScore - context.awayScore).clamp(-3, 3);
+    var latePossessionShift = 0.0;
+    var lateHomeFactor = 1.0;
+    var lateAwayFactor = 1.0;
+    if (urgency > 0) {
+      if (scoreDiff < 0) {
+        final deficit = (-scoreDiff).toDouble().clamp(1.0, 2.0);
+        lateHomeFactor += urgency * (0.04 + 0.05 * deficit);
+        lateAwayFactor += urgency * 0.02;
+        latePossessionShift += urgency * 0.06 * deficit;
+      } else if (scoreDiff > 0) {
+        final deficit = scoreDiff.toDouble().clamp(1.0, 2.0);
+        lateAwayFactor += urgency * (0.04 + 0.05 * deficit);
+        lateHomeFactor += urgency * 0.02;
+        latePossessionShift -= urgency * 0.06 * deficit;
+      } else {
+        lateHomeFactor += urgency * 0.02;
+        lateAwayFactor += urgency * 0.02;
+      }
+    }
 
     final controlDiff =
         (homeProfile.midfield - awayProfile.midfield) +
@@ -232,7 +256,11 @@ class TacticalModel {
         0.25 * (homeProfile.pressQuality - awayProfile.pressQuality) +
         0.15 * (homeProfile.attack - awayProfile.attack) -
         0.15 * (homeProfile.defense - awayProfile.defense);
-    final possessionLogit = 0.052 * controlDiff + 0.14 * homeAdv + homeProfile.possessionLogit - awayProfile.possessionLogit;
+    final possessionLogit = 0.052 * controlDiff +
+        0.14 * homeAdv +
+        homeProfile.possessionLogit -
+        awayProfile.possessionLogit +
+        latePossessionShift;
     final homePossession = _clamp(_logistic(possessionLogit), 0.28, 0.72);
     final awayPossession = 1.0 - homePossession;
 
@@ -246,12 +274,12 @@ class TacticalModel {
     final homeCohesionFactor = 0.98 + 0.04 * homeCohesion.clamp(0.0, 1.0);
     final awayCohesionFactor = 0.98 + 0.04 * awayCohesion.clamp(0.0, 1.0);
     final homeXg = _clamp(
-      homeBase * exp(adj + homeProfile.attackLog + homeProfile.corridorEdgeLog + awayProfile.vulnerabilityLog) * homeCohesionFactor,
+      homeBase * exp(adj + homeProfile.attackLog + homeProfile.corridorEdgeLog + awayProfile.vulnerabilityLog) * homeCohesionFactor * lateHomeFactor,
       0.12,
       4.20,
     );
     final awayXg = _clamp(
-      awayBase * exp(-adj + awayProfile.attackLog + awayProfile.corridorEdgeLog + homeProfile.vulnerabilityLog) * awayCohesionFactor,
+      awayBase * exp(-adj + awayProfile.attackLog + awayProfile.corridorEdgeLog + homeProfile.vulnerabilityLog) * awayCohesionFactor * lateAwayFactor,
       0.12,
       4.20,
     );

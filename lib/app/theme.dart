@@ -1,11 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/arb_consts.dart';
 /// Настроение темы: тёмная, светлая или необычная (экспериментальная).
 enum AppThemeMood {
-  dark('Тёмные'),
-  light('Светлые'),
-  unusual('Необычные');
+  dark(ArbStrings.ui_1),
+  light(ArbStrings.ui_2),
+  unusual(ArbStrings.ui_3);
 
   const AppThemeMood(this.label);
 
@@ -71,8 +72,8 @@ class AppThemes {
 
   static const AppPalette emerald = AppPalette(
     id: 'emerald',
-    name: 'Изумруд',
-    description: 'Фирменная тёмная зелень Coach Career',
+    name: ArbStrings.ui_4,
+    description: ArbStrings.ui_5,
     mood: AppThemeMood.dark,
     isLight: false,
     bg: Color(0xFF0A100D),
@@ -86,7 +87,7 @@ class AppThemes {
     teal: Color(0xFF5FD3C4),
     text: Color(0xFFF1F7F2),
     textMuted: Color(0xFF93A99C),
-    textDim: Color(0xFF667B6F),
+    textDim: Color(0xFF7E9387),
     warning: Color(0xFFF5B74A),
     danger: Color(0xFFFF6B6B),
     info: Color(0xFF6DB3FF),
@@ -95,8 +96,8 @@ class AppThemes {
 
   static const AppPalette ocean = AppPalette(
     id: 'ocean',
-    name: 'Океан',
-    description: 'Глубокий синий и прохладный бирюзовый',
+    name: ArbStrings.ui_6,
+    description: ArbStrings.ui_7,
     mood: AppThemeMood.dark,
     isLight: false,
     bg: Color(0xFF07101B),
@@ -110,7 +111,7 @@ class AppThemes {
     teal: Color(0xFF5FE0D0),
     text: Color(0xFFF0F6FC),
     textMuted: Color(0xFF93A9BF),
-    textDim: Color(0xFF64798F),
+    textDim: Color(0xFF7D93A9),
     warning: Color(0xFFF5B74A),
     danger: Color(0xFFFF6B7A),
     info: Color(0xFF8AC8FF),
@@ -119,8 +120,8 @@ class AppThemes {
 
   static const AppPalette graphite = AppPalette(
     id: 'graphite',
-    name: 'Графит',
-    description: 'Сдержанный стальной и ледяной',
+    name: ArbStrings.ui_8,
+    description: ArbStrings.ui_9,
     mood: AppThemeMood.dark,
     isLight: false,
     bg: Color(0xFF0E1013),
@@ -134,7 +135,7 @@ class AppThemes {
     teal: Color(0xFF6FD3C7),
     text: Color(0xFFF1F4F7),
     textMuted: Color(0xFFA2ACB8),
-    textDim: Color(0xFF6E7885),
+    textDim: Color(0xFF8792A0),
     warning: Color(0xFFF0B65A),
     danger: Color(0xFFFF7070),
     info: Color(0xFF7FB8FF),
@@ -145,8 +146,8 @@ class AppThemes {
 
   static const AppPalette daylight = AppPalette(
     id: 'daylight',
-    name: 'День',
-    description: 'Светлый дневной интерфейс с зелёными акцентами',
+    name: ArbStrings.ui_10,
+    description: ArbStrings.ui_11,
     mood: AppThemeMood.light,
     isLight: true,
     bg: Color(0xFFF3F7F1),
@@ -160,7 +161,7 @@ class AppThemes {
     teal: Color(0xFF0F766E),
     text: Color(0xFF13211A),
     textMuted: Color(0xFF526459),
-    textDim: Color(0xFF788A7E),
+    textDim: Color(0xFF5E7064),
     warning: Color(0xFFB45309),
     danger: Color(0xFFC62828),
     info: Color(0xFF1D4ED8),
@@ -169,8 +170,8 @@ class AppThemes {
 
   static const AppPalette paper = AppPalette(
     id: 'paper',
-    name: 'Бумага',
-    description: 'Тёплая кремовая бумага и кирпично-синие чернила',
+    name: ArbStrings.ui_12,
+    description: ArbStrings.ui_13,
     mood: AppThemeMood.light,
     isLight: true,
     bg: Color(0xFFF5EFE2),
@@ -184,7 +185,7 @@ class AppThemes {
     teal: Color(0xFF2A7F74),
     text: Color(0xFF2A2118),
     textMuted: Color(0xFF675747),
-    textDim: Color(0xFF8C7B68),
+    textDim: Color(0xFF746250),
     warning: Color(0xFF9A5B00),
     danger: Color(0xFFB3261E),
     info: Color(0xFF1E5F8A),
@@ -193,8 +194,8 @@ class AppThemes {
 
   static const AppPalette lavender = AppPalette(
     id: 'lavender',
-    name: 'Лаванда',
-    description: 'Светлая сирень и глубокий фиолетовый',
+    name: ArbStrings.ui_14,
+    description: ArbStrings.ui_15,
     mood: AppThemeMood.light,
     isLight: true,
     bg: Color(0xFFF5F1FB),
@@ -208,7 +209,7 @@ class AppThemes {
     teal: Color(0xFF0E7490),
     text: Color(0xFF211A35),
     textMuted: Color(0xFF5C5079),
-    textDim: Color(0xFF887BA3),
+    textDim: Color(0xFF6E608C),
     warning: Color(0xFFA85507),
     danger: Color(0xFFC0224A),
     info: Color(0xFF2563EB),
@@ -219,8 +220,8 @@ class AppThemes {
 
   static const AppPalette neon = AppPalette(
     id: 'neon',
-    name: 'Неон',
-    description: 'Киберпанк: кислотный розовый и электрик на ночном фоне',
+    name: ArbStrings.ui_16,
+    description: ArbStrings.ui_17,
     mood: AppThemeMood.unusual,
     isLight: false,
     bg: Color(0xFF070510),
@@ -234,7 +235,7 @@ class AppThemes {
     teal: Color(0xFF22F5E3),
     text: Color(0xFFF8F4FF),
     textMuted: Color(0xFFB9A8DE),
-    textDim: Color(0xFF806FA8),
+    textDim: Color(0xFF9987C4),
     warning: Color(0xFFFFD23F),
     danger: Color(0xFFFF4D6D),
     info: Color(0xFF38BDF8),
@@ -243,8 +244,8 @@ class AppThemes {
 
   static const AppPalette contrast = AppPalette(
     id: 'contrast',
-    name: 'Контраст',
-    description: 'Резкий чёрно-белый интерфейс с оранжевым акцентом',
+    name: ArbStrings.ui_18,
+    description: ArbStrings.ui_19,
     mood: AppThemeMood.unusual,
     isLight: true,
     bg: Color(0xFFF5F5F0),
@@ -258,7 +259,7 @@ class AppThemes {
     teal: Color(0xFF0F766E),
     text: Color(0xFF121212),
     textMuted: Color(0xFF4A4A4A),
-    textDim: Color(0xFF737373),
+    textDim: Color(0xFF676767),
     warning: Color(0xFF9A5B00),
     danger: Color(0xFFD90429),
     info: Color(0xFF0057D9),
@@ -346,6 +347,139 @@ class AppColors {
   static Color get gold => _current.gold;
 }
 
+/// Палитра активной темы как [ThemeExtension]: позволяет получать цвета через
+/// `Theme.of(context).extension<AppPaletteTheme>()` и переопределять их в
+/// поддеревьях, сохраняя обратную совместимость со статическим [AppColors].
+class AppPaletteTheme extends ThemeExtension<AppPaletteTheme> {
+  const AppPaletteTheme({
+    required this.paletteId,
+    required this.isLight,
+    required this.bg,
+    required this.surface,
+    required this.surfaceHigh,
+    required this.surfaceHigher,
+    required this.border,
+    required this.accent,
+    required this.accentDark,
+    required this.onAccent,
+    required this.teal,
+    required this.text,
+    required this.textMuted,
+    required this.textDim,
+    required this.warning,
+    required this.danger,
+    required this.info,
+    required this.gold,
+  });
+
+  factory AppPaletteTheme.fromPalette(AppPalette palette) => AppPaletteTheme(
+        paletteId: palette.id,
+        isLight: palette.isLight,
+        bg: palette.bg,
+        surface: palette.surface,
+        surfaceHigh: palette.surfaceHigh,
+        surfaceHigher: palette.surfaceHigher,
+        border: palette.border,
+        accent: palette.accent,
+        accentDark: palette.accentDark,
+        onAccent: palette.onAccent,
+        teal: palette.teal,
+        text: palette.text,
+        textMuted: palette.textMuted,
+        textDim: palette.textDim,
+        warning: palette.warning,
+        danger: palette.danger,
+        info: palette.info,
+        gold: palette.gold,
+      );
+
+  final String paletteId;
+  final bool isLight;
+  final Color bg;
+  final Color surface;
+  final Color surfaceHigh;
+  final Color surfaceHigher;
+  final Color border;
+  final Color accent;
+  final Color accentDark;
+  final Color onAccent;
+  final Color teal;
+  final Color text;
+  final Color textMuted;
+  final Color textDim;
+  final Color warning;
+  final Color danger;
+  final Color info;
+  final Color gold;
+
+  @override
+  AppPaletteTheme copyWith({
+    String? paletteId,
+    bool? isLight,
+    Color? bg,
+    Color? surface,
+    Color? surfaceHigh,
+    Color? surfaceHigher,
+    Color? border,
+    Color? accent,
+    Color? accentDark,
+    Color? onAccent,
+    Color? teal,
+    Color? text,
+    Color? textMuted,
+    Color? textDim,
+    Color? warning,
+    Color? danger,
+    Color? info,
+    Color? gold,
+  }) =>
+      AppPaletteTheme(
+        paletteId: paletteId ?? this.paletteId,
+        isLight: isLight ?? this.isLight,
+        bg: bg ?? this.bg,
+        surface: surface ?? this.surface,
+        surfaceHigh: surfaceHigh ?? this.surfaceHigh,
+        surfaceHigher: surfaceHigher ?? this.surfaceHigher,
+        border: border ?? this.border,
+        accent: accent ?? this.accent,
+        accentDark: accentDark ?? this.accentDark,
+        onAccent: onAccent ?? this.onAccent,
+        teal: teal ?? this.teal,
+        text: text ?? this.text,
+        textMuted: textMuted ?? this.textMuted,
+        textDim: textDim ?? this.textDim,
+        warning: warning ?? this.warning,
+        danger: danger ?? this.danger,
+        info: info ?? this.info,
+        gold: gold ?? this.gold,
+      );
+
+  @override
+  AppPaletteTheme lerp(ThemeExtension<AppPaletteTheme>? other, double t) {
+    if (other is! AppPaletteTheme) return this;
+    return AppPaletteTheme(
+      paletteId: t < 0.5 ? paletteId : other.paletteId,
+      isLight: t < 0.5 ? isLight : other.isLight,
+      bg: Color.lerp(bg, other.bg, t)!,
+      surface: Color.lerp(surface, other.surface, t)!,
+      surfaceHigh: Color.lerp(surfaceHigh, other.surfaceHigh, t)!,
+      surfaceHigher: Color.lerp(surfaceHigher, other.surfaceHigher, t)!,
+      border: Color.lerp(border, other.border, t)!,
+      accent: Color.lerp(accent, other.accent, t)!,
+      accentDark: Color.lerp(accentDark, other.accentDark, t)!,
+      onAccent: Color.lerp(onAccent, other.onAccent, t)!,
+      teal: Color.lerp(teal, other.teal, t)!,
+      text: Color.lerp(text, other.text, t)!,
+      textMuted: Color.lerp(textMuted, other.textMuted, t)!,
+      textDim: Color.lerp(textDim, other.textDim, t)!,
+      warning: Color.lerp(warning, other.warning, t)!,
+      danger: Color.lerp(danger, other.danger, t)!,
+      info: Color.lerp(info, other.info, t)!,
+      gold: Color.lerp(gold, other.gold, t)!,
+    );
+  }
+}
+
 Color colorFromHex(String hex, {Color? fallback}) {
   var value = hex.replaceAll('#', '').trim();
   if (value.length == 6) value = 'FF$value';
@@ -373,6 +507,7 @@ ThemeData buildAppTheme() {
   );
   final overlayStyle = brightness == Brightness.light ? Brightness.dark : Brightness.light;
   return base.copyWith(
+    extensions: [AppPaletteTheme.fromPalette(AppColors.palette)],
     scaffoldBackgroundColor: AppColors.bg,
     canvasColor: AppColors.surface,
     dividerColor: AppColors.border,

@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 
 import '../../services/audio/audio_service.dart';
 import 'match_replay.dart';
 
+import '../../l10n/arb_consts.dart';
 /// Строка ленты матча с привязкой ко времени и счёту.
 class FeedEntry {
   const FeedEntry({
@@ -28,13 +30,13 @@ enum PauseReason { user, redCard, assistantUrgent, assistantImportant, menu, lif
 
 extension PauseReasonLabel on PauseReason {
   String get label => switch (this) {
-        PauseReason.user => 'по команде тренера',
-        PauseReason.redCard => 'красная карточка',
-        PauseReason.assistantUrgent => 'помощник просит внимание',
-        PauseReason.assistantImportant => 'важный сигнал помощника',
-        PauseReason.menu => 'открыто меню',
-        PauseReason.lifecycle => 'приложение было свёрнуто',
-        PauseReason.highlight => 'ключевой момент матча',
+        PauseReason.user => ArbStrings.ui_356,
+        PauseReason.redCard => ArbStrings.ui_357,
+        PauseReason.assistantUrgent => ArbStrings.ui_358,
+        PauseReason.assistantImportant => ArbStrings.ui_359,
+        PauseReason.menu => ArbStrings.ui_360,
+        PauseReason.lifecycle => ArbStrings.ui_361,
+        PauseReason.highlight => ArbStrings.ui_362,
       };
 }
 
@@ -119,6 +121,7 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
   double _speed = 1.0;
   String? _lastSeenAssistantAlertId;
   PauseReason? _pauseReason;
+  double _continuousNotifyAccum = 0;
 
   /// Отдельный поток кадрового прогресса: поле перерисовывается каждый кадр,
   /// а боковая панель — только при смене состояния/такта.
@@ -293,11 +296,15 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     if (_paused || _menuDepth > 0) return;
     final effectiveMs = elapsedMs < 12.0 ? 16.0 : elapsedMs.clamp(0.0, 120.0);
     final simDelta = effectiveMs / 1000.0 * _speed;
+    final wasWaiting = _waitingForUser;
+    final wasPaused = _paused;
+    final prevAlertId = session.activeAssistantAlert?.id;
+    final prevHome = _displayHomeScore;
+    final prevAway = _displayAwayScore;
     c.advance(simDelta);
     final events = _drainContinuousEvents();
     _progress = (_progress + 0.07) % 1.0;
     _progressNotifier.value = _progress;
-    _refreshContinuousBeat();
     final snap = session.snapshot;
     _displayHomeScore = snap.homeScore;
     _displayAwayScore = snap.awayScore;
@@ -323,7 +330,21 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
       _paused = false;
       _pauseReason = null;
     }
-    notifyListeners();
+    // Поле обновляется на каждом значимом событии, но не чаще ~30 кадров/с
+    // в реальном времени: полная перестройка экрана на каждый 16-мс тик
+    // избыточна и съедает батарею.
+    _continuousNotifyAccum += simDelta;
+    final changed = events.isNotEmpty ||
+        _displayHomeScore != prevHome ||
+        _displayAwayScore != prevAway ||
+        _waitingForUser != wasWaiting ||
+        _paused != wasPaused ||
+        alert?.id != prevAlertId;
+    if (changed || _continuousNotifyAccum >= 0.03) {
+      _continuousNotifyAccum = 0;
+      _refreshContinuousBeat();
+      notifyListeners();
+    }
   }
 
   void _refreshContinuousBeat() {
@@ -466,12 +487,14 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     switch (type) {
       case BeatEventType.goal:
         AudioService.instance.playSfx('goal');
+        unawaited(HapticFeedback.mediumImpact());
         break;
       case BeatEventType.miss:
         AudioService.instance.playSfx('miss');
         break;
       case BeatEventType.save:
         AudioService.instance.playSfx('save');
+        unawaited(HapticFeedback.selectionClick());
         break;
       case BeatEventType.kickoff:
       case BeatEventType.halftime:
@@ -479,8 +502,12 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
         AudioService.instance.playSfx('whistle');
         break;
       case BeatEventType.yellowCard:
+        AudioService.instance.playSfx('card');
+        unawaited(HapticFeedback.lightImpact());
+        break;
       case BeatEventType.redCard:
         AudioService.instance.playSfx('card');
+        unawaited(HapticFeedback.heavyImpact());
         break;
       default:
         break;

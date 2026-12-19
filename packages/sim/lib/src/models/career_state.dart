@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../engine/board_engine.dart';
 import '../engine/european_cup_engine.dart';
 import '../match/match_engine.dart';
 import '../press/press_models.dart';
@@ -16,6 +17,7 @@ import 'job_offer.dart';
 import 'news_models.dart';
 import 'player.dart';
 import 'saved_plan.dart';
+import 'scouting_models.dart';
 import 'season_archive.dart';
 import 'statistics.dart';
 
@@ -96,6 +98,7 @@ class PlayerState {
     this.redCards = 0,
     this.declineProgress = 0,
     this.declineAttributeLosses = 0,
+    this.isYouth = false,
     Map<String, CompStatLine>? competitionStats,
   }) : competitionStats = competitionStats ?? <String, CompStatLine>{};
 
@@ -136,6 +139,9 @@ class PlayerState {
   /// Накопленный прогресс возрастного спада (0..10) и счётчик потерь атрибутов до снижения overall.
   double declineProgress;
   int declineAttributeLosses;
+
+  /// Игрок молодёжной команды: выпускник академии, ещё не переведённый в основу.
+  bool isYouth;
 
   /// Статистика по соревнованиям текущего сезона (ключ — id лиги, кубка или еврокубка).
   final Map<String, CompStatLine> competitionStats;
@@ -189,6 +195,7 @@ class PlayerState {
         redCards: (json['redCards'] as num?)?.toInt() ?? 0,
         declineProgress: (json['declineProgress'] as num?)?.toDouble() ?? 0,
         declineAttributeLosses: (json['declineAttributeLosses'] as num?)?.toInt() ?? 0,
+        isYouth: json['isYouth'] as bool? ?? false,
         competitionStats: {
           for (final entry in ((json['competitionStats'] as Map?) ?? const {}).entries)
             if (entry.value is Map)
@@ -226,6 +233,7 @@ class PlayerState {
         'redCards': redCards,
         'declineProgress': declineProgress,
         'declineAttributeLosses': declineAttributeLosses,
+        if (isYouth) 'isYouth': true,
         if (competitionStats.isNotEmpty)
           'competitionStats': {
             for (final entry in competitionStats.entries) entry.key: entry.value.toJson(),
@@ -239,6 +247,13 @@ class ClubState {
     required this.wageBudgetEurPerWeek,
     required this.balanceEur,
     this.matchesPlayed = 0,
+    this.stadiumLevel = 1,
+    this.trainingLevel = 1,
+    this.academyLevel = 1,
+    this.medicalLevel = 1,
+    this.sponsorName = '',
+    this.sponsorAnnualEur = 0,
+    this.sponsorSeasonsLeft = 0,
   });
 
   int transferBudgetEur;
@@ -248,11 +263,29 @@ class ClubState {
   /// Число сыгранных матчей клуба в сезоне (для оценки игрового времени).
   int matchesPlayed;
 
+  /// Уровни клубной инфраструктуры (1–5).
+  int stadiumLevel;
+  int trainingLevel;
+  int academyLevel;
+  int medicalLevel;
+
+  /// Действующий спонсорский контракт клуба.
+  String sponsorName;
+  int sponsorAnnualEur;
+  int sponsorSeasonsLeft;
+
   factory ClubState.fromJson(Map<String, dynamic> json) => ClubState(
         transferBudgetEur: (json['transferBudgetEur'] as num?)?.toInt() ?? 0,
         wageBudgetEurPerWeek: (json['wageBudgetEurPerWeek'] as num?)?.toInt() ?? 0,
         balanceEur: (json['balanceEur'] as num?)?.toInt() ?? 0,
         matchesPlayed: (json['matchesPlayed'] as num?)?.toInt() ?? 0,
+        stadiumLevel: ((json['stadiumLevel'] as num?)?.toInt() ?? 1).clamp(1, 5),
+        trainingLevel: ((json['trainingLevel'] as num?)?.toInt() ?? 1).clamp(1, 5),
+        academyLevel: ((json['academyLevel'] as num?)?.toInt() ?? 1).clamp(1, 5),
+        medicalLevel: ((json['medicalLevel'] as num?)?.toInt() ?? 1).clamp(1, 5),
+        sponsorName: json['sponsorName'] as String? ?? '',
+        sponsorAnnualEur: (json['sponsorAnnualEur'] as num?)?.toInt() ?? 0,
+        sponsorSeasonsLeft: (json['sponsorSeasonsLeft'] as num?)?.toInt() ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
@@ -260,6 +293,13 @@ class ClubState {
         'wageBudgetEurPerWeek': wageBudgetEurPerWeek,
         'balanceEur': balanceEur,
         'matchesPlayed': matchesPlayed,
+        if (stadiumLevel != 1) 'stadiumLevel': stadiumLevel,
+        if (trainingLevel != 1) 'trainingLevel': trainingLevel,
+        if (academyLevel != 1) 'academyLevel': academyLevel,
+        if (medicalLevel != 1) 'medicalLevel': medicalLevel,
+        if (sponsorName.isNotEmpty) 'sponsorName': sponsorName,
+        if (sponsorAnnualEur != 0) 'sponsorAnnualEur': sponsorAnnualEur,
+        if (sponsorSeasonsLeft != 0) 'sponsorSeasonsLeft': sponsorSeasonsLeft,
       };
 }
 
@@ -375,6 +415,7 @@ class CareerState {
     List<String>? loanListed,
     List<TransferOffer>? incomingOffers,
     List<TransferRecord>? transferHistory,
+    List<TransferInstallment>? transferInstallments,
     this.nextTransferId = 1,
     Map<String, List<String>>? leagueClubs,
     List<Fixture>? fixtures,
@@ -387,6 +428,10 @@ class CareerState {
     this.objectiveType = 'topHalf',
     this.objectiveText = '',
     this.objectiveTarget = 10,
+    this.cupObjectiveText = '',
+    this.cupObjectiveTargetRound = 0,
+    this.euroObjectiveText = '',
+    this.euroObjectiveTargetStage = '',
     this.careerOver = false,
     this.careerOverReason = '',
     this.careerSeed = 0,
@@ -410,6 +455,10 @@ class CareerState {
     List<SavedTacticalPlan>? savedPlans,
     this.nextPlanId = 1,
     List<String>? watchlist,
+    List<String>? talkHistory,
+    List<ScoutingMission>? scoutingMissions,
+    Map<String, double>? europeanCoefficients,
+    this.nextScoutingMissionId = 1,
   })  : newsFeed = newsFeed ?? <NewsArticle>[],
         mediaMemory = mediaMemory ?? MediaMemory(),
         pressHistory = pressHistory ?? <PressConferenceRecord>[],
@@ -429,6 +478,7 @@ class CareerState {
         loanListed = loanListed ?? <String>[],
         incomingOffers = incomingOffers ?? <TransferOffer>[],
         transferHistory = transferHistory ?? <TransferRecord>[],
+        transferInstallments = transferInstallments ?? <TransferInstallment>[],
         leagueClubs = leagueClubs ?? <String, List<String>>{},
         fixtures = fixtures ?? <Fixture>[],
         playerDevelopment = playerDevelopment ?? <String, PlayerDevelopment>{},
@@ -439,13 +489,17 @@ class CareerState {
         pairCohesion = pairCohesion ?? <String, PairCohesion>{},
         tacticUsage = tacticUsage ?? <String, int>{},
         savedPlans = savedPlans ?? <SavedTacticalPlan>[],
-        watchlist = watchlist ?? <String>[];
+        watchlist = watchlist ?? <String>[],
+        talkHistory = talkHistory ?? <String>[],
+        scoutingMissions = scoutingMissions ?? <ScoutingMission>[],
+        europeanCoefficients = europeanCoefficients ?? <String, double>{};
 
   static const int schemaVersion = 19;
   static const int maxPressHistory = 20;
   static const int maxSeasonHistory = 30;
   static const int maxBoardConfidenceLog = 50;
   static const int maxSavedPlans = 10;
+  static const int maxTalkHistory = 120;
 
   /// Индивидуальный сид карьеры: от него зависят исходы матчей, жеребьёвки,
   /// трансферы и развитие игроков. Разные карьеры дают разные результаты.
@@ -595,6 +649,16 @@ class CareerState {
   /// Список наблюдения: игроки, за которыми следит тренер (для рынка и скаутов).
   final List<String> watchlist;
 
+  /// Ключи уже проведённых командных установок (защита от повторного применения).
+  final List<String> talkHistory;
+
+  /// Скаутинговые миссии и их готовые отчёты.
+  final List<ScoutingMission> scoutingMissions;
+  int nextScoutingMissionId;
+
+  /// Накопленные еврокубковые очки коэффициента по клубам.
+  final Map<String, double> europeanCoefficients;
+
   bool isWatched(String playerId) => watchlist.contains(playerId);
 
   void toggleWatchlist(String playerId) {
@@ -646,6 +710,7 @@ class CareerState {
   final List<String> loanListed;
   final List<TransferOffer> incomingOffers;
   final List<TransferRecord> transferHistory;
+  final List<TransferInstallment> transferInstallments;
   int nextTransferId;
 
   // Сезоны 2+: составы лиг, сгенерированный календарь и прогресс игроков.
@@ -666,6 +731,12 @@ class CareerState {
   String objectiveType;
   String objectiveText;
   int objectiveTarget;
+
+  /// Дополнительные цели совета: национальный кубок и еврокубок.
+  String cupObjectiveText;
+  int cupObjectiveTargetRound;
+  String euroObjectiveText;
+  String euroObjectiveTargetStage;
   bool careerOver;
   String careerOverReason;
 
@@ -750,6 +821,7 @@ class CareerState {
       loanListed: <String>[],
       incomingOffers: <TransferOffer>[],
       transferHistory: <TransferRecord>[],
+      transferInstallments: <TransferInstallment>[],
       nextTransferId: 1,
       leagueClubs: {
         for (final league in data.leagues) league.id: List<String>.of(league.clubIds),
@@ -816,6 +888,9 @@ class CareerState {
       state.fixtures.addAll(euroFlat);
       data.mergeFixtures(euroFixtures);
     }
+    // Дополнительные цели совета рассчитываются после генерации календаря кубков
+    // и еврокубков, чтобы знать участников турниров.
+    BoardEngine.assignObjective(data, state);
     return state;
   }
 
@@ -1111,6 +1186,10 @@ class CareerState {
         for (final item in (json['transferHistory'] as List?) ?? const [])
           if (item is Map) TransferRecord.fromJson(item.cast<String, dynamic>()),
       ],
+      transferInstallments: [
+        for (final item in (json['transferInstallments'] as List?) ?? const [])
+          if (item is Map) TransferInstallment.fromJson(item.cast<String, dynamic>()),
+      ],
       nextTransferId: (json['nextTransferId'] as num?)?.toInt() ?? 1,
       leagueClubs: {
         for (final entry in ((json['leagueClubs'] as Map?) ?? const {}).entries)
@@ -1136,6 +1215,10 @@ class CareerState {
       objectiveType: json['objectiveType'] as String? ?? 'topHalf',
       objectiveText: json['objectiveText'] as String? ?? '',
       objectiveTarget: (json['objectiveTarget'] as num?)?.toInt() ?? 10,
+      cupObjectiveText: json['cupObjectiveText'] as String? ?? '',
+      cupObjectiveTargetRound: (json['cupObjectiveTargetRound'] as num?)?.toInt() ?? 0,
+      euroObjectiveText: json['euroObjectiveText'] as String? ?? '',
+      euroObjectiveTargetStage: json['euroObjectiveTargetStage'] as String? ?? '',
       careerOver: json['careerOver'] == true,
       careerOverReason: json['careerOverReason'] as String? ?? '',
       careerSeed: (json['careerSeed'] as num?)?.toInt() ?? 0,
@@ -1193,6 +1276,16 @@ class CareerState {
       ],
       nextPlanId: (json['nextPlanId'] as num?)?.toInt() ?? 1,
       watchlist: ((json['watchlist'] as List?) ?? const []).map((e) => e.toString()).toList(),
+      talkHistory: ((json['talkHistory'] as List?) ?? const []).map((e) => e.toString()).toList(),
+      scoutingMissions: [
+        for (final raw in (json['scoutingMissions'] as List?) ?? const [])
+          if (raw is Map) ScoutingMission.fromJson(raw.cast<String, dynamic>()),
+      ],
+      nextScoutingMissionId: (json['nextScoutingMissionId'] as num?)?.toInt() ?? 1,
+      europeanCoefficients: {
+        for (final entry in ((json['europeanCoefficients'] as Map?) ?? const {}).entries)
+          if (entry.value is num) entry.key.toString(): (entry.value as num).toDouble(),
+      },
     );
   }
 
@@ -1244,6 +1337,9 @@ class CareerState {
         'loanListed': loanListed,
         'incomingOffers': incomingOffers.map((offer) => offer.toJson()).toList(growable: false),
         'transferHistory': transferHistory.map((record) => record.toJson()).toList(growable: false),
+        if (transferInstallments.isNotEmpty)
+          'transferInstallments':
+              transferInstallments.map((item) => item.toJson()).toList(growable: false),
         'nextTransferId': nextTransferId,
         'leagueClubs': {
           for (final entry in leagueClubs.entries) entry.key: entry.value,
@@ -1260,6 +1356,10 @@ class CareerState {
         'objectiveType': objectiveType,
         'objectiveText': objectiveText,
         'objectiveTarget': objectiveTarget,
+        if (cupObjectiveText.isNotEmpty) 'cupObjectiveText': cupObjectiveText,
+        if (cupObjectiveTargetRound != 0) 'cupObjectiveTargetRound': cupObjectiveTargetRound,
+        if (euroObjectiveText.isNotEmpty) 'euroObjectiveText': euroObjectiveText,
+        if (euroObjectiveTargetStage.isNotEmpty) 'euroObjectiveTargetStage': euroObjectiveTargetStage,
         'careerOver': careerOver,
         'careerOverReason': careerOverReason,
         'careerSeed': careerSeed,
@@ -1293,6 +1393,12 @@ class CareerState {
           'nextPlanId': nextPlanId,
         },
         if (watchlist.isNotEmpty) 'watchlist': watchlist,
+        if (talkHistory.isNotEmpty) 'talkHistory': talkHistory,
+        if (scoutingMissions.isNotEmpty)
+          'scoutingMissions': scoutingMissions.map((m) => m.toJson()).toList(growable: false),
+        if (scoutingMissions.isNotEmpty || nextScoutingMissionId != 1)
+          'nextScoutingMissionId': nextScoutingMissionId,
+        if (europeanCoefficients.isNotEmpty) 'europeanCoefficients': europeanCoefficients,
       };
 }
 

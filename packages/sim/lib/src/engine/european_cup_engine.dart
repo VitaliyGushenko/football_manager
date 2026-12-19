@@ -7,6 +7,8 @@ import '../models/game_data.dart';
 import '../models/hash.dart';
 import 'board_engine.dart';
 import 'cup_engine.dart';
+import 'european_coefficients.dart';
+import 'penalty_shootout.dart';
 import 'trophy_engine.dart';
 import 'league_table.dart';
 
@@ -506,20 +508,41 @@ class EuropeanCupEngine {
   // Результаты, двухматчевые пары и новости
   // ---------------------------------------------------------------------------
 
-  static FixtureResult _shootoutResult(
+  static FixtureResult _extraTimeOrShootout(
+    GameData data,
     CareerState state,
     Fixture fixture,
-    FixtureResult base,
-  ) {
-    final rng = Random(stableHash('euro_pen|${fixture.id}|${state.season}|${state.careerSeed}'));
-    final homeWins = rng.nextBool();
-    final winnerScore = 3 + rng.nextInt(3);
-    final loserScore = max(0, winnerScore - 1 - rng.nextInt(2));
+    FixtureResult base, {
+    required String seedTag,
+    bool forceShootout = false,
+  }) {
+    if (!forceShootout) {
+      final et = PenaltyShootout.extraTimeGoals(
+        data: data,
+        state: state,
+        homeClubId: fixture.homeClubId,
+        awayClubId: fixture.awayClubId,
+        seedTag: seedTag,
+      );
+      final etHome = base.homeScore + et.homeGoals;
+      final etAway = base.awayScore + et.awayGoals;
+      if (etHome != etAway) {
+        return FixtureResult(homeScore: etHome, awayScore: etAway);
+      }
+      base = FixtureResult(homeScore: etHome, awayScore: etAway);
+    }
+    final (shootoutHome, shootoutAway) = PenaltyShootout.simulate(
+      data: data,
+      state: state,
+      homeClubId: fixture.homeClubId,
+      awayClubId: fixture.awayClubId,
+      seedTag: seedTag,
+    );
     return FixtureResult(
       homeScore: base.homeScore,
       awayScore: base.awayScore,
-      shootoutHome: homeWins ? winnerScore : loserScore,
-      shootoutAway: homeWins ? loserScore : winnerScore,
+      shootoutHome: shootoutHome,
+      shootoutAway: shootoutAway,
     );
   }
 
@@ -619,38 +642,51 @@ class EuropeanCupEngine {
     if (comp == null) return FixtureResult(homeScore: homeScore, awayScore: awayScore);
     final stage = fixture.stage;
     var result = FixtureResult(homeScore: homeScore, awayScore: awayScore);
-    if (stage == 'league') return result;
-
-    if (stage == 'final') {
-      if (homeScore == awayScore) {
-        result = _shootoutResult(state, fixture, result);
-      }
-      _recordKnockoutNews(
+    if (stage == 'league') {
+      EuropeanCoefficientEngine.recordMatch(
         data: data,
         state: state,
-        comp: comp,
         fixture: fixture,
-        result: result,
-        winnerId: _winnerWithCurrent(data, state, fixture, result),
+        homeScore: result.homeScore,
+        awayScore: result.awayScore,
       );
+      if (fixture.homeClubId == state.clubId || fixture.awayClubId == state.clubId) {
+        final isHome = fixture.homeClubId == state.clubId;
+        final scored = isHome ? result.homeScore : result.awayScore;
+        final conceded = isHome ? result.awayScore : result.homeScore;
+        final prize = scored > conceded
+            ? comp.leagueWinPrizeEur
+            : (scored == conceded ? comp.leagueDrawPrizeEur : 0);
+        _awardUserPrize(
+          state,
+          prize,
+          '${comp.name}: призовые за ${scored > conceded ? 'победу' : 'ничью'} в общем этапе',
+          parseIsoDate(fixture.date),
+        );
+      }
       return result;
     }
 
-    if (fixture.leg == 1) return result;
-
-    if (fixture.leg == 2) {
-      final first = firstLegOf(data, fixture);
-      final firstResult = first == null ? null : state.results[first.id];
-      if (first != null && firstResult != null) {
-        final aggX = firstResult.homeScore + awayScore;
-        final aggY = firstResult.awayScore + homeScore;
-        if (aggX == aggY) {
-          result = _shootoutResult(state, fixture, result);
-        }
-      } else if (homeScore == awayScore) {
-        result = _shootoutResult(state, fixture, result);
+    if (stage == 'final') {
+      if (homeScore == awayScore) {
+        // Дополнительное время, затем пенальти, если счёт остался равным.
+        result = _extraTimeOrShootout(
+          data,
+          state,
+          fixture,
+          result,
+          seedTag: 'euro|${fixture.id}|${state.season}',
+        );
       }
       final winnerId = _winnerWithCurrent(data, state, fixture, result);
+      EuropeanCoefficientEngine.recordMatch(
+        data: data,
+        state: state,
+        fixture: fixture,
+        homeScore: result.homeScore,
+        awayScore: result.awayScore,
+        winnerClubId: winnerId,
+      );
       _recordKnockoutNews(
         data: data,
         state: state,
@@ -661,7 +697,114 @@ class EuropeanCupEngine {
       );
       return result;
     }
+
+    if (fixture.leg == 1) {
+      EuropeanCoefficientEngine.recordMatch(
+        data: data,
+        state: state,
+        fixture: fixture,
+        homeScore: result.homeScore,
+        awayScore: result.awayScore,
+      );
+      return result;
+    }
+
+    if (fixture.leg == 2) {
+      final first = firstLegOf(data, fixture);
+      final firstResult = first == null ? null : state.results[first.id];
+      if (first != null && firstResult != null) {
+        final aggX = firstResult.homeScore + awayScore;
+        final aggY = firstResult.awayScore + homeScore;
+        if (aggX == aggY) {
+          // Дополнительное время во втором матче; если сумма голов всё ещё
+          // равна — серия пенальти.
+          final et = PenaltyShootout.extraTimeGoals(
+            data: data,
+            state: state,
+            homeClubId: fixture.homeClubId,
+            awayClubId: fixture.awayClubId,
+            seedTag: 'euro_et|${fixture.id}|${state.season}',
+          );
+          final etHome = homeScore + et.homeGoals;
+          final etAway = awayScore + et.awayGoals;
+          final newAggX = firstResult.homeScore + etAway;
+          final newAggY = firstResult.awayScore + etHome;
+          final etBase = FixtureResult(homeScore: etHome, awayScore: etAway);
+          if (newAggX == newAggY) {
+            result = _extraTimeOrShootout(
+              data,
+              state,
+              fixture,
+              etBase,
+              seedTag: 'euro|${fixture.id}|${state.season}',
+              forceShootout: true,
+            );
+          } else {
+            result = etBase;
+          }
+        }
+      } else if (homeScore == awayScore) {
+        result = _extraTimeOrShootout(
+          data,
+          state,
+          fixture,
+          result,
+          seedTag: 'euro|${fixture.id}|${state.season}',
+        );
+      }
+      final winnerId = _winnerWithCurrent(data, state, fixture, result);
+      EuropeanCoefficientEngine.recordMatch(
+        data: data,
+        state: state,
+        fixture: fixture,
+        homeScore: result.homeScore,
+        awayScore: result.awayScore,
+        winnerClubId: winnerId,
+      );
+      _recordKnockoutNews(
+        data: data,
+        state: state,
+        comp: comp,
+        fixture: fixture,
+        result: result,
+        winnerId: winnerId,
+      );
+      if (winnerId != null && winnerId == state.clubId) {
+        final prize = switch (stage) {
+          'playoff' => comp.r16PrizeEur,
+          'r16' => comp.qfPrizeEur,
+          'qf' => comp.sfPrizeEur,
+          'sf' => comp.finalistPrizeEur,
+          _ => 0,
+        };
+        _awardUserPrize(
+          state,
+          prize,
+          '${comp.name}: призовые за проход стадии «${fixture.roundLabel}»',
+          parseIsoDate(fixture.date),
+        );
+      }
+      return result;
+    }
     return result;
+  }
+
+  static void _awardUserPrize(
+    CareerState state,
+    int amountEur,
+    String description,
+    DateTime date,
+  ) {
+    if (amountEur <= 0 || state.clubId.isEmpty) return;
+    final clubState = state.clubState(state.clubId);
+    if (clubState == null) return;
+    clubState.balanceEur += amountEur;
+    state.addLedgerEntry(
+      category: 'prize',
+      description: description,
+      amountEur: amountEur,
+      date: date,
+    );
   }
 
   static void _recordKnockoutNews({
@@ -719,6 +862,13 @@ class EuropeanCupEngine {
           date: date,
         );
         state.coachReputation = (state.coachReputation + comp.reputationBonus).clamp(20, 95);
+      } else if (fixture.homeClubId == state.clubId || fixture.awayClubId == state.clubId) {
+        _awardUserPrize(
+          state,
+          comp.finalistPrizeEur,
+          '${comp.name}: призовые финалиста',
+          date,
+        );
       }
       return;
     }
@@ -810,7 +960,17 @@ class EuropeanCupEngine {
         final winner = tie.winnerId;
         if (winner != null) playoffWinners.add(winner);
       }
-      final top8 = table.sublist(0, 8).map((row) => row.clubId).toList();
+      // Сеяние по еврокубковому коэффициенту: слабейшие по коэффициенту
+      // получают в соперники лучшие сеяные команды общего этапа.
+      final seededOpponents = EuropeanCoefficientEngine.seedOrder(data, state, playoffWinners).reversed.toList();
+      playoffWinners
+        ..clear()
+        ..addAll(seededOpponents);
+      final top8 = EuropeanCoefficientEngine.seedOrder(
+        data,
+        state,
+        table.sublist(0, 8).map((row) => row.clubId),
+      );
 
       if (!stagePresent('r16')) {
         if (playoffWinners.length != 8) continue;
@@ -844,7 +1004,7 @@ class EuropeanCupEngine {
       final r16Winners = _winnersOfStage(data, state, comp, seasonFixtures, 'r16');
       if (!stagePresent('qf')) {
         if (r16Winners.length != 8) continue;
-        final ties = _pairWinners(r16Winners, comp, state, 'qf');
+        final ties = _pairWinners(data, r16Winners, comp, state, 'qf');
         final next = _generateTwoLegStage(
           comp: comp,
           season: state.season,
@@ -864,7 +1024,7 @@ class EuropeanCupEngine {
       final qfWinners = _winnersOfStage(data, state, comp, seasonFixtures, 'qf');
       if (!stagePresent('sf')) {
         if (qfWinners.length != 4) continue;
-        final ties = _pairWinners(qfWinners, comp, state, 'sf');
+        final ties = _pairWinners(data, qfWinners, comp, state, 'sf');
         final next = _generateTwoLegStage(
           comp: comp,
           season: state.season,
@@ -928,9 +1088,21 @@ class EuropeanCupEngine {
     if (place <= 8) {
       title = '${comp.shortName}: $user напрямую вышел в 1/8 финала';
       body = 'Общий этап завершён: $place-е место. Клуб пропускает стыковые матчи.';
+      _awardUserPrize(
+        state,
+        comp.r16PrizeEur,
+        '${comp.name}: призовые за прямой выход в 1/8 финала',
+        state.date,
+      );
     } else if (place <= 24) {
       title = '${comp.shortName}: $user вышел в плей-офф';
       body = 'Общий этап завершён: $place-е место. Клуб сыграет в стыковых матчах.';
+      _awardUserPrize(
+        state,
+        comp.playoffPrizeEur,
+        '${comp.name}: призовые за выход в плей-офф',
+        state.date,
+      );
     } else {
       title = '${comp.shortName}: $user завершил еврокубковый сезон';
       body = 'Общий этап завершён: $place-е место. Клуб не вышел в плей-офф.';
@@ -1056,11 +1228,10 @@ class EuropeanCupEngine {
     List<String> opponents,
     String stageKey,
   ) {
-    final rng = Random(stableHash(
-      'euro_draw|${comp.id}|${state.season}|${state.careerSeed}|$stageKey',
-    ));
-    var best = List<String>.of(opponents)..shuffle(rng);
-    for (var attempt = 0; attempt < 30; attempt++) {
+    // Сохраняем порядок сеяния (слабейший соперник — лучшему сеяному),
+    // при конфликте стран циклически сдвигаем список соперников.
+    var best = List<String>.of(opponents);
+    for (var attempt = 0; attempt < 30 && best.isNotEmpty; attempt++) {
       var clashes = 0;
       for (var i = 0; i < seeded.length && i < best.length; i++) {
         final countryA = data.clubById(seeded[i])?.country;
@@ -1068,31 +1239,30 @@ class EuropeanCupEngine {
         if (countryA != null && countryA == countryB) clashes++;
       }
       if (clashes == 0) break;
-      final candidate = List<String>.of(opponents)..shuffle(rng);
-      var candidateClashes = 0;
-      for (var i = 0; i < seeded.length && i < candidate.length; i++) {
-        final countryA = data.clubById(seeded[i])?.country;
-        final countryB = data.clubById(candidate[i])?.country;
-        if (countryA != null && countryA == countryB) candidateClashes++;
-      }
-      if (candidateClashes <= clashes) best = candidate;
+      final shift = (attempt + 1) % best.length;
+      best = [
+        ...best.skip(shift),
+        ...best.take(shift),
+      ];
     }
     return best;
   }
 
   static List<(String, String)> _pairWinners(
+    GameData data,
     List<String> winners,
     EuropeanCompetition comp,
     CareerState state,
     String stageKey,
   ) {
-    final rng = Random(stableHash(
-      'euro_draw|${comp.id}|${state.season}|${state.careerSeed}|$stageKey',
-    ));
-    final shuffled = List<String>.of(winners)..shuffle(rng);
+    // Сеяные (высокий коэффициент) против несеяных (низкий коэффициент).
+    final ordered = EuropeanCoefficientEngine.seedOrder(data, state, winners);
+    final half = ordered.length ~/ 2;
+    final strong = ordered.take(half).toList();
+    final weak = ordered.skip(half).toList().reversed.toList();
     final ties = <(String, String)>[];
-    for (var i = 0; i + 1 < shuffled.length; i += 2) {
-      ties.add((shuffled[i], shuffled[i + 1]));
+    for (var i = 0; i < strong.length && i < weak.length; i++) {
+      ties.add((strong[i], weak[i]));
     }
     return ties;
   }

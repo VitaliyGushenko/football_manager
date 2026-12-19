@@ -277,18 +277,37 @@ void main() {
     expect(state.mediaMemory.pressure, greaterThanOrEqualTo(0));
 
     // Пропуск конференции фиксируется отдельной записью.
+    final skippedConference = PressConference(
+      title: conference.title,
+      preMatch: conference.preMatch,
+      fixtureId: 'f:test_skipped',
+      date: '2026-01-11',
+      questions: [question],
+    );
     PressConference.complete(
       state,
-      conference,
+      skippedConference,
       const [],
       skipped: true,
     );
     expect(state.pressHistory.first.skipped, isTrue);
     expect(state.pressHistory.first.responses, isEmpty);
 
+    // Повторное завершение той же конференции не плодит записи.
+    final historyBeforeRepeat = state.pressHistory.length;
+    PressConference.complete(state, skippedConference, const []);
+    expect(state.pressHistory.length, historyBeforeRepeat);
+
     // История ограничена последними N записями.
     for (var i = 0; i < 25; i++) {
-      PressConference.complete(state, conference, const []);
+      final extra = PressConference(
+        title: conference.title,
+        preMatch: conference.preMatch,
+        fixtureId: 'f:fill$i',
+        date: '2026-01-11',
+        questions: const [],
+      );
+      PressConference.complete(state, extra, const []);
     }
     expect(state.pressHistory.length, CareerState.maxPressHistory);
     expect(state.pressHistory.map((r) => r.id).toSet().length, CareerState.maxPressHistory);

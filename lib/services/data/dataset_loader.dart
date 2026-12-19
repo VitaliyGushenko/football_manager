@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:footballmanager_sim/coach_career_sim.dart';
 
+import '../../l10n/arb_consts.dart';
 class DatasetLoadException implements Exception {
   const DatasetLoadException(this.message);
 
@@ -62,7 +63,7 @@ class DatasetLoader {
     } on DatasetLoadException {
       rethrow;
     } catch (error) {
-      throw DatasetLoadException('Не удалось загрузить данные игры: $error');
+      throw DatasetLoadException(ArbStrings.ui_1208((error)));
     }
   }
 
@@ -70,7 +71,7 @@ class DatasetLoader {
     final text = await rootBundle.loadString(path);
     final decoded = jsonDecode(text);
     if (decoded is! Map) {
-      throw DatasetLoadException('Файл $path имеет неверный формат');
+      throw DatasetLoadException(ArbStrings.ui_1209((path)));
     }
     return decoded.cast<String, dynamic>();
   }

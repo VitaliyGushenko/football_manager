@@ -104,8 +104,8 @@ class ProgressionEngine {
           final ageFactor = TrainingEngine.ageGrowthFactor(player.age);
           if (ageFactor > 0) {
             final share = TrainingEngine.playingTimeShare(ps, clubMatches);
-            // Игроки до 19 лет набирают игровой опыт в молодёжной команде.
-            final effectiveShare = player.age <= 19 ? max(share, 0.45) : share;
+            // Игроки до 19 лет и молодёжной команды набирают игровой опыт в молодёжной лиге.
+            final effectiveShare = (ps.isYouth || player.age <= 19) ? max(share, 0.55) : share;
             final averageRating = ps.ratingCount > 0 ? ps.ratingSum / ps.ratingCount : 6.5;
             final ratingFactor = (1 + (averageRating - 6.5) * 0.12).clamp(0.75, 1.35).toDouble();
             final apps = max(1, ps.appearances);

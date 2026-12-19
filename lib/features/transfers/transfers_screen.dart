@@ -3,11 +3,15 @@ import 'dart:async';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/debounce.dart';
 import '../../app/theme.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 import '../world/player_screen.dart';
 import 'transfer_offer_dialog.dart';
+
+import '../../l10n/arb_consts.dart';
+part 'transfers_widgets.dart';
 
 class TransfersScreen extends StatefulWidget {
   const TransfersScreen({
@@ -33,6 +37,7 @@ class TransfersScreen extends StatefulWidget {
 
 class _TransfersScreenState extends State<TransfersScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final Debouncer _searchDebouncer = Debouncer(const Duration(milliseconds: 50));
   late int _tab;
   String _search = '';
   String _positionFilter = 'ALL';
@@ -47,6 +52,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
 
   @override
   void dispose() {
+    _searchDebouncer.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -133,7 +139,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
     if (!mounted) return;
     if (bought == true) {
       setState(() => _marketSelectedId = null);
-      _snack('${player.shortName} — игрок вашего клуба!');
+      _snack(ArbStrings.ui_1108((player.shortName)));
     } else {
       setState(() {});
     }
@@ -150,7 +156,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
     if (!mounted) return;
     if (loaned == true) {
       setState(() => _marketSelectedId = null);
-      _snack('${player.shortName} переходит в ваш клуб на правах аренды.');
+      _snack(ArbStrings.ui_1109((player.shortName)));
     } else {
       setState(() {});
     }
@@ -167,7 +173,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
     if (!mounted) return;
     if (swapped == true) {
       setState(() => _marketSelectedId = null);
-      _snack('Обмен с участием ${player.shortName} оформлен!');
+      _snack(ArbStrings.ui_1110((player.shortName)));
     } else {
       setState(() {});
     }
@@ -240,7 +246,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
       children: [
         IconButton(
           onPressed: () => Navigator.of(context).maybePop(),
-          tooltip: 'Назад',
+          tooltip: ArbStrings.back,
           style: IconButton.styleFrom(
             backgroundColor: AppColors.surfaceHigh,
             side: BorderSide(color: AppColors.border),
@@ -258,7 +264,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Трансферы', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.05)),
+              const Text(ArbStrings.ui_201, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.05)),
               Text(
                 '${club?.name ?? ''} · ${TransferCalendar.shortLabelRu(widget.career.date)}',
                 maxLines: 1,
@@ -281,20 +287,20 @@ class _TransfersScreenState extends State<TransfersScreen> {
             child: Row(
               children: [
                 MetricPill(
-                  label: 'Трансферы',
+                  label: ArbStrings.ui_201,
                   value: formatEuro(clubState?.transferBudgetEur ?? 0),
                   icon: Icons.swap_horiz_rounded,
                   valueColor: AppColors.accent,
                 ),
                 const SizedBox(width: 6),
                 MetricPill(
-                  label: 'Зарплаты',
+                  label: ArbStrings.ui_202,
                   value: '${formatEuro(wageBill)} / ${formatEuro(clubState?.wageBudgetEurPerWeek ?? 0)}',
                   icon: Icons.payments_outlined,
                 ),
                 const SizedBox(width: 6),
                 MetricPill(
-                  label: 'Заявка',
+                  label: ArbStrings.ui_686,
                   value: '$squadSize/30',
                   icon: Icons.groups_outlined,
                   valueColor: squadSize >= 30 ? AppColors.danger : AppColors.text,
@@ -314,15 +320,15 @@ class _TransfersScreenState extends State<TransfersScreen> {
       child: ListView(
         scrollDirection: Axis.horizontal,
         children: [
-          _tabChip('Рынок', 0),
+          _tabChip(ArbStrings.ui_30, 0),
           const SizedBox(width: 6),
-          _tabChip('Мои игроки', 1),
+          _tabChip(ArbStrings.ui_34, 1),
           const SizedBox(width: 6),
-          _tabChip('Рекомендации', 4),
+          _tabChip(ArbStrings.ui_687, 4),
           const SizedBox(width: 6),
-          _tabChip(offers > 0 ? 'Предложения ($offers)' : 'Предложения', 2),
+          _tabChip(offers > 0 ? ArbStrings.ui_1111((offers)) : ArbStrings.ui_688, 2),
           const SizedBox(width: 6),
-          _tabChip('История', 3),
+          _tabChip(ArbStrings.ui_689, 3),
         ],
       ),
     );
@@ -383,6 +389,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
   }
 
   void _openRecommendationOnMarket(ScoutRecommendation rec) {
+    _searchDebouncer.cancel();
     _searchController.clear();
     setState(() {
       _search = '';
@@ -404,11 +411,10 @@ class _TransfersScreenState extends State<TransfersScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionTitle('Рекомендации штаба · ${recommendations.length}', icon: Icons.travel_explore_rounded),
+          SectionTitle(ArbStrings.ui_1112((recommendations.length)), icon: Icons.travel_explore_rounded),
           const SizedBox(height: 3),
           Text(
-            'Цели подобраны под потребности состава, трансферный и зарплатный бюджеты и репутацию клуба. '
-            'Оценка скаута — примерный диапазон рейтинга. Нажмите на игрока, чтобы открыть его на рынке.',
+            ArbStrings.ui_1113,
             style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.25),
           ),
           const SizedBox(height: 5),
@@ -416,8 +422,8 @@ class _TransfersScreenState extends State<TransfersScreen> {
             spacing: 6,
             runSpacing: 4,
             children: [
-              MetricPill(label: 'Трансферный бюджет', value: formatEuro(budget), valueColor: AppColors.accent),
-              MetricPill(label: 'Свободно в зарплатах', value: '${formatEuro(wageRoom)}/нед', valueColor: AppColors.teal),
+              MetricPill(label: ArbStrings.ui_54, value: formatEuro(budget), valueColor: AppColors.accent),
+              MetricPill(label: ArbStrings.ui_690, value: ArbStrings.ui_933((formatEuro(wageRoom))), valueColor: AppColors.teal),
             ],
           ),
           const SizedBox(height: 5),
@@ -425,7 +431,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
             child: recommendations.isEmpty
                 ? Center(
                     child: Text(
-                      'Скауты не нашли доступных усилений под текущие задачи и бюджет.',
+                      ArbStrings.ui_683,
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                     ),
@@ -497,7 +503,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 170),
                           child: Text(
-                            '${ageText(player.age)} · ${currentClub?.name ?? 'Свободный агент'}',
+                            ArbStrings.ui_1263((ageText(player.age)), (currentClub?.name ?? ArbStrings.ui_684)),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 9, color: AppColors.textMuted),
@@ -518,19 +524,19 @@ class _TransfersScreenState extends State<TransfersScreen> {
                       runSpacing: 2,
                       children: [
                         Text(
-                          'Оценка скаута: ${rec.estimatedMin}–${rec.estimatedMax}',
+                          ArbStrings.ui_1102((rec.estimatedMin), (rec.estimatedMax)),
                           style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.teal),
                         ),
                         Text(
-                          'Потенциал: до ${player.potential}',
+                          ArbStrings.ui_1114((player.potential)),
                           style: TextStyle(fontSize: 10, color: AppColors.textMuted),
                         ),
                         Text(
-                          rec.askingPriceEur == 0 ? 'Свободный агент' : 'Цена: ${formatEuro(rec.askingPriceEur)}',
+                          rec.askingPriceEur == 0 ? ArbStrings.ui_684 : ArbStrings.ui_1104((formatEuro(rec.askingPriceEur))),
                           style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.accent),
                         ),
                         Text(
-                          'Зарплата: ${formatWage(rec.wageDemandEur)}',
+                          ArbStrings.ui_1105((formatWage(rec.wageDemandEur))),
                           style: TextStyle(fontSize: 10, color: AppColors.textMuted),
                         ),
                       ],
@@ -554,16 +560,18 @@ class _TransfersScreenState extends State<TransfersScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionTitle('Рынок · ${players.length}', icon: Icons.public_rounded),
+          SectionTitle(ArbStrings.ui_1115((players.length)), icon: Icons.public_rounded),
           const SizedBox(height: 5),
           SizedBox(
             height: 34,
             child: TextField(
               controller: _searchController,
-              onChanged: (value) => setState(() => _search = value),
+              onChanged: (value) => _searchDebouncer.run(() {
+                if (mounted) setState(() => _search = value);
+              }),
               style: const TextStyle(fontSize: 12),
               decoration: InputDecoration(
-                hintText: 'Поиск игрока',
+                hintText: ArbStrings.ui_523,
                 prefixIcon: Icon(Icons.search, size: 15, color: AppColors.textMuted),
                 prefixIconConstraints: BoxConstraints(minWidth: 30, minHeight: 30),
                 contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -576,19 +584,19 @@ class _TransfersScreenState extends State<TransfersScreen> {
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
-                _filterChip('ALL', 'Все'),
+                _filterChip('ALL', ArbStrings.ui_407),
                 const SizedBox(width: 4),
-                _filterChip('GK', 'ВРТ'),
+                _filterChip('GK', ArbStrings.ui_691),
                 const SizedBox(width: 4),
-                _filterChip('DEF', 'ЗАЩ'),
+                _filterChip('DEF', ArbStrings.ui_692),
                 const SizedBox(width: 4),
-                _filterChip('MID', 'ПОЛ'),
+                _filterChip('MID', ArbStrings.ui_693),
                 const SizedBox(width: 4),
-                _filterChip('FWD', 'НАП'),
+                _filterChip('FWD', ArbStrings.ui_694),
                 const SizedBox(width: 4),
-                _filterChip('FREE', 'Свободные'),
+                _filterChip('FREE', ArbStrings.ui_695),
                 const SizedBox(width: 4),
-                _filterChip('WATCH', 'Наблюдение'),
+                _filterChip('WATCH', ArbStrings.ui_696),
               ],
             ),
           ),
@@ -596,7 +604,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
           Expanded(
             child: players.isEmpty
                 ? Center(
-                    child: Text('Игроки не найдены', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                    child: Text(ArbStrings.ui_697, style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                   )
                 : ListView.builder(
                     padding: EdgeInsets.zero,
@@ -659,10 +667,10 @@ class _TransfersScreenState extends State<TransfersScreen> {
               children: [
                 Icon(Icons.travel_explore_rounded, size: 34, color: AppColors.textDim),
                 SizedBox(height: 8),
-                Text('Выберите игрока', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                Text(ArbStrings.ui_537, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
                 SizedBox(height: 4),
                 Text(
-                  'Поиск и фильтры слева. Свободных агентов можно подписывать даже при закрытом окне.',
+                  ArbStrings.ui_698,
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 11, color: AppColors.textMuted),
                 ),
@@ -720,7 +728,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                         ),
                       const SizedBox(height: 3),
                       if (widget.career.isWatched(player.id)) ...[
-                        _MiniTag(text: 'В НАБЛЮДЕНИИ', color: AppColors.info),
+                        _MiniTag(text: ArbStrings.ui_699, color: AppColors.info),
                         const SizedBox(height: 3),
                       ],
                       Row(
@@ -747,21 +755,21 @@ class _TransfersScreenState extends State<TransfersScreen> {
               spacing: 6,
               runSpacing: 5,
               children: [
-                MetricPill(label: 'Рейтинг', value: '${player.overall}', valueColor: ratingColor(player.overall)),
-                MetricPill(label: 'Потенциал', value: '${player.potential}', valueColor: ratingColor(player.potential)),
-                MetricPill(label: 'Клуб', value: club?.name ?? 'Свободный агент'),
-                MetricPill(label: 'Стоимость', value: formatEuro(ps.marketValueEur)),
-                MetricPill(label: 'Зарплата', value: formatWage(ps.weeklyWageEur)),
+                MetricPill(label: ArbStrings.ui_700, value: '${player.overall}', valueColor: ratingColor(player.overall)),
+                MetricPill(label: ArbStrings.ui_542, value: '${player.potential}', valueColor: ratingColor(player.potential)),
+                MetricPill(label: ArbStrings.ui_177, value: club?.name ?? ArbStrings.ui_684),
+                MetricPill(label: ArbStrings.ui_548, value: formatEuro(ps.marketValueEur)),
+                MetricPill(label: ArbStrings.ui_496, value: formatWage(ps.weeklyWageEur)),
                 MetricPill(
-                  label: 'Контракт',
+                  label: ArbStrings.ui_497,
                   value: ps.contractUntil.length >= 4 ? ps.contractUntil.substring(0, 4) : '—',
                 ),
                 MetricPill(
-                  label: isFree ? 'Цена' : 'Цена клуба',
-                  value: isFree ? 'бесплатно' : formatEuro(asking),
+                  label: isFree ? ArbStrings.ui_701 : ArbStrings.ui_702,
+                  value: isFree ? ArbStrings.ui_703 : formatEuro(asking),
                   valueColor: isFree ? AppColors.accent : AppColors.warning,
                 ),
-                MetricPill(label: 'Запросит', value: formatWage(demand), valueColor: AppColors.teal),
+                MetricPill(label: ArbStrings.ui_704, value: formatWage(demand), valueColor: AppColors.teal),
               ],
             ),
             const SizedBox(height: 7),
@@ -769,8 +777,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
             const SizedBox(height: 7),
             _NoteBox(
               key: const ValueKey('transfer-interest-panel'),
-              text: 'Желание игрока: ${interest.headline}'
-                  '${interest.reasons.isEmpty ? '' : ' — ${interest.reasons.join(' · ')}'}.',
+              text: ArbStrings.ui_1116((interest.headline), (interest.reasons.isEmpty ? '' : ' — ${interest.reasons.join(' · ')}')),
               color: interest.wantsMove
                   ? AppColors.teal
                   : (interest.refuses ? AppColors.danger : AppColors.warning),
@@ -781,7 +788,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
             if (isLoaned) ...[
               const SizedBox(height: 7),
               _NoteBox(
-                text: 'Игрок находится в аренде — переход невозможен до окончания аренды.',
+                text: ArbStrings.ui_705,
                 color: AppColors.info,
                 icon: Icons.swap_horiz_rounded,
               ),
@@ -789,7 +796,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
             if (!isLoaned && !isFree && !_windowOpen) ...[
               const SizedBox(height: 7),
               _NoteBox(
-                text: 'Трансферное окно закрыто. Доступны только свободные агенты.',
+                text: ArbStrings.ui_706,
                 color: AppColors.warning,
                 icon: Icons.lock_clock_outlined,
               ),
@@ -797,7 +804,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
             if (!isLoaned && squadSize >= 30) ...[
               const SizedBox(height: 7),
               _NoteBox(
-                text: 'Заявка заполнена (30 игроков). Сначала продайте или отпустите игрока.',
+                text: ArbStrings.ui_707,
                 color: AppColors.warning,
                 icon: Icons.groups_outlined,
               ),
@@ -817,7 +824,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                       textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
                     ),
                     icon: const Icon(Icons.shopping_cart_checkout_rounded, size: 15),
-                    label: Text(isFree ? 'Подписать' : 'Купить'),
+                    label: Text(isFree ? ArbStrings.ui_198 : ArbStrings.ui_708),
                   ),
                   OutlinedButton.icon(
                     onPressed: (!_windowOpen || isFree) ? null : () => _openLoanDialog(player),
@@ -828,7 +835,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                       textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                     ),
                     icon: const Icon(Icons.swap_horiz_rounded, size: 15),
-                    label: const Text('Арендовать'),
+                    label: const Text(ArbStrings.ui_709),
                   ),
                   if (!isFree)
                     OutlinedButton.icon(
@@ -843,7 +850,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                         textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                       ),
                       icon: const Icon(Icons.compare_arrows_rounded, size: 15),
-                      label: const Text('Обмен'),
+                      label: const Text(ArbStrings.ui_710),
                     ),
                 ],
               ),
@@ -862,7 +869,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                   textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
                 ),
                 icon: const Icon(Icons.person_search_outlined, size: 15),
-                label: const Text('Открыть профиль игрока'),
+                label: const Text(ArbStrings.ui_711),
               ),
             ),
             const SizedBox(height: 2),
@@ -886,7 +893,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                   size: 15,
                 ),
                 label: Text(
-                  widget.career.isWatched(player.id) ? 'Убрать из наблюдения' : 'В список наблюдения',
+                  widget.career.isWatched(player.id) ? ArbStrings.ui_712 : ArbStrings.ui_713,
                 ),
               ),
             ),
@@ -913,20 +920,20 @@ class _TransfersScreenState extends State<TransfersScreen> {
     };
     return ExplainCard(
       key: const ValueKey('transfer-verdict'),
-      title: 'Штаб: ${verdict.headline}',
+      title: ArbStrings.ui_1117((verdict.headline)),
       icon: icon,
       color: color,
       evidence: [
         ...verdict.reasons,
-        for (final risk in verdict.risks) 'Риск: $risk',
+        for (final risk in verdict.risks) ArbStrings.ui_1118((risk)),
       ],
       conclusion: switch (verdict.kind) {
-        TransferVerdictKind.notNeeded => 'Лучше искать более подходящую цель на эту позицию.',
-        TransferVerdictKind.blocked => 'Сделка станет возможной после устранения причин выше.',
-        TransferVerdictKind.strengthen => 'Игрок сразу займёт место в основе и поднимет уровень позиции.',
-        TransferVerdictKind.depth => 'Добавит конкуренцию и глубину состава на позиции.',
-        TransferVerdictKind.prospect => 'Вложение в будущее: со временем может вырасти в основного игрока.',
-        TransferVerdictKind.ownPlayer => 'Управление игроком доступно в разделе «Состав».',
+        TransferVerdictKind.notNeeded => ArbStrings.ui_714,
+        TransferVerdictKind.blocked => ArbStrings.ui_715,
+        TransferVerdictKind.strengthen => ArbStrings.ui_716,
+        TransferVerdictKind.depth => ArbStrings.ui_717,
+        TransferVerdictKind.prospect => ArbStrings.ui_718,
+        TransferVerdictKind.ownPlayer => ArbStrings.ui_719,
       },
     );
   }
@@ -938,12 +945,12 @@ class _TransfersScreenState extends State<TransfersScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionTitle('Мои игроки · ${players.length}', icon: Icons.groups_2_outlined),
+          SectionTitle(ArbStrings.ui_1119((players.length)), icon: Icons.groups_2_outlined),
           const SizedBox(height: 5),
           Expanded(
             child: players.isEmpty
                 ? Center(
-                    child: Text('В клубе нет игроков', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                    child: Text(ArbStrings.ui_720, style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                   )
                 : ListView.builder(
                     padding: EdgeInsets.zero,
@@ -981,10 +988,10 @@ class _TransfersScreenState extends State<TransfersScreen> {
               children: [
                 Icon(Icons.swap_horiz_rounded, size: 34, color: AppColors.textDim),
                 SizedBox(height: 8),
-                Text('Выберите игрока', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                Text(ArbStrings.ui_537, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
                 SizedBox(height: 4),
                 Text(
-                  'Выставляйте игроков на трансфер или в аренду — клубы пришлют предложения во вкладке «Предложения».',
+                  ArbStrings.ui_721,
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 11, color: AppColors.textMuted),
                 ),
@@ -1039,9 +1046,9 @@ class _TransfersScreenState extends State<TransfersScreen> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           RatingBadge(value: player.overall, size: 30),
-                          if (isTransferListed) _MiniTag(text: 'НА ТРАНСФЕРЕ', color: AppColors.warning),
-                          if (isLoanListed) _MiniTag(text: 'В АРЕНДУ', color: AppColors.info),
-                          if (isLoanedIn) _MiniTag(text: 'В АРЕНДЕ', color: AppColors.info),
+                          if (isTransferListed) _MiniTag(text: ArbStrings.ui_722, color: AppColors.warning),
+                          if (isLoanListed) _MiniTag(text: ArbStrings.ui_723, color: AppColors.info),
+                          if (isLoanedIn) _MiniTag(text: ArbStrings.ui_724, color: AppColors.info),
                         ],
                       ),
                     ],
@@ -1054,23 +1061,22 @@ class _TransfersScreenState extends State<TransfersScreen> {
               spacing: 6,
               runSpacing: 5,
               children: [
-                MetricPill(label: 'Стоимость', value: formatEuro(ps.marketValueEur)),
-                MetricPill(label: 'Зарплата', value: formatWage(ps.weeklyWageEur)),
+                MetricPill(label: ArbStrings.ui_548, value: formatEuro(ps.marketValueEur)),
+                MetricPill(label: ArbStrings.ui_496, value: formatWage(ps.weeklyWageEur)),
                 MetricPill(
-                  label: 'Контракт',
+                  label: ArbStrings.ui_497,
                   value: ps.contractUntil.length >= 4 ? ps.contractUntil.substring(0, 4) : '—',
                 ),
-                MetricPill(label: 'Мораль', value: moraleText(ps.morale), valueColor: moraleColor(ps.morale)),
-                MetricPill(label: 'Матчи', value: '${ps.appearances}'),
-                MetricPill(label: 'Голы', value: '${ps.goals}'),
-                if (!isLoanedIn) MetricPill(label: 'Цена клуба', value: formatEuro(asking), valueColor: AppColors.warning),
+                MetricPill(label: ArbStrings.ui_495, value: moraleText(ps.morale), valueColor: moraleColor(ps.morale)),
+                MetricPill(label: ArbStrings.ui_408, value: '${ps.appearances}'),
+                MetricPill(label: ArbStrings.ui_322, value: '${ps.goals}'),
+                if (!isLoanedIn) MetricPill(label: ArbStrings.ui_702, value: formatEuro(asking), valueColor: AppColors.warning),
               ],
             ),
             if (ps.loanParentClubId != null) ...[
               const SizedBox(height: 7),
               _NoteBox(
-                text: 'Игрок арендован у ${widget.data.clubById(ps.loanParentClubId!)?.name ?? 'другого клуба'} '
-                    'до ${ps.loanEndDate ?? 'конца сезона'}. Выставлять его на трансфер или в аренду нельзя.',
+                text: ArbStrings.ui_1120((widget.data.clubById(ps.loanParentClubId!)?.name ?? ArbStrings.ui_1238), (ps.loanEndDate ?? ArbStrings.ui_1239)),
                 color: AppColors.info,
                 icon: Icons.swap_horiz_rounded,
               ),
@@ -1079,8 +1085,8 @@ class _TransfersScreenState extends State<TransfersScreen> {
               const SizedBox(height: 7),
               _NoteBox(
                 text: [
-                  if (ps.injuryWeeks > 0) 'Травма: ${ps.injuryWeeks} нед.',
-                  if (ps.suspensionMatches > 0) 'Дисквалификация: ${ps.suspensionMatches} матч(а).',
+                  if (ps.injuryWeeks > 0) ArbStrings.ui_1121((ps.injuryWeeks)),
+                  if (ps.suspensionMatches > 0) ArbStrings.ui_1122((ps.suspensionMatches)),
                 ].join(' '),
                 color: AppColors.danger,
                 icon: Icons.medical_services_outlined,
@@ -1089,7 +1095,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
             if (offers.isNotEmpty) ...[
               const SizedBox(height: 7),
               _NoteBox(
-                text: 'Есть предложения по игроку: ${offers.length}. Откройте вкладку «Предложения».',
+                text: ArbStrings.ui_1123((offers.length)),
                 color: AppColors.accent,
                 icon: Icons.inbox_outlined,
               ),
@@ -1115,7 +1121,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                       size: 15,
                       color: isTransferListed ? AppColors.text : AppColors.onAccent,
                     ),
-                    label: Text(isTransferListed ? 'Снять с трансфера' : 'Выставить на трансфер'),
+                    label: Text(isTransferListed ? ArbStrings.ui_725 : ArbStrings.ui_726),
                   ),
                   OutlinedButton.icon(
                     onPressed: () => _toggleLoanListed(player),
@@ -1126,7 +1132,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                       textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                     ),
                     icon: const Icon(Icons.swap_horiz_rounded, size: 15),
-                    label: Text(isLoanListed ? 'Снять с аренды' : 'Выставить в аренду'),
+                    label: Text(isLoanListed ? ArbStrings.ui_727 : ArbStrings.ui_728),
                   ),
                 ],
               ),
@@ -1145,14 +1151,14 @@ class _TransfersScreenState extends State<TransfersScreen> {
                   textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
                 ),
                 icon: const Icon(Icons.person_search_outlined, size: 15),
-                label: const Text('Открыть профиль игрока'),
+                label: const Text(ArbStrings.ui_711),
               ),
             ),
             const SizedBox(height: 6),
             Text(
               _windowOpen
-                  ? 'Окно открыто до ${TransferCalendar.closesRu(widget.career.date)}. Предложения по выставленным игрокам появляются при продвижении дней.'
-                  : 'Трансферное окно закрыто. Выставить игрока можно, но предложения клубов появятся после открытия окна.',
+                  ? ArbStrings.ui_1124((TransferCalendar.closesRu(widget.career.date)))
+                  : ArbStrings.ui_729,
               style: TextStyle(fontSize: 10, color: AppColors.textDim, height: 1.25),
             ),
           ],
@@ -1168,7 +1174,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionTitle('Предложения по вашим игрокам · ${offers.length}', icon: Icons.inbox_outlined),
+          SectionTitle(ArbStrings.ui_1125((offers.length)), icon: Icons.inbox_outlined),
           const SizedBox(height: 5),
           Expanded(
             child: offers.isEmpty
@@ -1180,12 +1186,12 @@ class _TransfersScreenState extends State<TransfersScreen> {
                         children: [
                           Icon(Icons.inbox_outlined, size: 36, color: AppColors.textDim),
                           const SizedBox(height: 8),
-                          const Text('Предложений пока нет', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+                          const Text(ArbStrings.ui_730, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
                           const SizedBox(height: 4),
                           Text(
                             _windowOpen
-                                ? 'Выставьте игроков на трансфер или в аренду во вкладке «Мои игроки» и продвигайте дни — клубы сделают предложения.'
-                                : 'Трансферное окно закрыто. Предложения появятся после открытия окна (1 января).',
+                                ? ArbStrings.ui_731
+                                : ArbStrings.ui_732,
                             textAlign: TextAlign.center,
                             style: TextStyle(fontSize: 11.5, color: AppColors.textMuted, height: 1.3),
                           ),
@@ -1226,12 +1232,12 @@ class _TransfersScreenState extends State<TransfersScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionTitle('История трансферов · ${records.length}', icon: Icons.history_rounded),
+          SectionTitle(ArbStrings.ui_1126((records.length)), icon: Icons.history_rounded),
           const SizedBox(height: 5),
           Expanded(
             child: records.isEmpty
                 ? Center(
-                    child: Text('Сделок пока нет', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                    child: Text(ArbStrings.ui_733, style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                   )
                 : ListView.separated(
                     padding: EdgeInsets.zero,
@@ -1242,7 +1248,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                       final player = widget.data.playerById(record.playerId);
                       final incoming = record.toClubId == clubId;
                       final fromName = record.fromClubId == null
-                          ? 'Свободный агент'
+                          ? ArbStrings.ui_684
                           : (widget.data.clubById(record.fromClubId!)?.name ?? '—');
                       final toName = widget.data.clubById(record.toClubId)?.name ?? '—';
                       return InkWell(
@@ -1276,7 +1282,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  player?.shortName ?? 'Игрок',
+                                  player?.shortName ?? ArbStrings.ui_531,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
@@ -1297,10 +1303,10 @@ class _TransfersScreenState extends State<TransfersScreen> {
                             children: [
                               Text(
                                 record.isSwap
-                                    ? 'Обмен'
+                                    ? ArbStrings.ui_710
                                     : record.isLoan
-                                        ? 'Аренда'
-                                        : (record.fromClubId == null ? 'Свободный агент' : formatEuro(record.feeEur)),
+                                        ? ArbStrings.ui_734
+                                        : (record.fromClubId == null ? ArbStrings.ui_684 : formatEuro(record.feeEur)),
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w800,
@@ -1312,11 +1318,11 @@ class _TransfersScreenState extends State<TransfersScreen> {
                               Text(
                                 record.isSwap
                                     ? (record.feeEur == 0
-                                        ? 'без доплаты'
-                                        : 'доплата ${formatEuro(record.feeEur.abs())}')
+                                        ? ArbStrings.ui_735
+                                        : ArbStrings.ui_1127((formatEuro(record.feeEur.abs()))))
                                     : record.isLoan
-                                        ? '${record.loanWageSharePct}% зарплаты'
-                                        : (record.fromClubId == null ? 'без компенсации' : '${record.years} лет'),
+                                        ? ArbStrings.ui_1128((record.loanWageSharePct))
+                                        : (record.fromClubId == null ? ArbStrings.ui_736 : ArbStrings.ui_1051((record.years))),
                                 style: TextStyle(fontSize: 9.5, color: AppColors.textDim),
                               ),
                             ],
@@ -1343,372 +1349,3 @@ class _TransfersScreenState extends State<TransfersScreen> {
   }
 }
 
-class _MarketRow extends StatelessWidget {
-  const _MarketRow({
-    super.key,
-    required this.player,
-    required this.ps,
-    required this.club,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final Player player;
-  final PlayerState ps;
-  final Club? club;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final posColor = positionColor(player.primaryPosition);
-    final clubText = ps.clubId == null ? 'Свободный' : (club?.shortName ?? '—');
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Material(
-        color: selected ? AppColors.accent.withValues(alpha: 0.10) : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: selected ? AppColors.accent.withValues(alpha: 0.45) : Colors.transparent),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 28,
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: posColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    positionLabel(player.primaryPosition),
-                    style: TextStyle(fontSize: 8, fontWeight: FontWeight.w800, color: posColor),
-                  ),
-                ),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    player.shortName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
-                      color: selected ? AppColors.accent : AppColors.text,
-                    ),
-                  ),
-                ),
-                SizedBox(
-                  width: 78,
-                  child: Text(
-                    clubText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      color: ps.clubId == null ? AppColors.teal : AppColors.textMuted,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                RatingBadge(value: player.overall, size: 24),
-                const SizedBox(width: 4),
-                SizedBox(
-                  width: 44,
-                  child: Text(
-                    formatEuro(ps.marketValueEur),
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SquadRow extends StatelessWidget {
-  const _SquadRow({
-    required this.player,
-    required this.ps,
-    required this.hasOffers,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final Player player;
-  final PlayerState ps;
-  final bool hasOffers;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final posColor = positionColor(player.primaryPosition);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Material(
-        color: selected ? AppColors.accent.withValues(alpha: 0.10) : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: selected ? AppColors.accent.withValues(alpha: 0.45) : Colors.transparent),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 28,
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: posColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    positionLabel(player.primaryPosition),
-                    style: TextStyle(fontSize: 8, fontWeight: FontWeight.w800, color: posColor),
-                  ),
-                ),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    player.shortName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
-                      color: selected ? AppColors.accent : AppColors.text,
-                    ),
-                  ),
-                ),
-                SizedBox(
-                  width: 30,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      if (ps.loanParentClubId != null)
-                        _MiniTag(text: 'АР', color: AppColors.info)
-                      else if (hasOffers)
-                        _MiniTag(text: '!', color: AppColors.accent)
-                      else if ((ps.injuryWeeks > 0) || (ps.suspensionMatches > 0))
-                        _MiniTag(text: '+', color: AppColors.danger),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 4),
-                RatingBadge(value: player.overall, size: 24),
-                const SizedBox(width: 4),
-                SizedBox(
-                  width: 44,
-                  child: Text(
-                    formatEuro(ps.marketValueEur),
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _OfferCard extends StatelessWidget {
-  const _OfferCard({
-    required this.offer,
-    required this.data,
-    required this.career,
-    required this.onAccept,
-    required this.onReject,
-  });
-
-  final TransferOffer offer;
-  final GameData data;
-  final CareerState career;
-  final VoidCallback onAccept;
-  final VoidCallback onReject;
-
-  @override
-  Widget build(BuildContext context) {
-    final player = data.playerById(offer.playerId);
-    final buyer = data.clubById(offer.fromClubId);
-    final ps = career.playerState(offer.playerId);
-    final incoming = offer.incomingPlayerId == null ? null : data.playerById(offer.incomingPlayerId!);
-    final swapCashText = offer.cashAdjustmentEur > 0
-        ? ' + доплата ${formatEuro(offer.cashAdjustmentEur)} от клуба'
-        : (offer.cashAdjustmentEur < 0
-            ? ' (вы доплачиваете ${formatEuro(-offer.cashAdjustmentEur)})'
-            : ' без доплаты');
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceHigh,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          if (buyer != null)
-            ClubBadge(
-              asset: buyer.badgeAsset,
-              name: buyer.name,
-              primary: colorFromHex(buyer.colors.primary),
-              secondary: colorFromHex(buyer.colors.secondary),
-              size: 32,
-            ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        player?.shortName ?? 'Игрок',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    _MiniTag(
-                      text: offer.isSwap ? 'ОБМЕН' : (offer.isLoan ? 'АРЕНДА' : 'ТРАНСФЕР'),
-                      color: offer.isSwap
-                          ? AppColors.info
-                          : (offer.isLoan ? AppColors.info : AppColors.accent),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  offer.isSwap
-                      ? '${buyer?.name ?? 'Клуб'} предлагает ${incoming?.shortName ?? 'игрока'}$swapCashText за ${player?.shortName ?? 'игрока'}'
-                      : offer.isLoan
-                          ? '${buyer?.name ?? 'Клуб'} берёт в аренду до конца сезона · доля зарплаты ${offer.loanWageSharePct}%'
-                          : '${buyer?.name ?? 'Клуб'} предлагает ${formatEuro(offer.feeEur)} · зарплата ${formatWage(offer.wageEur)} · ${offer.years} лет',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.25),
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  'Действует до ${formatDateRu(offer.expiresDate)} · роль: ${squadRoleLabelsRu[offer.rolePromise] ?? offer.rolePromise}'
-                  '${ps != null && !offer.isLoan && !offer.isSwap ? ' · сейчас ${formatWage(ps.weeklyWageEur)}' : ''}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 9.5, color: AppColors.textDim),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            height: 30,
-            child: FilledButton(
-              onPressed: onAccept,
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                minimumSize: const Size(0, 30),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
-              ),
-              child: const Text('Принять'),
-            ),
-          ),
-          const SizedBox(width: 5),
-          SizedBox(
-            height: 30,
-            child: OutlinedButton(
-              onPressed: onReject,
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                minimumSize: const Size(0, 30),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
-              ),
-              child: const Text('Отклонить'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MiniTag extends StatelessWidget {
-  const _MiniTag({required this.text, required this.color});
-
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: Text(
-        text,
-        maxLines: 1,
-        overflow: TextOverflow.clip,
-        style: TextStyle(fontSize: 8, fontWeight: FontWeight.w900, color: color, letterSpacing: 0.3),
-      ),
-    );
-  }
-}
-
-class _NoteBox extends StatelessWidget {
-  const _NoteBox({super.key, required this.text, required this.color, required this.icon});
-
-  final String text;
-  final Color color;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: color, height: 1.25),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}

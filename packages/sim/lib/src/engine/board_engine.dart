@@ -3,8 +3,11 @@ import 'dart:math';
 import '../match/match_engine.dart';
 import '../models/board_objective.dart';
 import '../models/career_state.dart';
+import '../models/cup_competition.dart';
+import '../models/european_competition.dart';
 import '../models/game_data.dart';
 import '../transfer/transfer_engine.dart';
+import 'cup_engine.dart';
 import 'league_table.dart';
 
 class BoardSeasonEvaluation {
@@ -15,6 +18,8 @@ class BoardSeasonEvaluation {
     required this.dismissed,
     required this.verdict,
     required this.finalPosition,
+    this.cupObjectiveMet,
+    this.euroObjectiveMet,
   });
 
   final bool objectiveMet;
@@ -23,6 +28,8 @@ class BoardSeasonEvaluation {
   final bool dismissed;
   final String verdict;
   final int finalPosition;
+  final bool? cupObjectiveMet;
+  final bool? euroObjectiveMet;
 }
 
 /// Совет директоров: цели на сезон, доверие, оценка итогов и увольнение.
@@ -36,6 +43,102 @@ class BoardEngine {
     state.objectiveType = objective.type;
     state.objectiveText = objective.text;
     state.objectiveTarget = objective.target;
+
+    // Цель по национальному кубку.
+    state.cupObjectiveText = '';
+    state.cupObjectiveTargetRound = 0;
+    final cup = CupEngine.cupForClub(data, club.id);
+    if (cup != null) {
+      final clubCount = cup.leagueIds.fold<int>(
+        0,
+        (sum, leagueId) => sum + (data.leagueById(leagueId)?.clubIds.length ?? 0),
+      );
+      if (clubCount >= 4) {
+        final totalRounds = CupBracket.totalRounds(clubCount);
+        final rep = club.reputation;
+        final target = rep >= 84
+            ? totalRounds
+            : rep >= 76
+                ? max(1, totalRounds - 1)
+                : rep >= 68
+                    ? max(1, totalRounds - 2)
+                    : max(1, totalRounds - 3);
+        final label = target >= totalRounds ? 'финала' : CupBracket.roundLabel(target, clubCount).toLowerCase();
+        state.cupObjectiveTargetRound = target;
+        state.cupObjectiveText = '${cup.name}: дойти до $label';
+      }
+    }
+
+    // Цель по еврокубку (если клуб участвует в текущем сезоне).
+    state.euroObjectiveText = '';
+    state.euroObjectiveTargetStage = '';
+    EuropeanCompetition? euroComp;
+    for (final comp in europeanCompetitions) {
+      final fixtures = data.fixturesOfLeague(comp.id);
+      final playsHere = fixtures.any(
+        (fixture) =>
+            fixture.season == state.season &&
+            (fixture.homeClubId == club.id || fixture.awayClubId == club.id),
+      );
+      if (playsHere) {
+        euroComp = comp;
+        break;
+      }
+    }
+    if (euroComp != null) {
+      final rep = club.reputation;
+      final String stage;
+      final String text;
+      if (euroComp.tier == 1 && rep >= 82) {
+        stage = 'qf';
+        text = '${euroComp.name}: дойти до 1/4 финала';
+      } else if ((euroComp.tier == 1 && rep >= 72) || (euroComp.tier == 2 && rep >= 76)) {
+        stage = 'r16';
+        text = '${euroComp.name}: выйти в 1/8 финала';
+      } else {
+        stage = 'playoff';
+        text = '${euroComp.name}: выйти из общего этапа';
+      }
+      state.euroObjectiveTargetStage = stage;
+      state.euroObjectiveText = text;
+    }
+  }
+
+  static int _cupReachedRound(GameData data, CareerState state, String clubId) {
+    final cup = CupEngine.cupForClub(data, clubId);
+    if (cup == null) return 0;
+    var best = 0;
+    for (final fixture in data.fixturesOfLeague(cup.id)) {
+      if (fixture.season != state.season) continue;
+      if (fixture.homeClubId != clubId && fixture.awayClubId != clubId) continue;
+      if (!state.results.containsKey(fixture.id)) continue;
+      if (fixture.round > best) best = fixture.round;
+    }
+    return best;
+  }
+
+  static const Map<String, int> _euroStageRank = {
+    'league': 0,
+    'playoff': 1,
+    'r16': 2,
+    'qf': 3,
+    'sf': 4,
+    'final': 5,
+  };
+
+  static int _euroReachedRank(GameData data, CareerState state, String clubId) {
+    var best = -1;
+    for (final comp in europeanCompetitions) {
+      for (final fixture in data.fixturesOfLeague(comp.id)) {
+        if (fixture.season != state.season) continue;
+        if (fixture.homeClubId != clubId && fixture.awayClubId != clubId) continue;
+        if (!state.results.containsKey(fixture.id)) continue;
+        final stage = fixture.stage ?? 'league';
+        final rank = _euroStageRank[stage] ?? 0;
+        if (rank > best) best = rank;
+      }
+    }
+    return best;
   }
 
   static int currentLeaguePosition(GameData data, CareerState state) {
@@ -147,11 +250,34 @@ class BoardEngine {
     } else {
       delta = -min(15, max(2, finalPosition - target));
     }
-    final confidence = (state.boardConfidence + delta).clamp(0, 100);
-    final rel = league == null ? 3 : BoardObjectiveRules.effectiveRelegationSpots(league);
-    final relegated = finalPosition > n - rel;
+
+    // Дополнительные цели совета: кубок и еврокубок.
+    bool? cupMet;
+    bool? euroMet;
+    final secondaryNotes = <String>[];
+    var secondaryDelta = 0;
+    if (state.cupObjectiveText.isNotEmpty && state.cupObjectiveTargetRound > 0) {
+      final reached = _cupReachedRound(data, state, state.clubId);
+      cupMet = reached >= state.cupObjectiveTargetRound;
+      secondaryDelta += cupMet ? 2 : -1;
+      secondaryNotes.add('${state.cupObjectiveText}: ${cupMet ? 'выполнено' : 'не выполнено'}');
+    }
+    if (state.euroObjectiveText.isNotEmpty && state.euroObjectiveTargetStage.isNotEmpty) {
+      final targetRank = _euroStageRank[state.euroObjectiveTargetStage] ?? 0;
+      final reachedRank = _euroReachedRank(data, state, state.clubId);
+      euroMet = reachedRank >= targetRank;
+      secondaryDelta += euroMet ? 3 : -2;
+      secondaryNotes.add('${state.euroObjectiveText}: ${euroMet ? 'выполнено' : 'не выполнено'}');
+    }
+    final totalDelta = delta + secondaryDelta;
+    final confidence = (state.boardConfidence + totalDelta).clamp(0, 100);
+    // Автоматическое увольнение за вылет применяется только в лигах,
+    // где вылет реально существует в правилах турнира.
+    final actualRelegationSpots = league?.relegationSpots ?? 0;
+    final actuallyRelegated =
+        league != null && actualRelegationSpots > 0 && finalPosition > n - actualRelegationSpots;
     final missedBadly = finalPosition - target >= 8;
-    final dismissed = confidence <= 20 || missedBadly || (state.objectiveType == 'avoidRelegation' && relegated);
+    final dismissed = confidence <= 20 || missedBadly || (state.objectiveType == 'avoidRelegation' && actuallyRelegated);
     final before = state.boardConfidence;
     state.boardConfidence = confidence;
     final actualDelta = confidence - before;
@@ -159,39 +285,42 @@ class BoardEngine {
       state.recordBoardConfidenceEvent(
         delta: actualDelta,
         confidenceAfter: confidence,
-        reason: objectiveMet
-            ? 'Итоги сезона: цель выполнена ($finalPosition-е место)'
-            : 'Итоги сезона: цель не выполнена ($finalPosition-е место)',
+        reason: '${objectiveMet ? 'Итоги сезона: цель выполнена' : 'Итоги сезона: цель не выполнена'}'
+            ' ($finalPosition-е место)'
+            '${secondaryNotes.isEmpty ? '' : '; ${secondaryNotes.join('; ')}'}',
       );
     }
 
     final String verdict;
+    final secondaryText = secondaryNotes.isEmpty ? '' : '\n${secondaryNotes.join('. ')}.';
     if (objectiveMet) {
       verdict = 'Цель сезона «${state.objectiveText}» выполнена: итоговое $finalPosition-е место '
-          'при цели не ниже $target-го. Доверие совета директоров: $confidence%.';
+          'при цели не ниже $target-го. Доверие совета директоров: $confidence%.$secondaryText';
     } else if (dismissed) {
-      final reason = state.objectiveType == 'avoidRelegation' && relegated
+      final reason = state.objectiveType == 'avoidRelegation' && actuallyRelegated
           ? 'Клуб покинул лигу, и совет директоров принял решение расторгнуть контракт.'
           : (missedBadly
               ? 'Совет директоров счёл провал сезона недопустимым и принял решение расторгнуть контракт.'
               : 'Доверие совета директоров исчерпано — контракт расторгнут.');
       verdict = 'Цель сезона «${state.objectiveText}» не выполнена: итоговое $finalPosition-е место '
-          'при цели не ниже $target-го. $reason';
+          'при цели не ниже $target-го. $reason$secondaryText';
     } else {
       verdict = 'Цель сезона «${state.objectiveText}» не выполнена: итоговое $finalPosition-е место '
           'при цели не ниже $target-го. Доверие совета директоров снизилось до $confidence%, '
-          'но кредит доверия сохранён.';
+          'но кредит доверия сохранён.$secondaryText';
     }
 
     // Само увольнение обрабатывает SeasonEngine: тренер покидает клуб,
     // но карьера может продолжиться в другом клубе по предложениям.
     return BoardSeasonEvaluation(
       objectiveMet: objectiveMet,
-      confidenceDelta: delta,
+      confidenceDelta: totalDelta,
       confidence: confidence,
       dismissed: dismissed,
       verdict: verdict,
       finalPosition: finalPosition,
+      cupObjectiveMet: cupMet,
+      euroObjectiveMet: euroMet,
     );
   }
 }

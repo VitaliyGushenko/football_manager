@@ -5,6 +5,7 @@ import '../../app/theme.dart';
 import 'format.dart';
 import 'widgets.dart';
 
+import '../../l10n/arb_consts.dart';
 /// Строка команды в карточке турнирной сетки.
 class BracketTeamData {
   const BracketTeamData({
@@ -296,7 +297,7 @@ List<BracketRoundData> buildCupBracketRounds({
   final rounds = <BracketRoundData>[];
   final grouped = <String, List<Fixture>>{};
   for (final fixture in sorted) {
-    final label = fixture.roundLabel.isEmpty ? 'Раунд ${fixture.round}' : fixture.roundLabel;
+    final label = fixture.roundLabel.isEmpty ? ArbStrings.ui_940((fixture.round)) : fixture.roundLabel;
     grouped.putIfAbsent(label, () => <Fixture>[]).add(fixture);
   }
   for (final entry in grouped.entries) {
@@ -305,7 +306,7 @@ List<BracketRoundData> buildCupBracketRounds({
       final result = career.results[fixture.id];
       final winnerId = result == null ? null : CupEngine.winnerOf(fixture, result);
       final penalty = result != null && result.decidedOnPenalties
-          ? ' · пен. ${result.shootoutHome}:${result.shootoutAway}'
+          ? ArbStrings.ui_941((result.shootoutHome), (result.shootoutAway))
           : '';
       ties.add(
         BracketTieData(
@@ -337,15 +338,15 @@ const List<String> _euroStageOrder = ['playoff', 'r16', 'qf', 'sf', 'final'];
 String _euroStageTitle(String stage) {
   switch (stage) {
     case 'playoff':
-      return 'Стыковые матчи';
+      return ArbStrings.ui_152;
     case 'r16':
-      return '1/8 финала';
+      return ArbStrings.ui_153;
     case 'qf':
-      return '1/4 финала';
+      return ArbStrings.ui_154;
     case 'sf':
-      return '1/2 финала';
+      return ArbStrings.ui_155;
     case 'final':
-      return 'Финал';
+      return ArbStrings.ui_156;
     default:
       return stage;
   }
@@ -374,7 +375,7 @@ List<BracketRoundData> buildEuropeanBracketRounds({
         final result = career.results[fixture.id];
         final winnerId = result == null ? null : CupEngine.winnerOf(fixture, result);
         final penalty = result != null && result.decidedOnPenalties
-            ? ' · пен. ${result.shootoutHome}:${result.shootoutAway}'
+            ? ArbStrings.ui_941((result.shootoutHome), (result.shootoutAway))
             : '';
         ties.add(
           BracketTieData(
@@ -441,11 +442,11 @@ List<BracketRoundData> buildEuropeanBracketRounds({
           scoreY = '${r1.awayScore}';
         }
         final penalty = bothPlayed && r2.decidedOnPenalties
-            ? ' · пен.'
+            ? ArbStrings.ui_157
             : '';
         final note = bothPlayed
-            ? '${formatDateRu(second!.date)} · сумма$penalty'
-            : '${formatDateRu(first.date)} · первый матч';
+            ? ArbStrings.ui_942((formatDateRu(second!.date)), (penalty))
+            : ArbStrings.ui_943((formatDateRu(first.date)));
         ties.add(
           BracketTieData(
             key: 'euro:${first.id}',

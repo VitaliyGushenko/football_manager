@@ -64,9 +64,17 @@ void main() {
     expect(baseData.baselineHonours['club:ita_juventus']?['league:ita_serie_a'], 36);
     expect(baseData.baselineHonours['club:eng_arsenal']?['cup:eng_fa'], 14);
     final catalog = TrophyEngine.catalog(baseData);
-    expect(catalog.length, 26);
+    expect(catalog.length, 27);
     for (final comp in catalog) {
       expect(TrophyEngine.trophyAssetPath(comp.id), startsWith('assets/trophies/'));
+    }
+    // История титулов заполнена для всех 214 клубов.
+    expect(baseData.baselineHonours.length, baseData.clubs.length);
+    for (final club in baseData.clubs) {
+      final honours = baseData.baselineHonours[club.id];
+      expect(honours, isNotNull, reason: club.id);
+      expect(honours!.isNotEmpty, isTrue, reason: club.id);
+      expect(honours.values.every((value) => value > 0), isTrue, reason: club.id);
     }
   });
 
@@ -99,8 +107,10 @@ void main() {
 
   test('победа в национальном кубке появляется в каталоге клуба без базовой истории', () {
     final data = baseData.cloneForCareer();
-    final club = data.clubs.firstWhere((item) => !data.baselineHonours.containsKey(item.id));
+    final club = data.clubs.first;
     final opponent = data.clubs.firstWhere((item) => item.id != club.id);
+    // Имитируем клуб без базовой истории: запись отсутствует в honours.
+    data.baselineHonours.remove(club.id);
     final state = CareerState.create(
       data: data,
       clubId: club.id,

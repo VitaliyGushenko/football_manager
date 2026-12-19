@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 
+import '../../l10n/arb_consts.dart';
 /// Результат редактирования карточки игрока в конструкторе тактики.
 class PlayerEdits {
   const PlayerEdits({
@@ -81,8 +82,8 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
       }
       if (_instructions.length >= _limit) {
         _message = _limit == 1
-            ? 'Вратарю доступно одно указание.'
-            : 'Можно выбрать не больше двух указаний. Снимите одно из активных.';
+            ? ArbStrings.ui_595
+            : ArbStrings.ui_596;
         return;
       }
       _instructions.add(PlayerInstruction(type));
@@ -111,18 +112,18 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
       return;
     }
     if (_instructions.length >= _limit) {
-      setState(() => _message = 'Можно выбрать не больше двух указаний. Снимите одно из активных.');
+      setState(() => _message = ArbStrings.ui_596);
       return;
     }
     if (widget.opponentPlayers.isEmpty) {
-      setState(() => _message = 'Персональная опека настраивается перед конкретным матчем: соперник ещё не определён.');
+      setState(() => _message = ArbStrings.ui_597);
       return;
     }
     final targetId = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.surface,
-        title: const Text('Кого персонально опекать?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+        title: const Text(ArbStrings.ui_598, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
         contentPadding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
         content: SizedBox(
           width: 290,
@@ -166,7 +167,7 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Отмена', style: TextStyle(fontSize: 11)),
+            child: const Text(ArbStrings.cancel, style: TextStyle(fontSize: 11)),
           ),
         ],
       ),
@@ -252,7 +253,7 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
                       border: Border.all(color: AppColors.border),
                     ),
                     child: Text(
-                      'открывает возможности и цену указаний',
+                      ArbStrings.ui_599,
                       style: TextStyle(fontSize: 8.2, color: AppColors.textMuted),
                     ),
                   ),
@@ -266,7 +267,7 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (!isGk) ...[
-                        const _DialogLabel('РОЛЬ В СХЕМЕ'),
+                        const _DialogLabel(ArbStrings.ui_600),
                         const SizedBox(height: 3),
                         Wrap(
                           spacing: 4,
@@ -283,7 +284,7 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
                         ),
                         const SizedBox(height: 7),
                       ],
-                      _DialogLabel('ИНДИВИДУАЛЬНЫЕ УКАЗАНИЯ · ${_instructions.length}/$_limit'),
+                      _DialogLabel(ArbStrings.ui_1064((_instructions.length), (_limit))),
                       const SizedBox(height: 3),
                       Wrap(
                         spacing: 4,
@@ -293,16 +294,16 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
                             if (type == IndividualInstruction.gkDistribution) ...[
                               _chip(
                                 key: const ValueKey('instruction-gk-short'),
-                                label: 'Ввод: короткий',
+                                label: ArbStrings.ui_601,
                                 selected: _instructionOf(type)?.value == 'short',
-                                tooltip: '${type.effectSummary} Риск: ${type.riskSummary}',
+                                tooltip: ArbStrings.ui_1065((type.effectSummary), (type.riskSummary)),
                                 onTap: () => _setGk('short'),
                               ),
                               _chip(
                                 key: const ValueKey('instruction-gk-long'),
-                                label: 'Ввод: длинный',
+                                label: ArbStrings.ui_602,
                                 selected: _instructionOf(type)?.value == 'long',
-                                tooltip: '${type.effectSummary} Риск: ${type.riskSummary}',
+                                tooltip: ArbStrings.ui_1065((type.effectSummary), (type.riskSummary)),
                                 onTap: () => _setGk('long'),
                               ),
                             ] else if (type == IndividualInstruction.manMark)
@@ -310,7 +311,7 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
                                 key: const ValueKey('instruction-manMark'),
                                 label: _manMarkLabel(),
                                 selected: _hasType(type),
-                                tooltip: '${type.effectSummary} Риск: ${type.riskSummary}',
+                                tooltip: ArbStrings.ui_1065((type.effectSummary), (type.riskSummary)),
                                 onTap: _pickManMarkTarget,
                               )
                             else
@@ -318,14 +319,14 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
                                 key: ValueKey('instruction-${type.key}'),
                                 label: type.label,
                                 selected: _hasType(type),
-                                tooltip: '${type.effectSummary} Риск: ${type.riskSummary}',
+                                tooltip: ArbStrings.ui_1065((type.effectSummary), (type.riskSummary)),
                                 onTap: () => _toggleSimple(type),
                               ),
                         ],
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        'Наведите на указание, чтобы увидеть эффект и цену. Активные указания отмечаются на поле.',
+                        ArbStrings.ui_603,
                         style: TextStyle(fontSize: 8.4, color: AppColors.textDim, height: 1.2),
                       ),
                     ],
@@ -355,7 +356,7 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     icon: const Icon(Icons.swap_horiz_rounded, size: 14),
-                    label: const Text('Переставить', style: TextStyle(fontSize: 10.5)),
+                    label: const Text(ArbStrings.ui_604, style: TextStyle(fontSize: 10.5)),
                   ),
                   const Spacer(),
                   TextButton(
@@ -365,7 +366,7 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
                       minimumSize: const Size(0, 30),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    child: const Text('Отмена', style: TextStyle(fontSize: 11)),
+                    child: const Text(ArbStrings.cancel, style: TextStyle(fontSize: 11)),
                   ),
                   const SizedBox(width: 4),
                   FilledButton(
@@ -388,7 +389,7 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
                       minimumSize: const Size(0, 30),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    child: const Text('Готово', style: TextStyle(fontSize: 11.5)),
+                    child: const Text(ArbStrings.ui_437, style: TextStyle(fontSize: 11.5)),
                   ),
                 ],
               ),
@@ -403,7 +404,7 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
     final existing = _instructionOf(IndividualInstruction.manMark);
     if (existing == null) return IndividualInstruction.manMark.label;
     final name = widget.targetNames[existing.targetPlayerId] ?? existing.targetPlayerId ?? '?';
-    return 'Опека: $name';
+    return ArbStrings.ui_1066((name));
   }
 
   Widget _chip({

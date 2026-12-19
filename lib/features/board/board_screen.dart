@@ -2,9 +2,11 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart' hide TableRow;
 
 import '../../app/theme.dart';
+import '../../l10n/l10n.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 
+import '../../l10n/arb_consts.dart';
 class BoardScreen extends StatelessWidget {
   const BoardScreen({
     super.key,
@@ -34,8 +36,8 @@ class BoardScreen extends StatelessWidget {
     final balance = clubState?.balanceEur ?? 0;
     final forecast = BoardAdvisor.forecast(data, career);
 
-    final body = Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final body = AdaptiveRow(
+      breakpoint: 760,
       children: [
                     Expanded(
                       flex: 5,
@@ -46,7 +48,7 @@ class BoardScreen extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const SectionTitle('Цель сезона', icon: Icons.flag_outlined),
+                              const SectionTitle(ArbStrings.ui_44, icon: Icons.flag_outlined),
                               const SizedBox(height: 6),
                               Container(
                                 padding: const EdgeInsets.all(11),
@@ -59,14 +61,32 @@ class BoardScreen extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      career.objectiveText.isEmpty ? 'Цель не назначена' : career.objectiveText,
+                                      career.objectiveText.isEmpty ? ArbStrings.ui_45 : career.objectiveText,
                                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.accent, height: 1.15),
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      'Итоговое место — не ниже ${career.objectiveTarget}-го.',
+                                      ArbStrings.ui_928((career.objectiveTarget)),
                                       style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                                     ),
+                                    if (career.cupObjectiveText.isNotEmpty || career.euroObjectiveText.isNotEmpty) ...[
+                                      const SizedBox(height: 6),
+                                      if (career.cupObjectiveText.isNotEmpty)
+                                        Text(
+                                          context.l10n.boardCupObjective(career.cupObjectiveText),
+                                          key: const ValueKey('board-cup-objective'),
+                                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.text),
+                                        ),
+                                      if (career.euroObjectiveText.isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 2),
+                                          child: Text(
+                                            context.l10n.boardEuroObjective(career.euroObjectiveText),
+                                            key: const ValueKey('board-euro-objective'),
+                                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.text),
+                                          ),
+                                        ),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -75,20 +95,20 @@ class BoardScreen extends StatelessWidget {
                                 children: [
                                   Expanded(
                                     child: MetricPill(
-                                      label: 'Место сейчас',
-                                      value: played == 0 || position == 0 ? '—' : '$position-е',
+                                      label: ArbStrings.ui_46,
+                                      value: played == 0 || position == 0 ? '—' : ArbStrings.ui_929((position)),
                                     ),
                                   ),
                                   const SizedBox(width: 6),
-                                  Expanded(child: MetricPill(label: 'Матчей сыграно', value: '$played')),
+                                  Expanded(child: MetricPill(label: ArbStrings.ui_47, value: '$played')),
                                   const SizedBox(width: 6),
-                                  Expanded(child: MetricPill(label: 'Цель', value: 'Топ-${career.objectiveTarget}')),
+                                  Expanded(child: MetricPill(label: ArbStrings.ui_48, value: ArbStrings.ui_930((career.objectiveTarget)))),
                                   const SizedBox(width: 6),
-                                  Expanded(child: MetricPill(label: 'Репутация', value: '${career.coachReputation}')),
+                                  Expanded(child: MetricPill(label: ArbStrings.ui_49, value: '${career.coachReputation}')),
                                 ],
                               ),
                               const SizedBox(height: 10),
-                              SectionTitle('Доверие совета · $confidence%', icon: Icons.favorite_outline_rounded),
+                              SectionTitle(ArbStrings.ui_931((confidence)), icon: Icons.favorite_outline_rounded),
                               const SizedBox(height: 6),
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(6),
@@ -106,10 +126,7 @@ class BoardScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                'В конце сезона совет оценивает итоговое место относительно цели. '
-                                'Выполнение цели повышает доверие и приносит бонус к трансферному бюджету. '
-                                'Невыполнение цели снижает доверие; при низком доверии, провале сезона или вылете '
-                                'тренер может быть уволен.',
+                                ArbStrings.ui_932,
                                 style: TextStyle(fontSize: 10.5, color: AppColors.textDim, height: 1.35),
                               ),
                             ],
@@ -127,25 +144,25 @@ class BoardScreen extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const SectionTitle('Финансы и доверие', icon: Icons.account_balance_outlined),
+                              const SectionTitle(ArbStrings.ui_50, icon: Icons.account_balance_outlined),
                               const SizedBox(height: 6),
                               _FinanceLine(
-                                label: 'Баланс клуба',
+                                label: ArbStrings.ui_51,
                                 value: formatEuro(balance),
                                 color: balance < 0 ? AppColors.danger : AppColors.teal,
                               ),
                               _FinanceLine(
-                                label: 'Зарплатная ведомость',
-                                value: '${formatEuro(wages)}/нед',
+                                label: ArbStrings.ui_52,
+                                value: ArbStrings.ui_933((formatEuro(wages))),
                                 color: overBudget ? AppColors.danger : AppColors.warning,
                               ),
                               _FinanceLine(
-                                label: 'Зарплатный бюджет',
-                                value: '${formatEuro(wageBudget)}/нед',
+                                label: ArbStrings.ui_53,
+                                value: ArbStrings.ui_933((formatEuro(wageBudget))),
                                 color: AppColors.text,
                               ),
                               _FinanceLine(
-                                label: 'Трансферный бюджет',
+                                label: ArbStrings.ui_54,
                                 value: formatEuro(clubState?.transferBudgetEur ?? 0),
                                 color: AppColors.accent,
                               ),
@@ -153,55 +170,55 @@ class BoardScreen extends StatelessWidget {
                               if (overBudget)
                                 _BoardNote(
                                   color: AppColors.danger,
-                                  text: 'Зарплатная ведомость превышает бюджет — совет недоволен расточительностью.',
+                                  text: ArbStrings.ui_55,
                                 ),
                               if (balance < 0)
                                 _BoardNote(
                                   color: AppColors.danger,
-                                  text: 'Отрицательный баланс клуба снижает доверие совета директоров.',
+                                  text: ArbStrings.ui_56,
                                 ),
                               if (!overBudget && balance >= 0)
                                 _BoardNote(
                                   color: AppColors.teal,
-                                  text: 'Финансы под контролем: бюджет соблюдается, баланс положительный.',
+                                  text: ArbStrings.ui_57,
                                 ),
                               const SizedBox(height: 8),
-                              const SectionTitle('Прогноз бюджета', icon: Icons.trending_up_rounded),
+                              const SectionTitle(ArbStrings.ui_58, icon: Icons.trending_up_rounded),
                               const SizedBox(height: 4),
                               _FinanceLine(
-                                label: 'Ежемесячные доходы',
+                                label: ArbStrings.ui_59,
                                 value: formatEuro(forecast.monthlyRevenueEur),
                                 color: AppColors.teal,
                               ),
                               _FinanceLine(
-                                label: 'Ежемесячные зарплаты',
+                                label: ArbStrings.ui_60,
                                 value: formatEuro(forecast.monthlyWagesEur),
                                 color: AppColors.warning,
                               ),
                               _FinanceLine(
-                                label: 'Итог за месяц',
+                                label: ArbStrings.ui_61,
                                 value: '${forecast.monthlyNetEur >= 0 ? '+' : ''}${formatEuro(forecast.monthlyNetEur)}',
                                 color: forecast.monthlyNetEur >= 0 ? AppColors.teal : AppColors.danger,
                               ),
                               _FinanceLine(
-                                label: 'Баланс через 3 месяца',
+                                label: ArbStrings.ui_62,
                                 value: formatEuro(forecast.balanceAfter3MonthsEur),
                                 color: forecast.balanceAfter3MonthsEur < 0 ? AppColors.danger : AppColors.text,
                               ),
                               for (final warning in forecast.warnings)
                                 _BoardNote(
-                                  color: warning.contains('нет')
+                                  color: warning.contains(ArbStrings.ui_63)
                                       ? AppColors.teal
-                                      : (warning.contains('минус') || warning.contains('превышает')
+                                      : (warning.contains(ArbStrings.ui_64) || warning.contains(ArbStrings.ui_65)
                                           ? AppColors.danger
                                           : AppColors.warning),
                                   text: warning,
                                 ),
                               const SizedBox(height: 8),
-                              const SectionTitle('Последние изменения доверия', icon: Icons.history_rounded),
+                              const SectionTitle(ArbStrings.ui_66, icon: Icons.history_rounded),
                               const SizedBox(height: 4),
                               if (career.boardConfidenceLog.isEmpty)
-                                const _Bullet(text: 'Пока изменений доверия не было.')
+                                const _Bullet(text: ArbStrings.ui_67)
                               else
                                 for (final event in career.boardConfidenceLog.reversed.take(8))
                                   Container(
@@ -244,12 +261,12 @@ class BoardScreen extends StatelessWidget {
                                     ),
                                   ),
                               const SizedBox(height: 8),
-                              const SectionTitle('Как меняется доверие', icon: Icons.insights_outlined),
+                              const SectionTitle(ArbStrings.ui_68, icon: Icons.insights_outlined),
                               const SizedBox(height: 4),
-                              const _Bullet(text: 'Победа в матче: +2…+3, ничья: 0, поражение: −2…−3.'),
-                              const _Bullet(text: 'Еженедельный обзор: позиция в таблице относительно цели.'),
-                              const _Bullet(text: 'Финансы: отрицательный баланс или превышение зарплатного бюджета — минус.'),
-                              const _Bullet(text: 'Итоги сезона: выполнение цели +8…+10, провал — снижение доверия.'),
+                              const _Bullet(text: ArbStrings.ui_69),
+                              const _Bullet(text: ArbStrings.ui_70),
+                              const _Bullet(text: ArbStrings.ui_71),
+                              const _Bullet(text: ArbStrings.ui_72),
                             ],
                           ),
                         ),
@@ -269,7 +286,7 @@ class BoardScreen extends StatelessWidget {
                 children: [
                   IconButton(
                     onPressed: () => Navigator.of(context).maybePop(),
-                    tooltip: 'Назад',
+                    tooltip: ArbStrings.back,
                     style: IconButton.styleFrom(
                       backgroundColor: AppColors.surfaceHigh,
                       side: BorderSide(color: AppColors.border),
@@ -296,7 +313,7 @@ class BoardScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text('Совет директоров', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.05)),
+                        const Text(ArbStrings.ui_73, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.05)),
                         Text(
                           '${club?.name ?? ''} · ${league?.name ?? ''} · ${career.season}',
                           maxLines: 1,
@@ -325,11 +342,11 @@ class BoardScreen extends StatelessWidget {
   }
 
   String _confidenceLabel(int value) {
-    if (value >= 80) return 'Полная поддержка совета';
-    if (value >= 60) return 'Совет доверяет тренеру';
-    if (value >= 40) return 'Под пристальным вниманием';
-    if (value >= 21) return 'На грани увольнения';
-    return 'Критическое недоверие';
+    if (value >= 80) return ArbStrings.ui_74;
+    if (value >= 60) return ArbStrings.ui_75;
+    if (value >= 40) return ArbStrings.ui_76;
+    if (value >= 21) return ArbStrings.ui_77;
+    return ArbStrings.ui_78;
   }
 }
 

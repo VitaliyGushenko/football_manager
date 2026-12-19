@@ -8,6 +8,7 @@ const _expectedLeagueSizes = <String, int>{
   'league:eng_premier': 20,
   'league:eng_championship': 24,
   'league:esp_la_liga': 20,
+  'league:esp_la_liga_2': 22,
   'league:ger_bundesliga': 18,
   'league:fra_ligue_1': 18,
   'league:ita_serie_a': 20,
@@ -23,6 +24,7 @@ const _expectedFixtureCounts = <String, int>{
   'league:eng_premier': 380,
   'league:eng_championship': 552,
   'league:esp_la_liga': 380,
+  'league:esp_la_liga_2': 462,
   'league:ger_bundesliga': 306,
   'league:fra_ligue_1': 306,
   'league:ita_serie_a': 380,
@@ -81,10 +83,10 @@ void main() {
     allFixtures = data.fixturesByLeague.values.expand((list) => list).toList();
   });
 
-  test('датасет содержит 12 лиг, 214 клубов и 3792 матча', () {
-    expect(data.leagues.length, 12);
-    expect(data.clubs.length, 214);
-    expect(allFixtures.length, 3792);
+  test('датасет содержит 13 лиг, 236 клубов и 4254 матча', () {
+    expect(data.leagues.length, 13);
+    expect(data.clubs.length, 236);
+    expect(allFixtures.length, 4254);
     expect(allPlayers.length, (manifest['counts'] as Map)['players']);
     expect(data.datasetVersion, isNotEmpty);
     expect(data.season, '2025/26');

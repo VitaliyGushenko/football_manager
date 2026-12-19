@@ -4,6 +4,7 @@ import '../models/career_state.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/player.dart';
+import '../models/player_traits.dart';
 import 'value_estimator.dart';
 
 class TrainingFocusInfo {
@@ -181,6 +182,10 @@ class TrainingEngine {
         final gapFactor = gap <= 0 ? 0.45 : 1 + min(gap, 12) * 0.04;
         // Индивидуальная программа заменяет командный фокус и даёт небольшой бонус.
         final focusFactor = _focusFactor(playerFocus, player) * (individualFocus != null ? 1.12 : 1.0);
+        // Опыт развивающей инфраструктуры: тренировочная база ускоряет прогресс.
+        final trainingFacility = state.clubState(state.clubId)?.trainingLevel ?? 1;
+        final facilityFactor = 1.0 + 0.08 * (trainingFacility - 1);
+        final traitFactor = PlayerTraits.has(player, PlayerTrait.workhorse) ? 1.08 : 1.0;
         final points = 1.15 *
             ageFactor *
             gapFactor *
@@ -188,7 +193,9 @@ class TrainingEngine {
             timeFactor *
             ratingFactor *
             statsFactor *
-            intensityFactor;
+            intensityFactor *
+            facilityFactor *
+            traitFactor;
         ps.trainingProgress += points;
 
         var guard = 0;

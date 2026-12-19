@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import 'match_replay.dart';
 
+import '../../l10n/arb_consts.dart';
 /// Стиль следа мяча в такте.
 enum BallTrailStyle { none, shortPass, longPass, shot }
 
@@ -19,14 +20,14 @@ class LivePitchVisuals {
     required String userClubId,
     required MatchPhase phase,
   }) {
-    if (beat == null) return 'Стандарт';
-    if (phase == MatchPhase.halfTime || phase == MatchPhase.finished) return 'Стандарт';
+    if (beat == null) return ArbStrings.ui_393;
+    if (phase == MatchPhase.halfTime || phase == MatchPhase.finished) return ArbStrings.ui_393;
     final hasOnlySetPiece = beat.events.any((e) =>
         (e.type == BeatEventType.kickoff || e.type == BeatEventType.halftime || e.type == BeatEventType.fulltime) &&
         beat.ballPath.length <= 2);
-    if (beat.kind == BeatKind.kickoff || hasOnlySetPiece) return 'Стандарт';
-    if (beat.possessionClubId == userClubId) return 'Наша атака →';
-    return 'Атака соперника ←';
+    if (beat.kind == BeatKind.kickoff || hasOnlySetPiece) return ArbStrings.ui_393;
+    if (beat.possessionClubId == userClubId) return ArbStrings.ui_394;
+    return ArbStrings.ui_395;
   }
 
   static BallTrailStyle trailStyle(MatchBeat? beat) {
@@ -252,7 +253,7 @@ class _LivePitchViewState extends State<LivePitchView> {
                   left: 10,
                   top: 34,
                   child: Tooltip(
-                    message: 'Легенда поля',
+                    message: ArbStrings.ui_396,
                     child: InkWell(
                       key: const ValueKey('pitch-legend-button'),
                       onTap: () => setState(() => _showLegend = !_showLegend),
@@ -293,15 +294,15 @@ class _LivePitchViewState extends State<LivePitchView> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text('Легенда', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900)),
+                          Text(ArbStrings.ui_397, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900)),
                           SizedBox(height: 3),
-                          Text('◇ сплошное кольцо — владелец мяча\n◇ пунктирное кольцо — адресат передачи или бьющий',
+                          Text('${ArbStrings.ui_1271}\n${ArbStrings.ui_1272}',
                               style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.25)),
                           SizedBox(height: 2),
-                          Text('— короткий пас   --- длинная передача   ━ удар',
+                          Text(ArbStrings.ui_398,
                               style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.25)),
                           SizedBox(height: 2),
-                          Text('Вспышка у мяча — гол, сейв, блок, фол или карточка.',
+                          Text(ArbStrings.ui_399,
                               style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.25)),
                         ],
                       ),
@@ -361,8 +362,7 @@ class _PlayerChip extends StatelessWidget {
                 ),
                 const SizedBox(height: 1),
                 Text(
-                  'Силы ${info.energy.round()}% · роль: ${info.duty.label.toLowerCase()}'
-                  '${info.yellowCards > 0 ? ' · ЖК ${info.yellowCards}' : ''}',
+                  ArbStrings.ui_1014((info.energy.round()), (info.duty.label.toLowerCase()), (info.yellowCards > 0 ? ArbStrings.ui_1228((info.yellowCards)) : '')),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 10, color: AppColors.textMuted),

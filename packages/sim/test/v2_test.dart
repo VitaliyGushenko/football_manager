@@ -453,12 +453,17 @@ void main() {
     expect(r2Clubs.containsAll(winners), isTrue);
     expect(state.fixtures.where((f) => f.leagueId == 'cup:eng_fa' && f.round == 2), hasLength(16));
 
-    // Серия пенальти в ничейном кубковом матче.
+    // Ничейный кубковый матч: дополнительное время или серия пенальти.
     final shootoutFixture = round2.first;
     final shootout = CupEngine.recordResult(data, state, shootoutFixture, 1, 1);
-    expect(shootout.decidedOnPenalties, isTrue);
-    expect(shootout.shootoutHome, isNot(shootout.shootoutAway));
     expect(CupEngine.winnerOf(shootoutFixture, shootout), isNotNull);
+    if (shootout.homeScore == shootout.awayScore) {
+      expect(shootout.decidedOnPenalties, isTrue);
+      expect(shootout.shootoutHome, isNot(shootout.shootoutAway));
+    } else {
+      expect(shootout.decidedOnPenalties, isFalse);
+      expect(shootout.homeScore + shootout.awayScore, 3);
+    }
     final regular = CupEngine.recordResult(data, state, round2[1], 2, 0);
     expect(regular.decidedOnPenalties, isFalse);
     expect(CupEngine.winnerOf(round2[1], regular), round2[1].homeClubId);
@@ -503,7 +508,7 @@ void main() {
       }
     }
     expect(penalties, greaterThan(0));
-    expect(fullState.results, hasLength(3792 + 203 + 3 * 189));
+    expect(fullState.results, hasLength(4254 + 203 + 3 * 189));
 
     // Кубковые матчи не накладываются на матчи лиг тех же клубов.
     for (final league in fullData.leagues) {

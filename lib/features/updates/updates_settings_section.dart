@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../services/update/update_models.dart';
 import '../../services/update/update_service.dart';
 import '../common/widgets.dart';
 
+import '../../l10n/arb_consts.dart';
 /// Секция «Обновления и приложение» на экране настроек: версия, проверка
 /// обновлений через GitHub Releases, загрузка и установка APK.
 class UpdatesSettingsSection extends StatefulWidget {
@@ -28,6 +30,7 @@ class _UpdatesSettingsSectionState extends State<UpdatesSettingsSection> {
   bool _checking = false;
   bool _installing = false;
   double _progress = 0;
+  bool _cancelRequested = false;
   String? _message;
   bool _messageGood = true;
 
@@ -39,6 +42,7 @@ class _UpdatesSettingsSectionState extends State<UpdatesSettingsSection> {
 
   @override
   void dispose() {
+    _cancelRequested = true;
     _service.dispose();
     super.dispose();
   }
@@ -61,19 +65,49 @@ class _UpdatesSettingsSectionState extends State<UpdatesSettingsSection> {
       _checking = false;
       _check = result;
       if (result.status == UpdateCheckStatus.upToDate) {
-        _message = 'У вас уже установлена последняя версия.';
+        _message = ArbStrings.ui_800;
         _messageGood = true;
       } else if (result.status == UpdateCheckStatus.error) {
-        _message = result.message ?? 'Не удалось проверить обновления.';
+        _message = result.message ?? ArbStrings.ui_801;
         _messageGood = false;
       }
     });
   }
 
+  Future<bool> _confirmDownload(UpdateInfo update) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text(ArbStrings.ui_802, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        content: Text(
+          ArbStrings.ui_1155((update.versionName), (_formatSize(update.sizeBytes))),
+          style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.3),
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('update-confirm-cancel'),
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l10n.cancel),
+          ),
+          FilledButton(
+            key: const ValueKey('update-confirm-download'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.l10n.downloadUpdate),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
   Future<void> _downloadAndInstall(UpdateInfo update) async {
     if (_installing) return;
+    final confirmed = await _confirmDownload(update);
+    if (!mounted || !confirmed) return;
     setState(() {
       _installing = true;
+      _cancelRequested = false;
       _progress = 0;
       _message = null;
     });
@@ -83,19 +117,27 @@ class _UpdatesSettingsSectionState extends State<UpdatesSettingsSection> {
         onProgress: (progress) {
           if (mounted) setState(() => _progress = progress);
         },
+        isCancelled: () => _cancelRequested,
       );
       if (!mounted) return;
       setState(() {
         _progress = 1;
-        _message = 'Загрузка завершена. Запускаю установщик…';
+        _message = ArbStrings.ui_803;
         _messageGood = true;
       });
       await _service.install(file);
       if (!mounted) return;
       setState(() {
         _installing = false;
-        _message = 'Подтвердите установку в системном окне Android.';
+        _message = ArbStrings.ui_804;
         _messageGood = true;
+      });
+    } on UpdateCancelled {
+      if (!mounted) return;
+      setState(() {
+        _installing = false;
+        _message = ArbStrings.ui_805;
+        _messageGood = false;
       });
     } on UpdateException catch (error) {
       if (!mounted) return;
@@ -108,16 +150,16 @@ class _UpdatesSettingsSectionState extends State<UpdatesSettingsSection> {
       if (!mounted) return;
       setState(() {
         _installing = false;
-        _message = 'Ошибка обновления: $error';
+        _message = ArbStrings.ui_1156((error));
         _messageGood = false;
       });
     }
   }
 
   String _formatSize(int bytes) {
-    if (bytes >= 1048576) return '${(bytes / 1048576).toStringAsFixed(1)} МБ';
-    if (bytes >= 1024) return '${(bytes / 1024).round()} КБ';
-    return '$bytes Б';
+    if (bytes >= 1048576) return ArbStrings.ui_1157(((bytes / 1048576).toStringAsFixed(1)));
+    if (bytes >= 1024) return ArbStrings.ui_1158(((bytes / 1024).round()));
+    return ArbStrings.ui_1159((bytes));
   }
 
   @override
@@ -129,14 +171,12 @@ class _UpdatesSettingsSectionState extends State<UpdatesSettingsSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SectionTitle(
-          'Обновления и приложение',
+          ArbStrings.ui_806,
           icon: Icons.system_update_alt_rounded,
         ),
         const SizedBox(height: 4),
         Text(
-          'Coach Career · версия ${_current?.name ?? '…'}'
-          '${widget.datasetVersion == null ? '' : ' · датасет ${widget.datasetVersion}'}'
-          '${widget.season == null ? '' : ' · сезон ${widget.season}'}',
+          ArbStrings.ui_1160((_current?.name ?? '…'), (widget.datasetVersion == null ? '' : ArbStrings.ui_1245((widget.datasetVersion))), (widget.season == null ? '' : ArbStrings.ui_1246((widget.season)))),
           style: TextStyle(
             fontSize: 10.5,
             color: AppColors.textMuted,
@@ -158,7 +198,7 @@ class _UpdatesSettingsSectionState extends State<UpdatesSettingsSection> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Доступно обновление ${update.versionName}',
+                  context.l10n.updateAvailable(update.versionName),
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w900,
@@ -167,7 +207,10 @@ class _UpdatesSettingsSectionState extends State<UpdatesSettingsSection> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${update.isBeta ? 'Бета-канал' : 'Стабильный релиз'} · ${_formatSize(update.sizeBytes)}',
+                  ArbStrings.ui_1263(
+                    (update.isBeta ? ArbStrings.ui_1253 : ArbStrings.ui_1254),
+                    (_formatSize(update.sizeBytes)),
+                  ),
                   style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                 ),
                 if (update.changelog.trim().isNotEmpty) ...[
@@ -198,11 +241,31 @@ class _UpdatesSettingsSectionState extends State<UpdatesSettingsSection> {
               ),
             ),
             const SizedBox(height: 3),
-            Text(
-              _progress > 0 && _progress < 1
-                  ? 'Загрузка APK… ${(_progress * 100).round()}%'
-                  : 'Подготовка обновления…',
-              style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _progress > 0 && _progress < 1
+                        ? ArbStrings.ui_1161(((_progress * 100).round()))
+                        : ArbStrings.ui_807,
+                    style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                  ),
+                ),
+                TextButton(
+                  key: const ValueKey('settings-cancel-update'),
+                  onPressed: () => setState(() => _cancelRequested = true),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.danger,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 28),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    context.l10n.cancelDownload,
+                    style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
             ),
           ],
           if (_message != null) ...[
@@ -220,20 +283,20 @@ class _UpdatesSettingsSectionState extends State<UpdatesSettingsSection> {
                     ? null
                     : () => _downloadAndInstall(update),
                 icon: const Icon(Icons.system_update_alt_rounded, size: 16),
-                label: Text(_installing ? 'Загрузка…' : 'Скачать и установить'),
+                label: Text(_installing ? context.l10n.downloading : context.l10n.downloadUpdate),
               ),
-              if (!update.force)
+              if (!update.isForcedFor(_current ?? const AppVersion(name: '0.0.0', code: 0)))
                 OutlinedButton(
                   onPressed: _installing
                       ? null
                       : () => setState(() => _check = null),
-                  child: const Text('Позже'),
+                  child: Text(context.l10n.later),
                 ),
             ],
           ),
         ] else ...[
           Text(
-            'Проверьте наличие новой версии на GitHub Releases. APK загружается с проверкой размера и SHA-256.',
+            ArbStrings.ui_808,
             style: TextStyle(
               fontSize: 10.5,
               color: AppColors.textMuted,
@@ -258,7 +321,7 @@ class _UpdatesSettingsSectionState extends State<UpdatesSettingsSection> {
                       : Icons.refresh_rounded,
                   size: 16,
                 ),
-                label: Text(_checking ? 'Проверка…' : 'Проверить обновления'),
+                label: Text(_checking ? ArbStrings.ui_809 : context.l10n.checkUpdates),
               ),
               OutlinedButton.icon(
                 key: const ValueKey('settings-github-releases'),
@@ -271,9 +334,7 @@ class _UpdatesSettingsSectionState extends State<UpdatesSettingsSection> {
         ],
         const SizedBox(height: 8),
         Text(
-          'Coach Career — неофициальный фанатский проект. Не связан с EA Sports, клубами и лигами. '
-          'Данные: FC 26 (CC BY 4.0), календарь openfootball (CC0), эмблемы — товарные знаки клубов. '
-          'Изображения трофеев: Images by Woopicx.com.',
+          ArbStrings.ui_1162,
           style: TextStyle(
             fontSize: 9.5,
             color: AppColors.textDim,

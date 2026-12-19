@@ -1,125 +1,502 @@
 {
-  "England": {"iso3": "GBR", "nameRu": "Англия"},
-  "Spain": {"iso3": "ESP", "nameRu": "Испания"},
-  "France": {"iso3": "FRA", "nameRu": "Франция"},
-  "Germany": {"iso3": "DEU", "nameRu": "Германия"},
-  "Italy": {"iso3": "ITA", "nameRu": "Италия"},
-  "Brazil": {"iso3": "BRA", "nameRu": "Бразилия"},
-  "Netherlands": {"iso3": "NLD", "nameRu": "Нидерланды"},
-  "Argentina": {"iso3": "ARG", "nameRu": "Аргентина"},
-  "Denmark": {"iso3": "DNK", "nameRu": "Дания"},
-  "Belgium": {"iso3": "BEL", "nameRu": "Бельгия"},
-  "Portugal": {"iso3": "PRT", "nameRu": "Португалия"},
-  "Republic of Ireland": {"iso3": "IRL", "nameRu": "Ирландия"},
-  "Senegal": {"iso3": "SEN", "nameRu": "Сенегал"},
-  "Scotland": {"iso3": "GBR", "nameRu": "Шотландия"},
-  "Morocco": {"iso3": "MAR", "nameRu": "Марокко"},
-  "Wales": {"iso3": "GBR", "nameRu": "Уэльс"},
-  "Sweden": {"iso3": "SWE", "nameRu": "Швеция"},
-  "Switzerland": {"iso3": "CHE", "nameRu": "Швейцария"},
-  "Côte d'Ivoire": {"iso3": "CIV", "nameRu": "Кот-д’Ивуар"},
-  "United States": {"iso3": "USA", "nameRu": "США"},
-  "Nigeria": {"iso3": "NGA", "nameRu": "Нигерия"},
-  "Austria": {"iso3": "AUT", "nameRu": "Австрия"},
-  "Norway": {"iso3": "NOR", "nameRu": "Норвегия"},
-  "Croatia": {"iso3": "HRV", "nameRu": "Хорватия"},
-  "Ghana": {"iso3": "GHA", "nameRu": "Гана"},
-  "Poland": {"iso3": "POL", "nameRu": "Польша"},
-  "Japan": {"iso3": "JPN", "nameRu": "Япония"},
-  "Serbia": {"iso3": "SRB", "nameRu": "Сербия"},
-  "Algeria": {"iso3": "DZA", "nameRu": "Алжир"},
-  "Cameroon": {"iso3": "CMR", "nameRu": "Камерун"},
-  "Mali": {"iso3": "MLI", "nameRu": "Мали"},
-  "Türkiye": {"iso3": "TUR", "nameRu": "Турция"},
-  "Australia": {"iso3": "AUS", "nameRu": "Австралия"},
-  "Colombia": {"iso3": "COL", "nameRu": "Колумбия"},
-  "Uruguay": {"iso3": "URY", "nameRu": "Уругвай"},
-  "Northern Ireland": {"iso3": "GBR", "nameRu": "Северная Ирландия"},
-  "Jamaica": {"iso3": "JAM", "nameRu": "Ямайка"},
-  "Congo DR": {"iso3": "COD", "nameRu": "ДР Конго"},
-  "Czechia": {"iso3": "CZE", "nameRu": "Чехия"},
-  "Greece": {"iso3": "GRC", "nameRu": "Греция"},
-  "Bosnia and Herzegovina": {"iso3": "BIH", "nameRu": "Босния и Герцеговина"},
-  "Ukraine": {"iso3": "UKR", "nameRu": "Украина"},
-  "Iceland": {"iso3": "ISL", "nameRu": "Исландия"},
-  "Slovakia": {"iso3": "SVK", "nameRu": "Словакия"},
-  "Hungary": {"iso3": "HUN", "nameRu": "Венгрия"},
-  "Korea Republic": {"iso3": "KOR", "nameRu": "Южная Корея"},
-  "Canada": {"iso3": "CAN", "nameRu": "Канада"},
-  "Georgia": {"iso3": "GEO", "nameRu": "Грузия"},
-  "Albania": {"iso3": "ALB", "nameRu": "Албания"},
-  "Romania": {"iso3": "ROU", "nameRu": "Румыния"},
-  "Kosovo": {"iso3": "KOS", "nameRu": "Косово"},
-  "Tunisia": {"iso3": "TUN", "nameRu": "Тунис"},
-  "Chile": {"iso3": "CHL", "nameRu": "Чили"},
-  "Burkina Faso": {"iso3": "BFA", "nameRu": "Буркина-Фасо"},
-  "Slovenia": {"iso3": "SVN", "nameRu": "Словения"},
-  "Angola": {"iso3": "AGO", "nameRu": "Ангола"},
-  "Ecuador": {"iso3": "ECU", "nameRu": "Эквадор"},
-  "Paraguay": {"iso3": "PRY", "nameRu": "Парагвай"},
-  "Montenegro": {"iso3": "MNE", "nameRu": "Черногория"},
-  "Gambia": {"iso3": "GMB", "nameRu": "Гамбия"},
-  "New Zealand": {"iso3": "NZL", "nameRu": "Новая Зеландия"},
-  "Indonesia": {"iso3": "IDN", "nameRu": "Индонезия"},
-  "Guinea": {"iso3": "GIN", "nameRu": "Гвинея"},
-  "Mexico": {"iso3": "MEX", "nameRu": "Мексика"},
-  "Finland": {"iso3": "FIN", "nameRu": "Финляндия"},
-  "Bulgaria": {"iso3": "BGR", "nameRu": "Болгария"},
-  "Egypt": {"iso3": "EGY", "nameRu": "Египет"},
-  "Zimbabwe": {"iso3": "ZWE", "nameRu": "Зимбабве"},
-  "Togo": {"iso3": "TGO", "nameRu": "Того"},
-  "Venezuela": {"iso3": "VEN", "nameRu": "Венесуэла"},
-  "Gabon": {"iso3": "GAB", "nameRu": "Габон"},
-  "Guinea-Bissau": {"iso3": "GNB", "nameRu": "Гвинея-Бисау"},
-  "Cabo Verde": {"iso3": "CPV", "nameRu": "Кабо-Верде"},
-  "Sierra Leone": {"iso3": "SLE", "nameRu": "Сьерра-Леоне"},
-  "Panama": {"iso3": "PAN", "nameRu": "Панама"},
-  "Lithuania": {"iso3": "LTU", "nameRu": "Литва"},
-  "Russia": {"iso3": "RUS", "nameRu": "Россия"},
-  "Armenia": {"iso3": "ARM", "nameRu": "Армения"},
-  "Luxembourg": {"iso3": "LUX", "nameRu": "Люксембург"},
-  "Comoros": {"iso3": "COM", "nameRu": "Коморы"},
-  "South Africa": {"iso3": "ZAF", "nameRu": "ЮАР"},
-  "Haiti": {"iso3": "HTI", "nameRu": "Гаити"},
-  "Zambia": {"iso3": "ZMB", "nameRu": "Замбия"},
-  "Cyprus": {"iso3": "CYP", "nameRu": "Кипр"},
-  "Suriname": {"iso3": "SUR", "nameRu": "Суринам"},
-  "Dominican Republic": {"iso3": "DOM", "nameRu": "Доминикана"},
-  "Central African Republic": {"iso3": "CAF", "nameRu": "ЦАР"},
-  "Equatorial Guinea": {"iso3": "GNQ", "nameRu": "Экв. Гвинея"},
-  "North Macedonia": {"iso3": "MKD", "nameRu": "Северная Македония"},
-  "Israel": {"iso3": "ISR", "nameRu": "Израиль"},
-  "Estonia": {"iso3": "EST", "nameRu": "Эстония"},
-  "Benin": {"iso3": "BEN", "nameRu": "Бенин"},
-  "Libya": {"iso3": "LBY", "nameRu": "Ливия"},
-  "Peru": {"iso3": "PER", "nameRu": "Перу"},
-  "Uzbekistan": {"iso3": "UZB", "nameRu": "Узбекистан"},
-  "Mozambique": {"iso3": "MOZ", "nameRu": "Мозамбик"},
-  "Kenya": {"iso3": "KEN", "nameRu": "Кения"},
-  "Namibia": {"iso3": "NAM", "nameRu": "Намибия"},
-  "Bangladesh": {"iso3": "BGD", "nameRu": "Бангладеш"},
-  "Curacao": {"iso3": "CUW", "nameRu": "Кюрасао"},
-  "Malaysia": {"iso3": "MYS", "nameRu": "Малайзия"},
-  "Honduras": {"iso3": "HND", "nameRu": "Гондурас"},
-  "Niger": {"iso3": "NER", "nameRu": "Нигер"},
-  "Tanzania": {"iso3": "TZA", "nameRu": "Танзания"},
-  "Burundi": {"iso3": "BDI", "nameRu": "Бурунди"},
-  "Saudi Arabia": {"iso3": "SAU", "nameRu": "Саудовская Аравия"},
-  "Jordan": {"iso3": "JOR", "nameRu": "Иордания"},
-  "Moldova": {"iso3": "MDA", "nameRu": "Молдова"},
-  "Costa Rica": {"iso3": "CRI", "nameRu": "Коста-Рика"},
-  "Iran": {"iso3": "IRN", "nameRu": "Иран"},
-  "Madagascar": {"iso3": "MDG", "nameRu": "Мадагаскар"},
-  "Congo": {"iso3": "COG", "nameRu": "Конго"},
-  "Azerbaijan": {"iso3": "AZE", "nameRu": "Азербайджан"},
-  "Rwanda": {"iso3": "RWA", "nameRu": "Руанда"},
-  "Syria": {"iso3": "SYR", "nameRu": "Сирия"},
-  "Mauritania": {"iso3": "MTN", "nameRu": "Мавритания"},
-  "Iraq": {"iso3": "IRQ", "nameRu": "Ирак"},
-  "Belarus": {"iso3": "BLR", "nameRu": "Беларусь"},
-  "Chad": {"iso3": "TCD", "nameRu": "Чад"},
-  "Latvia": {"iso3": "LVA", "nameRu": "Латвия"},
-  "Uganda": {"iso3": "UGA", "nameRu": "Уганда"},
-  "Grenada": {"iso3": "GRD", "nameRu": "Гренада"},
-  "Antigua and Barbuda": {"iso3": "ATG", "nameRu": "Антигуа и Барбуда"}
+  "England": {
+    "iso3": "GBR",
+    "nameRu": "Англия"
+  },
+  "Spain": {
+    "iso3": "ESP",
+    "nameRu": "Испания"
+  },
+  "France": {
+    "iso3": "FRA",
+    "nameRu": "Франция"
+  },
+  "Germany": {
+    "iso3": "DEU",
+    "nameRu": "Германия"
+  },
+  "Italy": {
+    "iso3": "ITA",
+    "nameRu": "Италия"
+  },
+  "Brazil": {
+    "iso3": "BRA",
+    "nameRu": "Бразилия"
+  },
+  "Netherlands": {
+    "iso3": "NLD",
+    "nameRu": "Нидерланды"
+  },
+  "Argentina": {
+    "iso3": "ARG",
+    "nameRu": "Аргентина"
+  },
+  "Denmark": {
+    "iso3": "DNK",
+    "nameRu": "Дания"
+  },
+  "Belgium": {
+    "iso3": "BEL",
+    "nameRu": "Бельгия"
+  },
+  "Portugal": {
+    "iso3": "PRT",
+    "nameRu": "Португалия"
+  },
+  "Republic of Ireland": {
+    "iso3": "IRL",
+    "nameRu": "Ирландия"
+  },
+  "Senegal": {
+    "iso3": "SEN",
+    "nameRu": "Сенегал"
+  },
+  "Scotland": {
+    "iso3": "GBR",
+    "nameRu": "Шотландия"
+  },
+  "Morocco": {
+    "iso3": "MAR",
+    "nameRu": "Марокко"
+  },
+  "Wales": {
+    "iso3": "GBR",
+    "nameRu": "Уэльс"
+  },
+  "Sweden": {
+    "iso3": "SWE",
+    "nameRu": "Швеция"
+  },
+  "Switzerland": {
+    "iso3": "CHE",
+    "nameRu": "Швейцария"
+  },
+  "Côte d'Ivoire": {
+    "iso3": "CIV",
+    "nameRu": "Кот-д’Ивуар"
+  },
+  "United States": {
+    "iso3": "USA",
+    "nameRu": "США"
+  },
+  "Nigeria": {
+    "iso3": "NGA",
+    "nameRu": "Нигерия"
+  },
+  "Austria": {
+    "iso3": "AUT",
+    "nameRu": "Австрия"
+  },
+  "Norway": {
+    "iso3": "NOR",
+    "nameRu": "Норвегия"
+  },
+  "Croatia": {
+    "iso3": "HRV",
+    "nameRu": "Хорватия"
+  },
+  "Ghana": {
+    "iso3": "GHA",
+    "nameRu": "Гана"
+  },
+  "Poland": {
+    "iso3": "POL",
+    "nameRu": "Польша"
+  },
+  "Japan": {
+    "iso3": "JPN",
+    "nameRu": "Япония"
+  },
+  "Serbia": {
+    "iso3": "SRB",
+    "nameRu": "Сербия"
+  },
+  "Algeria": {
+    "iso3": "DZA",
+    "nameRu": "Алжир"
+  },
+  "Cameroon": {
+    "iso3": "CMR",
+    "nameRu": "Камерун"
+  },
+  "Mali": {
+    "iso3": "MLI",
+    "nameRu": "Мали"
+  },
+  "Türkiye": {
+    "iso3": "TUR",
+    "nameRu": "Турция"
+  },
+  "Australia": {
+    "iso3": "AUS",
+    "nameRu": "Австралия"
+  },
+  "Colombia": {
+    "iso3": "COL",
+    "nameRu": "Колумбия"
+  },
+  "Uruguay": {
+    "iso3": "URY",
+    "nameRu": "Уругвай"
+  },
+  "Northern Ireland": {
+    "iso3": "GBR",
+    "nameRu": "Северная Ирландия"
+  },
+  "Jamaica": {
+    "iso3": "JAM",
+    "nameRu": "Ямайка"
+  },
+  "Congo DR": {
+    "iso3": "COD",
+    "nameRu": "ДР Конго"
+  },
+  "Czechia": {
+    "iso3": "CZE",
+    "nameRu": "Чехия"
+  },
+  "Greece": {
+    "iso3": "GRC",
+    "nameRu": "Греция"
+  },
+  "Bosnia and Herzegovina": {
+    "iso3": "BIH",
+    "nameRu": "Босния и Герцеговина"
+  },
+  "Ukraine": {
+    "iso3": "UKR",
+    "nameRu": "Украина"
+  },
+  "Iceland": {
+    "iso3": "ISL",
+    "nameRu": "Исландия"
+  },
+  "Slovakia": {
+    "iso3": "SVK",
+    "nameRu": "Словакия"
+  },
+  "Hungary": {
+    "iso3": "HUN",
+    "nameRu": "Венгрия"
+  },
+  "Korea Republic": {
+    "iso3": "KOR",
+    "nameRu": "Южная Корея"
+  },
+  "Canada": {
+    "iso3": "CAN",
+    "nameRu": "Канада"
+  },
+  "Georgia": {
+    "iso3": "GEO",
+    "nameRu": "Грузия"
+  },
+  "Albania": {
+    "iso3": "ALB",
+    "nameRu": "Албания"
+  },
+  "Romania": {
+    "iso3": "ROU",
+    "nameRu": "Румыния"
+  },
+  "Kosovo": {
+    "iso3": "KOS",
+    "nameRu": "Косово"
+  },
+  "Tunisia": {
+    "iso3": "TUN",
+    "nameRu": "Тунис"
+  },
+  "Chile": {
+    "iso3": "CHL",
+    "nameRu": "Чили"
+  },
+  "Burkina Faso": {
+    "iso3": "BFA",
+    "nameRu": "Буркина-Фасо"
+  },
+  "Slovenia": {
+    "iso3": "SVN",
+    "nameRu": "Словения"
+  },
+  "Angola": {
+    "iso3": "AGO",
+    "nameRu": "Ангола"
+  },
+  "Ecuador": {
+    "iso3": "ECU",
+    "nameRu": "Эквадор"
+  },
+  "Paraguay": {
+    "iso3": "PRY",
+    "nameRu": "Парагвай"
+  },
+  "Montenegro": {
+    "iso3": "MNE",
+    "nameRu": "Черногория"
+  },
+  "Gambia": {
+    "iso3": "GMB",
+    "nameRu": "Гамбия"
+  },
+  "New Zealand": {
+    "iso3": "NZL",
+    "nameRu": "Новая Зеландия"
+  },
+  "Indonesia": {
+    "iso3": "IDN",
+    "nameRu": "Индонезия"
+  },
+  "Guinea": {
+    "iso3": "GIN",
+    "nameRu": "Гвинея"
+  },
+  "Mexico": {
+    "iso3": "MEX",
+    "nameRu": "Мексика"
+  },
+  "Finland": {
+    "iso3": "FIN",
+    "nameRu": "Финляндия"
+  },
+  "Bulgaria": {
+    "iso3": "BGR",
+    "nameRu": "Болгария"
+  },
+  "Egypt": {
+    "iso3": "EGY",
+    "nameRu": "Египет"
+  },
+  "Zimbabwe": {
+    "iso3": "ZWE",
+    "nameRu": "Зимбабве"
+  },
+  "Togo": {
+    "iso3": "TGO",
+    "nameRu": "Того"
+  },
+  "Venezuela": {
+    "iso3": "VEN",
+    "nameRu": "Венесуэла"
+  },
+  "Gabon": {
+    "iso3": "GAB",
+    "nameRu": "Габон"
+  },
+  "Guinea-Bissau": {
+    "iso3": "GNB",
+    "nameRu": "Гвинея-Бисау"
+  },
+  "Cabo Verde": {
+    "iso3": "CPV",
+    "nameRu": "Кабо-Верде"
+  },
+  "Sierra Leone": {
+    "iso3": "SLE",
+    "nameRu": "Сьерра-Леоне"
+  },
+  "Panama": {
+    "iso3": "PAN",
+    "nameRu": "Панама"
+  },
+  "Lithuania": {
+    "iso3": "LTU",
+    "nameRu": "Литва"
+  },
+  "Russia": {
+    "iso3": "RUS",
+    "nameRu": "Россия"
+  },
+  "Armenia": {
+    "iso3": "ARM",
+    "nameRu": "Армения"
+  },
+  "Luxembourg": {
+    "iso3": "LUX",
+    "nameRu": "Люксембург"
+  },
+  "Comoros": {
+    "iso3": "COM",
+    "nameRu": "Коморы"
+  },
+  "South Africa": {
+    "iso3": "ZAF",
+    "nameRu": "ЮАР"
+  },
+  "Haiti": {
+    "iso3": "HTI",
+    "nameRu": "Гаити"
+  },
+  "Zambia": {
+    "iso3": "ZMB",
+    "nameRu": "Замбия"
+  },
+  "Cyprus": {
+    "iso3": "CYP",
+    "nameRu": "Кипр"
+  },
+  "Suriname": {
+    "iso3": "SUR",
+    "nameRu": "Суринам"
+  },
+  "Dominican Republic": {
+    "iso3": "DOM",
+    "nameRu": "Доминикана"
+  },
+  "Central African Republic": {
+    "iso3": "CAF",
+    "nameRu": "ЦАР"
+  },
+  "Equatorial Guinea": {
+    "iso3": "GNQ",
+    "nameRu": "Экв. Гвинея"
+  },
+  "North Macedonia": {
+    "iso3": "MKD",
+    "nameRu": "Северная Македония"
+  },
+  "Israel": {
+    "iso3": "ISR",
+    "nameRu": "Израиль"
+  },
+  "Estonia": {
+    "iso3": "EST",
+    "nameRu": "Эстония"
+  },
+  "Benin": {
+    "iso3": "BEN",
+    "nameRu": "Бенин"
+  },
+  "Libya": {
+    "iso3": "LBY",
+    "nameRu": "Ливия"
+  },
+  "Peru": {
+    "iso3": "PER",
+    "nameRu": "Перу"
+  },
+  "Uzbekistan": {
+    "iso3": "UZB",
+    "nameRu": "Узбекистан"
+  },
+  "Mozambique": {
+    "iso3": "MOZ",
+    "nameRu": "Мозамбик"
+  },
+  "Kenya": {
+    "iso3": "KEN",
+    "nameRu": "Кения"
+  },
+  "Namibia": {
+    "iso3": "NAM",
+    "nameRu": "Намибия"
+  },
+  "Bangladesh": {
+    "iso3": "BGD",
+    "nameRu": "Бангладеш"
+  },
+  "Curacao": {
+    "iso3": "CUW",
+    "nameRu": "Кюрасао"
+  },
+  "Malaysia": {
+    "iso3": "MYS",
+    "nameRu": "Малайзия"
+  },
+  "Honduras": {
+    "iso3": "HND",
+    "nameRu": "Гондурас"
+  },
+  "Niger": {
+    "iso3": "NER",
+    "nameRu": "Нигер"
+  },
+  "Tanzania": {
+    "iso3": "TZA",
+    "nameRu": "Танзания"
+  },
+  "Burundi": {
+    "iso3": "BDI",
+    "nameRu": "Бурунди"
+  },
+  "Saudi Arabia": {
+    "iso3": "SAU",
+    "nameRu": "Саудовская Аравия"
+  },
+  "Jordan": {
+    "iso3": "JOR",
+    "nameRu": "Иордания"
+  },
+  "Moldova": {
+    "iso3": "MDA",
+    "nameRu": "Молдова"
+  },
+  "Costa Rica": {
+    "iso3": "CRI",
+    "nameRu": "Коста-Рика"
+  },
+  "Iran": {
+    "iso3": "IRN",
+    "nameRu": "Иран"
+  },
+  "Madagascar": {
+    "iso3": "MDG",
+    "nameRu": "Мадагаскар"
+  },
+  "Congo": {
+    "iso3": "COG",
+    "nameRu": "Конго"
+  },
+  "Azerbaijan": {
+    "iso3": "AZE",
+    "nameRu": "Азербайджан"
+  },
+  "Rwanda": {
+    "iso3": "RWA",
+    "nameRu": "Руанда"
+  },
+  "Syria": {
+    "iso3": "SYR",
+    "nameRu": "Сирия"
+  },
+  "Mauritania": {
+    "iso3": "MTN",
+    "nameRu": "Мавритания"
+  },
+  "Iraq": {
+    "iso3": "IRQ",
+    "nameRu": "Ирак"
+  },
+  "Belarus": {
+    "iso3": "BLR",
+    "nameRu": "Беларусь"
+  },
+  "Chad": {
+    "iso3": "TCD",
+    "nameRu": "Чад"
+  },
+  "Latvia": {
+    "iso3": "LVA",
+    "nameRu": "Латвия"
+  },
+  "Uganda": {
+    "iso3": "UGA",
+    "nameRu": "Уганда"
+  },
+  "Grenada": {
+    "iso3": "GRD",
+    "nameRu": "Гренада"
+  },
+  "Antigua and Barbuda": {
+    "iso3": "ATG",
+    "nameRu": "Антигуа и Барбуда"
+  },
+  "Andorra": {
+    "iso3": "AND",
+    "nameRu": "Андорра"
+  },
+  "Cuba": {
+    "iso3": "CUB",
+    "nameRu": "Куба"
+  }
 }

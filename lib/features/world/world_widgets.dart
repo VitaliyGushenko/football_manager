@@ -6,6 +6,7 @@ import '../common/format.dart';
 import '../common/widgets.dart';
 import 'world_helpers.dart';
 
+import '../../l10n/arb_consts.dart';
 /// Единая шапка экранов браузера мира: кнопка «Назад», иконка, заголовок и
 /// подзаголовок; справа можно передать дополнительные действия.
 class WorldHeader extends StatelessWidget {
@@ -31,7 +32,7 @@ class WorldHeader extends StatelessWidget {
       children: [
         IconButton(
           onPressed: () => Navigator.of(context).maybePop(),
-          tooltip: 'Назад',
+          tooltip: ArbStrings.back,
           style: IconButton.styleFrom(
             backgroundColor: AppColors.surfaceHigh,
             side: BorderSide(color: AppColors.border),
@@ -102,33 +103,38 @@ class WorldTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 32,
+      height: 44,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
             for (var index = 0; index < tabs.length; index++) ...[
               if (index > 0) const SizedBox(width: 6),
-              InkWell(
-                key: ValueKey('$keyPrefix-tab-$index'),
-                borderRadius: BorderRadius.circular(9),
-                onTap: () => onSelected(index),
-                child: Container(
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: index == selected ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
-                    borderRadius: BorderRadius.circular(9),
-                    border: Border.all(
-                      color: index == selected ? AppColors.accent.withValues(alpha: 0.55) : AppColors.border,
+              Semantics(
+                button: true,
+                selected: index == selected,
+                child: InkWell(
+                  key: ValueKey('$keyPrefix-tab-$index'),
+                  borderRadius: BorderRadius.circular(9),
+                  onTap: () => onSelected(index),
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: index == selected ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(
+                        color: index == selected ? AppColors.accent.withValues(alpha: 0.55) : AppColors.border,
+                      ),
                     ),
-                  ),
-                  child: Text(
-                    tabs[index],
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: index == selected ? FontWeight.w800 : FontWeight.w600,
-                      color: index == selected ? AppColors.accent : AppColors.textMuted,
+                    child: Text(
+                      tabs[index],
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: index == selected ? FontWeight.w800 : FontWeight.w600,
+                        color: index == selected ? AppColors.accent : AppColors.textMuted,
+                      ),
                     ),
                   ),
                 ),
@@ -226,7 +232,7 @@ class WorldPlayerTile extends StatelessWidget {
                 if (club != null) ...[
                   const SizedBox(width: 5),
                   Tooltip(
-                    message: 'Клуб: ${club!.name}',
+                    message: ArbStrings.ui_1204((club!.name)),
                     child: InkWell(
                       key: ValueKey('player-club-badge-${player.id}'),
                       borderRadius: BorderRadius.circular(8),

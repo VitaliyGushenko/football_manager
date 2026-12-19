@@ -7,6 +7,7 @@ import '../common/tournament_bracket.dart';
 import '../common/widgets.dart';
 import '../world/competition_screen.dart';
 
+import '../../l10n/arb_consts.dart';
 class CupScreen extends StatelessWidget {
   const CupScreen({super.key, required this.data, required this.career});
 
@@ -44,7 +45,7 @@ class CupScreen extends StatelessWidget {
                 children: [
                   IconButton(
                     onPressed: () => Navigator.of(context).maybePop(),
-                    tooltip: 'Назад',
+                    tooltip: ArbStrings.back,
                     style: IconButton.styleFrom(
                       backgroundColor: AppColors.surfaceHigh,
                       side: BorderSide(color: AppColors.border),
@@ -72,9 +73,9 @@ class CupScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text('Кубок', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.05)),
+                        const Text(ArbStrings.ui_158, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.05)),
                         Text(
-                          '${cup?.name ?? 'Национальный кубок'} · ${club?.name ?? ''} · ${career.season}',
+                          ArbStrings.ui_1261((cup?.name ?? ArbStrings.ui_871), (club?.name ?? ''), (career.season)),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
@@ -103,7 +104,7 @@ class CupScreen extends StatelessWidget {
                         textStyle: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
                       ),
                       icon: const Icon(Icons.public_rounded, size: 14),
-                      label: const Text('Турнир'),
+                      label: const Text(ArbStrings.ui_159),
                     ),
                   ],
                 ],
@@ -120,7 +121,7 @@ class CupScreen extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            SectionTitle('Путь к финалу · ${cup?.shortName ?? ''}', icon: Icons.route_outlined),
+                            SectionTitle(ArbStrings.ui_945((cup?.shortName ?? '')), icon: Icons.route_outlined),
                             const SizedBox(height: 6),
                             Container(
                               padding: const EdgeInsets.all(10),
@@ -157,7 +158,7 @@ class CupScreen extends StatelessWidget {
                               child: cup == null || fixtures.isEmpty
                                   ? Center(
                                       child: Text(
-                                        'Розыгрыш кубка для вашего клуба начнётся в следующем сезоне.',
+                                        ArbStrings.ui_160,
                                         textAlign: TextAlign.center,
                                         style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                                       ),
@@ -165,7 +166,7 @@ class CupScreen extends StatelessWidget {
                                   : userFixtures.isEmpty
                                       ? Center(
                                           child: Text(
-                                            'Ваш клуб вступает в борьбу со следующего раунда.',
+                                            ArbStrings.ui_161,
                                             textAlign: TextAlign.center,
                                             style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                                           ),
@@ -193,12 +194,12 @@ class CupScreen extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            SectionTitle('Сетка кубка · ${cup?.shortName ?? ''}', icon: Icons.account_tree_outlined),
+                            SectionTitle(ArbStrings.ui_946((cup?.shortName ?? '')), icon: Icons.account_tree_outlined),
                             const SizedBox(height: 5),
                             Expanded(
                               child: fixtures.isEmpty
                                   ? Center(
-                                      child: Text('Сетка ещё не сформирована', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                                      child: Text(ArbStrings.ui_162, style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                                     )
                                   : TournamentBracketView(
                                       data: data,
@@ -226,16 +227,16 @@ class CupScreen extends StatelessWidget {
 
   _CupStatus _status(CupCompetition? cup, List<Fixture> fixtures, List<Fixture> userFixtures) {
     if (cup == null) {
-      return const _CupStatus(title: 'Кубок недоступен', subtitle: 'Для вашего клуба нет национального кубка.');
+      return const _CupStatus(title: ArbStrings.ui_163, subtitle: ArbStrings.ui_164);
     }
     if (fixtures.isEmpty) {
       return _CupStatus(
-        title: 'Кубок ещё не стартовал',
-        subtitle: 'В этом сохранении розыгрыш ${cup.name} начнётся в следующем сезоне.',
+        title: ArbStrings.ui_165,
+        subtitle: ArbStrings.ui_947((cup.name)),
         color: AppColors.textMuted,
       );
     }
-    final finals = fixtures.where((f) => f.roundLabel == 'Финал').toList();
+    final finals = fixtures.where((f) => f.roundLabel == ArbStrings.ui_156).toList();
     if (finals.isNotEmpty) {
       final finalFixture = finals.first;
       final result = career.results[finalFixture.id];
@@ -243,8 +244,8 @@ class CupScreen extends StatelessWidget {
         final winner = CupEngine.winnerOf(finalFixture, result);
         if (winner == career.clubId) {
           return _CupStatus(
-            title: 'Обладатель кубка!',
-            subtitle: 'Клуб выиграл турнир и получил призовые €2,50 млн.',
+            title: ArbStrings.ui_166,
+            subtitle: ArbStrings.ui_167,
             color: AppColors.gold,
           );
         }
@@ -257,7 +258,7 @@ class CupScreen extends StatelessWidget {
       if (winner != null && winner != career.clubId) {
         final score = _scoreText(fixture, result);
         return _CupStatus(
-          title: 'Клуб выбыл из борьбы',
+          title: ArbStrings.ui_168,
           subtitle: '${fixture.roundLabel} · $score',
           color: AppColors.danger,
         );
@@ -267,8 +268,8 @@ class CupScreen extends StatelessWidget {
     final next = userFixtures.where((f) => !career.results.containsKey(f.id)).toList();
     if (next.isEmpty) {
       return _CupStatus(
-        title: 'В борьбе за кубок',
-        subtitle: 'Следующий раунд ещё не сформирован — следите за сеткой.',
+        title: ArbStrings.ui_169,
+        subtitle: ArbStrings.ui_170,
         color: AppColors.teal,
       );
     }
@@ -276,7 +277,7 @@ class CupScreen extends StatelessWidget {
     final home = data.clubById(fixture.homeClubId)?.name ?? fixture.homeClubId;
     final away = data.clubById(fixture.awayClubId)?.name ?? fixture.awayClubId;
     return _CupStatus(
-      title: 'В борьбе за кубок',
+      title: ArbStrings.ui_169,
       subtitle: '${fixture.roundLabel} · ${formatDateRu(fixture.date)} · $home — $away',
       color: AppColors.teal,
     );
@@ -285,7 +286,7 @@ class CupScreen extends StatelessWidget {
   static String _scoreText(Fixture fixture, FixtureResult result) {
     final base = '${fixture.homeClubId} ${result.homeScore}:${result.awayScore} ${fixture.awayClubId}';
     if (!result.decidedOnPenalties) return base;
-    return '$base (пен. ${result.shootoutHome}:${result.shootoutAway})';
+    return ArbStrings.ui_948((base), (result.shootoutHome), (result.shootoutAway));
   }
 }
 
@@ -322,7 +323,11 @@ class _CupFixtureRow extends StatelessWidget {
         : (highlightUser ? (userWon ? AppColors.teal : AppColors.danger) : AppColors.text);
     final scoreText = !played
         ? formatDateRu(fixture.date)
-        : '${result.homeScore}:${result.awayScore}${result.decidedOnPenalties ? ' (пен. ${result.shootoutHome}:${result.shootoutAway})' : ''}';
+        : ArbStrings.ui_1262(
+            (result.homeScore),
+            (result.awayScore),
+            (result.decidedOnPenalties ? ArbStrings.ui_1260((result.shootoutHome), (result.shootoutAway)) : ''),
+          );
 
     return Container(
       margin: const EdgeInsets.only(bottom: 3),

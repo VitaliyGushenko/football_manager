@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../engine/cohesion_engine.dart';
 import '../match/match_beat.dart';
 import '../models/attribute_defs.dart';
 import '../models/career_state.dart';
@@ -1057,7 +1058,7 @@ class AssistantEngine {
       rationale: 'Перенести больше атак на $sideName фланг, где у соперника слабее оборона или не хватает свежести.',
       evaluation: spec,
       attackFocus: focusKey,
-      scoreBonus: 0.025,
+      scoreBonus: 0.08,
     ));
     if (ctx.userPlan.width < 2) {
       add(_settingAction(
@@ -1324,7 +1325,7 @@ class AssistantEngine {
       problemKey: key,
       title: 'Соперник переигрывает нас по моментам',
       evidence: 'За последние $elapsed мин: xG соперника ${formatMetricNumber(oppXgDelta)} против нашего ${formatMetricNumber(ownXgDelta)}; '
-          'удары ${oppShotsDelta} против ${ownShotsDelta}.',
+          'удары $oppShotsDelta против $ownShotsDelta.',
       detail: 'Счёт может ещё не гореть, но моменты чаще у соперника. Имеет смысл сыграть компактнее и надёжнее сзади.',
       severity: oppXgDelta - ownXgDelta >= 0.6 ? AssistantSeverity.important : AssistantSeverity.info,
       candidates: candidates,
@@ -1687,12 +1688,35 @@ class AssistantEngine {
           autoFilled: false,
         );
       }
-      final expected = TacticalModel.expected(
-        home: ctx.userIsHome ? resolved : ctx.opponentResolved,
-        away: ctx.userIsHome ? ctx.opponentResolved : resolved,
+      final userCohesion = CohesionEngine.teamCohesion(
+        state,
+        resolved.slots.map((slot) => slot.player.id),
       );
-      final baseUserXg = ctx.userIsHome ? ctx.expected.home.xg : ctx.expected.away.xg;
-      final baseOppXg = ctx.userIsHome ? ctx.expected.away.xg : ctx.expected.home.xg;
+      final oppCohesion = CohesionEngine.teamCohesion(
+        state,
+        ctx.opponentResolved.slots.map((slot) => slot.player.id),
+      );
+      final baseUserCohesion = CohesionEngine.teamCohesion(
+        state,
+        ctx.userResolved.slots.map((slot) => slot.player.id),
+      );
+      final context = MatchContext(
+        includeHomeAdvantage: true,
+        minute: ctx.minute,
+        homeScore: ctx.userIsHome ? ctx.userScore : ctx.opponentScore,
+        awayScore: ctx.userIsHome ? ctx.opponentScore : ctx.userScore,
+      );
+      ExpectedMatch evaluate(ResolvedTacticalPlan userResolved, double userCoh) => TacticalModel.expected(
+            home: ctx.userIsHome ? userResolved : ctx.opponentResolved,
+            away: ctx.userIsHome ? ctx.opponentResolved : userResolved,
+            context: context,
+            homeCohesion: ctx.userIsHome ? userCoh : oppCohesion,
+            awayCohesion: ctx.userIsHome ? oppCohesion : userCoh,
+          );
+      final baseExpected = evaluate(ctx.userResolved, baseUserCohesion);
+      final expected = evaluate(resolved, userCohesion);
+      final baseUserXg = ctx.userIsHome ? baseExpected.home.xg : baseExpected.away.xg;
+      final baseOppXg = ctx.userIsHome ? baseExpected.away.xg : baseExpected.home.xg;
       final newUserXg = ctx.userIsHome ? expected.home.xg : expected.away.xg;
       final newOppXg = ctx.userIsHome ? expected.away.xg : expected.home.xg;
       final gain = (newUserXg - newOppXg) - (baseUserXg - baseOppXg);

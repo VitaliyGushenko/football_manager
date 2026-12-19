@@ -18,18 +18,25 @@ class AudioService extends ChangeNotifier {
 
   bool _musicEnabled = true;
   bool _sfxEnabled = true;
+  bool _ambienceEnabled = true;
   double _musicVolume = 0.55;
   double _sfxVolume = 0.8;
   String? _currentTrack;
+  String? _currentAmbience;
   bool _musicPaused = false;
   Timer? _saveTimer;
+  Timer? _volumeTimer;
+  double? _pendingMusicVolume;
   bool _loaded = false;
 
   bool get musicEnabled => _musicEnabled;
   bool get sfxEnabled => _sfxEnabled;
+  bool get ambienceEnabled => _ambienceEnabled;
   double get musicVolume => _musicVolume;
   double get sfxVolume => _sfxVolume;
   String? get currentTrack => _currentTrack;
+  String? get currentAmbience => _currentAmbience;
+  double get _ambienceVolume => (_sfxVolume * 0.55).clamp(0.0, 1.0).toDouble();
 
   Future<void> load() async {
     if (_loaded) return;
@@ -41,6 +48,7 @@ class AudioService extends ChangeNotifier {
       if (decoded is Map) {
         _musicEnabled = decoded['musicEnabled'] as bool? ?? _musicEnabled;
         _sfxEnabled = decoded['sfxEnabled'] as bool? ?? _sfxEnabled;
+        _ambienceEnabled = decoded['ambienceEnabled'] as bool? ?? _ambienceEnabled;
         _musicVolume = ((decoded['musicVolume'] as num?)?.toDouble() ?? _musicVolume).clamp(0.0, 1.0).toDouble();
         _sfxVolume = ((decoded['sfxVolume'] as num?)?.toDouble() ?? _sfxVolume).clamp(0.0, 1.0).toDouble();
         notifyListeners();
@@ -65,6 +73,7 @@ class AudioService extends ChangeNotifier {
         jsonEncode({
           'musicEnabled': _musicEnabled,
           'sfxEnabled': _sfxEnabled,
+          'ambienceEnabled': _ambienceEnabled,
           'musicVolume': _musicVolume,
           'sfxVolume': _sfxVolume,
         }),
@@ -84,11 +93,17 @@ class AudioService extends ChangeNotifier {
   }
 
   Future<void> playMusic(String track) async {
+    final wasPaused = _musicPaused;
+    final sameTrack = _currentTrack == track;
     _currentTrack = track;
     _musicPaused = false;
     if (!_musicEnabled) return;
+    if (sameTrack) {
+      if (wasPaused) await _invoke('resumeMusic');
+      return;
+    }
     await _invoke('playMusic', {
-      'path': 'assets/audio/music_$track.wav',
+      'path': 'assets/audio/music_$track.ogg',
       'volume': _musicVolume,
     });
   }
@@ -120,7 +135,7 @@ class AudioService extends ChangeNotifier {
       await _invoke('stopMusic');
     } else if (_currentTrack != null) {
       await _invoke('playMusic', {
-        'path': 'assets/audio/music_$_currentTrack.wav',
+        'path': 'assets/audio/music_$_currentTrack.ogg',
         'volume': _musicVolume,
       });
     }
@@ -133,13 +148,54 @@ class AudioService extends ChangeNotifier {
     _scheduleSave();
   }
 
+  Future<void> setAmbienceEnabled(bool value) async {
+    if (_ambienceEnabled == value) return;
+    _ambienceEnabled = value;
+    notifyListeners();
+    _scheduleSave();
+    if (!value) {
+      await _invoke('stopAmbience');
+    } else if (_currentAmbience != null) {
+      await _invoke('playAmbience', {
+        'path': 'assets/audio/$_currentAmbience.ogg',
+        'volume': _ambienceVolume,
+      });
+    }
+  }
+
+  /// Запускает фоновую атмосферу матча (например, шум трибун) поверх музыки.
+  Future<void> playAmbience(String name) async {
+    _currentAmbience = name;
+    if (!_ambienceEnabled || _sfxVolume <= 0.001) return;
+    await _invoke('playAmbience', {
+      'path': 'assets/audio/$name.ogg',
+      'volume': _ambienceVolume,
+    });
+  }
+
+  Future<void> stopAmbience() async {
+    _currentAmbience = null;
+    await _invoke('stopAmbience');
+  }
+
   void setMusicVolume(double value) {
     final next = value.clamp(0.0, 1.0).toDouble();
     if ((_musicVolume - next).abs() < 0.001) return;
     _musicVolume = next;
     notifyListeners();
     _scheduleSave();
-    unawaited(_invoke('setMusicVolume', {'volume': _musicVolume}));
+    // Дебаунс: при перетаскивании слайдера не шлём десятки вызовов в платформу.
+    _pendingMusicVolume = _musicVolume;
+    _volumeTimer?.cancel();
+    _volumeTimer = Timer(const Duration(milliseconds: 60), () {
+      _volumeTimer = null;
+      final pending = _pendingMusicVolume;
+      _pendingMusicVolume = null;
+      if (pending != null) unawaited(_invoke('setMusicVolume', {'volume': pending}));
+      if (_currentAmbience != null && _ambienceEnabled) {
+        unawaited(_invoke('setAmbienceVolume', {'volume': _ambienceVolume}));
+      }
+    });
   }
 
   void setSfxVolume(double value) {
@@ -153,12 +209,14 @@ class AudioService extends ChangeNotifier {
   Future<void> playSfx(String name) async {
     if (!_sfxEnabled || _sfxVolume <= 0.001) return;
     await _invoke('playSound', {
-      'path': 'assets/audio/$name.wav',
+      'path': 'assets/audio/$name.ogg',
       'volume': _sfxVolume,
     });
   }
 
   Future<void> playClick() => playSfx('click');
+
+  Future<void> playSave() => playSfx('save');
 
   Future<String> _baseDirectory() async {
     String? files;

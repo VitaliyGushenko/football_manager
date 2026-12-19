@@ -101,7 +101,7 @@
         "club:esp_villarreal_cf"
       ],
       "promotionSpots": 0,
-      "relegationSpots": 0,
+      "relegationSpots": 3,
       "tvRevenueEurPerSeason": 70000000
     },
     {
@@ -370,6 +370,41 @@
       "promotionSpots": 0,
       "relegationSpots": 0,
       "tvRevenueEurPerSeason": 6000000
+    },
+    {
+      "id": "league:esp_la_liga_2",
+      "name": "Ла Лига 2",
+      "shortName": "Ла Лига 2",
+      "country": "ESP",
+      "tier": 2,
+      "season": "2025/26",
+      "clubIds": [
+        "club:esp_ad_ceuta_fc",
+        "club:esp_albacete_balompie",
+        "club:esp_burgos_cf",
+        "club:esp_cd_castellon",
+        "club:esp_cd_leganes",
+        "club:esp_cd_mirandes",
+        "club:esp_cultural_leonesa",
+        "club:esp_cadiz_cf",
+        "club:esp_cordoba_cf",
+        "club:esp_fc_andorra",
+        "club:esp_granada_cf",
+        "club:esp_malaga_cf",
+        "club:esp_rc_deportivo_de_la_coruna",
+        "club:esp_racing_santander",
+        "club:esp_real_sociedad_de_futbol_b",
+        "club:esp_real_sporting_de_gijon",
+        "club:esp_real_valladolid_cf",
+        "club:esp_real_zaragoza",
+        "club:esp_sd_eibar",
+        "club:esp_sd_huesca",
+        "club:esp_ud_almeria",
+        "club:esp_ud_las_palmas"
+      ],
+      "promotionSpots": 3,
+      "relegationSpots": 0,
+      "tvRevenueEurPerSeason": 8000000
     }
   ]
 }

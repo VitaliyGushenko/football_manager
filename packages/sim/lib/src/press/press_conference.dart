@@ -60,6 +60,24 @@ class PressConference {
 
   /// Применяет ответ и возвращает реакцию для показа в диалоге.
   static String apply(CareerState state, PressQuestion question, PressAnswer answer) {
+    // Повторное применение того же вопроса в тот же день не удваивает эффект.
+    final today = state.isoDateValue;
+    final guardKey = 'press:$today:${question.id}';
+    final alreadyApplied = question.id.isNotEmpty &&
+        (state.talkHistory.contains(guardKey) ||
+            state.pressMemory.recentAnswers.any(
+              (a) => a.questionId == question.id && a.date == today,
+            ));
+    if (alreadyApplied) return answer.reaction;
+    if (question.id.isNotEmpty) {
+      state.talkHistory.add(guardKey);
+      if (state.talkHistory.length > CareerState.maxTalkHistory) {
+        state.talkHistory.removeRange(
+          0,
+          state.talkHistory.length - CareerState.maxTalkHistory,
+        );
+      }
+    }
     if (answer.teamMoraleDelta != 0) {
       for (final entry in state.players.entries) {
         final ps = entry.value;
@@ -86,6 +104,16 @@ class PressConference {
     bool skipped = false,
   }) {
     final date = conference.date.isNotEmpty ? conference.date : state.isoDateValue;
+    // Одна и та же конференция (фикстур/дата/тип) не должна применяться дважды:
+    // иначе повторно начисляются давление, обещания и история.
+    for (final existing in state.pressHistory) {
+      if (existing.fixtureId == conference.fixtureId &&
+          existing.date == date &&
+          existing.preMatch == conference.preMatch &&
+          existing.title == conference.title) {
+        return existing;
+      }
+    }
     final parsedDate = parseIsoDate(date);
     final record = PressConferenceRecord(
       id: 'press:${state.nextPressId++}',
@@ -132,6 +160,8 @@ class PressConference {
           date: date,
           key: promise,
           answerText: response.answerText,
+          deadline: isoDate(parsedDate.add(const Duration(days: 28))),
+          status: PressPromise.active,
         ));
       }
       pressureDelta += _pressureDeltaForTone(response.tone);

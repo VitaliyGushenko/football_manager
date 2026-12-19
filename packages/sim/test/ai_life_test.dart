@@ -387,8 +387,22 @@ void main() {
     for (final player in [aiPlayer, userPlayer]) {
       final ps = state.players[player.id]!;
       expect(ps.fitness, 53, reason: player.id);
-      expect(ps.injuryWeeks, 2, reason: player.id);
+      expect(ps.injuryWeeks, 3, reason: 'Травма в неделях не заживает за один день: ${player.id}');
       expect(ps.suspensionMatches, 1, reason: 'Без матча дисквалификация не отбывается');
+    }
+    // До понедельника (7 июля) травмы не уменьшаются.
+    for (var i = 0; i < 4; i++) {
+      CareerEngine.advanceOneDay(data, state);
+    }
+    expect(isoDate(state.date), '2025-07-06');
+    for (final player in [aiPlayer, userPlayer]) {
+      expect(state.players[player.id]!.injuryWeeks, 3, reason: player.id);
+    }
+    // В понедельник проходит ровно одна неделя восстановления.
+    CareerEngine.advanceOneDay(data, state);
+    expect(isoDate(state.date), '2025-07-07');
+    for (final player in [aiPlayer, userPlayer]) {
+      expect(state.players[player.id]!.injuryWeeks, 2, reason: player.id);
     }
   });
 }

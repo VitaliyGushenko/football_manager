@@ -1,9 +1,9 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/debounce.dart';
 import '../../app/theme.dart';
 import '../../services/save/save_repository.dart';
 import '../common/format.dart';
@@ -12,6 +12,7 @@ import '../hub/hub_screen.dart';
 import '../saves/save_slots_screen.dart';
 import 'coach_profile.dart';
 
+import '../../l10n/arb_consts.dart';
 /// Выбор клуба для новой карьеры. Открывается после выбора страны и лиги
 /// на экране «Новая игра».
 class StartScreen extends StatefulWidget {
@@ -33,11 +34,13 @@ class StartScreen extends StatefulWidget {
 }
 
 class _StartScreenState extends State<StartScreen> {
-  final TextEditingController _nameController = TextEditingController(text: 'Тренер');
+  final TextEditingController _nameController = TextEditingController(text: ArbStrings.ui_570);
   final TextEditingController _searchController = TextEditingController();
+  final Debouncer _searchDebouncer = Debouncer(const Duration(milliseconds: 50));
   late final SaveRepository _repository;
 
-  String _nationalityName = 'Россия';
+  bool _starting = false;
+  String _nationalityName = ArbStrings.ui_561;
   int _age = 35;
   int _leagueIndex = 0;
   String? _selectedClubId;
@@ -57,6 +60,7 @@ class _StartScreenState extends State<StartScreen> {
 
   @override
   void dispose() {
+    _searchDebouncer.cancel();
     _nameController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -116,33 +120,43 @@ class _StartScreenState extends State<StartScreen> {
       _leagueIndex = leagueIndex < 0 ? _leagueIndex : leagueIndex;
       _selectedClubId = club.id;
       _search = '';
+      _searchDebouncer.cancel();
       _searchController.clear();
     });
   }
 
   Future<void> _startCareer() async {
+    if (_starting) return;
     final club = _selectedClub;
     if (club == null) return;
     final nationality = coachNationalityByName(_nationalityName);
     final rawName = _nameController.text.trim();
     final profile = CoachProfile(
-      name: rawName.isEmpty ? 'Тренер' : rawName,
+      name: rawName.isEmpty ? ArbStrings.ui_570 : rawName,
       nationalityName: nationality.nameRu,
       nationalityIso3: nationality.iso3,
       age: _age,
     );
-    // Карьера получает собственный клон датасета: трансферы, прогресс игроков
-    // и составы лиг не должны менять базовые данные для новых карьер.
-    final careerData = widget.data.cloneForCareer();
-    final state = CareerState.create(
-      data: careerData,
-      clubId: club.id,
-      coachName: profile.name,
-      coachNationality: profile.nationalityName,
-      coachAge: profile.age,
-    );
-    unawaited(_repository.autosave(state));
-    _openHub(state, careerData);
+    setState(() => _starting = true);
+    try {
+      // Карьера получает собственный клон датасета: трансферы, прогресс игроков
+      // и составы лиг не должны менять базовые данные для новых карьер.
+      final careerData = widget.data.cloneForCareer();
+      final state = CareerState.create(
+        data: careerData,
+        clubId: club.id,
+        coachName: profile.name,
+        coachNationality: profile.nationalityName,
+        coachAge: profile.age,
+      );
+      await _repository.autosave(state);
+      if (!mounted) return;
+      setState(() => _starting = false);
+      _openHub(state, careerData);
+    } catch (_) {
+      if (mounted) setState(() => _starting = false);
+      rethrow;
+    }
   }
 
   void _openHub(CareerState state, GameData careerData) {
@@ -184,8 +198,8 @@ class _StartScreenState extends State<StartScreen> {
               _buildLeagueTabs(context),
               const SizedBox(height: 8),
               Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: AdaptiveRow(
+                  breakpoint: 760,
                   children: [
                     Expanded(flex: 6, child: _buildClubList(context)),
                     const SizedBox(width: 10),
@@ -204,35 +218,167 @@ class _StartScreenState extends State<StartScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 820;
-        return Row(
-          children: [
-            if (widget.onBack != null) ...[
-              IconButton(
+        final narrow = constraints.maxWidth < 560;
+        final backButton = widget.onBack == null
+            ? null
+            : IconButton(
                 key: const ValueKey('start-back-button'),
                 onPressed: widget.onBack,
-                tooltip: 'Назад к выбору лиги',
+                tooltip: ArbStrings.ui_580,
                 style: IconButton.styleFrom(
                   backgroundColor: AppColors.surfaceHigh,
                   side: BorderSide(color: AppColors.border),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  minimumSize: Size.square(compact ? 34 : 38),
-                  maximumSize: Size.square(compact ? 34 : 38),
+                  minimumSize: Size.square(compact ? 38 : 44),
+                  maximumSize: Size.square(compact ? 38 : 44),
                   padding: EdgeInsets.zero,
                 ),
                 icon: Icon(Icons.arrow_back_rounded, size: compact ? 16 : 18, color: AppColors.text),
-              ),
-              SizedBox(width: compact ? 4 : 6),
-            ],
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: AppColors.accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.accent.withValues(alpha: 0.4)),
-              ),
-              child: Icon(Icons.sports_soccer, color: AppColors.accent, size: 20),
+              );
+        final logo = Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: AppColors.accent.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.accent.withValues(alpha: 0.4)),
+          ),
+          child: Icon(Icons.sports_soccer, color: AppColors.accent, size: 20),
+        );
+        final nameField = TextField(
+          controller: _nameController,
+          maxLength: 22,
+          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+          decoration: InputDecoration(
+            hintText: ArbStrings.ui_581,
+            counterText: '',
+            prefixIcon: Icon(Icons.person_outline, size: 15, color: AppColors.textMuted),
+            prefixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+          ),
+        );
+        final nationalityField = Container(
+          height: narrow ? 44 : 38,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceHigh,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: _nationalityName,
+              isDense: true,
+              isExpanded: true,
+              dropdownColor: AppColors.surfaceHigh,
+              icon: Icon(Icons.expand_more, size: 16, color: AppColors.textMuted),
+              style: TextStyle(fontSize: 12, color: AppColors.text, fontWeight: FontWeight.w600),
+              items: [
+                for (final item in coachNationalities)
+                  DropdownMenuItem<String>(
+                    value: item.nameRu,
+                    child: Row(
+                      children: [
+                        FlagIcon(iso3: item.iso3, size: 17),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            item.nameRu,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: AppColors.text),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _nationalityName = value);
+              },
             ),
+          ),
+        );
+        final ageField = Container(
+          height: narrow ? 44 : 38,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceHigh,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<int>(
+              value: _age,
+              isDense: true,
+              isExpanded: true,
+              dropdownColor: AppColors.surfaceHigh,
+              icon: Icon(Icons.expand_more, size: 15, color: AppColors.textMuted),
+              style: TextStyle(fontSize: 12, color: AppColors.text, fontWeight: FontWeight.w600),
+              items: [
+                for (var value = 25; value <= 65; value += 5)
+                  DropdownMenuItem<int>(
+                    value: value,
+                    child: Text('$value', style: TextStyle(fontSize: 12, color: AppColors.text)),
+                  ),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _age = value);
+              },
+            ),
+          ),
+        );
+        final randomButton = IconButton(
+          onPressed: _randomClub,
+          tooltip: ArbStrings.ui_582,
+          style: IconButton.styleFrom(
+            backgroundColor: AppColors.surfaceHigh,
+            side: BorderSide(color: AppColors.border),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            minimumSize: Size.square(narrow ? 44 : (compact ? 38 : 44)),
+            maximumSize: Size.square(narrow ? 44 : (compact ? 38 : 44)),
+            padding: EdgeInsets.zero,
+          ),
+          icon: Icon(Icons.casino_outlined, size: compact ? 18 : 20, color: AppColors.accent),
+        );
+        if (narrow) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  if (backButton != null) ...[backButton, const SizedBox(width: 6)],
+                  logo,
+                  const SizedBox(width: 9),
+                  const Expanded(
+                    child: Text(
+                      'COACH CAREER',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 0.9),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(flex: 4, child: SizedBox(height: 44, child: nameField)),
+                  const SizedBox(width: 5),
+                  Expanded(flex: 5, child: nationalityField),
+                  const SizedBox(width: 5),
+                  SizedBox(width: 58, child: ageField),
+                  const SizedBox(width: 5),
+                  randomButton,
+                ],
+              ),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            if (backButton != null) ...[backButton, SizedBox(width: compact ? 4 : 6)],
+            logo,
             const SizedBox(width: 9),
             if (compact)
               Text(
@@ -254,7 +400,7 @@ class _StartScreenState extends State<StartScreen> {
                       style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 1.2),
                     ),
                     Text(
-                      'Сезон ${widget.data.season} · ${widget.data.leagues.length} лиг · ${widget.data.clubs.length} клубов',
+                      ArbStrings.ui_1062((widget.data.season), (widget.data.leagues.length), (widget.data.clubs.length)),
                       style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                     ),
                   ],
@@ -263,108 +409,14 @@ class _StartScreenState extends State<StartScreen> {
             if (compact) const Spacer(),
             SizedBox(
               width: compact ? 84 : 132,
-              child: TextField(
-                controller: _nameController,
-                maxLength: 22,
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                decoration: InputDecoration(
-                  hintText: 'Имя тренера',
-                  counterText: '',
-                  prefixIcon: Icon(Icons.person_outline, size: 15, color: AppColors.textMuted),
-                  prefixIconConstraints: BoxConstraints(minWidth: 30, minHeight: 30),
-                  contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-                ),
-              ),
+              child: nameField,
             ),
             SizedBox(width: compact ? 4 : 6),
-            Container(
-              width: compact ? 98 : 138,
-              height: 38,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceHigh,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: _nationalityName,
-                  isDense: true,
-                  isExpanded: true,
-                  dropdownColor: AppColors.surfaceHigh,
-                  icon: Icon(Icons.expand_more, size: 16, color: AppColors.textMuted),
-                  style: TextStyle(fontSize: 12, color: AppColors.text, fontWeight: FontWeight.w600),
-                  items: [
-                    for (final item in coachNationalities)
-                      DropdownMenuItem<String>(
-                        value: item.nameRu,
-                        child: Row(
-                          children: [
-                            FlagIcon(iso3: item.iso3, size: 17),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                item.nameRu,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12, color: AppColors.text),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _nationalityName = value);
-                  },
-                ),
-              ),
-            ),
+            SizedBox(width: compact ? 98 : 138, child: nationalityField),
             SizedBox(width: compact ? 4 : 6),
-            Container(
-              width: compact ? 48 : 60,
-              height: 38,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceHigh,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<int>(
-                  value: _age,
-                  isDense: true,
-                  isExpanded: true,
-                  dropdownColor: AppColors.surfaceHigh,
-                  icon: Icon(Icons.expand_more, size: 15, color: AppColors.textMuted),
-                  style: TextStyle(fontSize: 12, color: AppColors.text, fontWeight: FontWeight.w600),
-                  items: [
-                    for (var value = 25; value <= 65; value += 5)
-                      DropdownMenuItem<int>(
-                        value: value,
-                        child: Text('$value', style: TextStyle(fontSize: 12, color: AppColors.text)),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _age = value);
-                  },
-                ),
-              ),
-            ),
+            SizedBox(width: compact ? 48 : 60, child: ageField),
             SizedBox(width: compact ? 4 : 6),
-            IconButton(
-              onPressed: _randomClub,
-              tooltip: 'Случайный клуб',
-              style: IconButton.styleFrom(
-                backgroundColor: AppColors.surfaceHigh,
-                side: BorderSide(color: AppColors.border),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                minimumSize: Size.square(compact ? 34 : 38),
-                maximumSize: Size.square(compact ? 34 : 38),
-                padding: EdgeInsets.zero,
-              ),
-              icon: Icon(Icons.casino_outlined, size: compact ? 16 : 18, color: AppColors.accent),
-            ),
+            randomButton,
           ],
         );
       },
@@ -422,10 +474,12 @@ class _StartScreenState extends State<StartScreen> {
                   height: 36,
                   child: TextField(
                     controller: _searchController,
-                    onChanged: (value) => setState(() => _search = value),
+                    onChanged: (value) => _searchDebouncer.run(() {
+                      if (mounted) setState(() => _search = value);
+                    }),
                     style: const TextStyle(fontSize: 12.5),
                     decoration: InputDecoration(
-                      hintText: 'Поиск клуба',
+                      hintText: ArbStrings.ui_583,
                       prefixIcon: Icon(Icons.search, size: 16, color: AppColors.textMuted),
                       prefixIconConstraints: BoxConstraints(minWidth: 30, minHeight: 30),
                       contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -452,11 +506,11 @@ class _StartScreenState extends State<StartScreen> {
                     icon: Icon(Icons.swap_vert, size: 15, color: AppColors.textMuted),
                     style: TextStyle(fontSize: 11.5, color: AppColors.text, fontWeight: FontWeight.w600),
                     items: const [
-                      DropdownMenuItem(value: 'reputation', child: Text('По репутации', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'overall', child: Text('По составу', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'value', child: Text('По стоимости', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'budget', child: Text('По бюджету', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'name', child: Text('По названию', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'reputation', child: Text(ArbStrings.ui_584, overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'overall', child: Text(ArbStrings.ui_585, overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'value', child: Text(ArbStrings.ui_527, overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'budget', child: Text(ArbStrings.ui_586, overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'name', child: Text(ArbStrings.ui_587, overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: (value) {
                       if (value != null) setState(() => _sort = value);
@@ -471,7 +525,7 @@ class _StartScreenState extends State<StartScreen> {
             child: clubs.isEmpty
                 ? Center(
                     child: Text(
-                      'Клубы не найдены',
+                      ArbStrings.ui_588,
                       style: TextStyle(color: AppColors.textMuted, fontSize: 12),
                     ),
                   )
@@ -500,12 +554,12 @@ class _StartScreenState extends State<StartScreen> {
               Icon(Icons.touch_app_outlined, size: 34, color: AppColors.textDim),
               const SizedBox(height: 6),
               const Text(
-                'Выберите клуб',
+                ArbStrings.ui_589,
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 3),
               Text(
-                'Любой из 120 клубов — старт карьеры без ограничений',
+                ArbStrings.ui_590,
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
               ),
@@ -515,7 +569,7 @@ class _StartScreenState extends State<StartScreen> {
                 child: OutlinedButton.icon(
                   onPressed: _loadCareer,
                   icon: Icon(Icons.folder_open_rounded, size: 16, color: AppColors.accent),
-                  label: const Text('Загрузить сохранение', style: TextStyle(fontSize: 12)),
+                  label: const Text(ArbStrings.loadSaveTooltip, style: TextStyle(fontSize: 12)),
                 ),
               ),
             ],
@@ -582,7 +636,7 @@ class _StartScreenState extends State<StartScreen> {
                       '${club.reputation}',
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.accent, height: 1),
                     ),
-                    Text('репутация', style: TextStyle(fontSize: 8.5, color: AppColors.textMuted)),
+                    Text(ArbStrings.ui_591, style: TextStyle(fontSize: 8.5, color: AppColors.textMuted)),
                   ],
                 ),
               ),
@@ -600,31 +654,31 @@ class _StartScreenState extends State<StartScreen> {
                     runSpacing: 6,
                     children: [
                       MetricPill(
-                        label: 'Состав',
+                        label: ArbStrings.ui_284,
                         value: '${club.squadOverall}',
                         icon: Icons.groups_outlined,
                         valueColor: ratingColor(club.squadOverall),
                       ),
                       MetricPill(
-                        label: 'Стоимость',
+                        label: ArbStrings.ui_548,
                         value: formatEuro(club.squadValueEur),
                         icon: Icons.account_balance_wallet_outlined,
                       ),
                       MetricPill(
-                        label: 'Трансферы',
+                        label: ArbStrings.ui_201,
                         value: formatEuro(club.transferBudgetEur),
                         icon: Icons.swap_horiz_rounded,
                         valueColor: AppColors.accent,
                       ),
                       MetricPill(
-                        label: 'Зарплаты',
-                        value: '${formatEuro(club.wageBudgetEurPerWeek)}/нед',
+                        label: ArbStrings.ui_202,
+                        value: ArbStrings.ui_933((formatEuro(club.wageBudgetEurPerWeek))),
                         icon: Icons.payments_outlined,
                       ),
                     ],
                   ),
                   const SizedBox(height: 8),
-                  const SectionTitle('Лучшие игроки'),
+                  const SectionTitle(ArbStrings.ui_592),
                   const SizedBox(height: 3),
                   for (final player in topPlayers)
                     Padding(
@@ -677,16 +731,16 @@ class _StartScreenState extends State<StartScreen> {
                 child: SizedBox(
                   height: 38,
                   child: FilledButton.icon(
-                    onPressed: _startCareer,
+                    onPressed: _starting ? null : _startCareer,
                     icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                    label: const Text('Начать карьеру'),
+                    label: const Text(ArbStrings.ui_593),
                   ),
                 ),
               ),
               const SizedBox(width: 6),
               IconButton(
                 onPressed: _loadCareer,
-                tooltip: 'Загрузить сохранение',
+                tooltip: ArbStrings.loadSaveTooltip,
                 style: IconButton.styleFrom(
                   backgroundColor: AppColors.surfaceHigh,
                   side: BorderSide(color: AppColors.border),
@@ -757,7 +811,7 @@ class _ClubRow extends StatelessWidget {
                       ),
                       const SizedBox(height: 1),
                       Text(
-                        'Состав ${club.squadOverall} · Реп. ${club.reputation} · ${formatEuro(club.squadValueEur)}',
+                        ArbStrings.ui_1063((club.squadOverall), (club.reputation), (formatEuro(club.squadValueEur))),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
@@ -779,7 +833,7 @@ class _ClubRow extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'бюджет',
+                      ArbStrings.ui_594,
                       style: TextStyle(fontSize: 9, color: AppColors.textDim),
                     ),
                   ],

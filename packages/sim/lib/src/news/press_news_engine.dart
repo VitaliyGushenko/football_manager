@@ -920,7 +920,7 @@ class _CoverageFacts {
       'objective': objective,
       'promise': promiseLabel ?? 'данное обещание',
       'lastAnswer': state.pressMemory.latestAnswer?.answerText ?? 'прошлые слова',
-      if (scoreLine != null) 'score': scoreLine,
+      'score': ?scoreLine,
     };
   }
 

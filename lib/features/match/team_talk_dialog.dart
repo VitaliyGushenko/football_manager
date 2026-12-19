@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import '../common/widgets.dart';
 
+import '../../l10n/arb_consts.dart';
 Future<String?> showTeamTalkDialog(BuildContext context, {required TeamTalk talk}) {
   return showDialog<String>(
     context: context,
@@ -68,7 +69,7 @@ class _TeamTalkDialog extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              const SectionTitle('Что скажете команде?', icon: Icons.record_voice_over_outlined),
+              const SectionTitle(ArbStrings.ui_400, icon: Icons.record_voice_over_outlined),
               const SizedBox(height: 5),
               Flexible(
                 child: ListView.builder(
@@ -124,7 +125,7 @@ class _TeamTalkDialog extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                'Выбор повлияет на мораль и форму игроков команды.',
+                ArbStrings.ui_401,
                 style: TextStyle(fontSize: 9.5, color: AppColors.textDim),
               ),
             ],

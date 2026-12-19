@@ -1,7 +1,7 @@
 name: footballmanager
 description: "Coach Career — футбольный менеджер для Android"
 publish_to: 'none'
-version: 0.18.0+1800
+version: 0.19.0+1900
 
 environment:
   sdk: ^3.14.0
@@ -9,6 +9,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: ^0.20.2
   footballmanager_sim:
     path: packages/sim
   material_ui: ^1.1.0
@@ -23,6 +26,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  generate: true
   assets:
     - assets/data/
     - assets/data/players/

@@ -9,6 +9,7 @@ import '../analysis/pre_match_analysis.dart';
 import '../engine/cohesion_engine.dart';
 import '../models/hash.dart';
 import '../models/player.dart';
+import '../models/player_traits.dart';
 import '../tactics/opponent_plan.dart';
 import '../tactics/tactical_model.dart';
 import '../tactics/tactical_resolver.dart';
@@ -409,8 +410,21 @@ class MatchEngine {
       for (final p in awayResolved.bench) _LineupPlayer(p, p.positionGroup),
     ];
 
-    final homeLambda = expected.home.xg.clamp(0.12, 4.2).toDouble();
-    final awayLambda = expected.away.xg.clamp(0.12, 4.2).toDouble();
+    // Удаления учитываются до розыгрыша голов: команда в меньшинстве
+    // теряет в атакующей угрозе, а соперник получает небольшое преимущество.
+    final redRng = Random(stableHash('red|${fixture.id}|${state.season}|${state.careerSeed}'));
+    final homeHasRed = redRng.nextDouble() < 0.055;
+    final awayHasRed = redRng.nextDouble() < 0.055;
+    var homeLambda = expected.home.xg.clamp(0.12, 4.2).toDouble();
+    var awayLambda = expected.away.xg.clamp(0.12, 4.2).toDouble();
+    if (homeHasRed) {
+      homeLambda *= 0.78;
+      awayLambda = (awayLambda * 1.12).clamp(0.12, 4.2);
+    }
+    if (awayHasRed) {
+      awayLambda *= 0.78;
+      homeLambda = (homeLambda * 1.12).clamp(0.12, 4.2);
+    }
     final homeGoals = _poisson(rng, homeLambda);
     final awayGoals = _poisson(rng, awayLambda);
 
@@ -455,7 +469,7 @@ class MatchEngine {
       addGoal(awayLineup, awayClub.id, awayClub.name, 1 + rng.nextInt(90));
     }
 
-    int addCards(_Lineup lineup, String clubId, String clubName, double expectedYellow) {
+    int addCards(_Lineup lineup, String clubId, String clubName, double expectedYellow, bool hasRed) {
       // Число жёлтых согласовано с тактической моделью: агрессивный прессинг и
       // жёсткий отбор повышают ожидание, осторожный отбор — понижает.
       final yellowCountForTeam = _poisson(rng, expectedYellow.clamp(0.15, 4.0)).clamp(0, 7);
@@ -471,7 +485,7 @@ class MatchEngine {
           text: 'Жёлтая карточка: ${picked.player.shortName} ($clubName)',
         ));
       }
-      if (rng.nextDouble() < 0.055) {
+      if (hasRed) {
         final picked = lineup.players[rng.nextInt(lineup.players.length)];
         redCount[picked.player.id] = (redCount[picked.player.id] ?? 0) + 1;
         events.add(MatchEvent(
@@ -486,7 +500,10 @@ class MatchEngine {
       var injuryCount = 0;
       if (rng.nextDouble() < 0.14) {
         final picked = lineup.players[rng.nextInt(lineup.players.length)];
-        final weeks = 1 + rng.nextInt(4);
+        var weeks = 1 + rng.nextInt(4);
+        if (PlayerTraits.has(picked.player, PlayerTrait.injuryProne)) {
+          weeks = (weeks + 1).clamp(1, 5);
+        }
         injuryCount = 1;
         events.add(MatchEvent(
           minute: 15 + rng.nextInt(70),
@@ -501,8 +518,8 @@ class MatchEngine {
       return injuryCount;
     }
 
-    final homeInjuries = addCards(homeLineup, homeClub.id, homeClub.name, expected.home.yellowCards);
-    final awayInjuries = addCards(awayLineup, awayClub.id, awayClub.name, expected.away.yellowCards);
+    final homeInjuries = addCards(homeLineup, homeClub.id, homeClub.name, expected.home.yellowCards, homeHasRed);
+    final awayInjuries = addCards(awayLineup, awayClub.id, awayClub.name, expected.away.yellowCards, awayHasRed);
 
     void addSubstitutions(_Lineup lineup, List<_LineupPlayer> bench, String clubId, String clubName) {
       final usedOut = <String>{};

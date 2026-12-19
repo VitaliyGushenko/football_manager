@@ -136,7 +136,29 @@ class TeamTalkEngine {
     return TeamTalk(title: 'Разговор после матча', subtitle: subtitle, options: options, preMatch: false);
   }
 
+  static String _talkKey(String prefix, String id, String date) =>
+      id.isEmpty ? '$prefix:$date' : '$prefix:$id:$date';
+
+  static bool _alreadyHeld(CareerState state, String key) =>
+      state.talkHistory.contains(key);
+
+  static void _rememberTalk(CareerState state, String key) {
+    state.talkHistory.remove(key);
+    state.talkHistory.add(key);
+    if (state.talkHistory.length > CareerState.maxTalkHistory) {
+      state.talkHistory.removeRange(
+        0,
+        state.talkHistory.length - CareerState.maxTalkHistory,
+      );
+    }
+  }
+
   static String applyPreMatch(GameData data, CareerState state, Fixture fixture, String optionId) {
+    final key = _talkKey('pre', fixture.id, fixture.date);
+    if (_alreadyHeld(state, key)) {
+      return 'Установка на этот матч уже проводилась.';
+    }
+    _rememberTalk(state, key);
     final isHome = fixture.homeClubId == state.clubId;
     final opponentId = isHome ? fixture.awayClubId : fixture.homeClubId;
     final ownReputation = data.clubById(state.clubId)?.reputation ?? 60;
@@ -188,6 +210,11 @@ class TeamTalkEngine {
   }
 
   static String applyPostMatch(GameData data, CareerState state, MatchReport report, String optionId) {
+    final key = _talkKey('post', report.fixtureId, state.isoDateValue);
+    if (_alreadyHeld(state, key)) {
+      return 'Разговор после этого матча уже состоялся.';
+    }
+    _rememberTalk(state, key);
     final isHome = report.homeClubId == state.clubId;
     final userGoals = isHome ? report.homeScore : report.awayScore;
     final opponentGoals = isHome ? report.awayScore : report.homeScore;

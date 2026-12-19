@@ -10,6 +10,7 @@ import '../training/training_screen.dart';
 import '../transfers/transfers_screen.dart';
 import '../world/world_widgets.dart';
 
+import '../../l10n/arb_consts.dart';
 /// «Штаб помощников»: сводка объяснений по составу и трансферам, тактике,
 /// тренировкам, финансам и совету директоров с действиями в один клик.
 class AdvisorScreen extends StatefulWidget {
@@ -89,7 +90,7 @@ class _AdvisorScreenState extends State<AdvisorScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('Тактика обновлена: ${suggestion.title}')));
+      ..showSnackBar(SnackBar(content: Text(ArbStrings.ui_910((suggestion.title)))));
   }
 
   Future<void> _applyTraining(TrainingAdvice advice) async {
@@ -98,7 +99,7 @@ class _AdvisorScreenState extends State<AdvisorScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('Фокус тренировок: ${TrainingEngine.focusLabel(advice.focusKey)}')));
+      ..showSnackBar(SnackBar(content: Text(ArbStrings.ui_911((TrainingEngine.focusLabel(advice.focusKey))))));
   }
 
   Widget _action(String label, VoidCallback onTap, {Key? key, IconData? icon}) {
@@ -126,8 +127,8 @@ class _AdvisorScreenState extends State<AdvisorScreen> {
     final sell = TransferAdvisor.sellCandidates(data, career, limit: 4);
     final tactics = TacticsAdvisor.report(data, career);
     final forecast = BoardAdvisor.forecast(data, career);
-    final body = Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final body = AdaptiveRow(
+      breakpoint: 760,
       children: [
         Expanded(
           flex: 5,
@@ -176,8 +177,8 @@ class _AdvisorScreenState extends State<AdvisorScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               WorldHeader(
-                title: 'Штаб помощников',
-                subtitle: '${club?.name ?? ''} · ${career.season} · доверие совета ${career.boardConfidence}%',
+                title: ArbStrings.ui_25,
+                subtitle: ArbStrings.ui_912((club?.name ?? ''), (career.season), (career.boardConfidence)),
                 icon: Icons.support_agent_rounded,
                 iconColor: AppColors.teal,
               ),
@@ -192,28 +193,26 @@ class _AdvisorScreenState extends State<AdvisorScreen> {
 
   Widget _buildSquadCard(SquadProfile profile) {
     return ExplainCard(
-      title: 'Состав и потребности',
+      title: ArbStrings.ui_26,
       icon: Icons.groups_2_outlined,
       evidence: [
-        'Уровень команды ${profile.teamLevel.round()}, игроков в заявке ${profile.squadSize}, '
-            'трансферный бюджет ${formatEuro(profile.transferBudgetEur)}.',
-        'Свободно в зарплатном бюджете ${formatEuro(profile.wageRoomEur)}/нед '
-            '(ведомость ${formatEuro(profile.wageBillEur)} из ${formatEuro(profile.wageBudgetEurPerWeek)}).',
+        ArbStrings.ui_913((profile.teamLevel.round()), (profile.squadSize), (formatEuro(profile.transferBudgetEur))),
+        ArbStrings.ui_914((formatEuro(profile.wageRoomEur)), (formatEuro(profile.wageBillEur)), (formatEuro(profile.wageBudgetEurPerWeek))),
         if (profile.needs.isEmpty)
-          'Позиции укомплектованы — явных дефицитов нет.'
+          ArbStrings.ui_27
         else
           ...profile.needs.take(3).map((need) => need.reason),
       ],
-      conclusion: 'Скауты и клубы ИИ считают потребности состава по этой же модели.',
+      conclusion: ArbStrings.ui_28,
       actions: [
         _action(
-          'Рекомендации скаутов',
+          ArbStrings.ui_29,
           () => _openTransfers(4),
           key: const ValueKey('advisor-open-recommendations'),
           icon: Icons.travel_explore_rounded,
         ),
         _action(
-          'Рынок',
+          ArbStrings.ui_30,
           () => _openTransfers(0),
           icon: Icons.public_rounded,
         ),
@@ -223,22 +222,21 @@ class _AdvisorScreenState extends State<AdvisorScreen> {
 
   Widget _buildSellCard(List<SellCandidate> sell) {
     return ExplainCard(
-      title: 'Кого продать или отдать в аренду',
+      title: ArbStrings.ui_31,
       icon: Icons.sell_outlined,
       color: AppColors.warning,
       evidence: [
         if (sell.isEmpty)
-          'Явных кандидатов на выход нет: состав сбалансирован по глубине, возрасту и зарплатам.'
+          ArbStrings.ui_32
         else
           ...sell.map(
-            (candidate) => '${candidate.name} (${TransferAdvisor.slotLabel(candidate.slot)}): '
-                '${candidate.reason}. Совет: ${candidate.suggestion}.',
+            (candidate) => ArbStrings.ui_915((candidate.name), (TransferAdvisor.slotLabel(candidate.slot)), (candidate.reason), (candidate.suggestion)),
           ),
       ],
-      conclusion: 'Список учитывает глубину позиции, возраст, зарплату и игровое время.',
+      conclusion: ArbStrings.ui_33,
       actions: [
         _action(
-          'Мои игроки',
+          ArbStrings.ui_34,
           () => _openTransfers(1),
           key: const ValueKey('advisor-open-squad'),
           icon: Icons.groups_2_rounded,
@@ -250,23 +248,23 @@ class _AdvisorScreenState extends State<AdvisorScreen> {
   Widget _buildTrainingCard(TrainingAdvice advice) {
     final current = widget.career.trainingFocus;
     return ExplainCard(
-      title: 'Тренировки',
+      title: ArbStrings.ui_35,
       icon: Icons.fitness_center_rounded,
       color: AppColors.info,
       evidence: [
-        'Совет: ${TrainingEngine.focusLabel(advice.focusKey)} — ${advice.reason}',
-        'Текущий фокус: ${TrainingEngine.focusLabel(current)}.',
+        ArbStrings.ui_916((TrainingEngine.focusLabel(advice.focusKey)), (advice.reason)),
+        ArbStrings.ui_917((TrainingEngine.focusLabel(current))),
       ],
       actions: [
         _action(
-          'Открыть тренировки',
+          ArbStrings.ui_36,
           _openTraining,
           key: const ValueKey('advisor-open-training'),
           icon: Icons.tune_rounded,
         ),
         if (advice.focusKey != current)
           _action(
-            'Включить «${TrainingEngine.focusLabel(advice.focusKey)}»',
+            ArbStrings.ui_918((TrainingEngine.focusLabel(advice.focusKey))),
             () => _applyTraining(advice),
             key: const ValueKey('advisor-apply-training'),
             icon: Icons.check_rounded,
@@ -279,21 +277,19 @@ class _AdvisorScreenState extends State<AdvisorScreen> {
     final career = widget.career;
     final events = career.boardConfidenceLog.reversed.take(2).toList();
     return ExplainCard(
-      title: 'Совет директоров и финансы',
+      title: ArbStrings.ui_37,
       icon: Icons.gavel_rounded,
       color: AppColors.gold,
       evidence: [
-        'Доверие совета: ${career.boardConfidence}%. Цель: ${career.objectiveText.toLowerCase()} '
-            '(не ниже ${career.objectiveTarget}-го места).',
+        ArbStrings.ui_919((career.boardConfidence), (career.objectiveText.toLowerCase()), (career.objectiveTarget)),
         for (final event in events)
           '${event.date}: ${event.delta > 0 ? '+' : ''}${event.delta}% — ${event.reason}',
-        'Прогноз: через 3 месяца баланс ${formatEuro(forecast.balanceAfter3MonthsEur)} '
-            '(${forecast.monthlyNetEur >= 0 ? '+' : ''}${formatEuro(forecast.monthlyNetEur)}/мес).',
+        ArbStrings.ui_920((formatEuro(forecast.balanceAfter3MonthsEur)), (forecast.monthlyNetEur >= 0 ? '+' : ''), (formatEuro(forecast.monthlyNetEur))),
         for (final warning in forecast.warnings.take(2)) warning,
       ],
       actions: [
         _action(
-          'Открыть совет',
+          ArbStrings.ui_38,
           _openBoard,
           key: const ValueKey('advisor-open-board'),
           icon: Icons.account_balance_outlined,
@@ -305,32 +301,30 @@ class _AdvisorScreenState extends State<AdvisorScreen> {
   Widget _buildTacticsCard(TacticsReport tactics) {
     final suggestions = tactics.suggestions;
     return ExplainCard(
-      title: 'Тактика: ${tactics.planLabel}',
+      title: ArbStrings.ui_921((tactics.planLabel)),
       icon: Icons.dashboard_customize_outlined,
       evidence: [
-        'Оценка против ${tactics.opponentName}'
-            '${tactics.againstNextOpponent ? ' (ближайший матч)' : ' (типичный соперник лиги)'}.',
-        'Прогноз модели: xG ${formatMetricNumber(tactics.userXg)} — ${formatMetricNumber(tactics.opponentXg)}, '
-            'владение ${(tactics.possession * 100).round()}%, победа ${(tactics.winProbability * 100).round()}%.',
-        for (final strength in tactics.strengths.take(2)) 'Сильно: $strength',
-        for (final weakness in tactics.weaknesses.take(2)) 'Слабо: $weakness',
+        ArbStrings.ui_922((tactics.opponentName), (tactics.againstNextOpponent ? ArbStrings.ui_1218 : ArbStrings.ui_1219)),
+        ArbStrings.ui_923((formatMetricNumber(tactics.userXg)), (formatMetricNumber(tactics.opponentXg)), ((tactics.possession * 100).round()), ((tactics.winProbability * 100).round())),
+        for (final strength in tactics.strengths.take(2)) ArbStrings.ui_924((strength)),
+        for (final weakness in tactics.weaknesses.take(2)) ArbStrings.ui_925((weakness)),
         for (final warning in tactics.fitWarnings.take(3)) warning,
         for (var i = 0; i < suggestions.take(2).length; i++)
-          'Вариант ${i + 1}: ${suggestions[i].title} — ${suggestions[i].expectedEffect} ${suggestions[i].risk}',
+          ArbStrings.ui_926((i + 1), (suggestions[i].title), (suggestions[i].expectedEffect), (suggestions[i].risk)),
       ],
       conclusion: suggestions.isEmpty
-          ? 'Модель не нашла заметных улучшений — план сбалансирован.'
-          : 'Варианты ниже проверены тактической моделью: xG, владение и риски пересчитаны.',
+          ? ArbStrings.ui_39
+          : ArbStrings.ui_40,
       actions: [
         _action(
-          'Открыть тактику',
+          ArbStrings.ui_41,
           _openTactics,
           key: const ValueKey('advisor-open-tactics'),
           icon: Icons.dashboard_customize_outlined,
         ),
         for (var i = 0; i < suggestions.take(2).length; i++)
           _action(
-            'Применить вариант ${i + 1}',
+            ArbStrings.ui_927((i + 1)),
             () => _applySuggestion(suggestions[i]),
             key: ValueKey('advisor-apply-suggestion-$i'),
             icon: Icons.check_rounded,
@@ -341,10 +335,10 @@ class _AdvisorScreenState extends State<AdvisorScreen> {
 
   Widget _buildMatchesCard(TacticsReport tactics) {
     return ExplainCard(
-      title: 'Последние матчи и уроки',
+      title: ArbStrings.ui_42,
       icon: Icons.history_rounded,
       evidence: tactics.recentTrends.isEmpty
-          ? const ['Данных по матчам пока нет.']
+          ? const [ArbStrings.ui_43]
           : [
               for (final trend in tactics.recentTrends.take(6)) trend,
             ],

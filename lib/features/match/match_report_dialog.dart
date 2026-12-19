@@ -4,12 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import '../common/widgets.dart';
 
+import '../../l10n/arb_consts.dart';
 Future<void> showMatchReportDialog(
   BuildContext context, {
   required GameData data,
   required MatchReport report,
   required String userClubId,
-  String closeLabel = 'Продолжить',
+  String closeLabel = ArbStrings.continueGame,
 }) {
   return showDialog<void>(
     context: context,
@@ -28,7 +29,7 @@ class _MatchReportDialog extends StatefulWidget {
     required this.data,
     required this.report,
     required this.userClubId,
-    this.closeLabel = 'Продолжить',
+    this.closeLabel = ArbStrings.continueGame,
   });
 
   final GameData data;
@@ -137,7 +138,7 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
               ),
               const SizedBox(height: 2),
               Text(
-                'Матч завершён${report.motmPlayerName != null ? ' · Лучший игрок: ${report.motmPlayerName}' : ''}',
+                ArbStrings.ui_1012((report.motmPlayerName != null ? ArbStrings.ui_1227((report.motmPlayerName)) : '')),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
               ),
@@ -146,9 +147,9 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    _reportTab('Отчёт', 0, const ValueKey('report-tab-main')),
+                    _reportTab(ArbStrings.ui_382, 0, const ValueKey('report-tab-main')),
                     const SizedBox(width: 6),
-                    _reportTab('Разбор матча', 1, const ValueKey('report-tab-review')),
+                    _reportTab(ArbStrings.ui_310, 1, const ValueKey('report-tab-review')),
                   ],
                 ),
               ],
@@ -164,7 +165,7 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const SectionTitle('События', icon: Icons.timeline_rounded),
+                          const SectionTitle(ArbStrings.ui_383, icon: Icons.timeline_rounded),
                           const SizedBox(height: 3),
                           Expanded(
                             child: ListView.builder(
@@ -182,7 +183,7 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const SectionTitle('Статистика', icon: Icons.bar_chart_rounded),
+                          const SectionTitle(ArbStrings.ui_384, icon: Icons.bar_chart_rounded),
                           const SizedBox(height: 3),
                           Expanded(
                             child: SingleChildScrollView(
@@ -190,42 +191,42 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  _StatRow(label: 'Владение', home: '${stats.homePossession}%', away: '${stats.awayPossession}%'),
-                                  _StatRow(label: 'Удары', home: '${stats.homeShots}', away: '${stats.awayShots}'),
-                                  _StatRow(label: 'В створ', home: '${stats.homeShotsOnTarget}', away: '${stats.awayShotsOnTarget}'),
+                                  _StatRow(label: ArbStrings.ui_325, home: '${stats.homePossession}%', away: '${stats.awayPossession}%'),
+                                  _StatRow(label: ArbStrings.ui_323, home: '${stats.homeShots}', away: '${stats.awayShots}'),
+                                  _StatRow(label: ArbStrings.ui_324, home: '${stats.homeShotsOnTarget}', away: '${stats.awayShotsOnTarget}'),
                                   _StatRow(
                                       label: 'xG',
                                       home: formatMetricNumber(stats.homeXg),
                                       away: formatMetricNumber(stats.awayXg)),
                                   if (stats.homePasses + stats.awayPasses > 0) ...[
                                     _StatRow(
-                                      label: 'Передачи',
+                                      label: ArbStrings.ui_385,
                                       home: '${stats.homeCompletedPasses}/${stats.homePasses}',
                                       away: '${stats.awayCompletedPasses}/${stats.awayPasses}',
                                     ),
                                     _StatRow(
-                                      label: 'Длинные передачи',
+                                      label: ArbStrings.ui_386,
                                       home: '${stats.homeCompletedLongPasses}/${stats.homeLongPasses}',
                                       away: '${stats.awayCompletedLongPasses}/${stats.awayLongPasses}',
                                     ),
                                     _StatRow(
-                                      label: 'Дриблинг',
+                                      label: ArbStrings.ui_387,
                                       home: '${stats.homeSuccessfulDribbles}/${stats.homeDribbles}',
                                       away: '${stats.awaySuccessfulDribbles}/${stats.awayDribbles}',
                                     ),
                                     _StatRow(
-                                      label: 'Перехваты',
+                                      label: ArbStrings.ui_388,
                                       home: '${stats.homeInterceptions}',
                                       away: '${stats.awayInterceptions}',
                                     ),
                                   ],
-                                  _StatRow(label: 'Угловые', home: '${stats.homeCorners}', away: '${stats.awayCorners}'),
-                                  _StatRow(label: 'Фолы', home: '${stats.homeFouls}', away: '${stats.awayFouls}'),
-                                  _StatRow(label: 'Жёлтые', home: '${stats.homeYellowCards}', away: '${stats.awayYellowCards}'),
-                                  _StatRow(label: 'Красные', home: '${stats.homeRedCards}', away: '${stats.awayRedCards}'),
+                                  _StatRow(label: ArbStrings.ui_333, home: '${stats.homeCorners}', away: '${stats.awayCorners}'),
+                                  _StatRow(label: ArbStrings.ui_330, home: '${stats.homeFouls}', away: '${stats.awayFouls}'),
+                                  _StatRow(label: ArbStrings.ui_331, home: '${stats.homeYellowCards}', away: '${stats.awayYellowCards}'),
+                                  _StatRow(label: ArbStrings.ui_332, home: '${stats.homeRedCards}', away: '${stats.awayRedCards}'),
                                   if (rated.isNotEmpty) ...[
                                     const SizedBox(height: 8),
-                                    const SectionTitle('Оценки', icon: Icons.star_outline_rounded),
+                                    const SectionTitle(ArbStrings.ui_389, icon: Icons.star_outline_rounded),
                                     const SizedBox(height: 3),
                                     for (final entry in rated) _RatingRow(player: data.playerById(entry.key), rating: entry.value),
                                   ],
@@ -293,7 +294,7 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SectionTitle('Разбор матча', icon: Icons.insights_rounded),
+              const SectionTitle(ArbStrings.ui_310, icon: Icons.insights_rounded),
               const SizedBox(height: 3),
               Expanded(
                 child: review.timeline.isEmpty
@@ -301,7 +302,7 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
                         child: Padding(
                           padding: EdgeInsets.all(10),
                           child: Text(
-                            'Тактических изменений и вердиктов помощника не было — матч прошёл по исходному плану.',
+                            ArbStrings.ui_390,
                             textAlign: TextAlign.center,
                             style: TextStyle(fontSize: 11, color: AppColors.textMuted, height: 1.3),
                           ),
@@ -328,7 +329,7 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SectionTitle('Выводы', icon: Icons.fact_check_outlined),
+              const SectionTitle(ArbStrings.ui_391, icon: Icons.fact_check_outlined),
               const SizedBox(height: 3),
               Expanded(
                 child: ListView.builder(
@@ -336,7 +337,7 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
                   itemCount: review.findings.length + review.lessons.length,
                   itemBuilder: (context, index) {
                     final isLesson = index >= review.findings.length;
-                    final text = isLesson ? 'На следующий матч: ${review.lessons[index - review.findings.length]}' : review.findings[index];
+                    final text = isLesson ? ArbStrings.ui_1013((review.lessons[index - review.findings.length])) : review.findings[index];
                     return Container(
                       margin: const EdgeInsets.only(bottom: 4),
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
@@ -451,7 +452,7 @@ class _EpisodeRow extends StatelessWidget {
           ] else if (verdict == null) ...[
             const SizedBox(height: 2),
             Text(
-              'Изменение внесено вручную — без автоматической проверки эффекта.',
+              ArbStrings.ui_392,
               style: TextStyle(fontSize: 10, color: AppColors.textDim, height: 1.2),
             ),
           ],

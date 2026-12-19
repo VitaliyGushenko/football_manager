@@ -1,8 +1,11 @@
+import 'dart:math';
+
 import '../advisor/board_advisor.dart';
 import '../match/match_engine.dart';
 import '../models/career_state.dart';
 import '../models/fixture.dart';
 import '../models/game_data.dart';
+import '../models/hash.dart';
 import '../models/news_models.dart';
 import '../news/news_engine.dart';
 import '../transfer/transfer_engine.dart';
@@ -10,10 +13,13 @@ import 'board_engine.dart';
 import 'contract_engine.dart';
 import 'cup_engine.dart';
 import 'european_cup_engine.dart';
+import 'job_offer_engine.dart';
 import 'league_table.dart';
 import 'media_engine.dart';
 import 'player_stats_engine.dart';
+import 'press_promise_engine.dart';
 import 'progression_engine.dart';
+import 'scouting_engine.dart';
 
 class DaySummary {
   const DaySummary({
@@ -102,24 +108,89 @@ class CareerEngine {
     return FixtureResult(homeScore: homeScore, awayScore: awayScore);
   }
 
+  /// Если кубковый матч решился в дополнительное время, добавляет голы ET
+  /// в протокол (события и итоговый счёт), чтобы статистика игроков
+  /// сходилась с результатами матчей.
+  static MatchReport _withExtraTimeReport(
+    GameData data,
+    CareerState state,
+    Fixture fixture,
+    MatchReport report,
+    FixtureResult result,
+  ) {
+    final extraHome = result.homeScore - report.homeScore;
+    final extraAway = result.awayScore - report.awayScore;
+    if (extraHome <= 0 && extraAway <= 0) return report;
+    final rng = Random(stableHash('et_goals|${fixture.id}|${state.season}|${state.careerSeed}'));
+    final events = List<MatchEvent>.of(report.events);
+    void addGoal(int count, String clubId, String clubName, List<String> lineup) {
+      if (count <= 0) return;
+      final pool = lineup.isNotEmpty
+          ? lineup
+          : data.playersOfClub(clubId).take(11).map((p) => p.id).toList(growable: false);
+      for (var i = 0; i < count; i++) {
+        final playerId = pool.isEmpty ? null : pool[rng.nextInt(pool.length)];
+        final name = playerId == null ? 'Игрок' : (data.playerById(playerId)?.shortName ?? 'Игрок');
+        final minute = 91 + rng.nextInt(30);
+        events.add(MatchEvent(
+          minute: minute,
+          type: MatchEventType.goal,
+          clubId: clubId,
+          playerId: playerId,
+          playerName: name,
+          text: "$minute' ГОЛ! $name ($clubName, дополнительное время)",
+        ));
+      }
+    }
+
+    addGoal(extraHome, report.homeClubId, report.homeClubName, report.homeLineup);
+    addGoal(extraAway, report.awayClubId, report.awayClubName, report.awayLineup);
+    events.sort((a, b) {
+      final byMinute = a.minute.compareTo(b.minute);
+      if (byMinute != 0) return byMinute;
+      return a.type.index.compareTo(b.type.index);
+    });
+    return MatchReport(
+      fixtureId: report.fixtureId,
+      homeClubId: report.homeClubId,
+      awayClubId: report.awayClubId,
+      homeClubName: report.homeClubName,
+      awayClubName: report.awayClubName,
+      homeScore: result.homeScore,
+      awayScore: result.awayScore,
+      events: List.unmodifiable(events),
+      stats: report.stats,
+      ratings: report.ratings,
+      homeLineup: report.homeLineup,
+      awayLineup: report.awayLineup,
+      motmPlayerId: report.motmPlayerId,
+      motmPlayerName: report.motmPlayerName,
+      detailed: report.detailed,
+      review: report.review,
+      expectation: report.expectation,
+    );
+  }
+
   static Map<String, PlayerState> _userPlayers(CareerState state) => <String, PlayerState>{
         for (final entry in state.players.entries)
           if (entry.value.clubId == state.clubId) entry.key: entry.value,
       };
 
   /// Начало игрового дня: восстановление физики всех игроков и заживление травм.
-  static void _startOfDay(CareerState state) {
+  /// Сроки травм измеряются в неделях и уменьшаются по понедельникам.
+  static void _startOfDay(CareerState state, DateTime date) {
+    final weekPassed = date.weekday == DateTime.monday;
     for (final ps in state.players.values) {
       if (ps.clubId == null) continue;
       ps.addFitness(3.0);
-      if (ps.injuryWeeks > 0) ps.injuryWeeks -= 1;
+      if (weekPassed && ps.injuryWeeks > 0) ps.injuryWeeks -= 1;
     }
   }
 
   /// Продвигает карьеру на один день и симулирует все матчи этого дня.
   static DaySummary advanceOneDay(GameData data, CareerState state) {
     final nextDate = DateTime(state.date.year, state.date.month, state.date.day).add(const Duration(days: 1));
-    _startOfDay(state);
+    _startOfDay(state, nextDate);
     final fixtures = fixturesOnDate(data, nextDate);
     final dayMatches = <MatchDayResult>[];
     final inboxMessages = <InboxMessage>[];
@@ -141,13 +212,15 @@ class CareerEngine {
         fixture: fixture,
         detailed: isUserMatch,
       );
-      state.results[fixture.id] = recordResult(data, state, fixture, report.homeScore, report.awayScore);
-      PlayerStatsEngine.applyMatch(data, state, report, inbox: inboxMessages, date: nextDate, fixture: fixture);
-      dayMatches.add(MatchDayResult(fixture: fixture, report: report));
+      final result = recordResult(data, state, fixture, report.homeScore, report.awayScore);
+      state.results[fixture.id] = result;
+      final effectiveReport = _withExtraTimeReport(data, state, fixture, report, result);
+      PlayerStatsEngine.applyMatch(data, state, effectiveReport, inbox: inboxMessages, date: nextDate, fixture: fixture);
+      dayMatches.add(MatchDayResult(fixture: fixture, report: effectiveReport));
       played++;
       if (isUserMatch) {
-        userMatch = report;
-        _applyUserMatchEffects(data, state, report, inboxMessages, nextDate, availableBefore);
+        userMatch = effectiveReport;
+        _applyUserMatchEffects(data, state, effectiveReport, inboxMessages, nextDate, availableBefore);
       }
     }
 
@@ -179,10 +252,14 @@ class CareerEngine {
       ProgressionEngine.monthly(data, state, date);
       ContractEngine.monthlyReminder(data, state, date);
       ContractEngine.monthlyPlayerRenewalRequests(data, state, date);
+      final midSeasonOffers = JobOfferEngine.maybeMidSeasonOffers(data, state, date);
+      if (midSeasonOffers.isNotEmpty) state.jobOffers.addAll(midSeasonOffers);
     }
 
     // Трансферное окно: предложения по игрокам пользователя и сделки клубов ИИ.
     TransferEngine.processDailyAI(data, state);
+    TransferEngine.settleInstallments(data, state);
+    ScoutingEngine.processDaily(data, state, date);
 
     // Кубки: после завершения раунда достраиваем следующий.
     CupEngine.ensureNextRounds(data, state);
@@ -194,7 +271,31 @@ class CareerEngine {
       ProgressionEngine.weekly(data, state, date);
       BoardEngine.weeklyReview(data, state, date);
       MediaEngine.weekly(data, state, date);
+      PressPromiseEngine.evaluate(data, state, date);
+      _applyMediaPressure(state, date);
       _checkPlayerUnhappiness(data, state, date);
+    }
+  }
+
+  /// Медийное давление имеет реальные последствия: при высоком уровне
+  /// страдает мораль команды и доверие совета, затем давление постепенно спадает.
+  static void _applyMediaPressure(CareerState state, DateTime date) {
+    if (state.clubId.isEmpty) return;
+    final pressure = state.mediaMemory.pressure;
+    if (pressure >= 60) {
+      for (final ps in state.players.values) {
+        if (ps.clubId != state.clubId) continue;
+        ps.addMorale(-1);
+      }
+      BoardEngine.adjustConfidence(
+        state,
+        -1,
+        reason: 'Медийное давление вокруг тренера ($pressure%)',
+        date: date,
+      );
+    }
+    if (pressure > 0) {
+      state.mediaMemory.pressure = (pressure - 1).clamp(0, 100);
     }
   }
 
@@ -236,24 +337,38 @@ class CareerEngine {
   }
 
   static void _applyMonthlyFinances(GameData data, CareerState state, DateTime date) {
-    final clubState = state.clubState(state.clubId);
-    if (clubState == null) return;
-    final forecast = BoardAdvisor.forecast(data, state);
-    final wages = forecast.monthlyWagesEur;
-    final revenue = forecast.monthlyRevenueEur;
-    clubState.balanceEur += revenue - wages;
-    state.addLedgerEntry(
-      category: 'revenue',
-      description: 'ТВ, спонсоры и коммерция',
-      amountEur: revenue,
-      date: date,
-    );
-    state.addLedgerEntry(
-      category: 'wages',
-      description: 'Зарплаты игроков за месяц',
-      amountEur: -wages,
-      date: date,
-    );
+    // Считаем таблицы один раз на лигу, а затем P&L для каждого клуба:
+    // доходы, зарплаты и баланс меняются у всех, но леджер ведётся только для пользователя.
+    final tables = <String, List<TableRow>>{
+      for (final league in data.leagues) league.id: LeagueTable.compute(data, state, league.id),
+    };
+    for (final club in data.clubs) {
+      final clubState = state.clubState(club.id);
+      if (clubState == null) continue;
+      final forecast = BoardAdvisor.forecastForClub(
+        data,
+        state,
+        club.id,
+        table: tables[club.leagueId],
+      );
+      final wages = forecast.monthlyWagesEur;
+      final revenue = forecast.monthlyRevenueEur;
+      clubState.balanceEur += revenue - wages;
+      if (club.id == state.clubId) {
+        state.addLedgerEntry(
+          category: 'revenue',
+          description: 'ТВ, спонсоры и коммерция',
+          amountEur: revenue,
+          date: date,
+        );
+        state.addLedgerEntry(
+          category: 'wages',
+          description: 'Зарплаты игроков за месяц',
+          amountEur: -wages,
+          date: date,
+        );
+      }
+    }
   }
 
   /// Продвигает дни до дня матча пользователя, но НЕ симулирует его матч:
@@ -290,7 +405,7 @@ class CareerEngine {
       // День матча пользователя: начинаем день (восстановление и заживление
       // травм), симулируем остальные матчи дня, а все матчи его клуба
       // (включая возможный второй матч в тот же день) оставляем на живой матч (MatchSession).
-      _startOfDay(state);
+      _startOfDay(state, nextDate);
       final fixtures = fixturesOnDate(data, nextDate);
       var played = 0;
       final otherMatches = <MatchDayResult>[];
@@ -298,9 +413,11 @@ class CareerEngine {
         if (other.homeClubId == state.clubId || other.awayClubId == state.clubId) continue;
         if (state.results.containsKey(other.id)) continue;
         final report = MatchEngine.simulate(data: data, state: state, fixture: other, detailed: false);
-        state.results[other.id] = recordResult(data, state, other, report.homeScore, report.awayScore);
-        PlayerStatsEngine.applyMatch(data, state, report, fixture: other);
-        otherMatches.add(MatchDayResult(fixture: other, report: report));
+        final result = recordResult(data, state, other, report.homeScore, report.awayScore);
+        state.results[other.id] = result;
+        final effectiveReport = _withExtraTimeReport(data, state, other, report, result);
+        PlayerStatsEngine.applyMatch(data, state, effectiveReport, fixture: other);
+        otherMatches.add(MatchDayResult(fixture: other, report: effectiveReport));
         played++;
       }
       state.date = nextDate;
@@ -348,9 +465,11 @@ class CareerEngine {
         .map((e) => e.key)
         .toSet();
 
-    state.results[fixture.id] = recordResult(data, state, fixture, report.homeScore, report.awayScore);
-    PlayerStatsEngine.applyMatch(data, state, report, inbox: inboxMessages, date: date, fixture: fixture);
-    _applyUserMatchEffects(data, state, report, inboxMessages, date, availableBefore);
+    final result = recordResult(data, state, fixture, report.homeScore, report.awayScore);
+    state.results[fixture.id] = result;
+    final effectiveReport = _withExtraTimeReport(data, state, fixture, report, result);
+    PlayerStatsEngine.applyMatch(data, state, effectiveReport, inbox: inboxMessages, date: date, fixture: fixture);
+    _applyUserMatchEffects(data, state, effectiveReport, inboxMessages, date, availableBefore);
 
     // Если у клуба в этот же день есть ещё один матч, завершение дня выполним после него.
     final anotherToday = nextUserFixture(data, state)?.date == isoDate(date);
@@ -364,10 +483,10 @@ class CareerEngine {
       data,
       state,
       date: date,
-      matches: [MatchDayResult(fixture: fixture, report: report)],
+      matches: [MatchDayResult(fixture: fixture, report: effectiveReport)],
       includeRoundReviews: !anotherToday,
     );
-    return report;
+    return effectiveReport;
   }
 
   /// Продвигает дни до ближайшего матча пользователя. Если матчей больше нет,

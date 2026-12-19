@@ -1,3 +1,4 @@
+import '../../l10n/arb_consts.dart';
 class CoachNationality {
   const CoachNationality(this.nameRu, this.iso3);
 
@@ -6,24 +7,24 @@ class CoachNationality {
 }
 
 const List<CoachNationality> coachNationalities = [
-  CoachNationality('Россия', 'RUS'),
-  CoachNationality('Англия', 'GBR'),
-  CoachNationality('Испания', 'ESP'),
-  CoachNationality('Германия', 'DEU'),
-  CoachNationality('Франция', 'FRA'),
-  CoachNationality('Италия', 'ITA'),
-  CoachNationality('Бразилия', 'BRA'),
-  CoachNationality('Аргентина', 'ARG'),
-  CoachNationality('Португалия', 'PRT'),
-  CoachNationality('Нидерланды', 'NLD'),
-  CoachNationality('Бельгия', 'BEL'),
-  CoachNationality('Хорватия', 'HRV'),
-  CoachNationality('Сербия', 'SRB'),
-  CoachNationality('Турция', 'TUR'),
-  CoachNationality('США', 'USA'),
-  CoachNationality('Япония', 'JPN'),
-  CoachNationality('Марокко', 'MAR'),
-  CoachNationality('Сенегал', 'SEN'),
+  CoachNationality(ArbStrings.ui_561, 'RUS'),
+  CoachNationality(ArbStrings.ui_102, 'GBR'),
+  CoachNationality(ArbStrings.ui_103, 'ESP'),
+  CoachNationality(ArbStrings.ui_104, 'DEU'),
+  CoachNationality(ArbStrings.ui_105, 'FRA'),
+  CoachNationality(ArbStrings.ui_106, 'ITA'),
+  CoachNationality(ArbStrings.ui_562, 'BRA'),
+  CoachNationality(ArbStrings.ui_563, 'ARG'),
+  CoachNationality(ArbStrings.ui_107, 'PRT'),
+  CoachNationality(ArbStrings.ui_108, 'NLD'),
+  CoachNationality(ArbStrings.ui_109, 'BEL'),
+  CoachNationality(ArbStrings.ui_564, 'HRV'),
+  CoachNationality(ArbStrings.ui_565, 'SRB'),
+  CoachNationality(ArbStrings.ui_110, 'TUR'),
+  CoachNationality(ArbStrings.ui_566, 'USA'),
+  CoachNationality(ArbStrings.ui_567, 'JPN'),
+  CoachNationality(ArbStrings.ui_568, 'MAR'),
+  CoachNationality(ArbStrings.ui_569, 'SEN'),
 ];
 
 CoachNationality coachNationalityByName(String nameRu) {
@@ -47,8 +48,8 @@ class CoachProfile {
   final int age;
 
   factory CoachProfile.fromJson(Map<String, dynamic> json) => CoachProfile(
-        name: json['name'] as String? ?? 'Тренер',
-        nationalityName: json['nationalityName'] as String? ?? 'Россия',
+        name: json['name'] as String? ?? ArbStrings.ui_570,
+        nationalityName: json['nationalityName'] as String? ?? ArbStrings.ui_561,
         nationalityIso3: json['nationalityIso3'] as String? ?? 'RUS',
         age: (json['age'] as num?)?.toInt() ?? 35,
       );

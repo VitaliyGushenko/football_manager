@@ -414,7 +414,7 @@ class PreMatchAnalyzer {
         opponentRating: oppRating,
         edge: edge,
         verdict: _duelVerdict(edge),
-        confidence: 0.78,
+        confidence: (0.58 + (edge.abs() / 40).clamp(0.0, 0.27)).clamp(0.58, 0.85).toDouble(),
       ));
     }
     return duels;
@@ -642,9 +642,10 @@ class PreMatchAnalyzer {
           id: 'duel_worst',
           kind: FindingKind.weakness,
           area: FindingArea.duel,
-          title: '${worst.opponentPlayerName}${opponentPlayer == null ? '' : ' (${_slotLabel(worst.opponentSlot)})'} опасен',
-          detail: '${worst.userPlayerName} уступает в этой дуэли: ${worst.verdict}. Нужна страховка, персональная опека или смена плана.',
-          evidence: 'Их атака ${_n(worst.opponentRating, 0)} против нашей обороны ${_n(worst.userRating, 0)} (${_signed(worst.opponentRating - worst.userRating)})',
+          title: '${worst.userPlayerName} уступает ${worst.opponentPlayerName}${opponentPlayer == null ? '' : ' (${_slotLabel(worst.opponentSlot)})'}',
+          detail: '${worst.userPlayerName} против ${worst.opponentPlayerName}: ${worst.verdict}. '
+              'В этом направлении нашей атаке будет тяжело — ищите другой коридор или добавьте поддержку.',
+          evidence: 'Наша атака ${_n(worst.userRating, 0)} против их обороны ${_n(worst.opponentRating, 0)} (${_signed(worst.edge)})',
           impact: (-worst.edge / 14.0).clamp(0.35, 0.95).toDouble(),
         ));
       }

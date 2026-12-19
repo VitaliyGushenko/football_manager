@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show MethodChannel, MissingPluginException, PlatformException;
 import 'package:footballmanager_sim/coach_career_sim.dart';
 
+import '../../l10n/arb_consts.dart';
 class SaveSlotInfo {
   const SaveSlotInfo({
     required this.slot,
@@ -27,27 +31,32 @@ class SaveSlotInfo {
 }
 
 /// Локальные сохранения карьеры: JSON + gzip, атомарная запись, .bak и 4 слота.
-/// Схема повторяет `SaveRepository` из geopolitic, но без Firebase и облака.
-///
-/// Наружу методы асинхронные, но файловые операции внутри синхронные:
-/// так сейв гарантированно завершается за один микротаск и не зависит от
-/// планировщика реального I/O (удобно для widget-тестов и маленьких файлов).
+/// В реальном приложении сжатие и файловые операции выполняются в фоновом
+/// изоляте (`useIsolate` по умолчанию включён без `directoryOverride`), чтобы
+/// не блокировать UI-поток. В widget-тестах с `directoryOverride` используется
+/// синхронное ядро под async-интерфейсом: так сейв детерминирован и не зависит
+/// от планировщика реального I/O.
 class SaveRepository {
-  SaveRepository({this.directoryOverride, this.data});
+  SaveRepository({this.directoryOverride, this.data, bool? useIsolate})
+      : _useIsolateOverride = useIsolate;
 
   static const int autosaveSlot = 0;
   static const int manualSlots = 3;
   static const List<int> slots = [0, 1, 2, 3];
+  static const String transferPrefix = 'CCSAVE1:';
   static const MethodChannel _channel = MethodChannel('coachcareer/storage');
 
   final Directory? directoryOverride;
   final GameData? data;
+  final bool? _useIsolateOverride;
 
   String? _lastError;
   Future<void> _writeChain = Future<void>.value();
   Directory? _cachedDirectory;
 
   String? get lastError => _lastError;
+
+  bool get _useIsolate => _useIsolateOverride ?? directoryOverride == null;
 
   Future<Directory> _directory() async {
     final cached = _cachedDirectory;
@@ -78,68 +87,132 @@ class SaveRepository {
     return File('${directory.path}${Platform.pathSeparator}$name');
   }
 
+  File _metaFile(File saveFile) => File('${saveFile.path}.meta.json');
+
+  Map<String, dynamic> _metaFor(CareerState state, DateTime savedAt) {
+    final clubId = state.clubId;
+    final clubName = clubId.isEmpty ? ArbStrings.ui_79 : (data?.clubById(clubId)?.name ?? clubId);
+    return {
+      'clubName': clubName,
+      'clubId': clubId,
+      'coachName': state.coachName,
+      'date': isoDate(state.date),
+      'season': state.season,
+      'savedAt': savedAt.toIso8601String(),
+    };
+  }
+
   Future<void> save(int slot, CareerState state) async {
     final encoded = SaveCodec.encode(state);
-    final bytes = GZipCodec().encode(utf8.encode(encoded));
-    final task = _writeChain.then((_) => _writeBytes(slot, bytes));
+    final meta = _metaFor(state, DateTime.now());
+    final task = _writeChain.then((_) => _writeCompressed(slot, encoded, meta: meta));
     _writeChain = task.catchError((_) {});
     return task;
   }
 
-  Future<void> _writeBytes(int slot, List<int> bytes) async {
+  Future<void> _writeCompressed(int slot, String encoded, {Map<String, dynamic>? meta}) async {
     final file = await _file(slot);
-    final temp = File('${file.path}.$pid.tmp');
-    temp.writeAsBytesSync(bytes, flush: true);
-    if (file.existsSync()) {
-      file.copySync('${file.path}.bak');
-      file.deleteSync();
+    final metaJson = meta == null ? null : jsonEncode(meta);
+    if (_useIsolate) {
+      final bytes = await _compressSaveTextAsync(encoded);
+      await _writeSaveFileAsync({
+        'path': file.path,
+        'pid': pid,
+        'bytes': bytes,
+        'metaPath': '${file.path}.meta.json',
+        'metaJson': metaJson,
+      });
+      return;
     }
-    temp.renameSync(file.path);
+    final bytes = Uint8List.fromList(GZipCodec().encode(utf8.encode(encoded)));
+    _writeBytesSync(file, bytes, metaJson: metaJson);
   }
 
   Future<CareerState?> load(int slot) async {
     _lastError = null;
     final file = await _file(slot);
-    final candidates = [file, File('${file.path}.bak')];
-    for (final candidate in candidates) {
-      if (!candidate.existsSync()) continue;
+    if (_useIsolate) {
+      final result = await _loadSaveFileAsync({
+        'path': file.path,
+        'pid': pid,
+      });
+      final text = result['text'] as String?;
+      if (text == null) {
+        if (result['error'] is String) _lastError = result['error'] as String;
+        return null;
+      }
+      if (result['restored'] == true) {
+        _lastError = ArbStrings.ui_889;
+      }
       try {
-        final bytes = candidate.readAsBytesSync();
-        final text = utf8.decode(GZipCodec().decode(bytes));
-        final state = SaveCodec.decode(text);
-        if (!identical(candidate, file)) {
-          _lastError = 'Основной сейв повреждён, загружена резервная копия.';
-        }
-        return state;
+        return SaveCodec.decode(text);
       } catch (error) {
-        _lastError = 'Не удалось прочитать сохранение: $error';
+        _lastError = ArbStrings.ui_1210((error));
+        return null;
       }
     }
-    return null;
+    final result = _loadSaveFileSync(file);
+    final text = result['text'] as String?;
+    if (text == null) {
+      if (result['error'] is String) _lastError = result['error'] as String;
+      return null;
+    }
+    if (result['restored'] == true) {
+      _lastError = ArbStrings.ui_889;
+    }
+    try {
+      return SaveCodec.decode(text);
+    } catch (error) {
+      _lastError = ArbStrings.ui_1210((error));
+      return null;
+    }
   }
 
   Future<void> delete(int slot) async {
     final file = await _file(slot);
-    for (final path in [file.path, '${file.path}.bak', '${file.path}.$pid.tmp']) {
-      final target = File(path);
-      if (target.existsSync()) target.deleteSync();
+    final paths = [
+      file.path,
+      '${file.path}.bak',
+      '${file.path}.$pid.tmp',
+      _metaFile(file).path,
+    ];
+    if (_useIsolate) {
+      await _deletePathsAsync(paths);
+      return;
     }
+    _deletePathsSync(paths);
   }
 
   Future<void> autosave(CareerState state) => save(autosaveSlot, state);
 
   Future<SaveSlotInfo?> info(int slot) async {
+    final file = await _file(slot);
+    final metaFile = _metaFile(file);
+    if (metaFile.existsSync()) {
+      try {
+        final decoded = jsonDecode(metaFile.readAsStringSync());
+        if (decoded is Map) {
+          final savedAt = DateTime.tryParse(decoded['savedAt']?.toString() ?? '') ?? _modifiedAt(file);
+          return SaveSlotInfo(
+            slot: slot,
+            clubName: decoded['clubName']?.toString() ?? ArbStrings.ui_79,
+            clubId: decoded['clubId']?.toString() ?? '',
+            coachName: decoded['coachName']?.toString() ?? '',
+            date: decoded['date']?.toString() ?? '',
+            season: decoded['season']?.toString() ?? '',
+            savedAt: savedAt,
+            isAutosave: slot == autosaveSlot,
+          );
+        }
+      } catch (_) {
+        // Повреждённый кэш метаданных — падаем обратно на полный сейв.
+      }
+    }
     final state = await load(slot);
     if (state == null) return null;
-    final file = await _file(slot);
-    DateTime savedAt;
-    try {
-      savedAt = file.lastModifiedSync();
-    } catch (_) {
-      savedAt = DateTime.now();
-    }
+    final savedAt = _modifiedAt(file);
     final clubName = state.clubId.isEmpty
-        ? 'Без клуба'
+        ? ArbStrings.ui_79
         : (data?.clubById(state.clubId)?.name ?? state.clubId);
     return SaveSlotInfo(
       slot: slot,
@@ -151,6 +224,14 @@ class SaveRepository {
       savedAt: savedAt,
       isAutosave: slot == autosaveSlot,
     );
+  }
+
+  DateTime _modifiedAt(File file) {
+    try {
+      return file.lastModifiedSync();
+    } catch (_) {
+      return DateTime.now();
+    }
   }
 
   Future<List<SaveSlotInfo?>> listSlots() async {
@@ -165,4 +246,248 @@ class SaveRepository {
     final file = await _file(autosaveSlot);
     return file.existsSync();
   }
+
+  /// Экспортирует слот в переносимый текстовый код (gzip + base64).
+  Future<String?> exportSlot(int slot) async {
+    final file = await _file(slot);
+    if (_useIsolate) {
+      final code = await _exportSaveFileAsync(file.path);
+      if (code == null) {
+        _lastError = ArbStrings.ui_890;
+      } else {
+        _lastError = null;
+      }
+      return code;
+    }
+    final result = _exportSaveFileSync(file.path);
+    if (result == null) {
+      _lastError = ArbStrings.ui_890;
+    } else {
+      _lastError = null;
+    }
+    return result;
+  }
+
+  /// Импортирует сохранение из кода [exportSlot] в указанный слот.
+  Future<bool> importSlot(int slot, String data) async {
+    _lastError = null;
+    try {
+      final rawInput = data.trim();
+      if (_useIsolate) {
+        final encoded = await _decodeTransferCodeAsync(rawInput);
+        if (encoded == null) {
+          _lastError = ArbStrings.ui_891;
+          return false;
+        }
+        await _writeCompressed(slot, encoded, meta: _metaFromEncoded(encoded));
+        return true;
+      }
+      final encoded = _decodeTransferCodeSync(rawInput);
+      if (encoded == null) {
+        _lastError = ArbStrings.ui_891;
+        return false;
+      }
+      await _writeCompressed(slot, encoded, meta: _metaFromEncoded(encoded));
+      return true;
+    } catch (error) {
+      _lastError ??= ArbStrings.ui_1211((error));
+      return false;
+    }
+  }
+
+  Map<String, dynamic>? _metaFromEncoded(String encoded) {
+    try {
+      return _metaFor(SaveCodec.decode(encoded), DateTime.now());
+    } catch (_) {
+      return null;
+    }
+  }
 }
+
+// ---------------------------------------------------------------------------
+// Изоляты (top-level функции, чтобы замыкания не захватывали this)
+// ---------------------------------------------------------------------------
+
+Future<Uint8List> _compressSaveTextAsync(String encoded) =>
+    Isolate.run(() => _compressSaveText(encoded));
+
+Future<Map<String, dynamic>> _writeSaveFileAsync(Map<String, dynamic> args) =>
+    Isolate.run(() => _writeSaveFile(args));
+
+Future<Map<String, dynamic>> _loadSaveFileAsync(Map<String, dynamic> args) =>
+    Isolate.run(() => _loadSaveFile(args));
+
+Future<void> _deletePathsAsync(List<String> paths) =>
+    Isolate.run(() => _deletePaths(paths));
+
+Future<String?> _exportSaveFileAsync(String path) =>
+    Isolate.run(() => _exportSaveFile(path));
+
+Future<String?> _decodeTransferCodeAsync(String input) =>
+    Isolate.run(() => _decodeTransferCode(input));
+
+// ---------------------------------------------------------------------------
+// Синхронное ядро (также вызывается внутри isolate)
+// ---------------------------------------------------------------------------
+
+Uint8List _compressSaveText(String encoded) =>
+    Uint8List.fromList(GZipCodec().encode(utf8.encode(encoded)));
+
+bool _isValidSaveBytes(List<int> bytes) {
+  try {
+    final text = utf8.decode(GZipCodec().decode(bytes));
+    SaveCodec.decode(text);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+void _writeBytesSync(File file, Uint8List bytes, {String? metaJson}) {
+  final backup = File('${file.path}.bak');
+  final temp = File('${file.path}.$pid.tmp');
+  temp.writeAsBytesSync(bytes, flush: true);
+  if (file.existsSync()) {
+    // Резервную копию перезаписываем только из валидного основного файла,
+    // иначе повреждённый main уничтожит последнюю хорошую копию.
+    if (_isValidSaveBytes(file.readAsBytesSync())) {
+      file.copySync(backup.path);
+    }
+  }
+  if (file.existsSync()) {
+    file.deleteSync();
+  }
+  temp.renameSync(file.path);
+  if (metaJson != null) {
+    try {
+      File('${file.path}.meta.json').writeAsStringSync(metaJson, flush: true);
+    } catch (_) {
+      // Кэш метаданных не критичен: при отсутствии файла info() прочитает сейв.
+    }
+  }
+}
+
+Map<String, dynamic> _writeSaveFile(Map<String, dynamic> args) {
+  final path = args['path'] as String;
+  final pid = args['pid'] as int;
+  final bytes = Uint8List.fromList((args['bytes'] as List).cast<int>());
+  final metaPath = args['metaPath'] as String?;
+  final metaJson = args['metaJson'] as String?;
+  final file = File(path);
+  final backup = File('$path.bak');
+  final temp = File('$path.$pid.tmp');
+  temp.writeAsBytesSync(bytes, flush: true);
+  if (file.existsSync()) {
+    if (_isValidSaveBytes(file.readAsBytesSync())) {
+      file.copySync(backup.path);
+    }
+  }
+  if (file.existsSync()) file.deleteSync();
+  temp.renameSync(path);
+  if (metaPath != null && metaJson != null) {
+    try {
+      File(metaPath).writeAsStringSync(metaJson, flush: true);
+    } catch (_) {
+      // Некритичный кэш метаданных.
+    }
+  }
+  return const {'ok': true};
+}
+
+void _deletePaths(List<String> paths) {
+  for (final path in paths) {
+    final target = File(path);
+    if (target.existsSync()) target.deleteSync();
+  }
+}
+
+void _deletePathsSync(List<String> paths) => _deletePaths(paths);
+
+Map<String, dynamic> _loadSaveFileSync(File file) {
+  final candidates = [file, File('${file.path}.bak')];
+  String? lastError;
+  for (final candidate in candidates) {
+    if (!candidate.existsSync()) continue;
+    try {
+      final bytes = candidate.readAsBytesSync();
+      final text = utf8.decode(GZipCodec().decode(bytes));
+      SaveCodec.decode(text);
+      if (!identical(candidate, file)) {
+        // Восстанавливаем основной файл из резервной копии, чтобы следующее
+        // сохранение не приняло битый main за актуальную версию.
+        try {
+          final temp = File('${file.path}.$pid.restore.tmp');
+          temp.writeAsBytesSync(bytes, flush: true);
+          if (file.existsSync()) file.deleteSync();
+          temp.renameSync(file.path);
+        } catch (_) {
+          // Даже если восстановить файл не удалось, загруженное состояние валидно.
+        }
+        return {'text': text, 'restored': true};
+      }
+      return {'text': text};
+    } catch (error) {
+      lastError = ArbStrings.ui_1210((error));
+    }
+  }
+  return {'text': null, 'error': lastError};
+}
+
+Map<String, dynamic> _loadSaveFile(Map<String, dynamic> args) {
+  final path = args['path'] as String;
+  final pid = args['pid'] as int;
+  final file = File(path);
+  final candidates = [file, File('$path.bak')];
+  String? lastError;
+  for (final candidate in candidates) {
+    if (!candidate.existsSync()) continue;
+    try {
+      final bytes = candidate.readAsBytesSync();
+      final text = utf8.decode(GZipCodec().decode(bytes));
+      SaveCodec.decode(text);
+      if (!identical(candidate, file)) {
+        try {
+          final temp = File('$path.$pid.restore.tmp');
+          temp.writeAsBytesSync(bytes, flush: true);
+          if (file.existsSync()) file.deleteSync();
+          temp.renameSync(path);
+        } catch (_) {
+          // Восстановление не критично для чтения.
+        }
+        return {'text': text, 'restored': true};
+      }
+      return {'text': text};
+    } catch (error) {
+      lastError = ArbStrings.ui_1210((error));
+    }
+  }
+  return {'text': null, 'error': lastError};
+}
+
+String? _exportSaveFileSync(String path) {
+  final result = _loadSaveFileSync(File(path));
+  final text = result['text'] as String?;
+  if (text == null) return null;
+  final bytes = GZipCodec().encode(utf8.encode(text));
+  return '${SaveRepository.transferPrefix}${base64Encode(bytes)}';
+}
+
+String? _exportSaveFile(String path) => _exportSaveFileSync(path);
+
+String? _decodeTransferCodeSync(String input) {
+  try {
+    var raw = input.trim();
+    if (raw.startsWith(SaveRepository.transferPrefix)) {
+      raw = raw.substring(SaveRepository.transferPrefix.length);
+    }
+    raw = raw.replaceAll(RegExp(r'\s+'), '');
+    if (raw.isEmpty) return null;
+    final text = utf8.decode(GZipCodec().decode(base64Decode(raw)));
+    SaveCodec.decode(text);
+    return text;
+  } catch (_) {
+    return null;
+  }
+}
+
+String? _decodeTransferCode(String input) => _decodeTransferCodeSync(input);

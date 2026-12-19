@@ -120,8 +120,9 @@ void main() {
     for (final entry in moved.entries) {
       final old = startPositions[entry.key];
       if (old == null) continue;
-      if ((old.x - entry.value.x).abs() + (old.y - entry.value.y).abs() > 0.005)
+      if ((old.x - entry.value.x).abs() + (old.y - entry.value.y).abs() > 0.005) {
         changed++;
+      }
     }
     expect(changed, greaterThan(5), reason: 'игроки двигаются непрерывно');
     expect(session.debugPlayerStates, isNotEmpty);
@@ -151,6 +152,11 @@ void main() {
       session.replayFrames.every((f) => f.beat.durationSeconds > 0),
       isTrue,
     );
+    // Разбор матча должен строиться и в continuous-движке (release-путь).
+    expect(report.review, isNotNull);
+    expect(report.review!.userClubId, arsenalId);
+    expect(report.review!.userIsHome, report.homeClubId == arsenalId);
+    expect(report.review!.findings, isNotEmpty);
   });
 
   test('непрерывный матч детерминирован при одинаковом сиде', () {

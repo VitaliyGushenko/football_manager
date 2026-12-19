@@ -18,6 +18,7 @@ import 'player_screen.dart';
 import 'world_helpers.dart';
 import 'world_widgets.dart';
 
+import '../../l10n/arb_consts.dart';
 class _ClubTab {
   const _ClubTab(this.id, this.label);
 
@@ -53,26 +54,26 @@ class ClubScreen extends StatefulWidget {
 
 class _ClubScreenState extends State<ClubScreen> {
   static const List<_ClubTab> _ownTabs = [
-    _ClubTab('squad', 'Состав'),
-    _ClubTab('tactics', 'Тактика'),
-    _ClubTab('training', 'Тренировки'),
-    _ClubTab('calendar', 'Календарь'),
-    _ClubTab('stats', 'Статистика'),
-    _ClubTab('transfers', 'Трансферы'),
-    _ClubTab('trophies', 'Трофеи'),
-    _ClubTab('finance', 'Финансы'),
-    _ClubTab('board', 'Совет'),
-    _ClubTab('staff', 'Штаб'),
-    _ClubTab('history', 'История'),
+    _ClubTab('squad', ArbStrings.ui_284),
+    _ClubTab('tactics', ArbStrings.ui_280),
+    _ClubTab('training', ArbStrings.ui_35),
+    _ClubTab('calendar', ArbStrings.ui_810),
+    _ClubTab('stats', ArbStrings.ui_384),
+    _ClubTab('transfers', ArbStrings.ui_201),
+    _ClubTab('trophies', ArbStrings.ui_811),
+    _ClubTab('finance', ArbStrings.ui_188),
+    _ClubTab('board', ArbStrings.ui_812),
+    _ClubTab('staff', ArbStrings.ui_624),
+    _ClubTab('history', ArbStrings.ui_689),
   ];
 
   static const List<_ClubTab> _viewTabs = [
-    _ClubTab('squad', 'Состав'),
-    _ClubTab('calendar', 'Календарь'),
-    _ClubTab('stats', 'Статистика'),
-    _ClubTab('transfers', 'Трансферы'),
-    _ClubTab('trophies', 'Трофеи'),
-    _ClubTab('history', 'История'),
+    _ClubTab('squad', ArbStrings.ui_284),
+    _ClubTab('calendar', ArbStrings.ui_810),
+    _ClubTab('stats', ArbStrings.ui_384),
+    _ClubTab('transfers', ArbStrings.ui_201),
+    _ClubTab('trophies', ArbStrings.ui_811),
+    _ClubTab('history', ArbStrings.ui_689),
   ];
 
   late String _tabId;
@@ -103,7 +104,7 @@ class _ClubScreenState extends State<ClubScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Тренировки сохранены')));
+      ..showSnackBar(const SnackBar(content: Text(ArbStrings.ui_813)));
   }
 
   CoachProfile _coachProfile() {
@@ -172,10 +173,10 @@ class _ClubScreenState extends State<ClubScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const WorldHeader(title: 'Клуб', subtitle: 'Клуб не найден', icon: Icons.shield_outlined),
+                const WorldHeader(title: ArbStrings.ui_177, subtitle: ArbStrings.ui_224, icon: Icons.shield_outlined),
                 Expanded(
                   child: Center(
-                    child: Text('Клуб не найден', style: TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
+                    child: Text(ArbStrings.ui_224, style: TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
                   ),
                 ),
               ],
@@ -203,7 +204,7 @@ class _ClubScreenState extends State<ClubScreen> {
             children: [
               WorldHeader(
                 title: club.name,
-                subtitle: '${league?.name ?? ''} · ${countryNameRu(club.country)} · сезон ${career.season}',
+                subtitle: ArbStrings.ui_1163((league?.name ?? ''), (countryNameRu(club.country)), (career.season)),
                 icon: Icons.shield_outlined,
                 trailing: club.id == career.clubId
                     ? Container(
@@ -214,7 +215,7 @@ class _ClubScreenState extends State<ClubScreen> {
                           border: Border.all(color: AppColors.accent.withValues(alpha: 0.4)),
                         ),
                         child: Text(
-                          'МОЙ КЛУБ',
+                          ArbStrings.ui_814,
                           style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: AppColors.accent, letterSpacing: 0.4),
                         ),
                       )
@@ -230,20 +231,20 @@ class _ClubScreenState extends State<ClubScreen> {
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
-                          MetricPill(label: 'Место', value: row == null ? '—' : '${positionIndex + 1}-е', valueColor: AppColors.accent),
+                          MetricPill(label: ArbStrings.ui_815, value: row == null ? '—' : ArbStrings.ui_929((positionIndex + 1)), valueColor: AppColors.accent),
                           const SizedBox(width: 6),
-                          MetricPill(label: 'Очки', value: row == null ? '0' : '${row.points}'),
+                          MetricPill(label: ArbStrings.ui_816, value: row == null ? '0' : '${row.points}'),
                           const SizedBox(width: 6),
-                          MetricPill(label: 'Игры', value: row == null ? '0' : '${row.played}'),
+                          MetricPill(label: ArbStrings.ui_817, value: row == null ? '0' : '${row.played}'),
                           const SizedBox(width: 6),
-                          MetricPill(label: 'Сила состава', value: '$strength', valueColor: ratingColor(strength)),
+                          MetricPill(label: ArbStrings.ui_818, value: '$strength', valueColor: ratingColor(strength)),
                           const SizedBox(width: 6),
-                          MetricPill(label: 'Игроков', value: '${roster.length}'),
+                          MetricPill(label: ArbStrings.ui_192, value: '${roster.length}'),
                           const SizedBox(width: 6),
-                          MetricPill(label: 'Репутация', value: '${club.reputation}'),
+                          MetricPill(label: ArbStrings.ui_49, value: '${club.reputation}'),
                           if (club.id == career.clubId && clubState != null) ...[
                             const SizedBox(width: 6),
-                            MetricPill(label: 'Трансферы', value: formatEuro(clubState.transferBudgetEur), valueColor: AppColors.accent),
+                            MetricPill(label: ArbStrings.ui_201, value: formatEuro(clubState.transferBudgetEur), valueColor: AppColors.accent),
                           ],
                         ],
                       ),
@@ -326,6 +327,7 @@ class _ClubScreenState extends State<ClubScreen> {
           data: widget.data,
           career: widget.career,
           embedded: true,
+          onChanged: _onEmbeddedChanged,
         );
       case 'board':
         return BoardScreen(
@@ -369,18 +371,18 @@ class _ClubScreenState extends State<ClubScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionTitle('Состав · ${players.length}', icon: Icons.groups_2_outlined),
+          SectionTitle(ArbStrings.ui_1164((players.length)), icon: Icons.groups_2_outlined),
           const SizedBox(height: 5),
           SizedBox(
             height: 28,
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
-                _filterChip('ALL', 'Все'),
-                _filterChip('GK', 'Вратари'),
-                _filterChip('DEF', 'Защита'),
-                _filterChip('MID', 'Полузащита'),
-                _filterChip('FWD', 'Атака'),
+                _filterChip('ALL', ArbStrings.ui_407),
+                _filterChip('GK', ArbStrings.ui_519),
+                _filterChip('DEF', ArbStrings.ui_520),
+                _filterChip('MID', ArbStrings.ui_521),
+                _filterChip('FWD', ArbStrings.ui_522),
               ],
             ),
           ),
@@ -390,7 +392,7 @@ class _ClubScreenState extends State<ClubScreen> {
           Expanded(
             child: players.isEmpty
                 ? Center(
-                    child: Text('Нет игроков по фильтру', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                    child: Text(ArbStrings.ui_536, style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                   )
                 : ListView.builder(
                     padding: EdgeInsets.zero,
@@ -447,12 +449,12 @@ class _ClubScreenState extends State<ClubScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionTitle('Календарь и результаты · ${fixtures.length}', icon: Icons.calendar_month_outlined),
+          SectionTitle(ArbStrings.ui_1165((fixtures.length)), icon: Icons.calendar_month_outlined),
           const SizedBox(height: 4),
           Expanded(
             child: fixtures.isEmpty
                 ? Center(
-                    child: Text('Матчей в этом сезоне нет', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                    child: Text(ArbStrings.ui_819, style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                   )
                 : ListView.builder(
                     padding: EdgeInsets.zero,
@@ -487,32 +489,32 @@ class _ClubScreenState extends State<ClubScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionTitle('Статистика клуба за сезон', icon: Icons.bar_chart_rounded),
+          SectionTitle(ArbStrings.ui_820, icon: Icons.bar_chart_rounded),
           const SizedBox(height: 5),
           Wrap(
             spacing: 6,
             runSpacing: 5,
             children: [
-              MetricPill(label: 'Игроков с матчами', value: '${stats.players}'),
-              MetricPill(label: 'Выходов', value: '${stats.appearances}'),
-              MetricPill(label: 'Голы', value: '${stats.goals}', valueColor: AppColors.accent),
-              MetricPill(label: 'Ассисты', value: '${stats.assists}', valueColor: AppColors.teal),
-              MetricPill(label: 'ЖК', value: '${stats.yellowCards}', valueColor: AppColors.warning),
-              MetricPill(label: 'КК', value: '${stats.redCards}', valueColor: AppColors.danger),
+              MetricPill(label: ArbStrings.ui_821, value: '${stats.players}'),
+              MetricPill(label: ArbStrings.ui_822, value: '${stats.appearances}'),
+              MetricPill(label: ArbStrings.ui_322, value: '${stats.goals}', valueColor: AppColors.accent),
+              MetricPill(label: ArbStrings.ui_557, value: '${stats.assists}', valueColor: AppColors.teal),
+              MetricPill(label: ArbStrings.ui_558, value: '${stats.yellowCards}', valueColor: AppColors.warning),
+              MetricPill(label: ArbStrings.ui_559, value: '${stats.redCards}', valueColor: AppColors.danger),
               MetricPill(
-                label: 'Ср. рейтинг',
+                label: ArbStrings.ui_556,
                 value: stats.averageRating > 0 ? stats.averageRating.toStringAsFixed(2) : '—',
               ),
             ],
           ),
           const SizedBox(height: 7),
-          const SectionTitle('Лучшие игроки по среднему рейтингу', icon: Icons.star_outline_rounded),
+          const SectionTitle(ArbStrings.ui_823, icon: Icons.star_outline_rounded),
           const SizedBox(height: 4),
           Expanded(
             child: players.isEmpty
                 ? Center(
                     child: Text(
-                      'Игроки ещё не выходили на поле в этом сезоне',
+                      ArbStrings.ui_824,
                       style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                     ),
                   )
@@ -526,8 +528,7 @@ class _ClubScreenState extends State<ClubScreen> {
                       return WorldPlayerTile(
                         leadingNumber: index + 1,
                         player: player,
-                        subtitle: '${entry.appearances} матчей · ${entry.goals} ${_goalsWord(entry.goals)} · '
-                            '${entry.assists} ${_assistsWord(entry.assists)}',
+                        subtitle: ArbStrings.ui_1166((entry.appearances), (entry.goals), (_goalsWord(entry.goals)), (entry.assists), (_assistsWord(entry.assists))),
                         trailing: Text(
                           entry.averageRating > 0 ? entry.averageRating.toStringAsFixed(2) : '—',
                           style: TextStyle(
@@ -559,12 +560,12 @@ class _ClubScreenState extends State<ClubScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionTitle('Трансферы клуба · ${records.length}', icon: Icons.swap_horiz_rounded),
+          SectionTitle(ArbStrings.ui_1167((records.length)), icon: Icons.swap_horiz_rounded),
           const SizedBox(height: 4),
           Expanded(
             child: records.isEmpty
                 ? Center(
-                    child: Text('Сделок в этой карьере не было', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                    child: Text(ArbStrings.ui_825, style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                   )
                 : ListView.builder(
                     padding: EdgeInsets.zero,
@@ -574,7 +575,7 @@ class _ClubScreenState extends State<ClubScreen> {
                       final player = data.playerById(record.playerId);
                       final incoming = record.toClubId == club.id;
                       final fromName = record.fromClubId == null
-                          ? 'Свободный агент'
+                          ? ArbStrings.ui_684
                           : (data.clubById(record.fromClubId!)?.shortName ?? '—');
                       final toName = data.clubById(record.toClubId)?.shortName ?? '—';
                       return Padding(
@@ -614,7 +615,7 @@ class _ClubScreenState extends State<ClubScreen> {
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Text(
-                                          player?.shortName ?? 'Игрок',
+                                          player?.shortName ?? ArbStrings.ui_531,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
@@ -631,8 +632,8 @@ class _ClubScreenState extends State<ClubScreen> {
                                   const SizedBox(width: 6),
                                   Text(
                                     record.isLoan
-                                        ? 'Аренда'
-                                        : (record.fromClubId == null ? 'Свободный агент' : formatEuro(record.feeEur)),
+                                        ? ArbStrings.ui_734
+                                        : (record.fromClubId == null ? ArbStrings.ui_684 : formatEuro(record.feeEur)),
                                     style: TextStyle(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w800,
@@ -660,13 +661,13 @@ class _ClubScreenState extends State<ClubScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionTitle('История клуба · ${archives.length} сезонов', icon: Icons.emoji_events_outlined),
+          SectionTitle(ArbStrings.ui_1168((archives.length)), icon: Icons.emoji_events_outlined),
           const SizedBox(height: 4),
           Expanded(
             child: archives.isEmpty
                 ? Center(
                     child: Text(
-                      'История появится после завершения первого сезона.',
+                      ArbStrings.ui_826,
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                     ),
@@ -680,26 +681,25 @@ class _ClubScreenState extends State<ClubScreen> {
                       for (final comp in archive.competitions.values) {
                         for (final row in comp.standings) {
                           if (row.clubId == club.id) {
-                            lines.add('${comp.name}: ${row.position}-е место, ${row.points} очк. '
-                                '(${row.won}–${row.drawn}–${row.lost}, мячи ${row.goalsFor}:${row.goalsAgainst})');
+                            lines.add(ArbStrings.ui_1169((comp.name), (row.position), (row.points), (row.won), (row.drawn), (row.lost), (row.goalsFor), (row.goalsAgainst)));
                             break;
                           }
                         }
                         if (comp.winnerClubId == club.id) {
-                          lines.add('Победитель: ${comp.name}');
+                          lines.add(ArbStrings.ui_1170((comp.name)));
                         }
                       }
                       final awards = archive.awards;
                       if (awards.playerOfSeasonClubId == club.id && awards.playerOfSeasonName.isNotEmpty) {
-                        lines.add('Игрок сезона: ${awards.playerOfSeasonName}');
+                        lines.add(ArbStrings.ui_1171((awards.playerOfSeasonName)));
                       }
                       if (awards.topScorerClubId == club.id && awards.topScorerName.isNotEmpty) {
-                        lines.add('Лучший бомбардир сезона: ${awards.topScorerName} (${awards.topScorerGoals})');
+                        lines.add(ArbStrings.ui_1172((awards.topScorerName), (awards.topScorerGoals)));
                       }
                       if (awards.youngPlayerClubId == club.id && awards.youngPlayerName.isNotEmpty) {
-                        lines.add('Молодой игрок сезона: ${awards.youngPlayerName}');
+                        lines.add(ArbStrings.ui_1173((awards.youngPlayerName)));
                       }
-                      if (lines.isEmpty) lines.add('Клуб не попал в призовые строки архива.');
+                      if (lines.isEmpty) lines.add(ArbStrings.ui_827);
                       return Container(
                         margin: const EdgeInsets.only(bottom: 5),
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -735,17 +735,17 @@ class _ClubScreenState extends State<ClubScreen> {
 String _goalsWord(int value) {
   final mod10 = value % 10;
   final mod100 = value % 100;
-  if (mod10 == 1 && mod100 != 11) return 'гол';
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'гола';
-  return 'голов';
+  if (mod10 == 1 && mod100 != 11) return ArbStrings.ui_368;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return ArbStrings.ui_828;
+  return ArbStrings.ui_829;
 }
 
 String _assistsWord(int value) {
   final mod10 = value % 10;
   final mod100 = value % 100;
-  if (mod10 == 1 && mod100 != 11) return 'ассист';
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'ассиста';
-  return 'ассистов';
+  if (mod10 == 1 && mod100 != 11) return ArbStrings.ui_830;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return ArbStrings.ui_831;
+  return ArbStrings.ui_832;
 }
 
 class _SquadHeader extends StatelessWidget {
@@ -758,12 +758,12 @@ class _SquadHeader extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: 5),
       child: Row(
         children: [
-          SizedBox(width: 36, child: Text('ПОЗ', style: style)),
-          Expanded(child: Text('ИГРОК', style: style)),
-          SizedBox(width: 30, child: Text('РЕЙТ', textAlign: TextAlign.center, style: style)),
-          SizedBox(width: 28, child: Text('И', textAlign: TextAlign.center, style: style)),
-          SizedBox(width: 28, child: Text('Г', textAlign: TextAlign.center, style: style)),
-          SizedBox(width: 28, child: Text('А', textAlign: TextAlign.center, style: style)),
+          SizedBox(width: 36, child: Text(ArbStrings.ui_833, style: style)),
+          Expanded(child: Text(ArbStrings.ui_834, style: style)),
+          SizedBox(width: 30, child: Text(ArbStrings.ui_835, textAlign: TextAlign.center, style: style)),
+          SizedBox(width: 28, child: Text(ArbStrings.ui_178, textAlign: TextAlign.center, style: style)),
+          SizedBox(width: 28, child: Text(ArbStrings.ui_836, textAlign: TextAlign.center, style: style)),
+          SizedBox(width: 28, child: Text(ArbStrings.ui_837, textAlign: TextAlign.center, style: style)),
           SizedBox(width: 16),
         ],
       ),
@@ -812,8 +812,12 @@ class _SquadRow extends StatelessWidget {
                         style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
                       ),
                       Text(
-                        '${ageText(player.age)} · ${player.nationality.nameRu}'
-                        '${injured ? ' · травма' : ''}${suspended ? ' · дисквал.' : ''}',
+                        ArbStrings.ui_1268(
+                          (ageText(player.age)),
+                          (player.nationality.nameRu),
+                          (injured ? ArbStrings.ui_1255 : ''),
+                          (suspended ? ArbStrings.ui_1256 : ''),
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

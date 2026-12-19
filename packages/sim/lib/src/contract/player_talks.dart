@@ -222,6 +222,22 @@ class PlayerTalks {
     return 1;
   }
 
+  static int _clubWageBill(CareerState state, String clubId) {
+    var total = 0;
+    for (final ps in state.players.values) {
+      if (ps.clubId == clubId) {
+        if (ps.loanParentClubId != null) {
+          total += (ps.weeklyWageEur * ps.loanWageSharePct / 100).round();
+        } else {
+          total += ps.weeklyWageEur;
+        }
+      } else if (ps.loanParentClubId == clubId) {
+        total += (ps.weeklyWageEur * (100 - ps.loanWageSharePct) / 100).round();
+      }
+    }
+    return total;
+  }
+
   static TalkOutcome proposeContract({
     required GameData data,
     required CareerState state,
@@ -239,6 +255,19 @@ class PlayerTalks {
         changed: false,
         message: '${player.shortName} находится в аренде — продлить контракт может только его клуб.',
       );
+    }
+    final clubState = state.clubState(state.clubId);
+    if (clubState != null && clubState.wageBudgetEurPerWeek > 0) {
+      final currentBill = _clubWageBill(state, state.clubId);
+      final projected = currentBill - ps.weeklyWageEur + weeklyWageEur;
+      if (projected > clubState.wageBudgetEurPerWeek) {
+        final room = max(0, clubState.wageBudgetEurPerWeek - (currentBill - ps.weeklyWageEur));
+        return TalkOutcome(
+          changed: false,
+          message: 'Продление превысит зарплатный бюджет клуба. '
+              'Доступно на этой позиции: ${formatEuroShort(room)}/нед.',
+        );
+      }
     }
     final demand = contractDemandWage(data, state, playerId);
     if (years < 1 || years > 5) {
@@ -328,6 +357,12 @@ class PlayerTalks {
     ps.lastTalkDate = isoDate(state.date);
     state.lineup = state.lineup.where((id) => id != playerId).toList();
     state.bench = state.bench.where((id) => id != playerId).toList();
+    state.transferListed.remove(playerId);
+    state.loanListed.remove(playerId);
+    state.incomingOffers.removeWhere((offer) => offer.playerId == playerId);
+    state.playerDuties.remove(playerId);
+    state.playerInstructions.remove(playerId);
+    state.pairCohesion.removeWhere((key, _) => key.startsWith('$playerId|') || key.endsWith('|$playerId'));
     state.addInboxMessage(
       category: 'contract',
       title: 'Контракт расторгнут: ${player.shortName}',

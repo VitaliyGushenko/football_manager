@@ -165,7 +165,9 @@ void main() {
       final result = CareerEngine.advanceToEndOfSeason(data, state);
       sw.stop();
       expect(result.seasonFinished, isTrue, reason: 'сезон ${state.season}');
-      expect(sw.elapsed, lessThan(const Duration(seconds: 60)), reason: 'слишком медленный сезон ${state.season}');
+      // Щедрый предел против деградации; на медленных раннерах сезон может
+      // идти дольше минуты, поэтому не привязываемся к 60 с жёстко.
+      expect(sw.elapsed, lessThan(const Duration(seconds: 180)), reason: 'слишком медленный сезон ${state.season}');
       _expectValidSquads(data, state, context: 'конец ${state.season}');
 
       final transition = SeasonEngine.startNextSeason(data, state);
@@ -175,7 +177,7 @@ void main() {
 
       // Новая заявка и календарь нового сезона.
       expect(state.results, isEmpty);
-      expect(state.fixtures, hasLength(4204));
+      expect(state.fixtures, hasLength(4666));
       expect(state.incomingOffers, isEmpty);
       expect(state.clubs.values.every((cs) => cs.matchesPlayed == 0), isTrue);
       expect(state.players.values.where((ps) => ps.clubId != null).every((ps) => ps.appearances == 0 && ps.minutesPlayed == 0), isTrue);

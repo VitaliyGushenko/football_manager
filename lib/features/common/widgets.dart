@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 
+import '../../l10n/arb_consts.dart';
 int stableHash(String input) {
   var hash = 0x811c9dc5;
   for (final unit in input.codeUnits) {
@@ -11,6 +12,98 @@ int stableHash(String input) {
     hash = (hash * 0x01000193) & 0x7fffffff;
   }
   return hash;
+}
+
+/// Адаптивная раскладка двух панелей: рядом на широком экране и столбцом на узком.
+class AdaptiveSplit extends StatelessWidget {
+  const AdaptiveSplit({
+    super.key,
+    required this.first,
+    required this.second,
+    this.firstFlex = 1,
+    this.secondFlex = 1,
+    this.breakpoint = 760,
+    this.spacing = 10,
+  });
+
+  final Widget first;
+  final Widget second;
+  final int firstFlex;
+  final int secondFlex;
+  final double breakpoint;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < breakpoint && constraints.maxHeight >= constraints.maxWidth * 0.85) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: firstFlex, child: first),
+              SizedBox(height: spacing),
+              Expanded(flex: secondFlex, child: second),
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(flex: firstFlex, child: first),
+            SizedBox(width: spacing),
+            Expanded(flex: secondFlex, child: second),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Адаптивная строка с панелями: на узком портретном экране разворачивается
+/// в столбец (панели должны быть Expanded или иметь ограниченную высоту).
+class AdaptiveRow extends StatelessWidget {
+  const AdaptiveRow({
+    super.key,
+    required this.children,
+    this.breakpoint = 760,
+    this.spacing = 8,
+    this.crossAxisAlignment = CrossAxisAlignment.stretch,
+  });
+
+  final List<Widget> children;
+  final double breakpoint;
+  final double spacing;
+  final CrossAxisAlignment crossAxisAlignment;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stacked = constraints.maxWidth < breakpoint &&
+            constraints.maxHeight >= constraints.maxWidth * 0.85;
+        if (!stacked) {
+          return Row(
+            crossAxisAlignment: crossAxisAlignment,
+            children: children,
+          );
+        }
+        final effective = <Widget>[
+          for (final child in children)
+            if (!(child is SizedBox && child.child == null)) child,
+        ];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < effective.length; i++) ...[
+              if (i > 0) SizedBox(height: spacing),
+              effective[i],
+            ],
+          ],
+        );
+      },
+    );
+  }
 }
 
 class Panel extends StatelessWidget {
@@ -50,36 +143,39 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 4,
-          height: 16,
-          decoration: BoxDecoration(
-            color: AppColors.accent,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-        const SizedBox(width: 8),
-        if (icon != null) ...[
-          Icon(icon, size: 16, color: AppColors.accent),
-          const SizedBox(width: 6),
-        ],
-        Expanded(
-          child: Text(
-            text.toUpperCase(),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.1,
-              color: AppColors.textMuted,
+    return Semantics(
+      header: true,
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: 16,
+            decoration: BoxDecoration(
+              color: AppColors.accent,
+              borderRadius: BorderRadius.circular(2),
             ),
           ),
-        ),
-        ?trailing,
-      ],
+          const SizedBox(width: 8),
+          if (icon != null) ...[
+            ExcludeSemantics(child: Icon(icon, size: 16, color: AppColors.accent)),
+            const SizedBox(width: 6),
+          ],
+          Expanded(
+            child: Text(
+              text.toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.1,
+                color: AppColors.textMuted,
+              ),
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
     );
   }
 }
@@ -100,8 +196,12 @@ class MetricPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
+    return Semantics(
+      container: true,
+      label: '$label: $value',
+      excludeSemantics: true,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
         final bounded = constraints.hasBoundedWidth;
         Widget labelText = Text(
           '$label ',
@@ -134,7 +234,7 @@ class MetricPill extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 14, color: AppColors.textMuted),
+                ExcludeSemantics(child: Icon(icon, size: 14, color: AppColors.textMuted)),
                 const SizedBox(width: 5),
               ],
               labelText,
@@ -143,6 +243,7 @@ class MetricPill extends StatelessWidget {
           ),
         );
       },
+      ),
     );
   }
 }
@@ -171,16 +272,23 @@ class ClubBadge extends StatelessWidget {
       secondary: secondary,
       size: size,
     );
-    if (asset.isEmpty) return fallback;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Image.asset(
-        asset,
-        fit: BoxFit.contain,
-        filterQuality: FilterQuality.medium,
-        errorBuilder: (context, error, stackTrace) => fallback,
-      ),
+    final child = asset.isEmpty
+        ? fallback
+        : SizedBox(
+            width: size,
+            height: size,
+            child: Image.asset(
+              asset,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.medium,
+              errorBuilder: (context, error, stackTrace) => fallback,
+            ),
+          );
+    return Semantics(
+      image: true,
+      label: name,
+      excludeSemantics: true,
+      child: child,
     );
   }
 }
@@ -674,22 +782,26 @@ class RatingBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = ratingColor(value);
-    return Container(
-      width: size,
-      height: size * 0.92,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.55)),
-      ),
-      child: Text(
-        '$value',
-        style: TextStyle(
-          fontSize: size * 0.44,
-          fontWeight: FontWeight.w900,
-          color: color,
-          height: 1,
+    return Semantics(
+      label: ArbStrings.ui_944((value)),
+      excludeSemantics: true,
+      child: Container(
+        width: size,
+        height: size * 0.92,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: color.withValues(alpha: 0.55)),
+        ),
+        child: Text(
+          '$value',
+          style: TextStyle(
+            fontSize: size * 0.44,
+            fontWeight: FontWeight.w900,
+            color: color,
+            height: 1,
+          ),
         ),
       ),
     );
@@ -713,40 +825,46 @@ class EntityChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.surfaceHigh,
-      borderRadius: BorderRadius.circular(9),
-      child: InkWell(
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: Material(
+        color: AppColors.surfaceHigh,
         borderRadius: BorderRadius.circular(9),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (leading != null) ...[
-                leading!,
-                const SizedBox(width: 5),
-              ] else if (icon != null) ...[
-                Icon(icon, size: 13, color: AppColors.accent),
-                const SizedBox(width: 4),
-              ],
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 220),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.accent),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(9),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 36),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (leading != null) ...[
+                  leading!,
+                  const SizedBox(width: 5),
+                ] else if (icon != null) ...[
+                  Icon(icon, size: 13, color: AppColors.accent),
+                  const SizedBox(width: 4),
+                ],
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 220),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.accent),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 2),
-              Icon(Icons.chevron_right_rounded, size: 14, color: AppColors.textDim),
-            ],
+                const SizedBox(width: 2),
+                Icon(Icons.chevron_right_rounded, size: 14, color: AppColors.textDim),
+              ],
+            ),
           ),
         ),
       ),

@@ -8,6 +8,9 @@ import '../common/widgets.dart';
 import 'player_instruction_dialog.dart';
 import 'tactical_board.dart';
 
+import '../../l10n/arb_consts.dart';
+part 'tactics_widgets.dart';
+
 class _Target {
   const _Target.lineup(this.index) : bench = false;
   const _Target.bench(this.index) : bench = true;
@@ -40,7 +43,7 @@ class _Preset {
 
 const List<_Preset> _presets = [
   _Preset(
-    name: 'Сбалансированный',
+    name: ArbStrings.ui_608,
     mentality: 'balanced',
     pressing: 1,
     tempo: 1,
@@ -50,7 +53,7 @@ const List<_Preset> _presets = [
     attackFocus: 'balanced',
   ),
   _Preset(
-    name: 'Высокий прессинг',
+    name: ArbStrings.ui_609,
     mentality: 'positive',
     pressing: 2,
     tempo: 2,
@@ -60,7 +63,7 @@ const List<_Preset> _presets = [
     attackFocus: 'balanced',
   ),
   _Preset(
-    name: 'Низкий блок',
+    name: ArbStrings.ui_610,
     mentality: 'cautious',
     pressing: 0,
     tempo: 0,
@@ -70,7 +73,7 @@ const List<_Preset> _presets = [
     attackFocus: 'balanced',
   ),
   _Preset(
-    name: 'Быстрый фланговый футбол',
+    name: ArbStrings.ui_611,
     mentality: 'positive',
     pressing: 1,
     tempo: 2,
@@ -278,7 +281,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
     final player = _playerById(playerId);
     setState(() {
       _heldPlayerId = playerId;
-      _message = '${player?.shortName ?? 'Игрок'}: выберите слот на поле или на скамейке.';
+      _message = ArbStrings.ui_1067((player?.shortName ?? ArbStrings.ui_531));
     });
   }
 
@@ -290,7 +293,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
     }
     final id = _lineup[index];
     if (id == null) {
-      setState(() => _message = 'Выберите игрока из запаса или резерва, чтобы занять слот.');
+      setState(() => _message = ArbStrings.ui_612);
       return;
     }
     _openPlayerDialog(id, index);
@@ -304,7 +307,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
     }
     final id = _bench[index];
     if (id == null) {
-      setState(() => _message = 'Выберите игрока из списка справа, чтобы поставить его на скамейку.');
+      setState(() => _message = ArbStrings.ui_613);
       return;
     }
     _tapNonStarter(id);
@@ -352,7 +355,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
           if (displaced == null) {
             final replacement = _bestReplacementForSlot(oldLine);
             if (replacement == null) {
-              failure = 'Нельзя оставить стартовый состав из 10 игроков: нет доступной замены.';
+              failure = ArbStrings.ui_614;
             } else {
               lineup[oldLine] = replacement.id;
               bench[target.index] = playerId;
@@ -430,7 +433,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
     setState(() {
       if (edits.setHeld) {
         _heldPlayerId = playerId;
-        _message = '${player.shortName}: выберите слот на поле или на скамейке.';
+        _message = ArbStrings.ui_1067((player.shortName));
         return;
       }
       if (currentIndex < 0) return;
@@ -556,7 +559,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
       _duties.clear();
       _instructions.clear();
       _heldPlayerId = null;
-      _message = 'Состав подобран автоматически с учётом пригодности и свежести.';
+      _message = ArbStrings.ui_615;
     });
   }
 
@@ -604,23 +607,23 @@ class _TacticsScreenState extends State<TacticsScreen> {
 
   Future<void> _save() async {
     if (_lineup.length != 11 || _lineup.any((id) => id == null)) {
-      setState(() => _message = 'Заполните стартовый состав: нужно 11 игроков.');
+      setState(() => _message = ArbStrings.ui_616);
       return;
     }
     final lineupIds = _lineup.whereType<String>().toList();
     final benchIds = _bench.whereType<String>().toList();
     if (lineupIds.toSet().length != 11 || benchIds.toSet().length != benchIds.length) {
-      setState(() => _message = 'В составе или на скамейке есть повторяющиеся игроки.');
+      setState(() => _message = ArbStrings.ui_617);
       return;
     }
     if (benchIds.any(lineupIds.contains)) {
-      setState(() => _message = 'Игрок не может быть одновременно в составе и на скамейке.');
+      setState(() => _message = ArbStrings.ui_618);
       return;
     }
     for (final id in [...lineupIds, ...benchIds]) {
       final player = _playerById(id);
       if (player == null || !_isAvailable(player)) {
-        setState(() => _message = 'Уберите травмированных или дисквалифицированных игроков.');
+        setState(() => _message = ArbStrings.ui_619);
         return;
       }
     }
@@ -637,7 +640,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
     }
     _career.applyTacticalPlan(plan);
     if (widget.embedded) {
-      setState(() => _message = 'Тактика сохранена.');
+      setState(() => _message = ArbStrings.ui_620);
       await widget.onSaved?.call();
       return;
     }
@@ -653,13 +656,15 @@ class _TacticsScreenState extends State<TacticsScreen> {
       _passingStyle = preset.passingStyle;
       _defensiveLine = preset.defensiveLine;
       _attackFocus = preset.attackFocus;
-      _message = 'Пресет «${preset.name}» применён к установкам.';
+      _message = ArbStrings.ui_1068((preset.name));
     });
   }
 
   // ---------------------------------------------------------------------------
   // Интерфейс
   // ---------------------------------------------------------------------------
+
+  void _rebuild(VoidCallback fn) => setState(fn);
 
   @override
   Widget build(BuildContext context) {
@@ -669,8 +674,8 @@ class _TacticsScreenState extends State<TacticsScreen> {
         _buildHeader(),
         const SizedBox(height: 4),
         Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: AdaptiveRow(
+            breakpoint: 760,
             children: [
               Expanded(flex: 56, child: _buildPitchPanel()),
               const SizedBox(width: 7),
@@ -700,7 +705,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
           if (!widget.embedded) ...[
             _iconButton(
               icon: Icons.arrow_back_rounded,
-              tooltip: 'Назад',
+              tooltip: ArbStrings.back,
               onTap: _handleBack,
             ),
             const SizedBox(width: 7),
@@ -709,7 +714,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('Тактика', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, height: 1.05)),
+                const Text(ArbStrings.ui_280, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, height: 1.05)),
                 Text(
                   club?.name ?? '',
                   maxLines: 1,
@@ -734,7 +739,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
           const SizedBox(width: 6),
           _iconButton(
             icon: Icons.auto_fix_high_rounded,
-            tooltip: 'Автоподбор состава',
+            tooltip: ArbStrings.ui_621,
             onTap: _autoPick,
           ),
           const SizedBox(width: 5),
@@ -749,269 +754,10 @@ class _TacticsScreenState extends State<TacticsScreen> {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               icon: const Icon(Icons.check_rounded, size: 15),
-              label: Text(widget.editDraft ? 'Применить к матчу' : 'Сохранить', style: const TextStyle(fontSize: 11.5)),
+              label: Text(widget.editDraft ? ArbStrings.ui_622 : ArbStrings.saveButton, style: const TextStyle(fontSize: 11.5)),
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _iconButton({required IconData icon, required String tooltip, required VoidCallback onTap}) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(9),
-        child: Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            color: AppColors.surfaceHigh,
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Icon(icon, size: 17, color: AppColors.text),
-        ),
-      ),
-    );
-  }
-
-  Widget _layerChip(String label, bool active, VoidCallback onTap) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(6),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(
-          color: active ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: active ? AppColors.accent.withValues(alpha: 0.55) : AppColors.border),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 8.2,
-            fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-            color: active ? AppColors.accent : AppColors.textMuted,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPitchPanel() {
-    final benchCount = _bench.whereType<String>().length;
-    final held = _playerById(_heldPlayerId);
-    final board = TacticalBoardData.buildFromLineup(
-      data: widget.data,
-      state: _career,
-      plan: _draftPlan(),
-      lineup: _lineup,
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // На узких экранах колонка запаса компактнее, на широких — шире,
-        // чтобы имена читались, а поле получало максимум высоты.
-        final railWidth = constraints.maxWidth < 360 ? 72.0 : 92.0;
-        const boardGap = 5.0;
-        const fieldAspect = 68 / 105;
-        final innerWidth = math.max(1.0, constraints.maxWidth - 10);
-        final boardAreaHeight = math.max(1.0, constraints.maxHeight - 6 - 20);
-        final maxFieldWidth = math.max(1.0, innerWidth - railWidth - boardGap - 4);
-        final fieldHeight = math.min(
-          math.max(1.0, boardAreaHeight - 4),
-          maxFieldWidth / fieldAspect,
-        );
-        final fieldWidth = fieldHeight * fieldAspect;
-        return Container(
-          padding: const EdgeInsets.fromLTRB(5, 3, 5, 3),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                height: 18,
-                child: Row(
-                  children: [
-                    Text(
-                      'АТАКА ↑',
-                      style: TextStyle(
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.4,
-                        color: AppColors.accent,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    _layerChip('Стрелки', _showArrows, () => setState(() => _showArrows = !_showArrows)),
-                    const SizedBox(width: 4),
-                    _layerChip('Связи', _showLinks, () => setState(() => _showLinks = !_showLinks)),
-                    const Spacer(),
-                    Flexible(
-                      child: Text(
-                        'Сыгранность ${(board.averageCohesion * 100).round()}%',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: AppColors.teal),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 2),
-              Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: fieldWidth + 4,
-                      height: fieldHeight + 4,
-                      child: TacticalBoardPitch(
-                        data: board,
-                        onSlotTap: _onSlotTap,
-                        onDropOnSlot: _onDropSlot,
-                        heldPlayerId: _heldPlayerId,
-                        showArrows: _showArrows,
-                        showLinks: _showLinks,
-                      ),
-                    ),
-                    const SizedBox(width: boardGap),
-                    SizedBox(
-                      width: railWidth,
-                      height: boardAreaHeight,
-                      child: _buildBenchRail(benchCount, held),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildBenchRail(int benchCount, Player? held) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'СКАМЕЙКА · $benchCount/7',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 7.8, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: AppColors.textMuted),
-        ),
-        const SizedBox(height: 1),
-        SizedBox(
-          height: 11,
-          child: Text(
-            held != null ? 'Выбран: ${held.shortName}' : 'Перетащите или нажмите',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 7.2,
-              fontWeight: held != null ? FontWeight.w800 : FontWeight.w400,
-              color: held != null ? AppColors.accent : AppColors.textDim,
-            ),
-          ),
-        ),
-        const SizedBox(height: 2),
-        Expanded(
-          child: Column(
-            children: [
-              for (var i = 0; i < 7; i++) ...[
-                if (i > 0) const SizedBox(height: 2),
-                Expanded(child: _benchSlot(i)),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _benchSlot(int index) {
-    final id = _bench[index];
-    final player = _playerById(id);
-    final held = player != null && _heldPlayerId == player.id;
-    final label = player == null ? '+' : _shortName(player.shortName);
-
-    Widget content = Container(
-      alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      decoration: BoxDecoration(
-        color: held
-            ? AppColors.accent.withValues(alpha: 0.18)
-            : (player == null ? AppColors.surfaceHigh.withValues(alpha: 0.5) : AppColors.surfaceHigh),
-        borderRadius: BorderRadius.circular(7),
-        border: Border.all(
-          color: held ? AppColors.accent.withValues(alpha: 0.8) : AppColors.border,
-          width: held ? 1.4 : 1,
-        ),
-      ),
-      child: Text(
-        label,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: player == null ? 11 : 8.2,
-          height: 1.05,
-          fontWeight: player == null ? FontWeight.w500 : FontWeight.w700,
-          color: player == null ? AppColors.textDim : (held ? AppColors.accent : AppColors.text),
-        ),
-      ),
-    );
-
-    return DragTarget<String>(
-      onWillAcceptWithDetails: (_) => true,
-      onAcceptWithDetails: (details) => _onDropBench(index, details.data),
-      builder: (context, candidate, rejected) {
-        final hovered = candidate.isNotEmpty;
-        final child = player == null
-            ? GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _onBenchTap(index), child: content)
-            : Draggable<String>(
-                data: player.id,
-                feedback: Material(color: Colors.transparent, child: _benchDragFeedback(player.shortName)),
-                childWhenDragging: Opacity(opacity: 0.3, child: content),
-                child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _onBenchTap(index), child: content),
-              );
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 90),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(7),
-            boxShadow: hovered
-                ? [BoxShadow(color: AppColors.accent.withValues(alpha: 0.5), blurRadius: 8, spreadRadius: 1)]
-                : null,
-          ),
-          child: child,
-        );
-      },
-    );
-  }
-
-  Widget _benchDragFeedback(String name) {
-    return Container(
-      width: 56,
-      height: 30,
-      alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      decoration: BoxDecoration(
-        color: AppColors.accent,
-        borderRadius: BorderRadius.circular(8),
-        boxShadow: const [BoxShadow(color: Colors.black45, blurRadius: 6)],
-      ),
-      child: Text(
-        _shortName(name),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: AppColors.onAccent),
       ),
     );
   }
@@ -1029,13 +775,13 @@ class _TacticsScreenState extends State<TacticsScreen> {
         children: [
           Row(
             children: [
-              _tabButton('Состав', 0),
+              _tabButton(ArbStrings.ui_284, 0),
               const SizedBox(width: 3),
-              _tabButton('Установки', 1),
+              _tabButton(ArbStrings.ui_623, 1),
               const SizedBox(width: 3),
-              _tabButton('Штаб', 2),
+              _tabButton(ArbStrings.ui_624, 2),
               const SizedBox(width: 3),
-              _tabButton('Сравнение', 3),
+              _tabButton(ArbStrings.ui_625, 3),
             ],
           ),
           const SizedBox(height: 5),
@@ -1090,7 +836,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
           children: [
             Expanded(
               child: Text(
-                'СТАРТОВЫЙ СОСТАВ',
+                ArbStrings.ui_626,
                 style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: AppColors.textMuted),
               ),
             ),
@@ -1102,7 +848,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
         ),
         const SizedBox(height: 2),
         Text(
-          'Нажмите на игрока на поле — откроется карточка с ролью и указаниями. Перетаскивайте игроков или выбирайте их нажатием.',
+          ArbStrings.ui_627,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: 8.5, color: AppColors.textDim, height: 1.2),
@@ -1112,7 +858,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              for (final entry in const [('ALL', 'Все'), ('GK', 'Вр'), ('DEF', 'Защ'), ('MID', 'Пз'), ('FWD', 'Нап')])
+              for (final entry in const [('ALL', ArbStrings.ui_407), ('GK', ArbStrings.ui_628), ('DEF', ArbStrings.ui_605), ('MID', ArbStrings.ui_629), ('FWD', ArbStrings.ui_630)])
                 Padding(
                   padding: const EdgeInsets.only(right: 3),
                   child: _smallFilterChip(entry.$2, _filter == entry.$1, () => setState(() => _filter = entry.$1)),
@@ -1125,7 +871,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
           child: filtered.isEmpty
               ? Center(
                   child: Text(
-                    'Все доступные игроки — в стартовом составе.',
+                    ArbStrings.ui_631,
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 10, color: AppColors.textMuted),
                   ),
@@ -1183,7 +929,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
                           SizedBox(
                             width: 34,
                             child: Text(
-                              entry.onBench ? 'скам.' : 'запас',
+                              entry.onBench ? ArbStrings.ui_632 : ArbStrings.ui_633,
                               textAlign: TextAlign.right,
                               style: TextStyle(fontSize: 7.6, color: AppColors.textDim),
                             ),
@@ -1248,21 +994,19 @@ class _TacticsScreenState extends State<TacticsScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ExplainCard(
-            title: 'Разбор штаба: ${report.planLabel}',
+            title: ArbStrings.ui_1069((report.planLabel)),
             icon: Icons.support_agent_rounded,
             color: AppColors.teal,
             evidence: [
-              'Оценка против ${report.opponentName}'
-                  '${report.againstNextOpponent ? ' (ближайший матч)' : ' (типичный соперник лиги)'}.',
-              'Прогноз: xG ${formatMetricNumber(report.userXg)} — ${formatMetricNumber(report.opponentXg)}, '
-                  'владение ${(report.possession * 100).round()}%, победа ${(report.winProbability * 100).round()}%.',
-              for (final strength in report.strengths.take(2)) 'Сильно: $strength',
-              for (final weakness in report.weaknesses.take(2)) 'Слабо: $weakness',
+              ArbStrings.ui_922((report.opponentName), (report.againstNextOpponent ? ArbStrings.ui_1218 : ArbStrings.ui_1219)),
+              ArbStrings.ui_1070((formatMetricNumber(report.userXg)), (formatMetricNumber(report.opponentXg)), ((report.possession * 100).round()), ((report.winProbability * 100).round())),
+              for (final strength in report.strengths.take(2)) ArbStrings.ui_924((strength)),
+              for (final weakness in report.weaknesses.take(2)) ArbStrings.ui_925((weakness)),
               for (final warning in report.fitWarnings.take(4)) warning,
             ],
             conclusion: suggestions.isEmpty
-                ? 'Модель не нашла заметных улучшений для текущего плана.'
-                : 'Рекомендации ниже проверены тактической моделью — состав и установки можно применить сразу.',
+                ? ArbStrings.ui_634
+                : ArbStrings.ui_635,
           ),
           const SizedBox(height: 6),
           for (var i = 0; i < suggestions.length; i++) ...[
@@ -1274,7 +1018,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
                 suggestions[i].rationale,
                 suggestions[i].expectedEffect,
                 suggestions[i].risk,
-                if (suggestions[i].changes.isNotEmpty) 'Изменения: ${suggestions[i].changes.take(4).join('; ')}',
+                if (suggestions[i].changes.isNotEmpty) ArbStrings.ui_1071((suggestions[i].changes.take(4).join('; '))),
               ],
               actions: [
                 FilledButton.icon(
@@ -1287,7 +1031,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
                     textStyle: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
                   ),
                   icon: const Icon(Icons.check_rounded, size: 14),
-                  label: const Text('Применить вариант'),
+                  label: const Text(ArbStrings.ui_636),
                 ),
               ],
             ),
@@ -1297,7 +1041,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
             Padding(
               padding: EdgeInsets.only(top: 4),
               child: Text(
-                'Тактика соответствует составу: критичных несоответствий ролей и качеств нет.',
+                ArbStrings.ui_637,
                 style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
               ),
             ),
@@ -1307,7 +1051,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
   }
 
   void _applyAdvisorPlan(TacticalPlan plan, String title) {
-    _loadPlanIntoDraft(plan, 'Применён вариант штаба: $title. Нажмите «Сохранить», чтобы закрепить.');
+    _loadPlanIntoDraft(plan, ArbStrings.ui_1072((title)));
   }
 
   void _loadPlanIntoDraft(TacticalPlan plan, String message) {
@@ -1375,7 +1119,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
     final name = await showDialog<String>(
       context: context,
       builder: (dialogContext) => _SavePlanVariantDialog(
-        initialName: 'Вариант ${_career.savedPlans.length + 1}',
+        initialName: ArbStrings.ui_1073((_career.savedPlans.length + 1)),
       ),
     );
     if (name == null || !mounted) return;
@@ -1447,7 +1191,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
     }
     final currentPlan = _career.tacticalPlan;
     final base = selectedSaved?.plan ?? currentPlan;
-    final baseTitle = selectedSaved == null ? 'сейчас' : '«${selectedSaved.name}»';
+    final baseTitle = selectedSaved == null ? ArbStrings.ui_638 : '«${selectedSaved.name}»';
     final candidate = _draftPlan();
     final comparisonKey = '${_career.season}|${_career.isoDateValue}|${_career.results.length}|'
         '${_career.matchSummaries.length}|${_planSignature(base)}|${_planSignature(candidate)}';
@@ -1459,20 +1203,20 @@ class _TacticsScreenState extends State<TacticsScreen> {
     final verdictColor = comparison.improves
         ? AppColors.teal
         : (comparison.worsens ? AppColors.danger : AppColors.warning);
-    final baseWord = selectedSaved == null ? 'текущей тактики' : 'варианта «${selectedSaved.name}»';
+    final baseWord = selectedSaved == null ? ArbStrings.ui_639 : ArbStrings.ui_1074((selectedSaved.name));
     return SingleChildScrollView(
       padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionTitle('Сравнение тактик: $baseTitle → черновик', icon: Icons.compare_arrows_rounded),
+          SectionTitle(ArbStrings.ui_1075((baseTitle)), icon: Icons.compare_arrows_rounded),
           const SizedBox(height: 4),
           Wrap(
             spacing: 4,
             runSpacing: 4,
             children: [
               _compareChip(
-                'Текущая тактика',
+                ArbStrings.ui_640,
                 _compareSavedId == null,
                 () => setState(() => _compareSavedId = null),
               ),
@@ -1484,7 +1228,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
                 ),
               if (!widget.editDraft)
                 _compareChip(
-                  '+ Сохранить черновик',
+                  ArbStrings.ui_641,
                   false,
                   _saveVariantDialog,
                   key: const ValueKey('save-plan-variant'),
@@ -1517,8 +1261,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
                             style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
                           ),
                           Text(
-                            '${saved.plan.formation} · ${mentalityLabelsRu[saved.plan.mentality] ?? saved.plan.mentality} · '
-                            'прессинг: ${pressingLabelsRu[saved.plan.pressing.clamp(0, 2)]}',
+                            ArbStrings.ui_1076((saved.plan.formation), (mentalityLabelsRu[saved.plan.mentality] ?? saved.plan.mentality), (pressingLabelsRu[saved.plan.pressing.clamp(0, 2)])),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 8.5, color: AppColors.textMuted),
@@ -1528,14 +1271,14 @@ class _TacticsScreenState extends State<TacticsScreen> {
                     ),
                     const SizedBox(width: 4),
                     _savedPlanButton(
-                      'Загрузить',
+                      ArbStrings.loadGame,
                       key: ValueKey('load-saved-plan-${saved.id}'),
-                      onTap: () => _loadPlanIntoDraft(saved.plan, 'Загружен вариант «${saved.name}» в черновик.'),
+                      onTap: () => _loadPlanIntoDraft(saved.plan, ArbStrings.ui_1077((saved.name))),
                     ),
                     if (!widget.editDraft) ...[
                       const SizedBox(width: 3),
                       _savedPlanButton(
-                        'Удалить',
+                        ArbStrings.ui_642,
                         key: ValueKey('delete-saved-plan-${saved.id}'),
                         color: AppColors.danger,
                         onTap: () => _deleteSavedPlan(saved.id),
@@ -1546,53 +1289,53 @@ class _TacticsScreenState extends State<TacticsScreen> {
               ),
           ],
           const SizedBox(height: 4),
-          _comparisonRow('Схема', base.formation, candidate.formation),
+          _comparisonRow(ArbStrings.ui_643, base.formation, candidate.formation),
           _comparisonRow(
-            'Ментальность',
+            ArbStrings.ui_540,
             mentalityLabelsRu[base.mentality] ?? base.mentality,
             mentalityLabelsRu[candidate.mentality] ?? candidate.mentality,
           ),
           _comparisonRow(
-            'Прессинг',
+            ArbStrings.ui_644,
             pressingLabelsRu[base.pressing.clamp(0, 2)],
             pressingLabelsRu[candidate.pressing.clamp(0, 2)],
           ),
           _comparisonRow(
-            'Темп',
+            ArbStrings.ui_645,
             tempoLabelsRu[base.tempo.clamp(0, 2)],
             tempoLabelsRu[candidate.tempo.clamp(0, 2)],
           ),
           _comparisonRow(
-            'Ширина',
+            ArbStrings.ui_646,
             widthLabelsRu[base.width.clamp(0, 2)],
             widthLabelsRu[candidate.width.clamp(0, 2)],
           ),
           _comparisonRow(
-            'Стиль паса',
+            ArbStrings.ui_647,
             passingStyleLabelsRu[base.passingStyle.clamp(0, 2)],
             passingStyleLabelsRu[candidate.passingStyle.clamp(0, 2)],
           ),
           _comparisonRow(
-            'Линия обороны',
+            ArbStrings.ui_648,
             defensiveLineLabelsRu[base.defensiveLine.clamp(0, 2)],
             defensiveLineLabelsRu[candidate.defensiveLine.clamp(0, 2)],
           ),
           _comparisonRow(
-            'Акцент атаки',
+            ArbStrings.ui_649,
             attackFocusLabelsRu[base.attackFocus] ?? base.attackFocus,
             attackFocusLabelsRu[candidate.attackFocus] ?? candidate.attackFocus,
           ),
           const SizedBox(height: 5),
-          _comparisonMetric('xG за матч', comparison.baseXg, comparison.candidateXg, comparison.deltaXg, higherBetter: true),
+          _comparisonMetric(ArbStrings.ui_650, comparison.baseXg, comparison.candidateXg, comparison.deltaXg, higherBetter: true),
           _comparisonMetric(
-            'xG соперника',
+            ArbStrings.ui_651,
             comparison.baseOpponentXg,
             comparison.candidateOpponentXg,
             comparison.deltaOpponentXg,
             higherBetter: false,
           ),
           _comparisonMetric(
-            'Владение, %',
+            ArbStrings.ui_652,
             comparison.basePossession * 100,
             comparison.candidatePossession * 100,
             comparison.deltaPossession * 100,
@@ -1600,7 +1343,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
             digits: 0,
           ),
           _comparisonMetric(
-            'Шанс победы, %',
+            ArbStrings.ui_653,
             comparison.baseWinProbability * 100,
             comparison.candidateWinProbability * 100,
             comparison.deltaWinProbability * 100,
@@ -1608,7 +1351,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
             digits: 0,
           ),
           _comparisonMetric(
-            'Знакомство с тактикой, %',
+            ArbStrings.ui_654,
             comparison.baseFamiliarity * 100,
             comparison.candidateFamiliarity * 100,
             comparison.deltaFamiliarity * 100,
@@ -1618,23 +1361,22 @@ class _TacticsScreenState extends State<TacticsScreen> {
           const SizedBox(height: 6),
           ExplainCard(
             title: comparison.improves
-                ? 'Модель: черновик лучше $baseWord'
+                ? ArbStrings.ui_1078((baseWord))
                 : (comparison.worsens
-                    ? 'Модель: черновик хуже $baseWord'
-                    : 'Модель: разница в пределах погрешности'),
+                    ? ArbStrings.ui_1079((baseWord))
+                    : ArbStrings.ui_655),
             icon: Icons.insights_rounded,
             color: verdictColor,
             evidence: [
-              'Разница xG: ${comparison.deltaXgDiff >= 0 ? '+' : ''}${formatMetricNumber(comparison.deltaXgDiff)} '
-                  'в пользу ${comparison.deltaXgDiff >= 0 ? 'черновика' : baseWord}.',
+              ArbStrings.ui_1080((comparison.deltaXgDiff >= 0 ? '+' : ''), (formatMetricNumber(comparison.deltaXgDiff)), (comparison.deltaXgDiff >= 0 ? ArbStrings.ui_1233 : baseWord)),
               for (final warning in comparison.warnings.take(3)) warning,
-              for (final strength in comparison.strengths.take(2)) 'Плюс: $strength',
-              for (final weakness in comparison.weaknesses.take(2)) 'Минус: $weakness',
+              for (final strength in comparison.strengths.take(2)) ArbStrings.ui_1081((strength)),
+              for (final weakness in comparison.weaknesses.take(2)) ArbStrings.ui_1082((weakness)),
             ],
             actions: [
               OutlinedButton.icon(
                 key: const ValueKey('reset-draft-to-current'),
-                onPressed: () => _loadPlanIntoDraft(currentPlan, 'Черновик сброшен к текущей тактике.'),
+                onPressed: () => _loadPlanIntoDraft(currentPlan, ArbStrings.ui_656),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.accent,
                   padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1643,7 +1385,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
                   textStyle: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
                 ),
                 icon: const Icon(Icons.restart_alt_rounded, size: 14),
-                label: const Text('Сбросить к текущей'),
+                label: const Text(ArbStrings.ui_657),
               ),
               FilledButton.icon(
                 key: const ValueKey('save-tactics-comparison'),
@@ -1655,7 +1397,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
                   textStyle: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
                 ),
                 icon: const Icon(Icons.check_rounded, size: 14),
-                label: const Text('Сохранить как основную'),
+                label: const Text(ArbStrings.ui_658),
               ),
             ],
           ),
@@ -1771,38 +1513,38 @@ class _TacticsScreenState extends State<TacticsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _settingGroup('ПРЕСЕТЫ', [
+          _settingGroup(ArbStrings.ui_659, [
             for (final preset in _presets)
               _settingChip(preset.name, false, () => _applyPreset(preset), fontSize: 9),
           ]),
-          _settingGroup('СХЕМА', [
+          _settingGroup(ArbStrings.ui_342, [
             for (final f in formationNames) _settingChip(f, _formation == f, () => _changeFormation(f)),
           ]),
-          _settingGroup('МЕНТАЛЬНОСТЬ', [
+          _settingGroup(ArbStrings.ui_343, [
             for (final key in mentalityKeys)
               _settingChip(mentalityLabelsRu[key] ?? key, _mentality == key, () => setState(() => _mentality = key)),
           ]),
-          _settingGroup('ЛИНИЯ ОБОРОНЫ', [
+          _settingGroup(ArbStrings.ui_344, [
             for (var i = 0; i < defensiveLineLabelsRu.length; i++)
               _settingChip(defensiveLineLabelsRu[i], _defensiveLine == i, () => setState(() => _defensiveLine = i)),
           ]),
-          _settingGroup('АКЦЕНТ АТАКИ', [
+          _settingGroup(ArbStrings.ui_345, [
             for (final key in attackFocusKeys)
               _settingChip(attackFocusLabelsRu[key] ?? key, _attackFocus == key, () => setState(() => _attackFocus = key)),
           ]),
-          _settingGroup('ПРЕССИНГ', [
+          _settingGroup(ArbStrings.ui_346, [
             for (var i = 0; i < pressingLabelsRu.length; i++)
               _settingChip(pressingLabelsRu[i], _pressing == i, () => setState(() => _pressing = i)),
           ]),
-          _settingGroup('ТЕМП', [
+          _settingGroup(ArbStrings.ui_347, [
             for (var i = 0; i < tempoLabelsRu.length; i++)
               _settingChip(tempoLabelsRu[i], _tempo == i, () => setState(() => _tempo = i)),
           ]),
-          _settingGroup('ШИРИНА', [
+          _settingGroup(ArbStrings.ui_348, [
             for (var i = 0; i < widthLabelsRu.length; i++)
               _settingChip(widthLabelsRu[i], _width == i, () => setState(() => _width = i)),
           ]),
-          _settingGroup('СТИЛЬ ПАСА', [
+          _settingGroup(ArbStrings.ui_349, [
             for (var i = 0; i < passingStyleLabelsRu.length; i++)
               _settingChip(passingStyleLabelsRu[i], _passingStyle == i, () => setState(() => _passingStyle = i)),
           ]),
@@ -1882,22 +1624,22 @@ class _SavePlanVariantDialogState extends State<_SavePlanVariantDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       backgroundColor: AppColors.surface,
-      title: const Text('Сохранить вариант тактики', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+      title: const Text(ArbStrings.ui_660, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
       content: TextField(
         controller: _controller,
         autofocus: true,
         style: const TextStyle(fontSize: 12.5),
-        decoration: const InputDecoration(hintText: 'Название варианта'),
+        decoration: const InputDecoration(hintText: ArbStrings.ui_661),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Отмена'),
+          child: const Text(ArbStrings.cancel),
         ),
         FilledButton(
           key: const ValueKey('confirm-save-plan-variant'),
           onPressed: () => Navigator.of(context).pop(_controller.text),
-          child: const Text('Сохранить вариант'),
+          child: const Text(ArbStrings.ui_662),
         ),
       ],
     );

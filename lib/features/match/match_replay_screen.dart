@@ -8,6 +8,7 @@ import '../../app/theme.dart';
 import 'match_replay.dart';
 import 'pitch_view.dart';
 
+import '../../l10n/arb_consts.dart';
 Future<void> showMatchReplayScreen(
   BuildContext context, {
   required List<MatchReplayFrame> frames,
@@ -75,31 +76,31 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
   String _beatKindLabel(BeatKind kind) {
     switch (kind) {
       case BeatKind.kickoff:
-        return 'начало';
+        return ArbStrings.ui_363;
       case BeatKind.buildUp:
-        return 'розыгрыш';
+        return ArbStrings.ui_364;
       case BeatKind.progression:
-        return 'продвижение';
+        return ArbStrings.ui_365;
       case BeatKind.entry:
-        return 'вход в треть';
+        return ArbStrings.ui_366;
       case BeatKind.shot:
-        return 'удар';
+        return ArbStrings.ui_367;
       case BeatKind.goal:
-        return 'гол';
+        return ArbStrings.ui_368;
       case BeatKind.foul:
-        return 'фол';
+        return ArbStrings.ui_369;
       case BeatKind.card:
-        return 'карточка';
+        return ArbStrings.ui_370;
       case BeatKind.injury:
-        return 'травма';
+        return ArbStrings.ui_371;
       case BeatKind.substitution:
-        return 'замена';
+        return ArbStrings.ui_372;
       case BeatKind.tactics:
-        return 'тактика';
+        return ArbStrings.ui_373;
       case BeatKind.halftime:
-        return 'перерыв';
+        return ArbStrings.ui_374;
       case BeatKind.fulltime:
-        return 'конец матча';
+        return ArbStrings.ui_375;
     }
   }
 
@@ -188,7 +189,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
         children: [
           IconButton(
             key: const ValueKey('replay-back'),
-            tooltip: 'Назад',
+            tooltip: ArbStrings.back,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 34, minHeight: 30),
             icon: const Icon(Icons.arrow_back_rounded, size: 19),
@@ -196,7 +197,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
           ),
           const SizedBox(width: 2),
           Text(
-            'ПОВТОР МАТЧА',
+            ArbStrings.ui_376,
             style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 0.4, color: AppColors.textMuted),
           ),
           const SizedBox(width: 10),
@@ -225,7 +226,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
                 ),
                 const SizedBox(height: 1),
                 Text(
-                  'Такт ${c.frameIndex + 1}/${c.frameCount}',
+                  ArbStrings.ui_1010((c.frameIndex + 1), (c.frameCount)),
                   style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppColors.textMuted, height: 1.0),
                 ),
               ],
@@ -259,7 +260,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
               right: 6,
               top: 6,
               child: Tooltip(
-                message: 'Сетка зон',
+                message: ArbStrings.ui_279,
                 child: InkWell(
                   onTap: () => setState(() => _showZones = !_showZones),
                   borderRadius: BorderRadius.circular(8),
@@ -300,17 +301,21 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'ТАКТ ${c.frameIndex + 1} · ${beat == null ? '—' : _beatKindLabel(beat.kind).toUpperCase()}',
+              ArbStrings.ui_1011((c.frameIndex + 1), (beat == null ? '—' : _beatKindLabel(beat.kind).toUpperCase())),
               style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 0.3, color: AppColors.textMuted),
             ),
             const SizedBox(height: 2),
             Text(
-              '${c.clockLabel} · ${c.isPlaying ? 'воспроизведение' : 'пауза'} · ${_speedLabel(c.speed)}×',
+              ArbStrings.ui_1264(
+                (c.clockLabel),
+                (c.isPlaying ? ArbStrings.ui_1247 : ArbStrings.ui_1248),
+                (_speedLabel(c.speed)),
+              ),
               style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 4),
             Text(
-              'Перетаскивайте таймлайн или прогресс такта, чтобы остановить нужный кадр.',
+              ArbStrings.ui_377,
               style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
             ),
             const SizedBox(height: 5),
@@ -318,7 +323,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
               child: events.isEmpty
                   ? Center(
                       child: Text(
-                        'В этом такте нет текстовых событий',
+                        ArbStrings.ui_378,
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 10, color: AppColors.textMuted),
                       ),
@@ -383,7 +388,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
               SizedBox(
                 width: 78,
                 child: Text(
-                  'Такт ${c.frameIndex + 1}/${c.frameCount}',
+                  ArbStrings.ui_1010((c.frameIndex + 1), (c.frameCount)),
                   style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.textMuted),
                 ),
               ),
@@ -404,7 +409,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
               SizedBox(
                 width: 78,
                 child: Text(
-                  'Прогресс такта',
+                  ArbStrings.ui_379,
                   style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.textMuted),
                 ),
               ),
@@ -427,14 +432,14 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
                 _replayButton(
                   key: const ValueKey('replay-event-prev'),
                   icon: Icons.skip_previous_rounded,
-                  label: 'Эпизод',
+                  label: ArbStrings.ui_380,
                   onTap: () => c.seekInteresting(-1),
                 ),
                 const SizedBox(width: 4),
                 _replayButton(
                   key: const ValueKey('replay-step-prev'),
                   icon: Icons.chevron_left_rounded,
-                  label: 'Такт',
+                  label: ArbStrings.ui_381,
                   onTap: () => c.stepFrame(-1),
                 ),
                 const SizedBox(width: 4),
@@ -447,20 +452,20 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   icon: Icon(c.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 16),
-                  label: Text(c.isPlaying ? 'Пауза' : 'Играть', style: const TextStyle(fontSize: 11)),
+                  label: Text(c.isPlaying ? ArbStrings.ui_313 : ArbStrings.ui_237, style: const TextStyle(fontSize: 11)),
                 ),
                 const SizedBox(width: 4),
                 _replayButton(
                   key: const ValueKey('replay-step-next'),
                   icon: Icons.chevron_right_rounded,
-                  label: 'Такт',
+                  label: ArbStrings.ui_381,
                   onTap: () => c.stepFrame(1),
                 ),
                 const SizedBox(width: 4),
                 _replayButton(
                   key: const ValueKey('replay-event-next'),
                   icon: Icons.skip_next_rounded,
-                  label: 'Эпизод',
+                  label: ArbStrings.ui_380,
                   onTap: () => c.seekInteresting(1),
                 ),
                 const SizedBox(width: 10),

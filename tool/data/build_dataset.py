@@ -46,7 +46,7 @@ ALIASES = json.loads((ROOT / 'tool' / 'data' / 'club_aliases.json').read_text(en
 NATIONALITIES = json.loads((ROOT / 'tool' / 'data' / 'nationalities.json').read_text(encoding='utf-8'))
 
 SEASON = '2025/26'
-DATASET_VERSION = '2025.26.3'
+DATASET_VERSION = '2025.26.4'
 
 LEAGUES = [
     {
@@ -67,8 +67,15 @@ LEAGUES = [
         'id': 'league:esp_la_liga', 'file': 'la_liga', 'fixture': 'es.1.json',
         'fc_league': 'La Liga', 'fc_level': '1', 'country': 'ESP',
         'name': 'Ла Лига', 'shortName': 'Ла Лига', 'tier': 1,
-        'promotionSpots': 0, 'relegationSpots': 0, 'tvRevenueEurPerSeason': 70_000_000,
+        'promotionSpots': 0, 'relegationSpots': 3, 'tvRevenueEurPerSeason': 70_000_000,
         'budgetFactor': 0.10,
+    },
+    {
+        'id': 'league:esp_la_liga_2', 'file': 'la_liga_2', 'fixture': 'es.2.json',
+        'fc_league': 'La Liga 2', 'fc_level': '2', 'country': 'ESP',
+        'name': 'Ла Лига 2', 'shortName': 'Ла Лига 2', 'tier': 2,
+        'promotionSpots': 3, 'relegationSpots': 0, 'tvRevenueEurPerSeason': 8_000_000,
+        'budgetFactor': 0.07,
     },
     {
         'id': 'league:ger_bundesliga', 'file': 'bundesliga', 'fixture': 'de.1.json',

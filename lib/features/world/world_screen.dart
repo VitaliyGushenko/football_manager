@@ -1,6 +1,7 @@
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/debounce.dart';
 import '../../app/theme.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
@@ -11,6 +12,7 @@ import 'player_screen.dart';
 import 'world_helpers.dart';
 import 'world_widgets.dart';
 
+import '../../l10n/arb_consts.dart';
 /// «Турниры и мир»: каталог всех лиг, кубков и еврокубков, глобальный поиск
 /// клубов и игроков, лидеры и матчи дня.
 class WorldScreen extends StatefulWidget {
@@ -31,6 +33,7 @@ class WorldScreen extends StatefulWidget {
 
 class _WorldScreenState extends State<WorldScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final Debouncer _searchDebouncer = Debouncer(const Duration(milliseconds: 50));
   late final List<CompetitionRef> _allRefs;
   late final List<Player> _allPlayers;
   String _query = '';
@@ -44,6 +47,7 @@ class _WorldScreenState extends State<WorldScreen> {
 
   @override
   void dispose() {
+    _searchDebouncer.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -111,9 +115,8 @@ class _WorldScreenState extends State<WorldScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               WorldHeader(
-                title: 'Турниры и мир',
-                subtitle: '${data.leagues.length} лиг · ${cupCompetitions.length} кубков · '
-                    '${europeanCompetitions.length} еврокубков · сезон ${career.season}',
+                title: ArbStrings.ui_874,
+                subtitle: ArbStrings.ui_1194((data.leagues.length), (cupCompetitions.length), (europeanCompetitions.length), (career.season)),
                 icon: Icons.public_rounded,
               ),
               const SizedBox(height: 6),
@@ -122,18 +125,21 @@ class _WorldScreenState extends State<WorldScreen> {
                 child: TextField(
                   key: const ValueKey('world-search'),
                   controller: _searchController,
-                  onChanged: (value) => setState(() => _query = value),
+                  onChanged: (value) => _searchDebouncer.run(() {
+                    if (mounted) setState(() => _query = value);
+                  }),
                   style: const TextStyle(fontSize: 12.5),
                   decoration: InputDecoration(
-                    hintText: 'Поиск клуба или игрока по всей Европе',
+                    hintText: ArbStrings.ui_875,
                     prefixIcon: Icon(Icons.search, size: 16, color: AppColors.textMuted),
                     prefixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                     suffixIcon: _query.isEmpty
                         ? null
                         : IconButton(
-                            tooltip: 'Очистить',
+                            tooltip: ArbStrings.ui_876,
                             icon: const Icon(Icons.close_rounded, size: 15),
                             onPressed: () {
+                              _searchDebouncer.cancel();
                               _searchController.clear();
                               setState(() => _query = '');
                             },
@@ -144,8 +150,8 @@ class _WorldScreenState extends State<WorldScreen> {
               ),
               const SizedBox(height: 6),
               Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: AdaptiveRow(
+                  breakpoint: 760,
                   children: [
                     Expanded(flex: 4, child: Panel(padding: const EdgeInsets.fromLTRB(10, 8, 10, 8), child: _buildDirectory(context))),
                     const SizedBox(width: 10),
@@ -170,15 +176,15 @@ class _WorldScreenState extends State<WorldScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionTitle('Еврокубки', icon: Icons.public_rounded),
+          const SectionTitle(ArbStrings.ui_91, icon: Icons.public_rounded),
           const SizedBox(height: 4),
           for (final ref in euros) _competitionTile(context, ref),
           const SizedBox(height: 8),
-          const SectionTitle('Лиги', icon: Icons.leaderboard_rounded),
+          const SectionTitle(ArbStrings.statLeagues, icon: Icons.leaderboard_rounded),
           const SizedBox(height: 4),
           for (final ref in leagues) _competitionTile(context, ref),
           const SizedBox(height: 8),
-          const SectionTitle('Национальные кубки', icon: Icons.emoji_events_outlined),
+          const SectionTitle(ArbStrings.ui_877, icon: Icons.emoji_events_outlined),
           const SizedBox(height: 4),
           for (final ref in cups) _competitionTile(context, ref),
         ],
@@ -261,7 +267,7 @@ class _WorldScreenState extends State<WorldScreen> {
     if (clubs.isEmpty && players.isEmpty) {
       return Center(
         child: Text(
-          'По запросу «${_query.trim()}» ничего не найдено',
+          ArbStrings.ui_1195((_query.trim())),
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 12, color: AppColors.textMuted),
         ),
@@ -273,7 +279,7 @@ class _WorldScreenState extends State<WorldScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (clubs.isNotEmpty) ...[
-            SectionTitle('Клубы · ${clubs.length}', icon: Icons.shield_outlined),
+            SectionTitle(ArbStrings.ui_1196((clubs.length)), icon: Icons.shield_outlined),
             const SizedBox(height: 4),
             for (final club in clubs)
               Padding(
@@ -331,7 +337,7 @@ class _WorldScreenState extends State<WorldScreen> {
             const SizedBox(height: 8),
           ],
           if (players.isNotEmpty) ...[
-            SectionTitle('Игроки · ${players.length}', icon: Icons.person_search_outlined),
+            SectionTitle(ArbStrings.ui_1197((players.length)), icon: Icons.person_search_outlined),
             const SizedBox(height: 4),
             for (final player in players)
               WorldPlayerTile(
@@ -353,7 +359,7 @@ class _WorldScreenState extends State<WorldScreen> {
   String _playerClubLabel(Player player, CareerState career) {
     final ps = career.playerState(player.id);
     final clubId = ps?.clubId ?? player.clubId;
-    if (clubId == null) return 'Свободный агент';
+    if (clubId == null) return ArbStrings.ui_684;
     return widget.data.clubById(clubId)?.shortName ?? clubId;
   }
 
@@ -375,13 +381,13 @@ class _WorldScreenState extends State<WorldScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SectionTitle(
-            'Матчи дня · ${formatDateRu(isoDate(career.date))}',
+            ArbStrings.ui_1198((formatDateRu(isoDate(career.date)))),
             icon: Icons.event_rounded,
           ),
           const SizedBox(height: 4),
           if (dayFixtures.isEmpty)
             Text(
-              'Сегодня матчей нет — вернитесь в главное меню карьеры и нажмите «Играть».',
+              ArbStrings.ui_878,
               style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
             )
           else
@@ -397,7 +403,7 @@ class _WorldScreenState extends State<WorldScreen> {
           if (leagueRef != null) ...[
             const SizedBox(height: 8),
             SectionTitle(
-              'Бомбардиры · ${leagueRef.shortName}',
+              ArbStrings.ui_1199((leagueRef.shortName)),
               icon: Icons.sports_soccer_rounded,
               trailing: TextButton(
                 onPressed: () => _openCompetition(context, leagueRef.id, initialTab: 2),
@@ -407,13 +413,13 @@ class _WorldScreenState extends State<WorldScreen> {
                   minimumSize: const Size(0, 26),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: const Text('К турниру', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
+                child: const Text(ArbStrings.ui_879, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
               ),
             ),
             const SizedBox(height: 3),
             if (scorers.isEmpty)
               Text(
-                'Голов пока нет — сыграйте первые туры.',
+                ArbStrings.ui_880,
                 style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
               )
             else
@@ -427,7 +433,7 @@ class _WorldScreenState extends State<WorldScreen> {
                     onClubTap: scorers[i].clubId == null
                         ? null
                         : () => _openClub(context, scorers[i].clubId!),
-                    subtitle: '${scorers[i].appearances} матчей',
+                    subtitle: ArbStrings.ui_1200((scorers[i].appearances)),
                     trailing: Text(
                       '${scorers[i].goals}',
                       style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.accent),
@@ -436,7 +442,7 @@ class _WorldScreenState extends State<WorldScreen> {
                   ),
             const SizedBox(height: 8),
             SectionTitle(
-              'Ассистенты · ${leagueRef.shortName}',
+              ArbStrings.ui_1201((leagueRef.shortName)),
               icon: Icons.assistant_rounded,
               trailing: TextButton(
                 onPressed: () => _openCompetition(context, leagueRef.id, initialTab: 3),
@@ -446,13 +452,13 @@ class _WorldScreenState extends State<WorldScreen> {
                   minimumSize: const Size(0, 26),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: const Text('К турниру', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
+                child: const Text(ArbStrings.ui_879, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
               ),
             ),
             const SizedBox(height: 3),
             if (assists.isEmpty)
               Text(
-                'Ассистов пока нет — сыграйте первые туры.',
+                ArbStrings.ui_881,
                 style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
               )
             else
@@ -466,7 +472,7 @@ class _WorldScreenState extends State<WorldScreen> {
                     onClubTap: assists[i].clubId == null
                         ? null
                         : () => _openClub(context, assists[i].clubId!),
-                    subtitle: '${assists[i].appearances} матчей',
+                    subtitle: ArbStrings.ui_1200((assists[i].appearances)),
                     trailing: Text(
                       '${assists[i].assists}',
                       style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.teal),
@@ -475,15 +481,15 @@ class _WorldScreenState extends State<WorldScreen> {
                   ),
           ],
           const SizedBox(height: 8),
-          const SectionTitle('Лучшие бомбардиры Европы (все турниры)', icon: Icons.sports_soccer_rounded),
+          const SectionTitle(ArbStrings.ui_882, icon: Icons.sports_soccer_rounded),
           const SizedBox(height: 3),
           ..._buildEuropeScorers(context, data, career),
           const SizedBox(height: 8),
-          const SectionTitle('Главные новости', icon: Icons.newspaper_rounded),
+          const SectionTitle(ArbStrings.ui_883, icon: Icons.newspaper_rounded),
           const SizedBox(height: 3),
           ..._buildNewsPulse(context, career),
           const SizedBox(height: 8),
-          SectionTitle('История сезонов · ${career.seasonHistory.length}', icon: Icons.emoji_events_outlined),
+          SectionTitle(ArbStrings.ui_1202((career.seasonHistory.length)), icon: Icons.emoji_events_outlined),
           const SizedBox(height: 3),
           ..._buildHistoryPulse(career),
         ],
@@ -495,7 +501,7 @@ class _WorldScreenState extends State<WorldScreen> {
     final entries = StatisticsEngine.topScorers(data, career, limit: 5).where((entry) => entry.goals > 0).toList();
     if (entries.isEmpty) {
       return [
-        Text('Бомбардиры появятся после первых туров.', style: TextStyle(fontSize: 10.5, color: AppColors.textMuted)),
+        Text(ArbStrings.ui_884, style: TextStyle(fontSize: 10.5, color: AppColors.textMuted)),
       ];
     }
     return [
@@ -509,7 +515,7 @@ class _WorldScreenState extends State<WorldScreen> {
             onClubTap: entries[i].clubId == null
                 ? null
                 : () => _openClub(context, entries[i].clubId!),
-            subtitle: '${entries[i].goals} в ${entries[i].appearances} матчах',
+            subtitle: ArbStrings.ui_1203((entries[i].goals), (entries[i].appearances)),
             trailing: Text(
               '${entries[i].goals}',
               style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.accent),
@@ -522,7 +528,7 @@ class _WorldScreenState extends State<WorldScreen> {
   List<Widget> _buildNewsPulse(BuildContext context, CareerState career) {
     final articles = career.newsFeed.take(4).toList();
     if (articles.isEmpty) {
-      return [Text('Новостей пока нет.', style: TextStyle(fontSize: 10.5, color: AppColors.textMuted))];
+      return [Text(ArbStrings.ui_885, style: TextStyle(fontSize: 10.5, color: AppColors.textMuted))];
     }
     return [
       for (final article in articles)
@@ -609,7 +615,7 @@ class _WorldScreenState extends State<WorldScreen> {
                     ),
                     IconButton(
                       onPressed: () => Navigator.of(dialogContext).pop(),
-                      tooltip: 'Закрыть',
+                      tooltip: ArbStrings.close,
                       icon: const Icon(Icons.close_rounded, size: 16),
                       visualDensity: VisualDensity.compact,
                     ),
@@ -645,7 +651,7 @@ class _WorldScreenState extends State<WorldScreen> {
                   alignment: Alignment.centerRight,
                   child: FilledButton(
                     onPressed: () => Navigator.of(dialogContext).pop(),
-                    child: const Text('Закрыть'),
+                    child: const Text(ArbStrings.close),
                   ),
                 ),
               ],
@@ -660,7 +666,7 @@ class _WorldScreenState extends State<WorldScreen> {
     if (career.seasonHistory.isEmpty) {
       return [
         Text(
-          'История чемпионов появится после завершения первого сезона.',
+          ArbStrings.ui_886,
           style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
         ),
       ];
@@ -683,9 +689,9 @@ class _WorldScreenState extends State<WorldScreen> {
                 archive.season,
                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: AppColors.accent),
               ),
-              ..._historyLine('Чемпионы', archive, 'league'),
-              ..._historyLine('Кубки', archive, 'cup'),
-              ..._historyLine('Еврокубки', archive, 'euro'),
+              ..._historyLine(ArbStrings.ui_887, archive, 'league'),
+              ..._historyLine(ArbStrings.ui_90, archive, 'cup'),
+              ..._historyLine(ArbStrings.ui_91, archive, 'euro'),
             ],
           ),
         ),

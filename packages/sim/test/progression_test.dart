@@ -121,7 +121,11 @@ void main() {
       expect(appeared.length, greaterThanOrEqualTo(11), reason: clubId);
       for (final player in appeared) {
         final ps = state.players[player.id]!;
-        expect(ps.minutesPlayed, inInclusiveRange(1, 90), reason: player.id);
+        expect(
+          ps.minutesPlayed,
+          inInclusiveRange(1, 90 * ps.appearances),
+          reason: player.id,
+        );
         expect(ps.ratingCount, ps.appearances, reason: player.id);
         expect(ps.averageRating, inInclusiveRange(4.5, 9.9), reason: player.id);
       }

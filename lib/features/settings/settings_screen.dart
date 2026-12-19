@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import '../../app/theme_controller.dart';
 import '../../app/theme_picker.dart';
+import '../../l10n/l10n.dart';
 import '../../services/audio/audio_service.dart';
 import '../common/widgets.dart';
 import '../updates/updates_settings_section.dart';
+import 'cloud_backup_section.dart';
 
 /// Экран настроек приложения: выбор темы оформления и управление звуком.
 class SettingsScreen extends StatelessWidget {
@@ -28,6 +30,7 @@ class SettingsScreen extends StatelessWidget {
           builder: (context, _) {
             final current = AppThemeController.instance.theme;
             final compact = MediaQuery.sizeOf(context).width < 860;
+            final l10n = context.l10n;
             return Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
               child: Column(
@@ -38,7 +41,7 @@ class SettingsScreen extends StatelessWidget {
                       IconButton(
                         key: const ValueKey('settings-back'),
                         onPressed: () => Navigator.of(context).maybePop(),
-                        tooltip: 'Назад',
+                        tooltip: l10n.back,
                         style: IconButton.styleFrom(
                           backgroundColor: AppColors.surfaceHigh,
                           side: BorderSide(color: AppColors.border),
@@ -78,16 +81,16 @@ class SettingsScreen extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Настройки',
-                              style: TextStyle(
+                            Text(
+                              l10n.settings,
+                              style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w900,
                                 height: 1.05,
                               ),
                             ),
                             Text(
-                              'Оформление интерфейса',
+                              l10n.settingsSubtitle,
                               style: TextStyle(
                                 fontSize: 10.5,
                                 color: AppColors.textMuted,
@@ -110,20 +113,57 @@ class SettingsScreen extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                const SectionTitle(
-                                  'Тема оформления',
+                                SectionTitle(
+                                  l10n.themeSection,
                                   icon: Icons.palette_outlined,
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Выберите яркость и оттенок — изменения применяются сразу ко всему приложению.',
+                                  l10n.themeHint,
                                   style: TextStyle(
                                     fontSize: 10.5,
                                     color: AppColors.textMuted,
                                     height: 1.25,
                                   ),
                                 ),
-                                const SizedBox(height: 8),
+                                const SizedBox(height: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceHigh,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: AppColors.border),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.brightness_auto_rounded, size: 16, color: AppColors.accent),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          l10n.followSystemTheme,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.text,
+                                          ),
+                                        ),
+                                      ),
+                                      Transform.scale(
+                                        scale: 0.8,
+                                        child: Switch(
+                                          key: const ValueKey('settings-follow-system-theme'),
+                                          value: AppThemeController.instance.followSystem,
+                                          activeTrackColor: AppColors.accent,
+                                          onChanged: (value) => AppThemeController.instance.setFollowSystem(
+                                            value,
+                                            brightness: MediaQuery.platformBrightnessOf(context),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
                                 Expanded(
                                   child: SingleChildScrollView(
                                     child: ThemePickerGrid(compact: compact),
@@ -143,8 +183,8 @@ class SettingsScreen extends StatelessWidget {
                               child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                const SectionTitle(
-                                  'Активная тема',
+                                SectionTitle(
+                                  l10n.activeThemeSection,
                                   icon: Icons.visibility_outlined,
                                 ),
                                 const SizedBox(height: 8),
@@ -214,7 +254,7 @@ class SettingsScreen extends StatelessWidget {
                                                     CrossAxisAlignment.start,
                                                 children: [
                                                   Text(
-                                                    'Пример карточки',
+                                                    l10n.themeCardSample,
                                                     style: TextStyle(
                                                       fontSize: 11.5,
                                                       fontWeight: FontWeight.w800,
@@ -222,7 +262,7 @@ class SettingsScreen extends StatelessWidget {
                                                     ),
                                                   ),
                                                   Text(
-                                                    'Основной текст и подпись',
+                                                    l10n.themeCardBody,
                                                     style: TextStyle(
                                                       fontSize: 10,
                                                       color:
@@ -244,7 +284,7 @@ class SettingsScreen extends StatelessWidget {
                                                     BorderRadius.circular(8),
                                               ),
                                               child: Text(
-                                                'Кнопка',
+                                                l10n.themeCardButton,
                                                 style: TextStyle(
                                                   fontSize: 11,
                                                   fontWeight: FontWeight.w800,
@@ -259,13 +299,13 @@ class SettingsScreen extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(height: 12),
-                                const SectionTitle(
-                                  'Звук',
+                                SectionTitle(
+                                  l10n.soundSection,
                                   icon: Icons.volume_up_outlined,
                                 ),
                                 const SizedBox(height: 6),
                                 _AudioToggleRow(
-                                  label: 'Фоновая музыка',
+                                  label: l10n.backgroundMusic,
                                   value: AudioService.instance.musicEnabled,
                                   onChanged: (value) => AudioService.instance.setMusicEnabled(value),
                                   toggleKey: const ValueKey('settings-music-toggle'),
@@ -282,7 +322,7 @@ class SettingsScreen extends StatelessWidget {
                                       : null,
                                 ),
                                 _AudioToggleRow(
-                                  label: 'Звуковые эффекты',
+                                  label: l10n.soundEffects,
                                   value: AudioService.instance.sfxEnabled,
                                   onChanged: (value) => AudioService.instance.setSfxEnabled(value),
                                   toggleKey: const ValueKey('settings-sfx-toggle'),
@@ -298,6 +338,14 @@ class SettingsScreen extends StatelessWidget {
                                       ? AudioService.instance.setSfxVolume
                                       : null,
                                 ),
+                                _AudioToggleRow(
+                                  label: l10n.stadiumAtmosphere,
+                                  value: AudioService.instance.ambienceEnabled,
+                                  onChanged: (value) => AudioService.instance.setAmbienceEnabled(value),
+                                  toggleKey: const ValueKey('settings-ambience-toggle'),
+                                ),
+                                const SizedBox(height: 12),
+                                const CloudBackupSection(),
                                 const SizedBox(height: 12),
                                 UpdatesSettingsSection(
                                   datasetVersion: datasetVersion,
@@ -305,7 +353,7 @@ class SettingsScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  'Комбинаций тем: ${AppThemes.all.length}',
+                                  l10n.themesCount(AppThemes.all.length),
                                   style: TextStyle(
                                     fontSize: 10.5,
                                     color: AppColors.textDim,

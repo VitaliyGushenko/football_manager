@@ -13,6 +13,7 @@ import 'match_replay_screen.dart';
 import 'match_report_dialog.dart';
 import 'pitch_view.dart';
 
+import '../../l10n/arb_consts.dart';
 /// Результат нового живого матча.
 class LiveMatchResult {
   const LiveMatchResult({
@@ -91,6 +92,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     AudioService.instance.playMusic('match');
+    AudioService.instance.playAmbience('crowd');
     _controller = MatchFlowController(
       data: widget.data,
       career: widget.career,
@@ -103,6 +105,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
 
   @override
   void dispose() {
+    AudioService.instance.stopAmbience();
     AudioService.instance.playMusic('menu');
     WidgetsBinding.instance.removeObserver(this);
     _controller.removeListener(_onControllerChanged);
@@ -162,13 +165,13 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
   String _phaseLabel(MatchPhase phase) {
     switch (phase) {
       case MatchPhase.firstHalf:
-        return '1-й тайм';
+        return ArbStrings.ui_274;
       case MatchPhase.halfTime:
-        return 'Перерыв';
+        return ArbStrings.ui_275;
       case MatchPhase.secondHalf:
-        return '2-й тайм';
+        return ArbStrings.ui_276;
       case MatchPhase.finished:
-        return 'Матч завершён';
+        return ArbStrings.ui_277;
     }
   }
 
@@ -215,7 +218,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       children: [
         _buildTopBar(c),
         Expanded(
-          child: Row(
+          child: AdaptiveRow(
+            breakpoint: 760,
             children: [
               Expanded(flex: 60, child: _buildPitchPanel(c)),
               Expanded(flex: 40, child: _buildSidePanel(context, c)),
@@ -243,7 +247,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
           const SizedBox(width: 5),
           Expanded(
             child: Text(
-              'Пауза: ${reason.label}',
+              ArbStrings.ui_989((reason.label)),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.text),
@@ -259,7 +263,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                 minimumSize: const Size(0, 26),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child: const Text('Продолжить', style: TextStyle(fontSize: 10.5)),
+              child: const Text(ArbStrings.continueGame, style: TextStyle(fontSize: 10.5)),
             ),
           ),
         ],
@@ -283,7 +287,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
         children: [
           _TopIconButton(
             icon: Icons.arrow_back_rounded,
-            tooltip: 'Выйти из матча',
+            tooltip: ArbStrings.ui_278,
             onTap: _confirmExit,
           ),
           Expanded(child: _buildScoreboard(c)),
@@ -382,7 +386,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               right: 6,
               top: 6,
               child: Tooltip(
-                message: 'Сетка зон',
+                message: ArbStrings.ui_279,
                 child: InkWell(
                   onTap: () => setState(() => _showZones = !_showZones),
                   borderRadius: BorderRadius.circular(8),
@@ -433,7 +437,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                   SizedBox(
                     width: buttonWidth,
                     child: _SideActionButton(
-                      label: 'Тактика',
+                      label: ArbStrings.ui_280,
                       icon: Icons.tune_rounded,
                       onTap: _openTactics,
                     ),
@@ -442,7 +446,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                   SizedBox(
                     width: buttonWidth,
                     child: _SideActionButton(
-                      label: 'Замена',
+                      label: ArbStrings.ui_281,
                       icon: Icons.swap_horiz_rounded,
                       onTap: snap.userSubsRemaining > 0 && (c.userIsHome ? snap.homeBench : snap.awayBench).isNotEmpty
                           ? _openSubstitutions
@@ -460,11 +464,11 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
           ],
           Row(
             children: [
-              _SideTab(label: 'Матч', selected: _tab == 0, onTap: () => _selectTab(0)),
-              _SideTab(label: 'Анализ', selected: _tab == 1, onTap: () => _selectTab(1)),
-              _SideTab(label: 'Состав', selected: _tab == 2, onTap: () => _selectTab(2)),
+              _SideTab(label: ArbStrings.ui_282, selected: _tab == 0, onTap: () => _selectTab(0)),
+              _SideTab(label: ArbStrings.ui_283, selected: _tab == 1, onTap: () => _selectTab(1)),
+              _SideTab(label: ArbStrings.ui_284, selected: _tab == 2, onTap: () => _selectTab(2)),
               _SideTab(
-                label: 'Помощник',
+                label: ArbStrings.ui_285,
                 selected: _tab == 3,
                 onTap: () => _selectTab(3),
                 badge: c.assistantUnreadCount,
@@ -535,7 +539,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               minimumSize: const Size(0, 26),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: const Text('Открыть', style: TextStyle(fontSize: 10)),
+            child: const Text(ArbStrings.ui_286, style: TextStyle(fontSize: 10)),
           ),
           if (alert.severity == AssistantSeverity.important || alert.severity == AssistantSeverity.urgent)
             SizedBox(
@@ -548,7 +552,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                   minimumSize: const Size(0, 26),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: const Text('Применить', style: TextStyle(fontSize: 10)),
+                child: const Text(ArbStrings.ui_287, style: TextStyle(fontSize: 10)),
               ),
             ),
         ],
@@ -562,14 +566,14 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'КОММЕНТАРИЙ',
+          ArbStrings.ui_288,
           style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: AppColors.textMuted),
         ),
         const SizedBox(height: 3),
         Expanded(
           child: feed.isEmpty
               ? Center(
-                  child: Text('Матч начинается…', style: TextStyle(fontSize: 10.5, color: AppColors.textDim)),
+                  child: Text(ArbStrings.ui_289, style: TextStyle(fontSize: 10.5, color: AppColors.textDim)),
                 )
               : ListView.builder(
                   controller: _feedScroll,
@@ -597,7 +601,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'ДАННЫЕ ДВИЖКА · ${_homeClub.shortName} — ${_awayClub.shortName}',
+          ArbStrings.ui_990((_homeClub.shortName), (_awayClub.shortName)),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: AppColors.textMuted),
@@ -651,7 +655,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               _buildActivityMap(home, away, highlightCorridor),
               const SizedBox(height: 2),
               Text(
-                'xG — ожидаемые голы (качество моментов). Цифры берутся из метрик движка после завершённых тактов.',
+                ArbStrings.ui_290,
                 style: TextStyle(fontSize: 9.5, color: AppColors.textDim, height: 1.2),
               ),
               ],
@@ -708,7 +712,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'КАРТА АКТИВНОСТИ · 5 КАНАЛОВ × 3 ТРЕТИ',
+            ArbStrings.ui_291,
             style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.textMuted),
           ),
           const SizedBox(height: 3),
@@ -720,7 +724,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                   SizedBox(
                     width: 46,
                     child: Text(
-                      third == 0 ? 'Чужая' : (third == 1 ? 'Средняя' : 'Своя'),
+                      third == 0 ? ArbStrings.ui_292 : (third == 1 ? ArbStrings.ui_149 : ArbStrings.ui_293),
                       style: TextStyle(fontSize: 9, color: AppColors.textDim),
                     ),
                   ),
@@ -744,13 +748,13 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
           const SizedBox(height: 2),
           Text(
             maxEntries > 0
-                ? 'Соперник чаще входит в финальную треть через ${corridorLabelRu(oppEntries.indexOf(maxEntries))} (${oppEntries[maxEntries == 0 ? 0 : oppEntries.indexOf(maxEntries)]} раз).'
-                : 'Соперник пока не входил в финальную треть.',
+                ? ArbStrings.ui_991((corridorLabelRu(oppEntries.indexOf(maxEntries))), (oppEntries[maxEntries == 0 ? 0 : oppEntries.indexOf(maxEntries)]))
+                : ArbStrings.ui_294,
             style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
           ),
           if (homeMax > 0)
             Text(
-              'Мы чаще входим через ${corridorLabelRu(homeEntries.indexOf(homeMax))}.',
+              ArbStrings.ui_992((corridorLabelRu(homeEntries.indexOf(homeMax)))),
               style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
             ),
         ],
@@ -784,7 +788,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'СОСТАВ · $formation · ЗАМЕНЫ ${5 - snap.userSubsRemaining}/5',
+          ArbStrings.ui_993((formation), (5 - snap.userSubsRemaining)),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: AppColors.textMuted),
@@ -905,7 +909,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                     minimumSize: const Size(0, 28),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  child: const Text('Разобрать', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10)),
+                  child: const Text(ArbStrings.ui_295, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10)),
                 ),
               ),
             ),
@@ -934,7 +938,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                       const SizedBox(width: 2),
                       const Flexible(
                         child: Text(
-                          'Пауза на важных',
+                          ArbStrings.ui_296,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700),
@@ -970,7 +974,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'ПРОВЕРЯЕМ ЭФФЕКТ · ${pending.startMinute}\'–${pending.endMinute}\'',
+                        '${ArbStrings.ui_1269}${pending.startMinute}\'–${pending.endMinute}\'',
                         style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: AppColors.teal),
                       ),
                       Text(
@@ -994,7 +998,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                 Padding(
                   padding: EdgeInsets.all(10),
                   child: Text(
-                    'Помощник пока не видит устойчивых проблем. Он сообщит, если заметит провал зоны, слабый фланг соперника, усталость или риск карточки.',
+                    ArbStrings.ui_297,
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
                   ),
@@ -1030,7 +1034,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
         actions: [
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Понятно'),
+            child: const Text(ArbStrings.ui_298),
           ),
         ],
       ),
@@ -1081,7 +1085,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
             if (message.evidence != null) ...[
               const SizedBox(height: 2),
               Text(
-                'Основание (${message.minute}\'): ${message.evidence}',
+                '${ArbStrings.ui_1270}${message.minute}\'): ${message.evidence}',
                 maxLines: 4,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.textMuted, height: 1.2),
@@ -1123,7 +1127,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
                         child: const Text(
-                          'Показать в анализе',
+                          ArbStrings.ui_299,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 10),
@@ -1137,7 +1141,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                     borderRadius: BorderRadius.circular(6),
                     child: Padding(
                       padding: EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-                      child: Text('Позже', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.textMuted)),
+                      child: Text(ArbStrings.later, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.textMuted)),
                     ),
                   ),
                 ],
@@ -1229,7 +1233,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                 minimumSize: const Size(0, 28),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child: const Text('Применить', style: TextStyle(fontSize: 10)),
+              child: const Text(ArbStrings.ui_287, style: TextStyle(fontSize: 10)),
             )
           : OutlinedButton(
               key: const ValueKey('assistant-apply-alternative'),
@@ -1241,7 +1245,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                 minimumSize: const Size(0, 28),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child: const Text('Применить', style: TextStyle(fontSize: 10)),
+              child: const Text(ArbStrings.ui_287, style: TextStyle(fontSize: 10)),
             ),
     );
     // Альтернатива показывается одной компактной строкой, чтобы карточка
@@ -1262,7 +1266,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'АЛЬТЕРНАТИВА · ${action.title}',
+                    ArbStrings.ui_994((action.title)),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, height: 1.15),
@@ -1270,7 +1274,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                   const SizedBox(height: 1),
                   Text(
                     action.expertEstimate
-                        ? 'Экспертная оценка · ${action.changes.join(' · ')}'
+                        ? ArbStrings.ui_995((action.changes.join(' · ')))
                         : '${action.expectedEffect ?? ''} ${action.changes.join(' · ')}',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -1301,7 +1305,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               children: [
                 Expanded(
                   child: Text(
-                    'ОСНОВНОЙ ВАРИАНТ',
+                    ArbStrings.ui_300,
                     style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: AppColors.accent),
                   ),
                 ),
@@ -1369,7 +1373,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                 Text(action.rationale, style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.3)),
                 const SizedBox(height: 7),
                 Text(
-                  'ЧТО ИЗМЕНИТСЯ',
+                  ArbStrings.ui_301,
                   style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: AppColors.textMuted),
                 ),
                 const SizedBox(height: 3),
@@ -1381,7 +1385,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                 if (action.expectedEffect != null) ...[
                   const SizedBox(height: 6),
                   Text(
-                    'ОЖИДАЕМЫЙ ЭФФЕКТ',
+                    ArbStrings.ui_302,
                     style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: AppColors.textMuted),
                   ),
                   const SizedBox(height: 2),
@@ -1393,7 +1397,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                 if (action.riskSummary != null) ...[
                   const SizedBox(height: 6),
                   Text(
-                    'ЧЕМ РИСКУЕМ',
+                    ArbStrings.ui_303,
                     style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: AppColors.textMuted),
                   ),
                   const SizedBox(height: 2),
@@ -1401,7 +1405,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                 ],
                 const SizedBox(height: 6),
                 Text(
-                  'Изменение вступит в силу с ближайшего возобновления. Через ${action.evaluation.windowMinutes} минут помощник проверит эффект по метрике: ${action.evaluation.metricLabel}.',
+                  ArbStrings.ui_996((action.evaluation.windowMinutes), (action.evaluation.metricLabel)),
                   style: TextStyle(fontSize: 10.5, color: AppColors.textDim, height: 1.25),
                 ),
               ],
@@ -1411,7 +1415,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Отмена', style: TextStyle(fontSize: 12)),
+            child: const Text(ArbStrings.cancel, style: TextStyle(fontSize: 12)),
           ),
           FilledButton(
             key: const ValueKey('confirm-assistant-action'),
@@ -1421,7 +1425,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               minimumSize: const Size(0, 34),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: const Text('Применить', style: TextStyle(fontSize: 12)),
+            child: const Text(ArbStrings.ui_287, style: TextStyle(fontSize: 12)),
           ),
         ],
       ),
@@ -1446,7 +1450,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
           children: [
             Expanded(
               child: Text(
-                'ПЕРЕРЫВ',
+                ArbStrings.ui_304,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.0, color: AppColors.accent),
@@ -1461,7 +1465,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                   minimumSize: const Size(0, 26),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: const Text('Разбор', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10)),
+                child: const Text(ArbStrings.ui_305, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10)),
               ),
             ),
             const SizedBox(width: 2),
@@ -1484,26 +1488,22 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               children: [
                 if (summary != null) ...[
                   _halftimeLine(
-                    'xG ${formatMetricNumber(summary.userXg)} — ${formatMetricNumber(summary.opponentXg)}, '
-                    'удары ${summary.userShots} (в створ ${summary.userShotsOnTarget}) — '
-                    '${summary.opponentShots} (в створ ${summary.opponentShotsOnTarget}), владение ${summary.userPossessionPct}%.',
+                    ArbStrings.ui_997((formatMetricNumber(summary.userXg)), (formatMetricNumber(summary.opponentXg)), (summary.userShots), (summary.userShotsOnTarget), (summary.opponentShots), (summary.opponentShotsOnTarget), (summary.userPossessionPct)),
                   ),
                   _halftimeLine(
-                    'Входы соперника по коридорам (левый/центр/правый): '
-                    '${summary.opponentEntriesByCorridor.join('/')}. '
-                    'Наши потери в своей трети: ${summary.ownTurnoversOwnThird}.',
+                    ArbStrings.ui_998((summary.opponentEntriesByCorridor.join('/')), (summary.ownTurnoversOwnThird)),
                   ),
                   if (summary.tiredPlayers.isNotEmpty)
-                    _halftimeLine('Уставшие: ${summary.tiredPlayers.join(', ')}.'),
+                    _halftimeLine(ArbStrings.ui_999((summary.tiredPlayers.join(', ')))),
                   if (summary.bookedPlayers.isNotEmpty)
-                    _halftimeLine('С жёлтой: ${summary.bookedPlayers.join(', ')}.'),
+                    _halftimeLine(ArbStrings.ui_1000((summary.bookedPlayers.join(', ')))),
                   if (summary.workedNotes.isNotEmpty)
-                    _halftimeLine('Уже сработало: ${summary.workedNotes.join('; ')}.'),
+                    _halftimeLine(ArbStrings.ui_1001((summary.workedNotes.join('; ')))),
                   for (final line in summary.comparisonLines) _halftimeLine(line),
                   if (summary.suggestions.isNotEmpty) ...[
                     const SizedBox(height: 3),
                     Text(
-                      'ПРЕДЛОЖЕНИЯ НА ВТОРОЙ ТАЙМ',
+                      ArbStrings.ui_306,
                       style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted),
                     ),
                     for (var i = 0; i < summary.suggestions.length; i++)
@@ -1545,7 +1545,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                                     minimumSize: const Size(0, 26),
                                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                   ),
-                                  child: const Text('Применить', style: TextStyle(fontSize: 10)),
+                                  child: const Text(ArbStrings.ui_287, style: TextStyle(fontSize: 10)),
                                 ),
                               ),
                             ),
@@ -1555,7 +1555,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                   ],
                 ] else
                   Text(
-                    'Внесите коррективы в тактику или сделайте замены, затем начните второй тайм.',
+                    ArbStrings.ui_307,
                     style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.25),
                   ),
               ],
@@ -1565,11 +1565,11 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
         const SizedBox(height: 4),
         Row(
           children: [
-            Expanded(child: _SideActionButton(label: 'Тактика', icon: Icons.tune_rounded, onTap: _openTactics)),
+            Expanded(child: _SideActionButton(label: ArbStrings.ui_280, icon: Icons.tune_rounded, onTap: _openTactics)),
             const SizedBox(width: 6),
             Expanded(
               child: _SideActionButton(
-                label: 'Замена',
+                label: ArbStrings.ui_281,
                 icon: Icons.swap_horiz_rounded,
                 onTap: snap.userSubsRemaining > 0 && (c.userIsHome ? snap.homeBench : snap.awayBench).isNotEmpty
                     ? _openSubstitutions
@@ -1590,7 +1590,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             icon: const Icon(Icons.play_arrow_rounded, size: 18),
-            label: const Text('Начать второй тайм', style: TextStyle(fontSize: 12.5)),
+            label: const Text(ArbStrings.ui_308, style: TextStyle(fontSize: 12.5)),
           ),
         ),
       ],
@@ -1614,7 +1614,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
         Text(
-          'Матч завершён',
+          ArbStrings.ui_277,
           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.accent),
         ),
         const SizedBox(height: 5),
@@ -1628,8 +1628,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
         const SizedBox(height: 5),
         Text(
           changes == 0
-              ? 'Тактика по ходу матча не менялась.'
-              : 'По ходу матча тактика менялась: $changes ${pluralRu(changes, 'раз', 'раза', 'раз')}.',
+              ? ArbStrings.ui_309
+              : ArbStrings.ui_1002((changes), (pluralRu(changes, ArbStrings.ui_1224, ArbStrings.ui_1225, ArbStrings.ui_1224))),
           style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
         ),
         const SizedBox(height: 8),
@@ -1651,7 +1651,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             icon: const Icon(Icons.insights_rounded, size: 15),
-            label: const Text('Разбор матча', style: TextStyle(fontSize: 11.5)),
+            label: const Text(ArbStrings.ui_310, style: TextStyle(fontSize: 11.5)),
           ),
         ),
         const SizedBox(height: 6),
@@ -1666,7 +1666,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             icon: const Icon(Icons.replay_rounded, size: 15),
-            label: const Text('Повтор матча', style: TextStyle(fontSize: 11.5)),
+            label: const Text(ArbStrings.ui_311, style: TextStyle(fontSize: 11.5)),
           ),
         ),
               ],
@@ -1695,7 +1695,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                 const SizedBox(width: 7),
                 const Expanded(
                   child: Text(
-                    'Сделать эту тактику основной',
+                    ArbStrings.ui_312,
                     style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, height: 1.15),
                   ),
                 ),
@@ -1715,7 +1715,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             icon: const Icon(Icons.check_rounded, size: 17),
-            label: const Text('Продолжить', style: TextStyle(fontSize: 12.5)),
+            label: const Text(ArbStrings.continueGame, style: TextStyle(fontSize: 12.5)),
           ),
         ),
       ],
@@ -1740,26 +1740,26 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
           children: [
             _TransportButton(
               icon: c.isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-              label: c.isPaused ? 'Продолжить' : 'Пауза',
+              label: c.isPaused ? ArbStrings.continueGame : ArbStrings.ui_313,
               onTap: c.togglePause,
               highlight: true,
             ),
             const SizedBox(width: 4),
             _TransportButton(
               icon: Icons.skip_next_rounded,
-              label: 'До события',
+              label: ArbStrings.ui_314,
               onTap: c.skipToNextHighlight,
             ),
             const SizedBox(width: 4),
             _TransportButton(
               icon: Icons.fast_forward_rounded,
-              label: 'Пропустить тайм',
+              label: ArbStrings.ui_315,
               onTap: c.skipCurrentHalf,
             ),
             const SizedBox(width: 4),
             _TransportButton(
               icon: Icons.done_all_rounded,
-              label: 'Пропустить матч',
+              label: ArbStrings.ui_316,
               onTap: c.skipToEnd,
             ),
             const SizedBox(width: 8),
@@ -1825,19 +1825,19 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.surface,
-        title: const Text('Выйти из матча?', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+        title: const Text(ArbStrings.ui_317, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
         content: Text(
-          'Матч не будет доигран, а результат не засчитается в карьере.',
+          ArbStrings.ui_318,
           style: TextStyle(fontSize: 11, color: AppColors.textMuted, height: 1.3),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Остаться'),
+            child: const Text(ArbStrings.ui_319),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Выйти'),
+            child: const Text(ArbStrings.ui_320),
           ),
         ],
       ),
@@ -1956,7 +1956,7 @@ class _TeamTag extends StatelessWidget {
               borderRadius: BorderRadius.circular(4),
             ),
             child: Text(
-              'ВЫ',
+              ArbStrings.ui_321,
               style: TextStyle(fontSize: 7, fontWeight: FontWeight.w900, color: AppColors.onAccent, height: 1.0),
             ),
           )
@@ -2269,23 +2269,23 @@ List<LiveAnalysisRow> liveAnalysisRows(MatchSnapshot snap) {
   }
 
   return [
-    LiveAnalysisRow('goals', 'Голы', '${home.goals}', '${away.goals}'),
+    LiveAnalysisRow('goals', ArbStrings.ui_322, '${home.goals}', '${away.goals}'),
     LiveAnalysisRow('xg', 'xG', formatMetricNumber(home.xg), formatMetricNumber(away.xg)),
-    LiveAnalysisRow('shots', 'Удары', '${home.shots}', '${away.shots}'),
-    LiveAnalysisRow('on_target', 'В створ', '${home.shotsOnTarget}', '${away.shotsOnTarget}'),
-    LiveAnalysisRow('possession', 'Владение', '$homePoss%', '$awayPoss%'),
-    LiveAnalysisRow('entries_left', 'Входы в финальную треть: левый',
+    LiveAnalysisRow('shots', ArbStrings.ui_323, '${home.shots}', '${away.shots}'),
+    LiveAnalysisRow('on_target', ArbStrings.ui_324, '${home.shotsOnTarget}', '${away.shotsOnTarget}'),
+    LiveAnalysisRow('possession', ArbStrings.ui_325, '$homePoss%', '$awayPoss%'),
+    LiveAnalysisRow('entries_left', ArbStrings.ui_326,
         '${home.corridorEntries(0)}', '${away.corridorEntries(0)}'),
-    LiveAnalysisRow('entries_center', 'Входы в финальную треть: центр',
+    LiveAnalysisRow('entries_center', ArbStrings.ui_327,
         '${home.corridorEntries(1)}', '${away.corridorEntries(1)}'),
-    LiveAnalysisRow('entries_right', 'Входы в финальную треть: правый',
+    LiveAnalysisRow('entries_right', ArbStrings.ui_328,
         '${home.corridorEntries(2)}', '${away.corridorEntries(2)}'),
-    LiveAnalysisRow('turnovers', 'Потери в своей трети', '${home.turnoversOwnThird}', '${away.turnoversOwnThird}'),
-    LiveAnalysisRow('fouls', 'Фолы', '${home.fouls}', '${away.fouls}'),
-    LiveAnalysisRow('yellow', 'Жёлтые', '${home.yellowCards}', '${away.yellowCards}'),
-    LiveAnalysisRow('red', 'Красные', '${home.redCards}', '${away.redCards}'),
-    LiveAnalysisRow('corners', 'Угловые', '${home.corners}', '${away.corners}'),
-    LiveAnalysisRow('energy', 'Запас сил', '${avgEnergy(snap.homePlayers).round()}%', '${avgEnergy(snap.awayPlayers).round()}%'),
+    LiveAnalysisRow('turnovers', ArbStrings.ui_329, '${home.turnoversOwnThird}', '${away.turnoversOwnThird}'),
+    LiveAnalysisRow('fouls', ArbStrings.ui_330, '${home.fouls}', '${away.fouls}'),
+    LiveAnalysisRow('yellow', ArbStrings.ui_331, '${home.yellowCards}', '${away.yellowCards}'),
+    LiveAnalysisRow('red', ArbStrings.ui_332, '${home.redCards}', '${away.redCards}'),
+    LiveAnalysisRow('corners', ArbStrings.ui_333, '${home.corners}', '${away.corners}'),
+    LiveAnalysisRow('energy', ArbStrings.ui_334, '${avgEnergy(snap.homePlayers).round()}%', '${avgEnergy(snap.awayPlayers).round()}%'),
   ];
 }
 
@@ -2427,11 +2427,14 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
     final candidatePlan = _candidatePlan();
     final board = _boardFor(candidatePlan);
     final comparisonKey = '${widget.career.season}|${widget.career.isoDateValue}|'
-        '${widget.career.results.length}|${_planSignature(basePlan)}|${_planSignature(candidatePlan)}';
+        '${widget.initial.clockSeconds}|${widget.initial.homeScore}:${widget.initial.awayScore}|'
+        '${_planSignature(basePlan)}|${_planSignature(candidatePlan)}';
     if (_comparisonResult == null || _comparisonKey != comparisonKey) {
-      _comparisonResult = TacticalComparison.compare(
+      _comparisonResult = TacticalComparison.compareLive(
         widget.data,
         widget.career,
+        snapshot: widget.initial,
+        userIsHome: widget.userIsHome,
         base: basePlan,
         candidate: candidatePlan,
       );
@@ -2461,7 +2464,7 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
                   Icon(Icons.tune_rounded, size: 16, color: AppColors.accent),
                   const SizedBox(width: 6),
                   const Expanded(
-                    child: Text('Тактика на матч', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900)),
+                    child: Text(ArbStrings.ui_335, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900)),
                   ),
                   const SizedBox(width: 6),
                   Flexible(
@@ -2490,7 +2493,7 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
                             child: Row(
                               children: [
                                 Text(
-                                  'АТАКА ↑',
+                                  ArbStrings.ui_336,
                                   style: TextStyle(
                                     fontSize: 8,
                                     fontWeight: FontWeight.w900,
@@ -2499,13 +2502,13 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
                                   ),
                                 ),
                                 const Spacer(),
-                                _layerToggle('Стрелки', _showArrows, () => setState(() => _showArrows = !_showArrows)),
+                                _layerToggle(ArbStrings.ui_337, _showArrows, () => setState(() => _showArrows = !_showArrows)),
                                 const SizedBox(width: 4),
-                                _layerToggle('Связи', _showLinks, () => setState(() => _showLinks = !_showLinks)),
+                                _layerToggle(ArbStrings.ui_338, _showLinks, () => setState(() => _showLinks = !_showLinks)),
                                 const SizedBox(width: 6),
                                 Flexible(
                                   child: Text(
-                                    'Сыгранность ${(board.averageCohesion * 100).round()}%',
+                                    ArbStrings.ui_1003(((board.averageCohesion * 100).round())),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(fontSize: 8.2, fontWeight: FontWeight.w800, color: AppColors.teal),
@@ -2534,19 +2537,15 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
                         children: [
                           ExplainCard(
                             title: comparison.improves
-                                ? 'Модель: новое лучше'
-                                : (comparison.worsens ? 'Модель: новое хуже' : 'Модель: без заметной разницы'),
+                                ? ArbStrings.ui_339
+                                : (comparison.worsens ? ArbStrings.ui_340 : ArbStrings.ui_341),
                             icon: Icons.compare_arrows_rounded,
                             color: verdictColor,
                             evidence: [
                               'xG: ${formatMetricNumber(comparison.baseXg)} → ${formatMetricNumber(comparison.candidateXg)} '
                                   '(${comparison.deltaXg >= 0 ? '+' : ''}${formatMetricNumber(comparison.deltaXg)})',
-                              'xG соперника: ${formatMetricNumber(comparison.baseOpponentXg)} → '
-                                  '${formatMetricNumber(comparison.candidateOpponentXg)}',
-                              'Владение: ${(comparison.basePossession * 100).round()}% → '
-                                  '${(comparison.candidatePossession * 100).round()}% · победа: '
-                                  '${(comparison.baseWinProbability * 100).round()}% → '
-                                  '${(comparison.candidateWinProbability * 100).round()}%',
+                              ArbStrings.ui_1004((formatMetricNumber(comparison.baseOpponentXg)), (formatMetricNumber(comparison.candidateOpponentXg))),
+                              ArbStrings.ui_1005(((comparison.basePossession * 100).round()), ((comparison.candidatePossession * 100).round()), ((comparison.baseWinProbability * 100).round()), ((comparison.candidateWinProbability * 100).round())),
                               for (final warning in comparison.warnings.take(2)) warning,
                             ],
                           ),
@@ -2557,35 +2556,35 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  _group('СХЕМА', [
+                                  _group(ArbStrings.ui_342, [
                                     for (final f in formationNames)
                                       _chip(f, _formation == f, () => setState(() => _formation = f)),
                                   ]),
-                                  _group('МЕНТАЛЬНОСТЬ', [
+                                  _group(ArbStrings.ui_343, [
                                     for (final key in mentalityKeys)
                                       _chip(mentalityLabelsRu[key] ?? key, _mentality == key, () => setState(() => _mentality = key)),
                                   ]),
-                                  _group('ЛИНИЯ ОБОРОНЫ', [
+                                  _group(ArbStrings.ui_344, [
                                     for (var i = 0; i < defensiveLineLabelsRu.length; i++)
                                       _chip(defensiveLineLabelsRu[i], _defensiveLine == i, () => setState(() => _defensiveLine = i)),
                                   ]),
-                                  _group('АКЦЕНТ АТАКИ', [
+                                  _group(ArbStrings.ui_345, [
                                     for (final key in attackFocusKeys)
                                       _chip(attackFocusLabelsRu[key] ?? key, _attackFocus == key, () => setState(() => _attackFocus = key)),
                                   ]),
-                                  _group('ПРЕССИНГ', [
+                                  _group(ArbStrings.ui_346, [
                                     for (var i = 0; i < pressingLabelsRu.length; i++)
                                       _chip(pressingLabelsRu[i], _pressing == i, () => setState(() => _pressing = i)),
                                   ]),
-                                  _group('ТЕМП', [
+                                  _group(ArbStrings.ui_347, [
                                     for (var i = 0; i < tempoLabelsRu.length; i++)
                                       _chip(tempoLabelsRu[i], _tempo == i, () => setState(() => _tempo = i)),
                                   ]),
-                                  _group('ШИРИНА', [
+                                  _group(ArbStrings.ui_348, [
                                     for (var i = 0; i < widthLabelsRu.length; i++)
                                       _chip(widthLabelsRu[i], _width == i, () => setState(() => _width = i)),
                                   ]),
-                                  _group('СТИЛЬ ПАСА', [
+                                  _group(ArbStrings.ui_349, [
                                     for (var i = 0; i < passingStyleLabelsRu.length; i++)
                                       _chip(passingStyleLabelsRu[i], _passingStyle == i, () => setState(() => _passingStyle = i)),
                                   ]),
@@ -2604,7 +2603,7 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Изменения вступят в силу с ближайшего возобновления.',
+                      ArbStrings.ui_350,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 8.5, color: AppColors.textDim, height: 1.2),
@@ -2617,7 +2616,7 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
                       minimumSize: const Size(0, 32),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    child: const Text('Отмена', style: TextStyle(fontSize: 11)),
+                    child: const Text(ArbStrings.cancel, style: TextStyle(fontSize: 11)),
                   ),
                   const SizedBox(width: 4),
                   FilledButton(
@@ -2628,7 +2627,7 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
                       minimumSize: const Size(0, 32),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    child: const Text('Применить', style: TextStyle(fontSize: 11.5)),
+                    child: const Text(ArbStrings.ui_287, style: TextStyle(fontSize: 11.5)),
                   ),
                 ],
               ),
@@ -2773,10 +2772,10 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
                   Icon(Icons.swap_horiz_rounded, size: 16, color: AppColors.accent),
                   const SizedBox(width: 6),
                   const Expanded(
-                    child: Text('Замена', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900)),
+                    child: Text(ArbStrings.ui_281, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900)),
                   ),
                   Text(
-                    'Осталось замен: $remaining · ${widget.club.shortName}',
+                    ArbStrings.ui_1006((remaining), (widget.club.shortName)),
                     style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, fontWeight: FontWeight.w700),
                   ),
                 ],
@@ -2786,7 +2785,7 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
                 Expanded(
                   child: Center(
                     child: Text(
-                      'Замены недоступны: лимит исчерпан или скамейка пуста.',
+                      ArbStrings.ui_351,
                       style: TextStyle(fontSize: 11, color: AppColors.textMuted),
                     ),
                   ),
@@ -2800,7 +2799,7 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
-                              'НА ПОЛЕ — КОГО ЗАМЕНИТЬ',
+                              ArbStrings.ui_352,
                               style: TextStyle(fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: AppColors.textMuted),
                             ),
                             const SizedBox(height: 3),
@@ -2814,7 +2813,7 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
                                   return _playerRow(
                                     key: ValueKey('half-out-${p.playerId}'),
                                     title: p.shortName,
-                                    subtitle: '${positionLabel(p.slot)} · силы ${p.energy.round()}%${p.yellowCards > 0 ? ' · ЖК' : ''}',
+                                    subtitle: ArbStrings.ui_1007((positionLabel(p.slot)), (p.energy.round()), (p.yellowCards > 0 ? ArbStrings.ui_1226 : '')),
                                     selected: selected,
                                     onTap: () => setState(() {
                                       _outId = selected ? null : p.playerId;
@@ -2835,7 +2834,7 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
-                              'СКАМЕЙКА — КТО ВЫЙДЕТ',
+                              ArbStrings.ui_353,
                               style: TextStyle(fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: AppColors.textMuted),
                             ),
                             const SizedBox(height: 3),
@@ -2868,10 +2867,10 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
                   Expanded(
                     child: Text(
                       out == null
-                          ? 'Выберите игрока на поле и игрока со скамейки.'
+                          ? ArbStrings.ui_354
                           : incoming == null
-                              ? '${out.shortName} уступит место…'
-                              : '${out.shortName} → ${incoming.shortName}. Замена вступит в силу при возобновлении.',
+                              ? ArbStrings.ui_1008((out.shortName))
+                              : ArbStrings.ui_1009((out.shortName), (incoming.shortName)),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 9, color: AppColors.textMuted, height: 1.2),
@@ -2884,7 +2883,7 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
                       minimumSize: const Size(0, 32),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    child: const Text('Отмена', style: TextStyle(fontSize: 11)),
+                    child: const Text(ArbStrings.cancel, style: TextStyle(fontSize: 11)),
                   ),
                   const SizedBox(width: 4),
                   FilledButton(
@@ -2899,7 +2898,7 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
                       minimumSize: const Size(0, 32),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    child: const Text('Сделать замену', style: TextStyle(fontSize: 11.5)),
+                    child: const Text(ArbStrings.ui_355, style: TextStyle(fontSize: 11.5)),
                   ),
                 ],
               ),

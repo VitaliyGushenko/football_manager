@@ -5,8 +5,8 @@ import '../models/cup_competition.dart';
 import '../models/european_competition.dart';
 import '../models/fixture.dart';
 import '../models/game_data.dart';
-import '../models/hash.dart';
 import 'board_engine.dart';
+import 'penalty_shootout.dart';
 import 'trophy_engine.dart';
 
 /// Национальные кубки: результаты, серия пенальти, сетка и новости.
@@ -46,16 +46,34 @@ class CupEngine {
     if (homeScore != awayScore) {
       result = FixtureResult(homeScore: homeScore, awayScore: awayScore);
     } else {
-      final rng = Random(stableHash('cup_pen|${fixture.id}|${state.season}|${state.careerSeed}'));
-      final homeWins = rng.nextBool();
-      final winnerScore = 3 + rng.nextInt(3);
-      final loserScore = max(0, winnerScore - 1 - rng.nextInt(2));
-      result = FixtureResult(
-        homeScore: homeScore,
-        awayScore: awayScore,
-        shootoutHome: homeWins ? winnerScore : loserScore,
-        shootoutAway: homeWins ? loserScore : winnerScore,
+      // Дополнительное время: если кто-то забивает — он проходит дальше,
+      // иначе серия пенальти с учётом силы бьющих и вратарей.
+      final et = PenaltyShootout.extraTimeGoals(
+        data: data,
+        state: state,
+        homeClubId: fixture.homeClubId,
+        awayClubId: fixture.awayClubId,
+        seedTag: 'cup|${fixture.id}|${state.season}',
       );
+      final etHome = homeScore + et.homeGoals;
+      final etAway = awayScore + et.awayGoals;
+      if (etHome != etAway) {
+        result = FixtureResult(homeScore: etHome, awayScore: etAway);
+      } else {
+        final (shootoutHome, shootoutAway) = PenaltyShootout.simulate(
+          data: data,
+          state: state,
+          homeClubId: fixture.homeClubId,
+          awayClubId: fixture.awayClubId,
+          seedTag: 'cup|${fixture.id}|${state.season}',
+        );
+        result = FixtureResult(
+          homeScore: etHome,
+          awayScore: etAway,
+          shootoutHome: shootoutHome,
+          shootoutAway: shootoutAway,
+        );
+      }
     }
     final winnerId = winnerOf(fixture, result);
     if (winnerId == null) return result;
@@ -66,7 +84,7 @@ class CupEngine {
     final penaltyNote = result.decidedOnPenalties
         ? ' По пенальти: ${result.shootoutHome}:${result.shootoutAway}.'
         : '';
-    final scoreLine = '$homeName $homeScore:$awayScore $awayName.$penaltyNote';
+    final scoreLine = '$homeName ${result.homeScore}:${result.awayScore} $awayName.$penaltyNote';
     final userInvolved = fixture.homeClubId == state.clubId || fixture.awayClubId == state.clubId;
     final isFinal = fixture.roundLabel == 'Финал';
 

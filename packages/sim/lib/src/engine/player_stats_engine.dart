@@ -293,7 +293,12 @@ class PlayerStatsEngine {
               }
               break;
             case MatchEventType.injury:
-              final weeks = event.weeks ?? 1;
+              final baseWeeks = event.weeks ?? 1;
+              final clubId = ps.clubId;
+              final medicalLevel = clubId == null ? 1 : (state.clubState(clubId)?.medicalLevel ?? 1);
+              final weeks = baseWeeks <= 1
+                  ? 1
+                  : max(1, (baseWeeks * (1.0 - 0.07 * (medicalLevel - 1))).round());
               ps.injuryWeeks = max(ps.injuryWeeks, weeks);
               ps.addMorale(-4);
               if (isUserClub && inbox != null) {

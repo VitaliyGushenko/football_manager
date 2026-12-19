@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import '../common/widgets.dart';
 
+import '../../l10n/arb_consts.dart';
 /// Вертикальная тактическая доска: своё поле внизу, атака вверх.
 /// Показывает игроков, стрелки направлений атаки и линии связей (сыгранность).
 class TacticalBoardPitch extends StatelessWidget {
@@ -117,7 +118,7 @@ class TacticalBoardPitch extends StatelessWidget {
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: const Text(
-                    'АТАКА ↑',
+                    ArbStrings.ui_336,
                     style: TextStyle(
                       fontSize: 8,
                       fontWeight: FontWeight.w900,
@@ -301,18 +302,6 @@ class TacticalBoardPitch extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 1),
-          Text(
-            '${positionLabel(node.slot)} · ${_dutyShort(node.duty)}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: (6.8 * visualScale).clamp(5.8, 6.8),
-              fontWeight: FontWeight.w700,
-              color: Colors.white70,
-              height: 1.05,
-            ),
-          ),
         ],
       ),
     );
@@ -347,9 +336,13 @@ class TacticalBoardPitch extends StatelessWidget {
     }
     if (onSlotTap != null) {
       content = Tooltip(
-        message: '${node.player.shortName}\nСтрелка: ${node.arrow.label}',
+        message: '${node.player.shortName}\n${positionLabel(node.slot)} · ${_dutyShort(node.duty)}\n${ArbStrings.ui_1273}${node.arrow.label}',
         waitDuration: const Duration(milliseconds: 600),
-        child: content,
+        child: Semantics(
+          button: true,
+          label: '${node.player.shortName}, ${positionLabel(node.slot)}, ${_dutyShort(node.duty)}',
+          child: content,
+        ),
       );
     }
     return content;
@@ -422,9 +415,9 @@ String _shortDisplayName(String shortName) {
 }
 
 String _dutyShort(PlayerDuty duty) => switch (duty) {
-      PlayerDuty.defend => 'Защ',
-      PlayerDuty.support => 'Под',
-      PlayerDuty.attack => 'Атк',
+      PlayerDuty.defend => ArbStrings.ui_605,
+      PlayerDuty.support => ArbStrings.ui_606,
+      PlayerDuty.attack => ArbStrings.ui_607,
     };
 
 class _PaintLink {

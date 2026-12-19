@@ -2,6 +2,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 
 import '../common/format.dart';
 
+import '../../l10n/arb_consts.dart';
 enum CompetitionKind { league, cup, euro }
 
 /// Ссылка на соревнование для браузера мира (лига, национальный кубок или еврокубок).
@@ -21,9 +22,9 @@ class CompetitionRef {
   final String country;
 
   String get kindLabel => switch (kind) {
-        CompetitionKind.league => 'Чемпионат',
-        CompetitionKind.cup => 'Национальный кубок',
-        CompetitionKind.euro => 'Еврокубок',
+        CompetitionKind.league => ArbStrings.ui_870,
+        CompetitionKind.cup => ArbStrings.ui_871,
+        CompetitionKind.euro => ArbStrings.ui_872,
       };
 }
 
@@ -55,7 +56,7 @@ CompetitionRef? resolveCompetition(GameData data, String competitionId) {
       name: euro.name,
       shortName: euro.shortName,
       kind: CompetitionKind.euro,
-      country: 'Европа',
+      country: ArbStrings.ui_873,
     );
   }
   return null;
@@ -72,7 +73,7 @@ String competitionFullName(GameData data, String competitionId) {
 List<CompetitionRef> allCompetitionRefs(GameData data) {
   return [
     for (final comp in europeanCompetitions)
-      CompetitionRef(id: comp.id, name: comp.name, shortName: comp.shortName, kind: CompetitionKind.euro, country: 'Европа'),
+      CompetitionRef(id: comp.id, name: comp.name, shortName: comp.shortName, kind: CompetitionKind.euro, country: ArbStrings.ui_873),
     for (final league in data.leagues)
       CompetitionRef(
         id: league.id,
@@ -109,7 +110,7 @@ String? competitionWinner(GameData data, CareerState career, CompetitionRef ref)
   final fixtures = data.fixturesOfLeague(ref.id).where((fixture) => fixture.season == career.season).toList();
   Fixture? finalFixture;
   for (final fixture in fixtures) {
-    if (fixture.roundLabel == 'Финал' || fixture.stage == 'final') finalFixture = fixture;
+    if (fixture.roundLabel == ArbStrings.ui_156 || fixture.stage == 'final') finalFixture = fixture;
   }
   if (finalFixture == null) return null;
   final result = career.results[finalFixture.id];
@@ -122,17 +123,17 @@ String competitionStatusLine(GameData data, CareerState career, CompetitionRef r
   final played = fixtures.where((fixture) => career.results.containsKey(fixture.id)).length;
   final winner = competitionWinner(data, career, ref);
   if (winner != null) {
-    return '${ref.country} · Победитель: ${data.clubById(winner)?.shortName ?? winner}';
+    return ArbStrings.ui_1190((ref.country), (data.clubById(winner)?.shortName ?? winner));
   }
   if (ref.kind == CompetitionKind.league) {
     final table = LeagueTable.compute(data, career, ref.id);
     if (table.isNotEmpty && table.first.played > 0) {
       final leader = data.clubById(table.first.clubId)?.shortName ?? table.first.clubId;
-      return '${ref.country} · Лидер: $leader (${table.first.points} очк.)';
+      return ArbStrings.ui_1191((ref.country), (leader), (table.first.points));
     }
-    return '${ref.country} · ${table.length} клубов · сыграно $played из ${fixtures.length}';
+    return ArbStrings.ui_1192((ref.country), (table.length), (played), (fixtures.length));
   }
-  return '${ref.country} · сыграно $played из ${fixtures.length}';
+  return ArbStrings.ui_1193((ref.country), (played), (fixtures.length));
 }
 
 /// Турнирная позиция клуба в его лиге (1-based) или null.

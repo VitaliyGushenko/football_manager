@@ -7,6 +7,7 @@ import '../common/widgets.dart';
 import '../start/coach_profile.dart';
 import 'player_actions_dialog.dart';
 
+import '../../l10n/arb_consts.dart';
 class SquadScreen extends StatefulWidget {
   const SquadScreen({
     super.key,
@@ -216,7 +217,7 @@ class _SquadScreenState extends State<SquadScreen> {
       children: [
         IconButton(
           onPressed: () => Navigator.of(context).maybePop(),
-          tooltip: 'Назад',
+          tooltip: ArbStrings.back,
           style: IconButton.styleFrom(
             backgroundColor: AppColors.surfaceHigh,
             side: BorderSide(color: AppColors.border),
@@ -250,7 +251,7 @@ class _SquadScreenState extends State<SquadScreen> {
               ),
               const SizedBox(height: 2),
               Text(
-                '${league?.name ?? ''} · Тренер: $coachName',
+                ArbStrings.ui_1052((league?.name ?? ''), (coachName)),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 11, color: AppColors.textMuted),
@@ -267,23 +268,23 @@ class _SquadScreenState extends State<SquadScreen> {
             child: Row(
               children: [
                 MetricPill(
-                  label: 'Состав',
+                  label: ArbStrings.ui_284,
                   value: '$squadOverall',
                   icon: Icons.groups_outlined,
                   valueColor: ratingColor(squadOverall),
                 ),
                 const SizedBox(width: 6),
                 MetricPill(
-                  label: 'Трансферы',
+                  label: ArbStrings.ui_201,
                   value: formatEuro(transferBudget),
                   icon: Icons.swap_horiz_rounded,
                   valueColor: AppColors.accent,
                 ),
                 const SizedBox(width: 6),
                 MetricPill(
-                  label: 'Зарплаты',
+                  label: ArbStrings.ui_202,
                   value: wageBill == null
-                      ? '${formatEuro(wageBudget)}/нед'
+                      ? ArbStrings.ui_933((formatEuro(wageBudget)))
                       : '${formatEuro(wageBill)}/${formatEuro(wageBudget)}',
                   icon: Icons.payments_outlined,
                 ),
@@ -309,15 +310,15 @@ class _SquadScreenState extends State<SquadScreen> {
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
-                _filterChip('ALL', 'Все'),
+                _filterChip('ALL', ArbStrings.ui_407),
                 const SizedBox(width: 5),
-                _filterChip('GK', 'Вратари'),
+                _filterChip('GK', ArbStrings.ui_519),
                 const SizedBox(width: 5),
-                _filterChip('DEF', 'Защита'),
+                _filterChip('DEF', ArbStrings.ui_520),
                 const SizedBox(width: 5),
-                _filterChip('MID', 'Полузащита'),
+                _filterChip('MID', ArbStrings.ui_521),
                 const SizedBox(width: 5),
-                _filterChip('FWD', 'Атака'),
+                _filterChip('FWD', ArbStrings.ui_522),
                 if (widget.career != null) ...[
                   const SizedBox(width: 5),
                   _expiringChip(expiringCount),
@@ -341,7 +342,7 @@ class _SquadScreenState extends State<SquadScreen> {
                     },
                     style: const TextStyle(fontSize: 12.5),
                     decoration: InputDecoration(
-                      hintText: 'Поиск игрока',
+                      hintText: ArbStrings.ui_523,
                       prefixIcon: Icon(Icons.search, size: 16, color: AppColors.textMuted),
                       prefixIconConstraints: BoxConstraints(minWidth: 30, minHeight: 30),
                       contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -368,12 +369,12 @@ class _SquadScreenState extends State<SquadScreen> {
                     icon: Icon(Icons.swap_vert, size: 15, color: AppColors.textMuted),
                     style: TextStyle(fontSize: 11.5, color: AppColors.text, fontWeight: FontWeight.w600),
                     items: const [
-                      DropdownMenuItem(value: 'overall', child: Text('По рейтингу', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'name', child: Text('По имени', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'age', child: Text('По возрасту', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'value', child: Text('По стоимости', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'wage', child: Text('По зарплате', overflow: TextOverflow.ellipsis)),
-                      DropdownMenuItem(value: 'contract', child: Text('По контракту', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'overall', child: Text(ArbStrings.ui_524, overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'name', child: Text(ArbStrings.ui_525, overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'age', child: Text(ArbStrings.ui_526, overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'value', child: Text(ArbStrings.ui_527, overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'wage', child: Text(ArbStrings.ui_528, overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'contract', child: Text(ArbStrings.ui_529, overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: (value) {
                       if (value == null) return;
@@ -393,13 +394,13 @@ class _SquadScreenState extends State<SquadScreen> {
             child: Row(
               children: [
                 SizedBox(width: 20, child: _HeaderCell('#')),
-                SizedBox(width: 34, child: _HeaderCell('Поз')),
+                SizedBox(width: 34, child: _HeaderCell(ArbStrings.ui_530)),
                 SizedBox(width: 14),
-                Expanded(child: _HeaderCell('Игрок')),
-                SizedBox(width: 24, child: _HeaderCell('Возр', center: true)),
-                SizedBox(width: 30, child: _HeaderCell('Рейт', center: true)),
-                SizedBox(width: 46, child: _HeaderCell('Стоим.', right: true)),
-                SizedBox(width: 52, child: _HeaderCell('З/п', right: true)),
+                Expanded(child: _HeaderCell(ArbStrings.ui_531)),
+                SizedBox(width: 24, child: _HeaderCell(ArbStrings.ui_532, center: true)),
+                SizedBox(width: 30, child: _HeaderCell(ArbStrings.ui_533, center: true)),
+                SizedBox(width: 46, child: _HeaderCell(ArbStrings.ui_534, right: true)),
+                SizedBox(width: 52, child: _HeaderCell(ArbStrings.ui_535, right: true)),
               ],
             ),
           ),
@@ -408,7 +409,7 @@ class _SquadScreenState extends State<SquadScreen> {
             child: players.isEmpty
                 ? Center(
                     child: Text(
-                      'Нет игроков по фильтру',
+                      ArbStrings.ui_536,
                       style: TextStyle(color: AppColors.textMuted, fontSize: 12),
                     ),
                   )
@@ -490,7 +491,7 @@ class _SquadScreenState extends State<SquadScreen> {
           ),
           const SizedBox(width: 3),
           Text(
-            'Истекают: $count',
+            ArbStrings.ui_1053((count)),
             style: TextStyle(
               fontSize: 11,
               fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
@@ -513,7 +514,7 @@ class _SquadScreenState extends State<SquadScreen> {
       return Panel(
         child: Center(
           child: Text(
-            'Выберите игрока',
+            ArbStrings.ui_537,
             style: TextStyle(color: AppColors.textMuted, fontSize: 12),
           ),
         ),
@@ -537,10 +538,10 @@ class _SquadScreenState extends State<SquadScreen> {
         : null;
     final squadNumber = ps?.squadNumber ?? player.squadNumber;
     final groupTitles = <AttributeGroup, String>{
-      AttributeGroup.goalkeeping: 'Вратарские навыки',
-      AttributeGroup.technical: 'Техника',
-      AttributeGroup.mental: 'Ментальность',
-      AttributeGroup.physical: 'Физика',
+      AttributeGroup.goalkeeping: ArbStrings.ui_538,
+      AttributeGroup.technical: ArbStrings.ui_539,
+      AttributeGroup.mental: ArbStrings.ui_540,
+      AttributeGroup.physical: ArbStrings.ui_541,
     };
     final groups = <AttributeGroup>[
       if (player.isGoalkeeper) AttributeGroup.goalkeeping,
@@ -611,7 +612,7 @@ class _SquadScreenState extends State<SquadScreen> {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Потенциал', style: TextStyle(fontSize: 9, color: AppColors.textDim)),
+                              Text(ArbStrings.ui_542, style: TextStyle(fontSize: 9, color: AppColors.textDim)),
                               Text(
                                 '${player.potential}',
                                 style: TextStyle(
@@ -623,17 +624,17 @@ class _SquadScreenState extends State<SquadScreen> {
                             ],
                           ),
                           if (player.isGenerated)
-                            _Tag(text: 'Сгенерирован', color: AppColors.warning),
+                            _Tag(text: ArbStrings.ui_543, color: AppColors.warning),
                           if (ps?.loanParentClubId != null)
-                            _Tag(text: 'В аренде', color: AppColors.info),
+                            _Tag(text: ArbStrings.ui_544, color: AppColors.info),
                           if (contractExpiring)
-                            _Tag(text: 'Контракт истекает', color: AppColors.warning),
+                            _Tag(text: ArbStrings.ui_545, color: AppColors.warning),
                           if (ps?.promisedRole == 'starter')
-                            _Tag(text: 'Обещание: основа', color: AppColors.accent),
+                            _Tag(text: ArbStrings.ui_546, color: AppColors.accent),
                           if ((ps?.injuryWeeks ?? 0) > 0)
-                            _Tag(text: 'Травма', color: AppColors.danger),
+                            _Tag(text: ArbStrings.ui_500, color: AppColors.danger),
                           if ((ps?.suspensionMatches ?? 0) > 0)
-                            _Tag(text: 'Дисквал.', color: AppColors.danger),
+                            _Tag(text: ArbStrings.ui_501, color: AppColors.danger),
                         ],
                       ),
                     ],
@@ -646,50 +647,50 @@ class _SquadScreenState extends State<SquadScreen> {
               spacing: 6,
               runSpacing: 6,
               children: [
-                MetricPill(label: 'Позиция', value: positionLabel(player.primaryPosition)),
-                MetricPill(label: 'Стоимость', value: formatEuro(marketValue)),
-                MetricPill(label: 'Зарплата', value: formatWage(weeklyWage)),
+                MetricPill(label: ArbStrings.ui_547, value: positionLabel(player.primaryPosition)),
+                MetricPill(label: ArbStrings.ui_548, value: formatEuro(marketValue)),
+                MetricPill(label: ArbStrings.ui_496, value: formatWage(weeklyWage)),
                 MetricPill(
-                  label: 'Контракт',
+                  label: ArbStrings.ui_497,
                   value: _contractYear(contractUntil),
                   valueColor: contractExpiring ? AppColors.warning : null,
                 ),
                 if (contractStatus != null)
                   MetricPill(
-                    label: 'Статус контракта',
+                    label: ArbStrings.ui_549,
                     value: contractStatus,
                     icon: Icons.event_busy_rounded,
                     valueColor: AppColors.warning,
                   ),
-                MetricPill(label: 'Рост', value: formatHeight(player.heightCm)),
-                MetricPill(label: 'Вес', value: '${player.weightKg} кг'),
-                MetricPill(label: 'Нога', value: formatFoot(player.preferredFoot)),
-                MetricPill(label: 'Номер', value: '${squadNumber ?? '—'}'),
-                MetricPill(label: 'Матчи', value: '${ps?.appearances ?? 0}'),
-                MetricPill(label: 'В основе', value: '${ps?.starts ?? 0}'),
-                MetricPill(label: 'Минуты', value: '${ps?.minutesPlayed ?? 0}'),
+                MetricPill(label: ArbStrings.ui_550, value: formatHeight(player.heightCm)),
+                MetricPill(label: ArbStrings.ui_551, value: ArbStrings.ui_1054((player.weightKg))),
+                MetricPill(label: ArbStrings.ui_552, value: formatFoot(player.preferredFoot)),
+                MetricPill(label: ArbStrings.ui_553, value: '${squadNumber ?? '—'}'),
+                MetricPill(label: ArbStrings.ui_408, value: '${ps?.appearances ?? 0}'),
+                MetricPill(label: ArbStrings.ui_554, value: '${ps?.starts ?? 0}'),
+                MetricPill(label: ArbStrings.ui_555, value: '${ps?.minutesPlayed ?? 0}'),
                 MetricPill(
-                  label: 'Ср. рейтинг',
+                  label: ArbStrings.ui_556,
                   value: (ps?.ratingCount ?? 0) > 0 ? ps!.averageRating.toStringAsFixed(2) : '—',
                   valueColor: (ps?.ratingCount ?? 0) > 0
                       ? ratingColor((ps!.averageRating * 10).round())
                       : AppColors.textMuted,
                 ),
-                MetricPill(label: 'Голы', value: '${ps?.goals ?? 0}'),
-                MetricPill(label: 'Ассисты', value: '${ps?.assists ?? 0}'),
-                MetricPill(label: 'ЖК', value: '${ps?.yellowCards ?? 0}'),
-                MetricPill(label: 'КК', value: '${ps?.redCards ?? 0}'),
+                MetricPill(label: ArbStrings.ui_322, value: '${ps?.goals ?? 0}'),
+                MetricPill(label: ArbStrings.ui_557, value: '${ps?.assists ?? 0}'),
+                MetricPill(label: ArbStrings.ui_558, value: '${ps?.yellowCards ?? 0}'),
+                MetricPill(label: ArbStrings.ui_559, value: '${ps?.redCards ?? 0}'),
                 if ((ps?.injuryWeeks ?? 0) > 0)
                   MetricPill(
-                    label: 'Травма',
-                    value: '${ps!.injuryWeeks} нед.',
+                    label: ArbStrings.ui_500,
+                    value: ArbStrings.ui_1048((ps!.injuryWeeks)),
                     icon: Icons.medical_services_outlined,
                     valueColor: AppColors.danger,
                   ),
                 if ((ps?.suspensionMatches ?? 0) > 0)
                   MetricPill(
-                    label: 'Дисквал.',
-                    value: '${ps!.suspensionMatches} матч(а)',
+                    label: ArbStrings.ui_501,
+                    value: ArbStrings.ui_1049((ps!.suspensionMatches)),
                     icon: Icons.block_outlined,
                     valueColor: AppColors.danger,
                   ),
@@ -711,8 +712,7 @@ class _SquadScreenState extends State<SquadScreen> {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'Контракт ${contractStatus ?? 'истекает'}: до ${ContractEngine.formatDateRu(contractUntil)}. '
-                        'Стоит обсудить продление в разделе «Действия».',
+                        ArbStrings.ui_1055((contractStatus ?? ArbStrings.ui_1230), (ContractEngine.formatDateRu(contractUntil))),
                         style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w600,
@@ -740,28 +740,28 @@ class _SquadScreenState extends State<SquadScreen> {
                       textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
                     ),
                     icon: Icon(Icons.forum_outlined, size: 15, color: AppColors.accent),
-                    label: const Text('Действия'),
+                    label: const Text(ArbStrings.ui_560),
                   ),
                 ),
               ),
             ],
             const SizedBox(height: 10),
             StatusBar(
-              label: 'Мораль',
+              label: ArbStrings.ui_495,
               value: morale,
               color: moraleColor(morale),
               suffix: moraleText(morale),
             ),
             const SizedBox(height: 4),
             StatusBar(
-              label: 'Физика',
+              label: ArbStrings.ui_541,
               value: fitness,
               color: fitnessColor(fitness),
               suffix: '${fitness.round()}%',
             ),
             const SizedBox(height: 4),
             StatusBar(
-              label: 'Форма',
+              label: ArbStrings.ui_265,
               value: (form + 1) * 50,
               color: formColor(form),
               suffix: formText(form),
@@ -911,7 +911,7 @@ class _PlayerRow extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(right: 2),
                     child: Tooltip(
-                      message: 'Контракт: $expiringLabel',
+                      message: ArbStrings.ui_1056((expiringLabel)),
                       child: Icon(
                         Icons.event_busy_rounded,
                         size: 13,

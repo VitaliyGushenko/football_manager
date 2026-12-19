@@ -1,5 +1,5 @@
 {
-  "datasetVersion": "2025.26.3",
+  "datasetVersion": "2025.26.4",
   "generatedAt": "2026-12-16T16:39:23Z",
   "season": "2025/26",
   "sources": {
@@ -8,12 +8,12 @@
     "badges": "football-logos.cc / FCLOGO 2025/26 packs (club trademarks)"
   },
   "counts": {
-    "leagues": 12,
-    "clubs": 214,
-    "players": 6039,
-    "realPlayers": 5915,
-    "generatedPlayers": 124,
-    "fixtures": 3792,
+    "leagues": 13,
+    "clubs": 236,
+    "players": 6668,
+    "realPlayers": 6531,
+    "generatedPlayers": 137,
+    "fixtures": 4254,
     "freeAgents": 89
   },
   "files": {
@@ -31,7 +31,8 @@
       "pro_league": "assets/data/players/pro_league.json",
       "super_lig": "assets/data/players/super_lig.json",
       "bundesliga_austria": "assets/data/players/bundesliga_austria.json",
-      "premiership": "assets/data/players/premiership.json"
+      "premiership": "assets/data/players/premiership.json",
+      "la_liga_2": "assets/data/players/la_liga_2.json"
     },
     "fixtures": {
       "premier_league": "assets/data/fixtures/premier_league.json",
@@ -45,7 +46,8 @@
       "pro_league": "assets/data/fixtures/pro_league.json",
       "super_lig": "assets/data/fixtures/super_lig.json",
       "bundesliga_austria": "assets/data/fixtures/bundesliga_austria.json",
-      "premiership": "assets/data/fixtures/premiership.json"
+      "premiership": "assets/data/fixtures/premiership.json",
+      "la_liga_2": "assets/data/fixtures/la_liga_2.json"
     },
     "freeAgents": "assets/data/free_agents.json",
     "honours": "assets/data/honours.json"

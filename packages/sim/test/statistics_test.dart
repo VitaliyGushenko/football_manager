@@ -190,7 +190,7 @@ void main() {
     expect(state.seasonHistory, hasLength(1));
     final archive = state.seasonHistory.single;
     expect(archive.season, '2025/26');
-    expect(archive.competitions, hasLength(12 + 11 + 3));
+    expect(archive.competitions, hasLength(13 + 11 + 3));
 
     final premier = archive.competition(premierId)!;
     expect(premier.kind, 'league');

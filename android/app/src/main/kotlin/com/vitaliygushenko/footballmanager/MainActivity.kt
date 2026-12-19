@@ -1,5 +1,6 @@
 package com.vitaliygushenko.footballmanager
 
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -23,6 +24,10 @@ class MainActivity : FlutterActivity() {
     private var currentMusicPath: String? = null
     private var musicVolume = 0.55f
     private var musicPaused = false
+    private var musicFade: ValueAnimator? = null
+    private var ambiencePlayer: MediaPlayer? = null
+    private var ambiencePath: String? = null
+    private var ambienceVolume = 0.3f
     private lateinit var soundPool: SoundPool
     private val loadedSounds = mutableMapOf<String, Int>()
 
@@ -47,7 +52,7 @@ class MainActivity : FlutterActivity() {
             .setAudioAttributes(audioAttributes)
             .build()
         for (name in listOf("goal", "miss", "save", "whistle", "card", "click")) {
-            preloadSound("assets/audio/$name.wav")
+            preloadSound("assets/audio/$name.ogg")
         }
 
         MethodChannel(messenger, audioChannel).setMethodCallHandler { call, result ->
@@ -79,6 +84,8 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "setMusicVolume" -> {
+                        musicFade?.cancel()
+                        musicFade = null
                         musicVolume = (call.argument<Number>("volume")?.toFloat() ?: musicVolume)
                             .coerceIn(0f, 1f)
                         musicPlayer?.setVolume(musicVolume, musicVolume)
@@ -89,6 +96,23 @@ class MainActivity : FlutterActivity() {
                         val volume = (call.argument<Number>("volume")?.toFloat() ?: 0.8f)
                             .coerceIn(0f, 1f)
                         playSound(path, volume)
+                        result.success(true)
+                    }
+                    "playAmbience" -> {
+                        val path = call.argument<String>("path") ?: ""
+                        val volume = (call.argument<Number>("volume")?.toFloat() ?: ambienceVolume)
+                            .coerceIn(0f, 1f)
+                        playAmbience(path, volume)
+                        result.success(true)
+                    }
+                    "stopAmbience" -> {
+                        stopAmbienceInternal()
+                        result.success(true)
+                    }
+                    "setAmbienceVolume" -> {
+                        ambienceVolume = (call.argument<Number>("volume")?.toFloat() ?: ambienceVolume)
+                            .coerceIn(0f, 1f)
+                        ambiencePlayer?.setVolume(ambienceVolume, ambienceVolume)
                         result.success(true)
                     }
                     else -> result.notImplemented()
@@ -149,6 +173,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        stopAmbienceInternal()
         stopMusicInternal()
         if (::soundPool.isInitialized) {
             soundPool.release()
@@ -200,19 +225,38 @@ class MainActivity : FlutterActivity() {
             val player = MediaPlayer()
             player.setDataSource(file.absolutePath)
             player.isLooping = true
-            player.setVolume(volume, volume)
+            player.setVolume(0f, 0f)
             player.prepare()
             player.start()
             musicPlayer = player
             currentMusicPath = path
             musicPaused = false
+            fadeMusicIn(player, volume)
         } catch (_: Exception) {
             musicPlayer = null
             currentMusicPath = null
         }
     }
 
+    private fun fadeMusicIn(player: MediaPlayer, target: Float) {
+        musicFade?.cancel()
+        val animator = ValueAnimator.ofFloat(0f, target.coerceIn(0f, 1f))
+        animator.duration = 260L
+        animator.addUpdateListener { animation ->
+            val value = animation.animatedValue as? Float ?: target
+            try {
+                player.setVolume(value, value)
+            } catch (_: Exception) {
+                // Плеер уже остановлен — анимацию можно игнорировать.
+            }
+        }
+        musicFade = animator
+        animator.start()
+    }
+
     private fun stopMusicInternal() {
+        musicFade?.cancel()
+        musicFade = null
         try {
             musicPlayer?.stop()
         } catch (_: Exception) {
@@ -226,6 +270,41 @@ class MainActivity : FlutterActivity() {
         musicPlayer = null
         currentMusicPath = null
         musicPaused = false
+    }
+
+    private fun playAmbience(path: String, volume: Float) {
+        stopAmbienceInternal()
+        ambienceVolume = volume
+        if (path.isBlank()) return
+        val file = assetToCache(path) ?: return
+        try {
+            val player = MediaPlayer()
+            player.setDataSource(file.absolutePath)
+            player.isLooping = true
+            player.setVolume(volume, volume)
+            player.prepare()
+            player.start()
+            ambiencePlayer = player
+            ambiencePath = path
+        } catch (_: Exception) {
+            ambiencePlayer = null
+            ambiencePath = null
+        }
+    }
+
+    private fun stopAmbienceInternal() {
+        try {
+            ambiencePlayer?.stop()
+        } catch (_: Exception) {
+            // Игрок уже остановлен.
+        }
+        try {
+            ambiencePlayer?.release()
+        } catch (_: Exception) {
+            // Игнорируем ошибку освобождения.
+        }
+        ambiencePlayer = null
+        ambiencePath = null
     }
 
     private fun versionInfo(): Map<String, Any> {

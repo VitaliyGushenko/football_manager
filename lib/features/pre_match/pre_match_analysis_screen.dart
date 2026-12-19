@@ -4,8 +4,10 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../common/widgets.dart';
 import '../tactics/tactics_screen.dart';
 
+import '../../l10n/arb_consts.dart';
 /// Результат выхода с экрана подготовки: план на ближайший матч, факт
 /// изменения карьеры и команда «Начать матч».
 class PreMatchAnalysisResult {
@@ -106,14 +108,13 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
 
   bool get _planDirty => !_samePlan(_currentPlan, _initialPlan);
 
-  String get _setupShort => '${mentalityLabelsRu[_currentPlan.mentality]?.toLowerCase() ?? _currentPlan.mentality} · '
-      'прессинг: ${pressingLabelsRu[_currentPlan.pressing.clamp(0, 2)].toLowerCase()}';
+  String get _setupShort => ArbStrings.ui_1022((mentalityLabelsRu[_currentPlan.mentality]?.toLowerCase() ?? _currentPlan.mentality), (pressingLabelsRu[_currentPlan.pressing.clamp(0, 2)].toLowerCase()));
 
   void _applyRecommendation(PlanRecommendation recommendation) {
     setState(() {
       _currentPlan = recommendation.plan;
       _rebuild();
-      _message = 'План обновлён: ${recommendation.title}';
+      _message = ArbStrings.ui_1023((recommendation.title));
       if (_saveToCareer) {
         widget.career.applyTacticalPlan(_currentPlan);
         _careerChanged = true;
@@ -129,7 +130,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
         widget.career.applyTacticalPlan(_currentPlan);
         _careerChanged = true;
       }
-      _message = 'План возвращён к исходной тактике.';
+      _message = ArbStrings.ui_444;
       _tab = 0;
     });
   }
@@ -139,14 +140,14 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
       _saveToCareer = true;
       widget.career.applyTacticalPlan(_currentPlan);
       _careerChanged = true;
-      _message = 'Тактика сохранена в карьеру.';
+      _message = ArbStrings.ui_445;
     });
   }
 
   void _matchOnlySelected() {
     setState(() {
       _saveToCareer = false;
-      _message = 'План применяется только на этот матч.';
+      _message = ArbStrings.ui_446;
     });
   }
 
@@ -169,7 +170,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
         widget.career.applyTacticalPlan(_currentPlan);
         _careerChanged = true;
       }
-      _message = 'Тактика изменена — прогноз пересчитан.';
+      _message = ArbStrings.ui_447;
     });
   }
 
@@ -178,14 +179,14 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.surface,
-        title: const Text('Выйти в хаб?', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+        title: const Text(ArbStrings.ui_448, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
         content: Text(
-          'Матч останется несыгранным, вернётесь к подготовке.',
+          ArbStrings.ui_449,
           style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.3),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Отмена')),
-          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Выйти в хаб')),
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text(ArbStrings.cancel)),
+          FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text(ArbStrings.ui_450)),
         ],
       ),
     );
@@ -227,8 +228,8 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                 _buildHeader(analysis),
                 const SizedBox(height: 4),
                 Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  child: AdaptiveRow(
+                    breakpoint: 760,
                     children: [
                       Expanded(flex: 42, child: _buildLeftColumn(analysis)),
                       const SizedBox(width: 6),
@@ -258,11 +259,11 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
             children: [
               Row(
                 children: [
-                  _headerIcon(Icons.arrow_back_rounded, 'Назад', _confirmBack),
+                  _headerIcon(Icons.arrow_back_rounded, ArbStrings.back, _confirmBack),
                   const SizedBox(width: 7),
                   Expanded(
                     child: Text(
-                      'Подготовка к матчу · ${user?.shortName ?? 'Мы'} — ${opponent?.shortName ?? 'Соперник'}',
+                      ArbStrings.ui_1024((user?.shortName ?? ArbStrings.ui_455), (opponent?.shortName ?? ArbStrings.ui_456)),
                       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
                     ),
                   ),
@@ -283,7 +284,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                       children: [
                         Icon(Icons.warning_amber_rounded, color: AppColors.danger, size: 28),
                         const SizedBox(height: 6),
-                        const Text('Не удалось построить анализ матча', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),
+                        const Text(ArbStrings.ui_451, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),
                         const SizedBox(height: 4),
                         Text(
                           '$_error',
@@ -301,13 +302,13 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                             OutlinedButton(
                               key: const ValueKey('prematch-back'),
                               onPressed: () => _finish(startMatch: false),
-                              child: const Text('Вернуться в хаб'),
+                              child: const Text(ArbStrings.ui_452),
                             ),
                             FilledButton.icon(
                               key: const ValueKey('start-match-without-analysis'),
                               onPressed: () => _finish(startMatch: true),
                               icon: const Icon(Icons.play_arrow_rounded, size: 17),
-                              label: const Text('Начать матч без анализа'),
+                              label: const Text(ArbStrings.ui_453),
                             ),
                           ],
                         ),
@@ -332,7 +333,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
       height: 40,
       child: Row(
         children: [
-          _headerIcon(Icons.arrow_back_rounded, 'Назад', _confirmBack),
+          _headerIcon(Icons.arrow_back_rounded, ArbStrings.back, _confirmBack),
           const SizedBox(width: 7),
           Expanded(
             child: Column(
@@ -341,7 +342,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Подготовка к матчу · Мы — ${opponent?.shortName ?? ''}',
+                  ArbStrings.ui_1025((opponent?.shortName ?? '')),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, height: 1.05),
@@ -446,13 +447,13 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _cardTitle('ПРОГНОЗ НА МАТЧ'),
+          _cardTitle(ArbStrings.ui_454),
           const SizedBox(height: 4),
           Row(
             children: [
               Expanded(
                 child: _xgBlock(
-                  label: user?.shortName ?? 'Мы',
+                  label: user?.shortName ?? ArbStrings.ui_455,
                   value: formatMetricNumber(userExp.xg),
                   color: AppColors.accent,
                   alignEnd: false,
@@ -464,7 +465,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
               ),
               Expanded(
                 child: _xgBlock(
-                  label: opponent?.shortName ?? 'Соперник',
+                  label: opponent?.shortName ?? ArbStrings.ui_456,
                   value: formatMetricNumber(oppExp.xg),
                   color: AppColors.warning,
                   alignEnd: true,
@@ -493,20 +494,20 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
           Row(
             children: [
               Expanded(
-                  child: Text('Победа ${formatMetricPercent(win)}',
+                  child: Text(ArbStrings.ui_1026((formatMetricPercent(win))),
                       style: TextStyle(fontSize: 10.5, color: AppColors.accent, fontWeight: FontWeight.w700))),
-              Text('Ничья ${formatMetricPercent(draw)}', style: TextStyle(fontSize: 10.5, color: AppColors.textMuted)),
+              Text(ArbStrings.ui_1027((formatMetricPercent(draw))), style: TextStyle(fontSize: 10.5, color: AppColors.textMuted)),
               Expanded(
-                child: Text('Поражение ${formatMetricPercent(loss)}',
+                child: Text(ArbStrings.ui_1028((formatMetricPercent(loss))),
                     textAlign: TextAlign.right,
                     style: TextStyle(fontSize: 10.5, color: AppColors.warning, fontWeight: FontWeight.w700)),
               ),
             ],
           ),
           const SizedBox(height: 5),
-          _metricRow('Владение', formatMetricPercent(userExp.possession), formatMetricPercent(oppExp.possession)),
-          _metricRow('Удары', formatMetricNumber(userExp.shots, digits: 1), formatMetricNumber(oppExp.shots, digits: 1)),
-          _metricRow('Входы в финальную треть', formatMetricNumber(userExp.finalThirdEntries, digits: 1),
+          _metricRow(ArbStrings.ui_325, formatMetricPercent(userExp.possession), formatMetricPercent(oppExp.possession)),
+          _metricRow(ArbStrings.ui_323, formatMetricNumber(userExp.shots, digits: 1), formatMetricNumber(oppExp.shots, digits: 1)),
+          _metricRow(ArbStrings.ui_457, formatMetricNumber(userExp.finalThirdEntries, digits: 1),
               formatMetricNumber(oppExp.finalThirdEntries, digits: 1)),
           const SizedBox(height: 4),
           Text(
@@ -564,7 +565,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _cardTitle('СВОЯ ТАКТИКА'),
+          _cardTitle(ArbStrings.ui_458),
           const SizedBox(height: 3),
           Text(
             '${plan.formation} · $_setupShort',
@@ -574,10 +575,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
           ),
           const SizedBox(height: 1),
           Text(
-            'Темп: ${tempoLabelsRu[plan.tempo.clamp(0, 2)].toLowerCase()} · ширина: ${widthLabelsRu[plan.width.clamp(0, 2)].toLowerCase()} · '
-            'стиль паса: ${passingStyleLabelsRu[plan.passingStyle.clamp(0, 2)].toLowerCase()} · '
-            'линия: ${defensiveLineLabelsRu[plan.defensiveLine.clamp(0, 2)].toLowerCase()} · '
-            'акцент: ${attackFocusLabelsRu[plan.attackFocus]?.toLowerCase() ?? plan.attackFocus}',
+            ArbStrings.ui_1029((tempoLabelsRu[plan.tempo.clamp(0, 2)].toLowerCase()), (widthLabelsRu[plan.width.clamp(0, 2)].toLowerCase()), (passingStyleLabelsRu[plan.passingStyle.clamp(0, 2)].toLowerCase()), (defensiveLineLabelsRu[plan.defensiveLine.clamp(0, 2)].toLowerCase()), (attackFocusLabelsRu[plan.attackFocus]?.toLowerCase() ?? plan.attackFocus)),
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.2),
@@ -594,7 +592,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               icon: const Icon(Icons.tune_rounded, size: 15),
-              label: const Text('Изменить тактику', style: TextStyle(fontSize: 11)),
+              label: const Text(ArbStrings.ui_459, style: TextStyle(fontSize: 11)),
             ),
           ),
           const SizedBox(height: 5),
@@ -603,7 +601,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
               Expanded(
                 child: _scopeChip(
                   key: const ValueKey('prematch-scope-match'),
-                  label: 'Только на этот матч',
+                  label: ArbStrings.ui_460,
                   selected: !_saveToCareer,
                   onTap: _matchOnlySelected,
                 ),
@@ -612,7 +610,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
               Expanded(
                 child: _scopeChip(
                   key: const ValueKey('save-prematch-tactics'),
-                  label: 'Сохранить в карьеру',
+                  label: ArbStrings.ui_461,
                   selected: _saveToCareer,
                   onTap: _saveToCareerSelected,
                 ),
@@ -622,7 +620,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
           if (analysis.userResolved.formation != widget.career.formation) ...[
             const SizedBox(height: 3),
             Text(
-              'В карьере остаётся ${widget.career.formation}${_saveToCareer ? '' : ' — этот план только на матч'}.',
+              ArbStrings.ui_1030((widget.career.formation), (_saveToCareer ? '' : ArbStrings.ui_1229)),
               style: TextStyle(fontSize: 10, color: AppColors.textDim, height: 1.18),
             ),
           ],
@@ -678,7 +676,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _cardTitle('ИЗ ПРОШЛОГО ОПЫТА'),
+          _cardTitle(ArbStrings.ui_462),
           const SizedBox(height: 3),
           for (final lesson in widget.career.matchLessons.take(2))
             Padding(
@@ -707,11 +705,11 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
         children: [
           Row(
             children: [
-              _tabButton('План на матч', 0),
+              _tabButton(ArbStrings.ui_463, 0),
               const SizedBox(width: 4),
-              _tabButton('Почему', 1),
+              _tabButton(ArbStrings.ui_464, 1),
               const SizedBox(width: 4),
-              _tabButton('Состав соперника', 2),
+              _tabButton(ArbStrings.ui_465, 2),
             ],
           ),
           const SizedBox(height: 5),
@@ -765,12 +763,11 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
     }
     final threat = _opponentThreat(analysis);
     if (threat != null) {
-      items.add('Главный игрок соперника: $threat — ${_opponentThreatStrength(analysis)}.');
+      items.add(ArbStrings.ui_1031((threat), (_opponentThreatStrength(analysis))));
     }
     if (items.length < 3) {
       items.add(
-        'Ожидаемая картина: наш xG ${formatMetricNumber(analysis.userExpected.xg)} против '
-        '${formatMetricNumber(analysis.opponentExpected.xg)}, шанс победы ${formatMetricPercent(analysis.userWinProbability)}.',
+        ArbStrings.ui_1032((formatMetricNumber(analysis.userExpected.xg)), (formatMetricNumber(analysis.opponentExpected.xg)), (formatMetricPercent(analysis.userWinProbability))),
       );
     }
     return items.take(4).toList();
@@ -786,11 +783,11 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
 
   String _opponentThreatStrength(PreMatchAnalysis analysis) {
     final profile = analysis.opponentProfile;
-    if (profile.attackImpact.isEmpty) return 'лидер атак';
+    if (profile.attackImpact.isEmpty) return ArbStrings.ui_466;
     final id = profile.attackImpact.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
     final slot = analysis.opponentResolved.slotByPlayerId(id);
-    if (slot == null) return 'лидер атак';
-    return '${positionFullLabel(slot.slot).toLowerCase()}, рейтинг ${slot.player.overall}';
+    if (slot == null) return ArbStrings.ui_466;
+    return ArbStrings.ui_1033((positionFullLabel(slot.slot).toLowerCase()), (slot.player.overall));
   }
 
   Widget _buildPlanTab(PreMatchAnalysis analysis) {
@@ -816,13 +813,13 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
               child: Text(line, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, height: 1.2, color: AppColors.text)),
             ),
           const SizedBox(height: 3),
-          _cardTitle('ЧТО ПРЕДЛАГАЕМ ИЗМЕНИТЬ'),
+          _cardTitle(ArbStrings.ui_467),
           const SizedBox(height: 3),
           if (recs.isEmpty)
             Padding(
               padding: EdgeInsets.all(10),
               child: Text(
-                'Модель не видит изменений, которые дали бы устойчивый выигрыш относительно текущего плана. Это нормально: план уже близок к оптимальному под этого соперника.',
+                ArbStrings.ui_468,
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 11, color: AppColors.textMuted, height: 1.3),
               ),
@@ -862,7 +859,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                   style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900),
                 ),
               ),
-              _badge('риск: ${rec.riskLabel}',
+              _badge(ArbStrings.ui_1034((rec.riskLabel)),
                   rec.risk <= 0.2 ? AppColors.accent : (rec.risk <= 0.55 ? AppColors.warning : AppColors.danger)),
             ],
           ),
@@ -875,15 +872,13 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
           ),
           const SizedBox(height: 3),
           Text(
-            'Наш xG: ${formatMetricNumber(baseUserXg)} → ${formatMetricNumber(rec.userXg)} · '
-            'их xG: ${formatMetricNumber(baseOppXg)} → ${formatMetricNumber(rec.opponentXg)}',
+            ArbStrings.ui_1035((formatMetricNumber(baseUserXg)), (formatMetricNumber(rec.userXg)), (formatMetricNumber(baseOppXg)), (formatMetricNumber(rec.opponentXg))),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.accent, height: 1.18),
           ),
           Text(
-            'Шанс победы: ${formatMetricPercent(baseWin)} → ${formatMetricPercent((baseWin + rec.deltaWinProbability).clamp(0.0, 1.0))} · '
-            'владение: ${formatMetricPercent(basePossession)} → ${formatMetricPercent(rec.userPossession)}',
+            ArbStrings.ui_1036((formatMetricPercent(baseWin)), (formatMetricPercent((baseWin + rec.deltaWinProbability).clamp(0.0, 1.0))), (formatMetricPercent(basePossession)), (formatMetricPercent(rec.userPossession))),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.teal, height: 1.18),
@@ -913,7 +908,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                     minimumSize: const Size(0, 32),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  child: const Text('Применить', style: TextStyle(fontSize: 10.5)),
+                  child: const Text(ArbStrings.ui_287, style: TextStyle(fontSize: 10.5)),
                 ),
               ),
             ],
@@ -948,7 +943,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
         children: [
           for (final finding in findings) _findingCard(finding),
           const SizedBox(height: 4),
-          _cardTitle('КЛЮЧЕВЫЕ ДУЭЛИ'),
+          _cardTitle(ArbStrings.ui_469),
           const SizedBox(height: 2),
           for (final duel in analysis.duels) _duelCard(duel),
           const SizedBox(height: 4),
@@ -960,9 +955,9 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
 
   Widget _findingCard(AnalysisFinding finding) {
     final (icon, color, label) = switch (finding.kind) {
-      FindingKind.strength => (Icons.trending_up_rounded, AppColors.accent, 'СИЛЬНАЯ СТОРОНА'),
-      FindingKind.weakness => (Icons.trending_down_rounded, AppColors.danger, 'СЛАБОЕ МЕСТО'),
-      FindingKind.neutral => (Icons.remove_rounded, AppColors.textMuted, 'НЕЙТРАЛЬНО'),
+      FindingKind.strength => (Icons.trending_up_rounded, AppColors.accent, ArbStrings.ui_470),
+      FindingKind.weakness => (Icons.trending_down_rounded, AppColors.danger, ArbStrings.ui_471),
+      FindingKind.neutral => (Icons.remove_rounded, AppColors.textMuted, ArbStrings.ui_472),
     };
     return Container(
       margin: const EdgeInsets.only(bottom: 4),
@@ -1073,14 +1068,14 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
   }
 
   Widget _buildCorridorSection(PreMatchAnalysis analysis) {
-    const labels = ['Левый', 'Центр', 'Правый'];
+    const labels = [ArbStrings.ui_473, ArbStrings.ui_474, ArbStrings.ui_475];
     final userProfile = analysis.userProfile;
     final oppProfile = analysis.opponentProfile;
     final shares = analysis.userExpected.corridorShares;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _cardTitle('СХЕМА ПРОТИВ СХЕМЫ'),
+        _cardTitle(ArbStrings.ui_476),
         const SizedBox(height: 2),
         Text(
           '${analysis.userResolved.formation} · $_setupShort vs ${analysis.opponentResolved.formation} · ${analysis.opponentSetupLabel}',
@@ -1091,7 +1086,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
           _corridorRow(c, labels[c], shares[c], userProfile.attackByChannel[c], oppProfile.defenseByChannel[c]),
         const SizedBox(height: 2),
         Text(
-          'Число справа — перевес нашей атаки над их обороной в коридоре (в пунктах рейтинга). $corridorTermExplanation',
+          ArbStrings.ui_1037((corridorTermExplanation)),
           style: TextStyle(fontSize: 10, color: AppColors.textDim, height: 1.2),
         ),
       ],
@@ -1160,17 +1155,17 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
     for (final slot in slots) {
       final ps = widget.career.playerState(slot.player.id);
       if (ps == null) continue;
-      if (ps.injuryWeeks > 0) weaknesses.add('${slot.player.shortName} (${positionLabel(slot.slot)}): травмирован.');
-      if (ps.suspensionMatches > 0) weaknesses.add('${slot.player.shortName} (${positionLabel(slot.slot)}): дисквалифицирован.');
-      if (ps.fitness < 75) weaknesses.add('${slot.player.shortName} (${positionLabel(slot.slot)}): устал (запас ${ps.fitness.round()}%).');
+      if (ps.injuryWeeks > 0) weaknesses.add(ArbStrings.ui_1038((slot.player.shortName), (positionLabel(slot.slot))));
+      if (ps.suspensionMatches > 0) weaknesses.add(ArbStrings.ui_1039((slot.player.shortName), (positionLabel(slot.slot))));
+      if (ps.fitness < 75) weaknesses.add(ArbStrings.ui_1040((slot.player.shortName), (positionLabel(slot.slot)), (ps.fitness.round())));
     }
     final gk = slots.where((s) => s.slot == 'GK').toList();
     if (gk.isNotEmpty) {
       final g = gk.first.player;
       final reach = g.attributeValue('aerialReach') ?? 60;
       final handling = g.attributeValue('handling') ?? 60;
-      if (reach < 55) weaknesses.add('Вратарь ${g.shortName} слабоват в игре на выходах (${reach.round()}).');
-      if (handling < 55) weaknesses.add('Вратарь ${g.shortName} нестабильно обрабатывает мяч (${handling.round()}).');
+      if (reach < 55) weaknesses.add(ArbStrings.ui_1041((g.shortName), (reach.round())));
+      if (handling < 55) weaknesses.add(ArbStrings.ui_1042((g.shortName), (handling.round())));
     }
     final weakestDefender = slots
         .where((s) => const {'CB', 'LB', 'RB'}.contains(s.slot))
@@ -1178,7 +1173,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
       ..sort((a, b) => a.player.overall.compareTo(b.player.overall));
     if (weakestDefender.isNotEmpty) {
       final w = weakestDefender.first;
-      weaknesses.add('Наименее сильный в обороне: ${w.player.shortName} (${positionLabel(w.slot)}, ${w.player.overall}).');
+      weaknesses.add(ArbStrings.ui_1043((w.player.shortName), (positionLabel(w.slot)), (w.player.overall)));
     }
     final weakCorridor = _weakestOpponentCorridor(analysis);
     if (weakCorridor != null) weaknesses.add(weakCorridor);
@@ -1193,7 +1188,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
           style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.warning),
         ),
         const SizedBox(height: 4),
-        _cardTitle('КЛЮЧЕВЫЕ ИГРОКИ'),
+        _cardTitle(ArbStrings.ui_477),
         const SizedBox(height: 2),
         for (final slot in keyPlayers)
           Padding(
@@ -1205,10 +1200,10 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
             ),
           ),
         const SizedBox(height: 4),
-        _cardTitle('СЛАБЫЕ МЕСТА'),
+        _cardTitle(ArbStrings.ui_478),
         const SizedBox(height: 2),
         if (weaknesses.isEmpty)
-          Text('Явных кадровых слабостей не видно — играйте от своей модели.',
+          Text(ArbStrings.ui_479,
               style: TextStyle(fontSize: 10.5, color: AppColors.textMuted))
         else
           for (final line in weaknesses.take(5))
@@ -1217,7 +1212,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
               child: Text('• $line', style: TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.2)),
             ),
         const SizedBox(height: 4),
-        _cardTitle('ВЕРОЯТНЫЙ СОСТАВ'),
+        _cardTitle(ArbStrings.ui_480),
         const SizedBox(height: 2),
         for (final slot in slots)
           Padding(
@@ -1257,15 +1252,15 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
   String _playerStrength(Player player) {
     int attr(String key) => player.attributeValue(key) ?? player.overall;
     final entries = <String, int>{
-      'завершение': attr('finishing'),
-      'пас': attr('passing'),
-      'дриблинг': attr('dribbling'),
-      'скорость': attr('pace'),
-      'отбор': attr('tackling'),
-      'игра головой': attr('heading'),
+      ArbStrings.ui_481: attr('finishing'),
+      ArbStrings.ui_482: attr('passing'),
+      ArbStrings.ui_483: attr('dribbling'),
+      ArbStrings.ui_484: attr('pace'),
+      ArbStrings.ui_485: attr('tackling'),
+      ArbStrings.ui_486: attr('heading'),
     }.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    return 'сильная сторона — ${entries.first.key} (${entries.first.value})';
+    return ArbStrings.ui_1044((entries.first.key), (entries.first.value));
   }
 
   String? _weakestOpponentCorridor(PreMatchAnalysis analysis) {
@@ -1279,7 +1274,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
       if (edges[i] > edges[best]) best = i;
     }
     if (edges[best] < 1.0) return null;
-    return 'Уязвимое направление обороны соперника: ${corridorLabelRu(best)} (наш перевес ${formatMetricSigned(edges[best], digits: 1)}).';
+    return ArbStrings.ui_1045((corridorLabelRu(best)), (formatMetricSigned(edges[best], digits: 1)));
   }
 
   // ---------------------------------------------------------------------------
@@ -1302,7 +1297,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
             const SizedBox(width: 4),
             Flexible(
               child: Text(
-                'План на матч изменён',
+                ArbStrings.ui_487,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.accent),
@@ -1320,13 +1315,13 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 icon: const Icon(Icons.undo_rounded, size: 14),
-                label: const Text('Вернуть исходный', style: TextStyle(fontSize: 10)),
+                label: const Text(ArbStrings.ui_488, style: TextStyle(fontSize: 10)),
               ),
             ),
           ] else
             Expanded(
               child: Text(
-                'План на матч не изменён',
+                ArbStrings.ui_489,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
@@ -1343,7 +1338,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                 minimumSize: const Size(0, 32),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child: const Text('Вернуться в хаб', style: TextStyle(fontSize: 10.5)),
+              child: const Text(ArbStrings.ui_452, style: TextStyle(fontSize: 10.5)),
             ),
           ),
           const SizedBox(width: 5),
@@ -1358,7 +1353,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               icon: const Icon(Icons.play_arrow_rounded, size: 18),
-              label: const Text('Начать матч', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+              label: const Text(ArbStrings.ui_490, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
             ),
           ),
         ],

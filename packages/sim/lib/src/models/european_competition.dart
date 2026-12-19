@@ -9,6 +9,13 @@ class EuropeanCompetition {
     required this.transferBonusEur,
     required this.reputationBonus,
     required this.boardBonus,
+    this.leagueWinPrizeEur = 0,
+    this.leagueDrawPrizeEur = 0,
+    this.playoffPrizeEur = 0,
+    this.r16PrizeEur = 0,
+    this.qfPrizeEur = 0,
+    this.sfPrizeEur = 0,
+    this.finalistPrizeEur = 0,
   });
 
   final String id;
@@ -21,6 +28,15 @@ class EuropeanCompetition {
   final int transferBonusEur;
   final int reputationBonus;
   final int boardBonus;
+
+  /// Призовые за победу/ничью в общем этапе и за проход стадий.
+  final int leagueWinPrizeEur;
+  final int leagueDrawPrizeEur;
+  final int playoffPrizeEur;
+  final int r16PrizeEur;
+  final int qfPrizeEur;
+  final int sfPrizeEur;
+  final int finalistPrizeEur;
 }
 
 const List<EuropeanCompetition> europeanCompetitions = [
@@ -33,6 +49,13 @@ const List<EuropeanCompetition> europeanCompetitions = [
     transferBonusEur: 8000000,
     reputationBonus: 10,
     boardBonus: 10,
+    leagueWinPrizeEur: 2100000,
+    leagueDrawPrizeEur: 700000,
+    playoffPrizeEur: 1000000,
+    r16PrizeEur: 2000000,
+    qfPrizeEur: 4000000,
+    sfPrizeEur: 6000000,
+    finalistPrizeEur: 8000000,
   ),
   EuropeanCompetition(
     id: 'euro:uel',
@@ -43,6 +66,13 @@ const List<EuropeanCompetition> europeanCompetitions = [
     transferBonusEur: 4000000,
     reputationBonus: 7,
     boardBonus: 6,
+    leagueWinPrizeEur: 630000,
+    leagueDrawPrizeEur: 210000,
+    playoffPrizeEur: 400000,
+    r16PrizeEur: 800000,
+    qfPrizeEur: 1600000,
+    sfPrizeEur: 2500000,
+    finalistPrizeEur: 4000000,
   ),
   EuropeanCompetition(
     id: 'euro:uecl',
@@ -53,6 +83,13 @@ const List<EuropeanCompetition> europeanCompetitions = [
     transferBonusEur: 2000000,
     reputationBonus: 5,
     boardBonus: 4,
+    leagueWinPrizeEur: 400000,
+    leagueDrawPrizeEur: 133000,
+    playoffPrizeEur: 250000,
+    r16PrizeEur: 500000,
+    qfPrizeEur: 1000000,
+    sfPrizeEur: 1500000,
+    finalistPrizeEur: 2500000,
   ),
 ];
 

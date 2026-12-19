@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../models/career_state.dart';
 import '../models/club.dart';
+import '../models/formations.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/job_offer.dart';
@@ -21,11 +22,12 @@ class JobOfferEngine {
     CareerState state, {
     required bool afterDismissal,
     String? fromClubId,
+    bool midSeason = false,
   }) {
     final currentClubId = fromClubId ?? (state.clubId.isEmpty ? null : state.clubId);
     final reputation = state.coachReputation.clamp(20, 95);
     final rng = Random(stableHash(
-      'job_offers|${state.season}|${state.careerSeed}|$reputation|${afterDismissal ? 'out' : 'in'}|${currentClubId ?? ''}',
+      'job_offers|${state.season}|${state.careerSeed}|$reputation|${afterDismissal ? 'out' : 'in'}|${currentClubId ?? ''}${midSeason ? '|mid' : ''}',
     ));
     // Репутация клуба в датасете лежит в диапазоне ~53–95: переводим в него
     // репутацию тренера (0–100). После увольнения клубы скромнее.
@@ -74,9 +76,43 @@ class JobOfferEngine {
         season: state.season,
         message: afterDismissal
             ? 'Клуб готов дать вам новый шанс и предлагает возглавить команду.'
-            : 'Руководство клуба впечатлено вашей работой и предлагает возглавить команду.',
+            : (midSeason
+                ? 'Клуб ищет нового тренера и хочет видеть вас у руля уже в этом сезоне.'
+                : 'Руководство клуба впечатлено вашей работой и предлагает возглавить команду.'),
       ));
     }
+    return offers;
+  }
+
+  /// Предложения работы в течение сезона (январское окно): приходят успешным
+  /// тренерам с высокой репутацией, если у них ещё нет активных предложений.
+  static List<JobOffer> maybeMidSeasonOffers(GameData data, CareerState state, DateTime date) {
+    if (state.careerOver || state.clubId.isEmpty) return const [];
+    if (date.month != 1 || date.day != 1) return const [];
+    if (state.jobOffers.isNotEmpty) return const [];
+    if (state.coachReputation < 58 || state.boardConfidence < 45) return const [];
+    final seasonStartYear = int.tryParse(state.season.split('/').first) ?? state.date.year;
+    final midSeasonDate = isoDate(DateTime(seasonStartYear + 1, 1, 1));
+    final alreadySent = state.inbox.any(
+      (message) =>
+          message.category == 'job' &&
+          message.title.startsWith('Предложение работы в середине сезона') &&
+          message.date == midSeasonDate,
+    );
+    if (alreadySent) return const [];
+    final offers = generateOffers(data, state, afterDismissal: false, midSeason: true).take(2).toList(growable: false);
+    if (offers.isEmpty) return const [];
+    final names = offers.map((offer) => data.clubById(offer.clubId)?.name ?? offer.clubId).join(', ');
+    state.addInboxMessage(
+      category: 'job',
+      title: 'Предложение работы в середине сезона (${state.season})',
+      body: 'Ваши успехи заметили другие клубы. Поступили предложения: $names. '
+          'Открыть их можно в хабе или на экране клуба.',
+      requiresAction: true,
+      actionType: 'board',
+      targetId: offers.first.id,
+      date: date,
+    );
     return offers;
   }
 
@@ -103,6 +139,30 @@ class JobOfferEngine {
     state.trainingFocus = 'balanced';
     state.trainingIntensity = 1;
     state.individualPrograms.clear();
+    // Новый клуб — новая раздевалка: сбрасываем обещания игрокам, пресс-память,
+    // сыгранность и текущую тактику прежнего клуба.
+    state.pressMemory.recentQuestionIds.clear();
+    state.pressMemory.topicLastAsked.clear();
+    state.pressMemory.recentAnswers.clear();
+    state.pressMemory.promises.clear();
+    state.pairCohesion.clear();
+    state.tacticUsage.clear();
+    state.matchLessons.clear();
+    state.scoutingMissions.clear();
+    state.playerDuties.clear();
+    state.playerInstructions.clear();
+    for (final ps in state.players.values) {
+      ps.promisedRole = null;
+      ps.unfulfilledPromiseMatches = 0;
+    }
+    state.formation = formationSlots.containsKey(club.preferredFormation) ? club.preferredFormation : '4-3-3';
+    state.mentality = 'balanced';
+    state.pressing = 1;
+    state.tempo = 1;
+    state.width = 1;
+    state.passingStyle = 1;
+    state.defensiveLine = 1;
+    state.attackFocus = 'balanced';
     final confidenceBefore = state.boardConfidence;
     state.boardConfidence = 60;
     if (60 != confidenceBefore) {

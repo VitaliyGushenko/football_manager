@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../../app/theme_controller.dart';
+import '../../l10n/l10n.dart';
 import '../../services/audio/audio_service.dart';
 import '../../services/save/save_repository.dart';
 import '../common/widgets.dart';
@@ -28,12 +29,58 @@ class MainMenuScreen extends StatefulWidget {
 
 class _MainMenuScreenState extends State<MainMenuScreen> {
   late final SaveRepository _repository;
+  SaveSlotInfo? _latestSave;
+  bool _continuing = false;
 
   @override
   void initState() {
     super.initState();
     _repository = widget.repository ?? SaveRepository(data: widget.data);
     AudioService.instance.playMusic('menu');
+    _refreshLatestSave();
+  }
+
+  Future<void> _refreshLatestSave() async {
+    final slots = await _repository.listSlots();
+    SaveSlotInfo? latest;
+    for (final slot in slots) {
+      if (slot == null) continue;
+      if (latest == null || slot.savedAt.isAfter(latest.savedAt)) latest = slot;
+    }
+    if (mounted) setState(() => _latestSave = latest);
+  }
+
+  Future<void> _continueGame() async {
+    if (_continuing) return;
+    final save = _latestSave;
+    if (save == null) return;
+    setState(() => _continuing = true);
+    try {
+      final state = await _repository.load(save.slot);
+      if (!mounted) return;
+      if (state == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_repository.lastError ?? context.l10n.couldNotLoadSave)),
+        );
+        await _refreshLatestSave();
+        return;
+      }
+      final careerData = widget.data.cloneForCareer();
+      SeasonEngine.applyLoadedState(careerData, state);
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => HubScreen(
+            data: careerData,
+            baseData: widget.data,
+            initialCareer: state,
+            repository: _repository,
+          ),
+        ),
+      );
+      await _refreshLatestSave();
+    } finally {
+      if (mounted) setState(() => _continuing = false);
+    }
   }
 
   Future<void> _newGame() async {
@@ -92,19 +139,13 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 final compact = constraints.maxWidth < 760;
                 return Padding(
                   padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        flex: 6,
-                        child: _buildBrandPanel(compact),
-                      ),
-                      SizedBox(width: compact ? 12 : 20),
-                      Expanded(
-                        flex: 4,
-                        child: _buildMenuPanel(compact),
-                      ),
-                    ],
+                  child: AdaptiveSplit(
+                    breakpoint: 760,
+                    firstFlex: 6,
+                    secondFlex: 4,
+                    spacing: compact ? 12 : 20,
+                    first: _buildBrandPanel(context, compact),
+                    second: _buildMenuPanel(context, compact),
                   ),
                 );
               },
@@ -115,7 +156,8 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     );
   }
 
-  Widget _buildBrandPanel(bool compact) {
+  Widget _buildBrandPanel(BuildContext context, bool compact) {
+    final l10n = context.l10n;
     final leagues = widget.data.leagues.length;
     final clubs = widget.data.clubs.length;
     final players = widget.data.allPlayers.length;
@@ -178,7 +220,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      'Футбольный менеджер · сезон ${widget.data.season}',
+                      l10n.brandSubtitle(widget.data.season),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -200,7 +242,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Возглавьте клуб, постройте тактику, пройдите путь от тура к туру и впишите своё имя в историю футбола.',
+                    l10n.brandTagline,
                     style: TextStyle(
                       fontSize: compact ? 11.5 : 14,
                       color: AppColors.textMuted,
@@ -212,15 +254,15 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      _StatPill(label: 'Лиги', value: '$leagues'),
-                      _StatPill(label: 'Клубы', value: '$clubs'),
-                      _StatPill(label: 'Игроки', value: '$players'),
-                      _StatPill(label: 'Сезон', value: widget.data.season),
+                      _StatPill(label: l10n.statLeagues, value: '$leagues'),
+                      _StatPill(label: l10n.statClubs, value: '$clubs'),
+                      _StatPill(label: l10n.statPlayers, value: '$players'),
+                      _StatPill(label: l10n.statSeason, value: widget.data.season),
                     ],
                   ),
                   SizedBox(height: compact ? 8 : 12),
                   Text(
-                    'Реальные составы 2025/26 · 2D-матч · тактика · трансферы · еврокубки',
+                    l10n.featuresLine,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -238,15 +280,16 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     );
   }
 
-  Widget _buildMenuPanel(bool compact) {
+  Widget _buildMenuPanel(BuildContext context, bool compact) {
+    final l10n = context.l10n;
     final gap = compact ? 7.0 : 10.0;
-    return Panel(
-      padding: EdgeInsets.fromLTRB(compact ? 10 : 16, compact ? 9 : 18, compact ? 10 : 16, compact ? 9 : 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+    final padding = EdgeInsets.fromLTRB(compact ? 10 : 16, compact ? 9 : 18, compact ? 10 : 16, compact ? 9 : 18);
+    final content = Column(
+      mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
           Text(
-            'Главное меню',
+            l10n.mainMenu,
             style: TextStyle(
               fontSize: compact ? 10.5 : 12,
               fontWeight: FontWeight.w800,
@@ -256,11 +299,25 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           ),
           SizedBox(height: compact ? 7 : 16),
           _MenuButton(
+            key: const ValueKey('main-menu-continue'),
+            icon: Icons.play_circle_fill_rounded,
+            title: l10n.continueGame,
+            subtitle: _continuing
+                ? l10n.loadingSave
+                : (_latestSave == null
+                    ? l10n.noSavesYet
+                    : '${_latestSave!.clubName} · ${_latestSave!.season} · ${_latestSave!.date}'),
+            primary: _latestSave != null,
+            compact: compact,
+            enabled: _latestSave != null && !_continuing,
+            onTap: _continueGame,
+          ),
+          SizedBox(height: gap),
+          _MenuButton(
             key: const ValueKey('main-menu-new-game'),
             icon: Icons.play_arrow_rounded,
-            title: 'Новая игра',
-            subtitle: 'Выбрать страну, лигу и клуб',
-            primary: true,
+            title: l10n.newGame,
+            subtitle: l10n.newGameSubtitle,
             compact: compact,
             onTap: _newGame,
           ),
@@ -268,8 +325,8 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           _MenuButton(
             key: const ValueKey('main-menu-load'),
             icon: Icons.folder_open_rounded,
-            title: 'Загрузить',
-            subtitle: 'Продолжить сохранённую карьеру',
+            title: l10n.loadGame,
+            subtitle: l10n.loadGameSubtitle,
             compact: compact,
             onTap: _loadGame,
           ),
@@ -277,15 +334,15 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           _MenuButton(
             key: const ValueKey('main-menu-settings'),
             icon: Icons.settings_outlined,
-            title: 'Настройки',
-            subtitle: 'Тема оформления и параметры игры',
+            title: l10n.settings,
+            subtitle: l10n.settingsSubtitle,
             compact: compact,
             onTap: _openSettings,
           ),
           if (!compact) ...[
             const Spacer(),
             Text(
-              'Версия датасета ${widget.data.datasetVersion}',
+              l10n.datasetVersion(widget.data.datasetVersion),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 10,
@@ -294,7 +351,10 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             ),
           ],
         ],
-      ),
+    );
+    return Panel(
+      padding: padding,
+      child: compact ? SingleChildScrollView(child: content) : content,
     );
   }
 }
@@ -349,6 +409,7 @@ class _MenuButton extends StatelessWidget {
     required this.onTap,
     this.primary = false,
     this.compact = false,
+    this.enabled = true,
   });
 
   final IconData icon;
@@ -357,6 +418,7 @@ class _MenuButton extends StatelessWidget {
   final VoidCallback onTap;
   final bool primary;
   final bool compact;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -367,78 +429,92 @@ class _MenuButton extends StatelessWidget {
     final sub = primary
         ? AppColors.onAccent.withValues(alpha: 0.78)
         : AppColors.textMuted;
-    return Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Container(
-          padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 12, vertical: compact ? 7 : 10),
-          decoration: BoxDecoration(
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: '$title. $subtitle',
+      child: Opacity(
+        opacity: enabled ? 1.0 : 0.55,
+        child: Material(
+          color: bg,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: primary
-                  ? AppColors.accent
-                  : AppColors.border,
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: compact ? 29 : 34,
-                height: compact ? 29 : 34,
-                decoration: BoxDecoration(
+            onTap: enabled
+                ? () {
+                    AudioService.instance.playClick();
+                    onTap();
+                  }
+                : null,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 12, vertical: compact ? 8 : 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
                   color: primary
-                      ? AppColors.onAccent.withValues(alpha: 0.16)
-                      : AppColors.accent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  icon,
-                  size: compact ? 17 : 19,
-                  color: primary ? AppColors.onAccent : AppColors.accent,
+                      ? AppColors.accent
+                      : AppColors.border,
                 ),
               ),
-              SizedBox(width: compact ? 8 : 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: compact ? 12.5 : 13.5,
-                        fontWeight: FontWeight.w900,
-                        color: fg,
-                        height: 1.1,
-                      ),
+              child: Row(
+                children: [
+                  Container(
+                    width: compact ? 29 : 34,
+                    height: compact ? 29 : 34,
+                    decoration: BoxDecoration(
+                      color: primary
+                          ? AppColors.onAccent.withValues(alpha: 0.16)
+                          : AppColors.accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: compact ? 9 : 10,
-                        color: sub,
-                        height: 1.15,
-                      ),
+                    child: Icon(
+                      icon,
+                      size: compact ? 17 : 19,
+                      color: primary ? AppColors.onAccent : AppColors.accent,
                     ),
-                  ],
-                ),
+                  ),
+                  SizedBox(width: compact ? 8 : 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: compact ? 12.5 : 13.5,
+                            fontWeight: FontWeight.w900,
+                            color: fg,
+                            height: 1.1,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: compact ? 9.5 : 10.5,
+                            color: sub,
+                            height: 1.15,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: primary
+                        ? AppColors.onAccent.withValues(alpha: 0.8)
+                        : AppColors.textDim,
+                  ),
+                ],
               ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: primary
-                    ? AppColors.onAccent.withValues(alpha: 0.8)
-                    : AppColors.textDim,
-              ),
-            ],
+            ),
           ),
         ),
       ),

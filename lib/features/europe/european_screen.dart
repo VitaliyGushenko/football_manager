@@ -7,6 +7,7 @@ import '../common/tournament_bracket.dart';
 import '../common/widgets.dart';
 import '../world/competition_screen.dart';
 
+import '../../l10n/arb_consts.dart';
 /// Экран еврокубков: Лига чемпионов, Лига Европы и Лига конференций.
 class EuropeanScreen extends StatefulWidget {
   const EuropeanScreen({super.key, required this.data, required this.career});
@@ -92,7 +93,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                   final compact = constraints.maxWidth < 820;
                   final back = IconButton(
                     onPressed: () => Navigator.of(context).maybePop(),
-                    tooltip: 'Назад',
+                    tooltip: ArbStrings.back,
                     style: IconButton.styleFrom(
                       backgroundColor: AppColors.surfaceHigh,
                       side: BorderSide(color: AppColors.border),
@@ -119,7 +120,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const Text(
-                          'Еврокубки УЕФА',
+                          ArbStrings.ui_171,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.05),
@@ -167,7 +168,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                           const SizedBox(width: 4),
                           IconButton(
                             key: const ValueKey('euro-open-competition'),
-                            tooltip: 'Открыть турнир',
+                            tooltip: ArbStrings.ui_172,
                             onPressed: () => _openCompetition(context, comp.id),
                             style: IconButton.styleFrom(
                               backgroundColor: AppColors.surfaceHigh,
@@ -212,7 +213,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                           textStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
                         ),
                         icon: const Icon(Icons.public_rounded, size: 14),
-                        label: const Text('Турнир'),
+                        label: const Text(ArbStrings.ui_159),
                       ),
                       for (final tab in tabs) ...[const SizedBox(width: 6), tab],
                     ],
@@ -231,7 +232,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            SectionTitle('Путь к финалу · ${comp.shortName}', icon: Icons.route_outlined),
+                            SectionTitle(ArbStrings.ui_945((comp.shortName)), icon: Icons.route_outlined),
                             const SizedBox(height: 6),
                             Container(
                               padding: const EdgeInsets.all(10),
@@ -272,7 +273,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                               child: fixtures.isEmpty
                                   ? Center(
                                       child: Text(
-                                        'Розыгрыш ${comp.name} в этом сохранении начнётся в следующем сезоне.',
+                                        ArbStrings.ui_949((comp.name)),
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
                                           fontSize: 11.5,
@@ -283,7 +284,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                                   : userFixtures.isEmpty
                                       ? Center(
                                           child: Text(
-                                            '${club?.name ?? 'Ваш клуб'} не участвует в ${comp.shortName} в сезоне ${widget.career.season}.',
+                                            ArbStrings.ui_950((club?.name ?? ArbStrings.ui_1220), (comp.shortName), (widget.career.season)),
                                             textAlign: TextAlign.center,
                                             style: TextStyle(
                                               fontSize: 11.5,
@@ -318,20 +319,23 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                               children: [
                                 Expanded(
                                   child: SectionTitle(
-                                    '${_showTable ? 'Таблица общего этапа' : 'Плей-офф'} · ${comp.shortName}',
+                                    ArbStrings.ui_1263(
+                                      (_showTable ? ArbStrings.ui_841 : ArbStrings.ui_174),
+                                      (comp.shortName),
+                                    ),
                                     icon: _showTable
                                         ? Icons.table_chart_outlined
                                         : Icons.account_tree_outlined,
                                   ),
                                 ),
                                 _ViewToggle(
-                                  label: 'Таблица',
+                                  label: ArbStrings.ui_173,
                                   selected: _showTable,
                                   onTap: () => setState(() => _showTable = true),
                                 ),
                                 const SizedBox(width: 4),
                                 _ViewToggle(
-                                  label: 'Плей-офф',
+                                  label: ArbStrings.ui_174,
                                   selected: !_showTable,
                                   onTap: () => setState(() => _showTable = false),
                                 ),
@@ -362,7 +366,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
     if (table.isEmpty) {
       return Center(
         child: Text(
-          fixtures.isEmpty ? 'Общий этап ещё не сформирован' : 'Таблица появится после матчей общего этапа',
+          fixtures.isEmpty ? ArbStrings.ui_175 : ArbStrings.ui_176,
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 12, color: AppColors.textMuted),
         ),
@@ -375,10 +379,10 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
           child: Row(
             children: [
               SizedBox(width: 24, child: Text('#', style: _headerStyle)),
-              Expanded(child: Text('Клуб', style: _headerStyle)),
-              SizedBox(width: 24, child: Text('И', textAlign: TextAlign.center, style: _headerStyle)),
+              Expanded(child: Text(ArbStrings.ui_177, style: _headerStyle)),
+              SizedBox(width: 24, child: Text(ArbStrings.ui_178, textAlign: TextAlign.center, style: _headerStyle)),
               SizedBox(width: 26, child: Text('+/-', textAlign: TextAlign.center, style: _headerStyle)),
-              SizedBox(width: 26, child: Text('О', textAlign: TextAlign.center, style: _headerStyle)),
+              SizedBox(width: 26, child: Text(ArbStrings.ui_179, textAlign: TextAlign.center, style: _headerStyle)),
             ],
           ),
         ),
@@ -470,7 +474,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
         ),
         const SizedBox(height: 3),
         Text(
-          '1–8 — напрямую в 1/8 финала · 9–24 — стыковые матчи · 25–36 — вылет',
+          ArbStrings.ui_180,
           style: TextStyle(fontSize: 9, color: AppColors.textMuted),
         ),
       ],
@@ -484,7 +488,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
     if (knockout.isEmpty) {
       return Center(
         child: Text(
-          'Плей-офф начнётся после завершения общего этапа.',
+          ArbStrings.ui_181,
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 12, color: AppColors.textMuted),
         ),
@@ -504,14 +508,14 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
   _EuroStatus _status(EuropeanCompetition comp, List<Fixture> fixtures, List<Fixture> userFixtures) {
     if (fixtures.isEmpty) {
       return _EuroStatus(
-        title: 'Турнир ещё не стартовал',
-        subtitle: 'В этом сохранении розыгрыш ${comp.name} начнётся в следующем сезоне.',
+        title: ArbStrings.ui_182,
+        subtitle: ArbStrings.ui_947((comp.name)),
       );
     }
     if (userFixtures.isEmpty) {
       return const _EuroStatus(
-        title: 'Клуб не участвует',
-        subtitle: 'В этом сезоне команда не пробилась в этот еврокубок.',
+        title: ArbStrings.ui_183,
+        subtitle: ArbStrings.ui_184,
       );
     }
     final finalFixture = fixtures.where((f) => f.stage == 'final').toList();
@@ -521,9 +525,9 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
         final winner = EuropeanCupEngine.tieWinner(widget.data, widget.career, finalFixture.first);
         if (winner == widget.career.clubId) {
           return _EuroStatus(
-            title: 'Победитель ${comp.shortName}!',
+            title: ArbStrings.ui_951((comp.shortName)),
             subtitle:
-                'Клуб выиграл турнир и получил призовые €${(comp.finalPrizeEur / 1000000).toStringAsFixed(2)} млн.',
+                ArbStrings.ui_952(((comp.finalPrizeEur / 1000000).toStringAsFixed(2))),
             color: AppColors.gold,
           );
         }
@@ -535,7 +539,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
       final winner = EuropeanCupEngine.tieWinner(widget.data, widget.career, lastFixture);
       if (winner != null && winner != widget.career.clubId) {
         return _EuroStatus(
-          title: 'Клуб выбыл из борьбы',
+          title: ArbStrings.ui_168,
           subtitle: '${lastFixture.roundLabel} · ${_scoreText(lastFixture, result)}',
           color: AppColors.danger,
         );
@@ -553,8 +557,8 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
         final rank = table.indexWhere((row) => row.clubId == widget.career.clubId);
         if (rank >= 24) {
           return _EuroStatus(
-            title: 'Клуб завершил выступление',
-            subtitle: 'Общий этап: ${rank + 1}-е место — в плей-офф не попали.',
+            title: ArbStrings.ui_185,
+            subtitle: ArbStrings.ui_953((rank + 1)),
             color: AppColors.danger,
           );
         }
@@ -563,8 +567,8 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
     final next = userFixtures.where((f) => !widget.career.results.containsKey(f.id)).toList();
     if (next.isEmpty) {
       return _EuroStatus(
-        title: 'В борьбе за титул',
-        subtitle: 'Следующий раунд ещё не сформирован — следите за сеткой.',
+        title: ArbStrings.ui_186,
+        subtitle: ArbStrings.ui_170,
         color: AppColors.teal,
       );
     }
@@ -572,7 +576,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
     final home = widget.data.clubById(fixture.homeClubId)?.shortName ?? fixture.homeClubId;
     final away = widget.data.clubById(fixture.awayClubId)?.shortName ?? fixture.awayClubId;
     return _EuroStatus(
-      title: fixture.stage == 'league' ? 'Общий этап' : 'Плей-офф',
+      title: fixture.stage == 'league' ? ArbStrings.ui_187 : ArbStrings.ui_174,
       subtitle: '${fixture.roundLabel} · ${formatDateRu(fixture.date)} · $home — $away',
       color: AppColors.teal,
     );
@@ -583,7 +587,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
     final away = fixture.awayClubId;
     final base = '$home ${result.homeScore}:${result.awayScore} $away';
     if (!result.decidedOnPenalties) return base;
-    return '$base (пен. ${result.shootoutHome}:${result.shootoutAway})';
+    return ArbStrings.ui_948((base), (result.shootoutHome), (result.shootoutAway));
   }
 }
 
@@ -730,7 +734,7 @@ class _EuroFixtureRow extends StatelessWidget {
     } else {
       scoreText = '${result.homeScore}:${result.awayScore}';
       if (result.decidedOnPenalties) {
-        scoreText += ' (пен. ${result.shootoutHome}:${result.shootoutAway})';
+        scoreText += ArbStrings.ui_954((result.shootoutHome), (result.shootoutAway));
       }
       if (fixture.stage != 'league' && fixture.stage != 'final' && fixture.leg == 2) {
         final first = EuropeanCupEngine.firstLegOf(data, fixture);
@@ -738,7 +742,7 @@ class _EuroFixtureRow extends StatelessWidget {
         if (first != null && firstResult != null) {
           final aggregateHome = firstResult.awayScore + result.homeScore;
           final aggregateAway = firstResult.homeScore + result.awayScore;
-          scoreText += ' · сумма $aggregateHome:$aggregateAway';
+          scoreText += ArbStrings.ui_955((aggregateHome), (aggregateAway));
         }
       }
     }

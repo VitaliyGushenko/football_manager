@@ -10,6 +10,7 @@ import 'player_screen.dart';
 import 'world_helpers.dart';
 import 'world_widgets.dart';
 
+import '../../l10n/arb_consts.dart';
 /// Страница любого турнира: таблица, календарь и результаты, бомбардиры и
 /// ассистенты; для кубка вместо таблицы — сетка по раундам.
 class CompetitionScreen extends StatefulWidget {
@@ -91,10 +92,10 @@ class _CompetitionScreenState extends State<CompetitionScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               WorldHeader(
-                title: ref?.name ?? 'Турнир',
+                title: ref?.name ?? ArbStrings.ui_159,
                 subtitle: ref == null
-                    ? 'Турнир не найден'
-                    : '${ref.kindLabel} · ${ref.country} · сезон ${widget.career.season}',
+                    ? ArbStrings.ui_838
+                    : ArbStrings.ui_1163((ref.kindLabel), (ref.country), (widget.career.season)),
                 icon: switch (ref?.kind) {
                   CompetitionKind.cup => Icons.emoji_events_rounded,
                   CompetitionKind.euro => Icons.public_rounded,
@@ -115,7 +116,7 @@ class _CompetitionScreenState extends State<CompetitionScreen> {
               ] else
                 Expanded(
                   child: Center(
-                    child: Text('Турнир не найден', style: TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
+                    child: Text(ArbStrings.ui_838, style: TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
                   ),
                 ),
             ],
@@ -126,10 +127,10 @@ class _CompetitionScreenState extends State<CompetitionScreen> {
   }
 
   List<String> _tabsFor(CompetitionRef ref) => [
-        ref.kind == CompetitionKind.cup ? 'Сетка' : 'Таблица',
-        'Календарь',
-        'Бомбардиры',
-        'Ассистенты',
+        ref.kind == CompetitionKind.cup ? ArbStrings.ui_839 : ArbStrings.ui_173,
+        ArbStrings.ui_810,
+        ArbStrings.ui_409,
+        ArbStrings.ui_840,
       ];
 
   Widget _buildTab(BuildContext context, CompetitionRef ref) {
@@ -151,7 +152,7 @@ class _CompetitionScreenState extends State<CompetitionScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SectionTitle(
-            ref.kind == CompetitionKind.euro ? 'Таблица общего этапа' : 'Турнирная таблица',
+            ref.kind == CompetitionKind.euro ? ArbStrings.ui_841 : ArbStrings.ui_842,
             icon: Icons.leaderboard_outlined,
           ),
           const SizedBox(height: 5),
@@ -160,7 +161,7 @@ class _CompetitionScreenState extends State<CompetitionScreen> {
           Expanded(
             child: table.isEmpty
                 ? Center(
-                    child: Text('Таблица пока недоступна', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                    child: Text(ArbStrings.ui_843, style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                   )
                 : ListView.builder(
                     padding: EdgeInsets.zero,
@@ -202,12 +203,12 @@ class _CompetitionScreenState extends State<CompetitionScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionTitle('Календарь и результаты · ${fixtures.length}', icon: Icons.calendar_month_outlined),
+          SectionTitle(ArbStrings.ui_1165((fixtures.length)), icon: Icons.calendar_month_outlined),
           const SizedBox(height: 4),
           Expanded(
             child: fixtures.isEmpty
                 ? Center(
-                    child: Text('Календарь турнира пока не сформирован', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                    child: Text(ArbStrings.ui_844, style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                   )
                 : ListView.builder(
                     padding: EdgeInsets.zero,
@@ -243,12 +244,12 @@ class _CompetitionScreenState extends State<CompetitionScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionTitle('Сетка кубка · ${fixtures.length}', icon: Icons.account_tree_outlined),
+          SectionTitle(ArbStrings.ui_946((fixtures.length)), icon: Icons.account_tree_outlined),
           const SizedBox(height: 4),
           Expanded(
             child: fixtures.isEmpty
                 ? Center(
-                    child: Text('Сетка пока не сформирована', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                    child: Text(ArbStrings.ui_845, style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                   )
                 : TournamentBracketView(
                     data: widget.data,
@@ -282,7 +283,10 @@ class _CompetitionScreenState extends State<CompetitionScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SectionTitle(
-            '${byGoals ? 'Бомбардиры' : 'Ассистенты'} · ${ref.shortName}',
+            ArbStrings.ui_1263(
+              (byGoals ? ArbStrings.ui_409 : ArbStrings.ui_840),
+              (ref.shortName),
+            ),
             icon: byGoals ? Icons.sports_soccer_rounded : Icons.assistant_rounded,
           ),
           const SizedBox(height: 4),
@@ -290,7 +294,7 @@ class _CompetitionScreenState extends State<CompetitionScreen> {
             child: rows.isEmpty
                 ? Center(
                     child: Text(
-                      'Статистика появится после первых матчей турнира.',
+                      ArbStrings.ui_846,
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                     ),
@@ -310,9 +314,8 @@ class _CompetitionScreenState extends State<CompetitionScreen> {
                         club: club,
                         onClubTap: club == null ? null : () => _openClub(context, club.id),
                         subtitle: club == null
-                            ? 'Свободный агент · ${entry.appearances} матчей'
-                            : '${entry.appearances} матчей · ср. рейтинг '
-                                '${entry.averageRating > 0 ? entry.averageRating.toStringAsFixed(2) : '—'}',
+                            ? ArbStrings.ui_1174((entry.appearances))
+                            : ArbStrings.ui_1175((entry.appearances), (entry.averageRating > 0 ? entry.averageRating.toStringAsFixed(2) : '—')),
                         trailing: Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           mainAxisSize: MainAxisSize.min,
@@ -322,7 +325,7 @@ class _CompetitionScreenState extends State<CompetitionScreen> {
                               style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.accent, height: 1),
                             ),
                             Text(
-                              byGoals ? 'голы' : 'ассисты',
+                              byGoals ? ArbStrings.ui_847 : ArbStrings.ui_848,
                               style: TextStyle(fontSize: 8, color: AppColors.textDim),
                             ),
                           ],
@@ -349,13 +352,13 @@ class _TableHeader extends StatelessWidget {
       child: Row(
         children: [
           SizedBox(width: 22, child: Text('#', textAlign: TextAlign.center, style: style)),
-          Expanded(child: Text('КЛУБ', style: style)),
-          SizedBox(width: 22, child: Text('И', textAlign: TextAlign.center, style: style)),
-          SizedBox(width: 20, child: Text('В', textAlign: TextAlign.center, style: style)),
-          SizedBox(width: 20, child: Text('Н', textAlign: TextAlign.center, style: style)),
-          SizedBox(width: 20, child: Text('П', textAlign: TextAlign.center, style: style)),
-          SizedBox(width: 30, child: Text('М', textAlign: TextAlign.center, style: style)),
-          SizedBox(width: 28, child: Text('О', textAlign: TextAlign.center, style: style)),
+          Expanded(child: Text(ArbStrings.ui_270, style: style)),
+          SizedBox(width: 22, child: Text(ArbStrings.ui_178, textAlign: TextAlign.center, style: style)),
+          SizedBox(width: 20, child: Text(ArbStrings.ui_261, textAlign: TextAlign.center, style: style)),
+          SizedBox(width: 20, child: Text(ArbStrings.ui_262, textAlign: TextAlign.center, style: style)),
+          SizedBox(width: 20, child: Text(ArbStrings.ui_263, textAlign: TextAlign.center, style: style)),
+          SizedBox(width: 30, child: Text(ArbStrings.ui_849, textAlign: TextAlign.center, style: style)),
+          SizedBox(width: 28, child: Text(ArbStrings.ui_179, textAlign: TextAlign.center, style: style)),
         ],
       ),
     );

@@ -8,6 +8,7 @@ import '../common/widgets.dart';
 import '../world/club_screen.dart';
 import '../world/player_screen.dart';
 
+import '../../l10n/arb_consts.dart';
 /// Полноценный раздел «Новости»: главная публикация, фильтры, лента по датам,
 /// статья целиком и другие взгляды на тот же сюжет.
 class NewsScreen extends StatefulWidget {
@@ -101,7 +102,7 @@ class _NewsScreenState extends State<NewsScreen> {
                             Navigator.of(context).maybePop();
                           }
                         },
-                        tooltip: selected != null ? 'К списку новостей' : 'Назад',
+                        tooltip: selected != null ? ArbStrings.ui_402 : ArbStrings.back,
                         style: IconButton.styleFrom(
                           backgroundColor: AppColors.surfaceHigh,
                           side: BorderSide(color: AppColors.border),
@@ -114,7 +115,7 @@ class _NewsScreenState extends State<NewsScreen> {
                       ),
                       const SizedBox(width: 8),
                       const Expanded(
-                        child: SectionTitle('Новости', icon: Icons.newspaper_rounded),
+                        child: SectionTitle(ArbStrings.ui_403, icon: Icons.newspaper_rounded),
                       ),
                       if (state.unreadNewsCount > 0)
                         Container(
@@ -125,7 +126,7 @@ class _NewsScreenState extends State<NewsScreen> {
                             border: Border.all(color: AppColors.accent.withValues(alpha: 0.35)),
                           ),
                           child: Text(
-                            '${state.unreadNewsCount} новых',
+                            ArbStrings.ui_1015((state.unreadNewsCount)),
                             style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accent),
                           ),
                         ),
@@ -157,7 +158,7 @@ class _NewsScreenState extends State<NewsScreen> {
     final feed = state.newsFeed;
     if (feed.isEmpty) {
       return Center(
-        child: Text('Новостей пока нет', style: TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
+        child: Text(ArbStrings.ui_243, style: TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
       );
     }
     final main = NewsEngine.frontPageArticle(feed);
@@ -228,7 +229,7 @@ class _NewsScreenState extends State<NewsScreen> {
               padding: const EdgeInsets.symmetric(vertical: 24),
               child: Center(
                 child: Text(
-                  'В этой рубрике пока нет материалов',
+                  ArbStrings.ui_404,
                   style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                 ),
               ),
@@ -300,7 +301,7 @@ class _NewsScreenState extends State<NewsScreen> {
                     alignment: Alignment.centerLeft,
                   ),
                   icon: const Icon(Icons.list_alt_rounded, size: 15),
-                  label: const Text('Все новости', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                  label: const Text(ArbStrings.ui_242, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
                 ),
               ),
               if (article.isRumor)
@@ -312,8 +313,8 @@ class _NewsScreenState extends State<NewsScreen> {
                   ),
                   child: Text(
                     article.confidence == null
-                        ? 'СЛУХ'
-                        : 'СЛУХ · ${(article.confidence! * 100).round()}%',
+                        ? ArbStrings.ui_405
+                        : ArbStrings.ui_1016(((article.confidence! * 100).round())),
                     style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: AppColors.warning),
                   ),
                 ),
@@ -387,7 +388,7 @@ class _NewsScreenState extends State<NewsScreen> {
                   Container(height: 1, color: AppColors.border),
                   const SizedBox(height: 8),
                   Text(
-                    'УПОМЯНУТЫ В МАТЕРИАЛЕ',
+                    ArbStrings.ui_406,
                     style: TextStyle(
                       fontSize: 9.5,
                       fontWeight: FontWeight.w800,
@@ -430,7 +431,7 @@ class _NewsScreenState extends State<NewsScreen> {
           if (otherAngles.isNotEmpty) ...[
             const SizedBox(height: 14),
             SectionTitle(
-              'Другие взгляды на событие · ${otherAngles.length}',
+              ArbStrings.ui_1017((otherAngles.length)),
               icon: Icons.compare_arrows_rounded,
             ),
             const SizedBox(height: 6),
@@ -445,16 +446,16 @@ class _NewsScreenState extends State<NewsScreen> {
   }
 
   static const List<(String, String)> _filters = [
-    ('all', 'Все'),
-    ('match', 'Матчи'),
-    ('tournaments', 'Турниры'),
-    ('leaders', 'Бомбардиры'),
-    ('roundup', 'Обзоры'),
-    ('transfer', 'Трансферы'),
-    ('cup', 'Кубки'),
-    ('media', 'Пресса'),
-    ('club', 'Клуб'),
-    ('rumor', 'Слухи'),
+    ('all', ArbStrings.ui_407),
+    ('match', ArbStrings.ui_408),
+    ('tournaments', ArbStrings.ui_228),
+    ('leaders', ArbStrings.ui_409),
+    ('roundup', ArbStrings.ui_410),
+    ('transfer', ArbStrings.ui_201),
+    ('cup', ArbStrings.ui_90),
+    ('media', ArbStrings.ui_411),
+    ('club', ArbStrings.ui_177),
+    ('rumor', ArbStrings.ui_412),
   ];
 
   bool _matchesFilter(NewsArticle article, String filter) {
@@ -497,41 +498,41 @@ class _NewsScreenState extends State<NewsScreen> {
 String categoryLabel(String category) {
   switch (category) {
     case 'match':
-      return 'МАТЧ';
+      return ArbStrings.ui_269;
     case 'forecast':
-      return 'ПРОГНОЗ';
+      return ArbStrings.ui_413;
     case 'title_race':
-      return 'ГОНКА';
+      return ArbStrings.ui_414;
     case 'leaders':
-      return 'ГОНКА БОМБАРДИРОВ';
+      return ArbStrings.ui_415;
     case 'overachiever':
-      return 'СЕНСАЦИЯ';
+      return ArbStrings.ui_416;
     case 'underachiever':
-      return 'КРИЗИС';
+      return ArbStrings.ui_417;
     case 'relegation':
-      return 'ВЫЖИВАНИЕ';
+      return ArbStrings.ui_418;
     case 'season_review':
-      return 'ИТОГИ СЕЗОНА';
+      return ArbStrings.ui_419;
     case 'roundup':
-      return 'ОБЗОР ТУРА';
+      return ArbStrings.ui_420;
     case 'transfer':
-      return 'ТРАНСФЕРЫ';
+      return ArbStrings.ui_421;
     case 'cup':
-      return 'КУБОК';
+      return ArbStrings.ui_422;
     case 'club':
-      return 'КЛУБ';
+      return ArbStrings.ui_270;
     case 'contract':
-      return 'КОНТРАКТЫ';
+      return ArbStrings.ui_423;
     case 'season':
-      return 'СЕЗОН';
+      return ArbStrings.ui_424;
     case 'training':
-      return 'ТРЕНИРОВКИ';
+      return ArbStrings.ui_425;
     case 'youth':
-      return 'АКАДЕМИЯ';
+      return ArbStrings.ui_426;
     case 'media':
-      return 'ПРЕССА';
+      return ArbStrings.ui_427;
     case 'league':
-      return 'ЛИГА';
+      return ArbStrings.ui_428;
     default:
       return category.toUpperCase();
   }
@@ -568,7 +569,7 @@ class _HeroArticleCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(5),
                   ),
                   child: Text(
-                    'ГЛАВНОЕ',
+                    ArbStrings.ui_429,
                     style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w900, color: AppColors.onAccent, letterSpacing: 0.3),
                   ),
                 ),
@@ -609,7 +610,7 @@ class _HeroArticleCard extends StatelessWidget {
             Align(
               alignment: Alignment.centerRight,
               child: Text(
-                'Читать полностью →',
+                ArbStrings.ui_430,
                 style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.accent),
               ),
             ),
@@ -673,7 +674,7 @@ class _ArticleRow extends StatelessWidget {
                   Padding(
                     padding: EdgeInsets.only(left: 5),
                     child: Text(
-                      'СЛУХ',
+                      ArbStrings.ui_405,
                       style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w900, color: AppColors.warning),
                     ),
                   ),
@@ -707,7 +708,7 @@ class _ArticleRow extends StatelessWidget {
             if (storyCount > 1) ...[
               const SizedBox(height: 4),
               Text(
-                'Ещё ${storyCount - 1} ${_angleWord(storyCount - 1)} по теме',
+                ArbStrings.ui_1018((storyCount - 1), (_angleWord(storyCount - 1))),
                 style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: AppColors.accent),
               ),
             ],
@@ -720,9 +721,9 @@ class _ArticleRow extends StatelessWidget {
   String _angleWord(int count) {
     final mod10 = count % 10;
     final mod100 = count % 100;
-    if (mod10 == 1 && mod100 != 11) return 'материал';
-    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'материала';
-    return 'материалов';
+    if (mod10 == 1 && mod100 != 11) return ArbStrings.ui_431;
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return ArbStrings.ui_432;
+    return ArbStrings.ui_433;
   }
 }
 
