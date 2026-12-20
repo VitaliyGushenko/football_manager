@@ -156,18 +156,22 @@ void main() {
     expect(find.textContaining('Завтра матч'), findsOneWidget);
     expect(find.textContaining('Симуляция остановлена перед матчем'), findsOneWidget);
     expect(h.state.results.containsKey(fixture.id), isFalse);
+    // Перед самым матчем доступны иконки прессы и симуляции.
+    expect(find.byKey(const ValueKey('hub-press-conference')), findsOneWidget);
+    expect(find.byKey(const ValueKey('hub-simulate-match')), findsOneWidget);
 
     // Автопрогон остановлен — ожидание не двигает дату.
     await tester.pump(const Duration(milliseconds: 2500));
     await tester.pumpAndSettle();
     expect(isoDate(h.state.date), isoDate(matchDate.subtract(const Duration(days: 1))));
 
-    // «К матчу» готовит день матча и открывает пресс-конференцию, но матч
-    // пользователя не симулируется молча.
+    // «К матчу» готовит день матча и открывает установку, но матч
+    // пользователя не симулируется молча; пресса сама не открывается.
     await _tapVisible(tester, find.text('К матчу'));
     await tester.pumpAndSettle();
     expect(isoDate(h.state.date), fixture.date);
-    expect(find.textContaining('Пресс-конференция'), findsOneWidget);
+    expect(find.textContaining('Пресс-конференция'), findsNothing);
+    expect(find.text('Установка на матч'), findsOneWidget);
     expect(h.state.results.containsKey(fixture.id), isFalse);
     expect(tester.takeException(), isNull);
   });

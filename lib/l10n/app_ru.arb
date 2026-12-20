@@ -4517,7 +4517,8 @@
   "routineMisplaced": "неточная передача",
   "ui_1275": "Поле",
   "ui_1276": "АТАКА →",
-  "hubPressConference": "Пресс-конференция",
+  "hubPressBefore": "Пресс-конференция перед матчем",
+  "hubPressAfter": "Пресс-конференция после матча",
   "hubSimulateMatch": "Симуляция матча",
   "matchAttendance": "Посещаемость: {p0}",
   "@matchAttendance": {

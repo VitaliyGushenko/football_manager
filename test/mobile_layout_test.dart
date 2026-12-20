@@ -829,13 +829,44 @@ void main() {
     final headline = find.text(mainArticle!.headline);
     expect(headline, findsWidgets);
     expect(tester.getRect(headline.first).bottom, lessThanOrEqualTo(352));
-    expect(find.byKey(const ValueKey('hub-press-conference')), findsOneWidget);
-    expect(find.byKey(const ValueKey('hub-simulate-match')), findsOneWidget);
+    // Далеко до матча (01.07 vs 16.08) кнопок прессы и симуляции нет.
+    expect(find.byKey(const ValueKey('hub-press-conference')), findsNothing);
+    expect(find.byKey(const ValueKey('hub-simulate-match')), findsNothing);
 
-    // Пресс-конференция перед матчем — только по кнопке.
-    await tester.tap(find.byKey(const ValueKey('hub-press-conference')));
+    // Перед самым матчем (день матча) появляются иконки в одну строку с «К матчу».
+    CareerEngine.advanceToKickoff(data, career);
+    await _pumpPhone(
+      tester,
+      HubScreen(
+        data: data,
+        baseData: base,
+        initialCareer: career,
+        repository: SaveRepository(directoryOverride: tempDir, data: data),
+        autoAdvanceDelay: const Duration(hours: 1),
+      ),
+      logicalSize: const Size(784, 384),
+      textScale: 1.0,
+    );
+    _expectNoOverflow(tester, 'hub landscape near match');
+    final primary = find.byKey(const ValueKey('go-match'));
+    final pressIcon = find.byKey(const ValueKey('hub-press-conference'));
+    final simIcon = find.byKey(const ValueKey('hub-simulate-match'));
+    expect(primary, findsOneWidget);
+    expect(pressIcon, findsOneWidget);
+    expect(simIcon, findsOneWidget);
+    final primaryRect = tester.getRect(primary);
+    final pressRect = tester.getRect(pressIcon);
+    final simRect = tester.getRect(simIcon);
+    expect((primaryRect.center.dy - pressRect.center.dy).abs(), lessThan(4));
+    expect((primaryRect.center.dy - simRect.center.dy).abs(), lessThan(4));
+    // Кнопки без текста — только иконки.
+    expect(find.text(ArbStrings.hubPressBefore), findsNothing);
+    expect(find.text(ArbStrings.hubSimulateMatch), findsNothing);
+
+    // Пресс-конференция перед матчем — только по иконке-кнопке.
+    await tester.tap(pressIcon);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Пресс-конференция'), findsWidgets);
+    expect(find.textContaining('Пресс-конференция перед матчем'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('press-skip')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('press-close')));
@@ -846,7 +877,7 @@ void main() {
     // Симуляция ближайшего матча: результат применяется, отчёт показывается,
     // а послематчевая пресс-конференция сама не открывается.
     final fixture = _nextFixture(data, career);
-    await tester.tap(find.byKey(const ValueKey('hub-simulate-match')));
+    await tester.tap(simIcon);
     await tester.pumpAndSettle();
     expect(career.results.containsKey(fixture.id), isTrue);
     expect(isoDate(career.date), fixture.date);
@@ -857,8 +888,9 @@ void main() {
     _expectNoOverflow(tester, 'hub after simulation');
     expect(find.textContaining('Послематчевая пресс-конференция'), findsNothing);
 
-    // После матча пресс-конференция тоже открывается кнопкой.
+    // После матча пресс-конференция тоже открывается иконкой-кнопкой.
     expect(find.byKey(const ValueKey('hub-press-conference')), findsOneWidget);
+    expect(find.byKey(const ValueKey('hub-simulate-match')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('hub-press-conference')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Послематчевая пресс-конференция'), findsOneWidget);

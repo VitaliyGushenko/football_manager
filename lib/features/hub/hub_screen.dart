@@ -1228,10 +1228,13 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     final lastReport = state.lastMatchReport;
     final postPressPending = lastReport != null &&
         !_hasPressRecord(lastReport.fixtureId, preMatch: false);
-    final prePressPending = next != null &&
+    // Кнопки прессы и симуляции показываем только перед самым матчем
+    // (день матча или канун), когда основной кнопкой уже является «К матчу».
+    final nearMatch = next != null &&
         !seasonFinished &&
         !state.careerOver &&
-        !_hasPressRecord(next.id, preMatch: true);
+        _controller.matchBlocksAutoAdvance;
+    final prePressPending = nearMatch && !_hasPressRecord(next.id, preMatch: true);
     final showPressButton = !state.careerOver && !seasonFinished && (postPressPending || prePressPending);
     final actionsBlocked = _controller.busy || _controller.autoRunning;
 
@@ -1293,6 +1296,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
             Wrap(
               spacing: compact ? 4 : 7,
               runSpacing: compact ? 4 : 7,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (!seasonFinished && next != null) ...[
                   if (_controller.autoRunning)
@@ -1333,36 +1337,38 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
                     ),
                 ],
                 if (showPressButton)
-                  OutlinedButton.icon(
+                  IconButton(
                     key: const ValueKey('hub-press-conference'),
+                    tooltip: postPressPending ? ArbStrings.hubPressAfter : ArbStrings.hubPressBefore,
                     onPressed: actionsBlocked
                         ? null
                         : () => postPressPending ? _runPostMatchPress() : _runPreMatchPress(),
-                    style: OutlinedButton.styleFrom(
+                    style: IconButton.styleFrom(
                       foregroundColor: AppColors.teal,
+                      backgroundColor: AppColors.surfaceHigh,
                       side: BorderSide(color: AppColors.teal.withValues(alpha: 0.45)),
-                      padding: EdgeInsets.symmetric(horizontal: compact ? 5 : 10),
-                      minimumSize: Size(0, compact ? 30 : 36),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      textStyle: TextStyle(fontSize: compact ? 10 : 11.5, fontWeight: FontWeight.w800),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      minimumSize: Size.square(compact ? 32 : 36),
+                      maximumSize: Size.square(compact ? 32 : 36),
+                      padding: EdgeInsets.zero,
                     ),
-                    icon: Icon(Icons.mic_none_rounded, size: compact ? 14 : 15),
-                    label: const Text(ArbStrings.hubPressConference),
+                    icon: Icon(Icons.mic_none_rounded, size: compact ? 17 : 19),
                   ),
-                if (!seasonFinished && !state.careerOver && next != null)
-                  OutlinedButton.icon(
+                if (nearMatch)
+                  IconButton(
                     key: const ValueKey('hub-simulate-match'),
+                    tooltip: ArbStrings.hubSimulateMatch,
                     onPressed: actionsBlocked ? null : _simulateNextMatch,
-                    style: OutlinedButton.styleFrom(
+                    style: IconButton.styleFrom(
                       foregroundColor: AppColors.accent,
+                      backgroundColor: AppColors.surfaceHigh,
                       side: BorderSide(color: AppColors.accent.withValues(alpha: 0.45)),
-                      padding: EdgeInsets.symmetric(horizontal: compact ? 5 : 10),
-                      minimumSize: Size(0, compact ? 30 : 36),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      textStyle: TextStyle(fontSize: compact ? 10 : 11.5, fontWeight: FontWeight.w800),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      minimumSize: Size.square(compact ? 32 : 36),
+                      maximumSize: Size.square(compact ? 32 : 36),
+                      padding: EdgeInsets.zero,
                     ),
-                    icon: Icon(Icons.fast_forward_rounded, size: compact ? 14 : 15),
-                    label: const Text(ArbStrings.hubSimulateMatch),
+                    icon: Icon(Icons.fast_forward_rounded, size: compact ? 17 : 19),
                   ),
                 if (!seasonFinished && next == null)
                   FilledButton.icon(
