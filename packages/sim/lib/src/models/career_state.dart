@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../engine/board_engine.dart';
+import '../engine/club_strategy_engine.dart';
 import '../engine/european_cup_engine.dart';
 import '../engine/sponsor_engine.dart';
 import '../match/match_engine.dart';
@@ -9,6 +10,8 @@ import '../tactics/player_instructions.dart';
 import '../tactics/tactical_plan.dart';
 import '../transfer/transfer_models.dart';
 import 'board_objective.dart';
+import 'club.dart';
+import 'club_strategy.dart';
 import 'cohesion.dart';
 import 'cup_competition.dart';
 import 'fixture.dart';
@@ -255,6 +258,8 @@ class ClubState {
     this.sponsorName = '',
     this.sponsorAnnualEur = 0,
     this.sponsorSeasonsLeft = 0,
+    this.sponsorBonusEur = 0,
+    this.sponsorBonusTarget = 0,
   });
 
   int transferBudgetEur;
@@ -275,6 +280,10 @@ class ClubState {
   int sponsorAnnualEur;
   int sponsorSeasonsLeft;
 
+  /// Бонус за место в таблице: сумма и максимально допустимое место.
+  int sponsorBonusEur;
+  int sponsorBonusTarget;
+
   factory ClubState.fromJson(Map<String, dynamic> json) => ClubState(
         transferBudgetEur: (json['transferBudgetEur'] as num?)?.toInt() ?? 0,
         wageBudgetEurPerWeek: (json['wageBudgetEurPerWeek'] as num?)?.toInt() ?? 0,
@@ -287,6 +296,8 @@ class ClubState {
         sponsorName: json['sponsorName'] as String? ?? '',
         sponsorAnnualEur: (json['sponsorAnnualEur'] as num?)?.toInt() ?? 0,
         sponsorSeasonsLeft: (json['sponsorSeasonsLeft'] as num?)?.toInt() ?? 0,
+        sponsorBonusEur: (json['sponsorBonusEur'] as num?)?.toInt() ?? 0,
+        sponsorBonusTarget: (json['sponsorBonusTarget'] as num?)?.toInt() ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
@@ -301,6 +312,8 @@ class ClubState {
         if (sponsorName.isNotEmpty) 'sponsorName': sponsorName,
         if (sponsorAnnualEur != 0) 'sponsorAnnualEur': sponsorAnnualEur,
         if (sponsorSeasonsLeft != 0) 'sponsorSeasonsLeft': sponsorSeasonsLeft,
+        if (sponsorBonusEur != 0) 'sponsorBonusEur': sponsorBonusEur,
+        if (sponsorBonusTarget != 0) 'sponsorBonusTarget': sponsorBonusTarget,
       };
 }
 
@@ -461,6 +474,10 @@ class CareerState {
     List<ScoutingMission>? scoutingMissions,
     Map<String, double>? europeanCoefficients,
     this.nextScoutingMissionId = 1,
+    Map<String, int>? clubReputation,
+    Map<String, int>? clubReputationChange,
+    Map<String, ClubStrategy>? clubStrategies,
+    List<Club>? newClubs,
   })  : newsFeed = newsFeed ?? <NewsArticle>[],
         mediaMemory = mediaMemory ?? MediaMemory(),
         pressHistory = pressHistory ?? <PressConferenceRecord>[],
@@ -494,9 +511,13 @@ class CareerState {
         watchlist = watchlist ?? <String>[],
         talkHistory = talkHistory ?? <String>[],
         scoutingMissions = scoutingMissions ?? <ScoutingMission>[],
-        europeanCoefficients = europeanCoefficients ?? <String, double>{};
+        europeanCoefficients = europeanCoefficients ?? <String, double>{},
+        clubReputation = clubReputation ?? <String, int>{},
+        clubReputationChange = clubReputationChange ?? <String, int>{},
+        clubStrategies = clubStrategies ?? <String, ClubStrategy>{},
+        newClubs = newClubs ?? <Club>[];
 
-  static const int schemaVersion = 19;
+  static const int schemaVersion = 20;
   static const int maxPressHistory = 20;
   static const int maxSeasonHistory = 30;
   static const int maxBoardConfidenceLog = 50;
@@ -660,6 +681,22 @@ class CareerState {
 
   /// Накопленные еврокубковые очки коэффициента по клубам.
   final Map<String, double> europeanCoefficients;
+
+  /// Динамическая репутация клубов (id → 20..99). Пустая карта в старых
+  /// сохранениях заполняется значениями датасета при загрузке.
+  final Map<String, int> clubReputation;
+
+  /// Изменение репутации клубов по итогам последнего завершённого сезона
+  /// (id → дельта), для отображения в карточке клуба и новостях.
+  final Map<String, int> clubReputationChange;
+
+  /// Тренеры и игровые стили клубов (id → стратегия).
+  final Map<String, ClubStrategy> clubStrategies;
+
+  /// Клубы нижних дивизионов, появившиеся по ходу карьеры (нет в датасете).
+  final List<Club> newClubs;
+
+  int getReputation(String clubId) => clubReputation[clubId] ?? 50;
 
   bool isWatched(String playerId) => watchlist.contains(playerId);
 
@@ -839,6 +876,10 @@ class CareerState {
       ledger: <FinanceEntry>[],
       nextFinanceId: 1,
       careerSeed: seed,
+      clubReputation: {
+        for (final c in data.clubs) c.id: c.reputation,
+      },
+      clubStrategies: <String, ClubStrategy>{},
     );
     state.addLedgerEntry(
       category: 'budget',
@@ -848,6 +889,8 @@ class CareerState {
 
     // Спонсоры ИИ-клубов доступны уже с первого сезона.
     SponsorEngine.ensureInitialAIContracts(data, state);
+    // Тренеры и игровые стили клубов ИИ.
+    ClubStrategyEngine.ensure(data, state);
 
     // Цель совета директоров на первый сезон.
     final objective = BoardObjectiveRules.objectiveFor(data, club.leagueId, club.id);
@@ -964,6 +1007,23 @@ class CareerState {
   /// Применяет сохранённые составы лиг, календарь и прогресс игроков
   /// к клонированному датасету карьеры.
   void applyToData(GameData data) {
+    // Клубы нижних дивизионов из сохранения регистрируем до применения
+    // составов лиг, чтобы повысившиеся клубы сразу находились в датасете.
+    for (final club in newClubs) {
+      data.registerClub(club);
+    }
+    // Динамическая репутация клубов: применяем сохранённые значения к клону
+    // датасета. Старые сохранения без карты получают стартовые значения.
+    if (clubReputation.isEmpty) {
+      for (final club in data.clubs) {
+        clubReputation[club.id] = club.reputation;
+      }
+    } else {
+      for (final entry in clubReputation.entries) {
+        final club = data.clubById(entry.key);
+        if (club != null) club.reputation = entry.value.clamp(20, 99);
+      }
+    }
     for (final entry in leagueClubs.entries) {
       final league = data.leagueById(entry.key);
       if (league == null) continue;
@@ -975,6 +1035,8 @@ class CareerState {
         if (club != null) club.leagueId = entry.key;
       }
     }
+    // Тренерские стили и схемы клубов ИИ из сохранения.
+    ClubStrategyEngine.applyToData(data, this);
     // Выпускники академий из сохранения: возвращаем в датасет по их текущему клубу.
     for (final player in newPlayers) {
       final ps = players[player.id];
@@ -1318,6 +1380,23 @@ class CareerState {
         for (final entry in ((json['europeanCoefficients'] as Map?) ?? const {}).entries)
           if (entry.value is num) entry.key.toString(): (entry.value as num).toDouble(),
       },
+      clubReputation: {
+        for (final entry in ((json['clubReputation'] as Map?) ?? const {}).entries)
+          if (entry.value is num) entry.key.toString(): (entry.value as num).toInt(),
+      },
+      clubReputationChange: {
+        for (final entry in ((json['clubReputationChange'] as Map?) ?? const {}).entries)
+          if (entry.value is num) entry.key.toString(): (entry.value as num).toInt(),
+      },
+      clubStrategies: {
+        for (final entry in ((json['clubStrategies'] as Map?) ?? const {}).entries)
+          if (entry.value is Map)
+            entry.key.toString(): ClubStrategy.fromJson((entry.value as Map).cast<String, dynamic>()),
+      },
+      newClubs: [
+        for (final item in (json['newClubs'] as List?) ?? const [])
+          if (item is Map) Club.fromJson(item.cast<String, dynamic>()),
+      ],
     );
   }
 
@@ -1432,6 +1511,14 @@ class CareerState {
         if (scoutingMissions.isNotEmpty || nextScoutingMissionId != 1)
           'nextScoutingMissionId': nextScoutingMissionId,
         if (europeanCoefficients.isNotEmpty) 'europeanCoefficients': europeanCoefficients,
+        if (clubReputation.isNotEmpty) 'clubReputation': clubReputation,
+        if (clubReputationChange.isNotEmpty) 'clubReputationChange': clubReputationChange,
+        if (clubStrategies.isNotEmpty)
+          'clubStrategies': {
+            for (final entry in clubStrategies.entries) entry.key: entry.value.toJson(),
+          },
+        if (newClubs.isNotEmpty)
+          'newClubs': newClubs.map((club) => club.toJson()).toList(growable: false),
       };
 }
 

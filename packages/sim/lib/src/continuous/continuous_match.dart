@@ -4,6 +4,7 @@ import '../analysis/assistant_engine.dart';
 import '../analysis/match_review.dart';
 import '../analysis/pre_match_analysis.dart';
 import '../engine/cohesion_engine.dart';
+import '../engine/matchday_engine.dart';
 import '../models/career_state.dart';
 import '../models/club.dart';
 import '../models/fixture.dart';
@@ -3705,6 +3706,12 @@ class ContinuousMatchSession implements MatchSessionPort {
       expectation: expectation,
       shootoutHome: _shootoutHome,
       shootoutAway: _shootoutAway,
+      attendance: MatchdayEngine.attendanceFor(
+        data: data,
+        state: state,
+        homeClubId: homeClub.id,
+        fixtureId: fixture.id,
+      ),
     );
   }
 

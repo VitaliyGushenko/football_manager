@@ -116,12 +116,15 @@ class ProgressionEngine {
             final timeFactor = (0.3 + effectiveShare).clamp(0.3, 1.3).toDouble();
             final gap = max(0, player.potential - player.overall);
             final gapFactor = gap <= 0 ? 0.3 : 1 + min(gap, 12) * 0.035;
+            final trainingLevel = state.clubState(club.id)?.trainingLevel ?? 1;
+            final facilityFactor = 1.0 + 0.06 * (trainingLevel - 1);
             final points = _weeklyBase *
                 ageFactor *
                 gapFactor *
                 timeFactor *
                 ratingFactor *
                 statsFactor *
+                facilityFactor *
                 periodScale;
             ps.trainingProgress += points;
 

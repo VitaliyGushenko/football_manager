@@ -9,14 +9,18 @@ import '../models/hash.dart';
 import '../models/job_offer.dart';
 import '../models/league.dart';
 import '../models/player.dart';
+import '../models/season_archive.dart';
 import '../transfer/transfer_engine.dart';
 import 'archive_engine.dart';
 import 'board_engine.dart';
 import 'career_engine.dart';
+import 'club_strategy_engine.dart';
 import 'cohesion_engine.dart';
+import 'european_coefficients.dart';
 import 'european_cup_engine.dart';
 import 'job_offer_engine.dart';
 import 'league_table.dart';
+import 'pyramid_engine.dart';
 import 'press_promise_engine.dart';
 import 'sponsor_engine.dart';
 import 'trophy_engine.dart';
@@ -62,6 +66,8 @@ class SeasonEngine {
   /// к свежему клону датасета (вызывается после загрузки сохранения).
   static void applyLoadedState(GameData data, CareerState state) {
     state.applyToData(data);
+    // Старые сохранения могли не содержать тренеров и стилей клубов ИИ.
+    ClubStrategyEngine.ensure(data, state);
     // Старые сохранения (v1–v4) не содержали цель совета директоров.
     if (state.objectiveText.isEmpty) {
       BoardEngine.assignObjective(data, state);
@@ -96,6 +102,11 @@ class SeasonEngine {
     final previousClubId = state.clubId;
     final previousClubName = clubName(previousClubId);
 
+    // Нижние дивизионы: при первом межсезонье создаём пул клубов-претендентов
+    // и включаем обмен 3 вверх / 3 вниз для всех 11 стран.
+    PyramidEngine.ensurePool(data, state);
+    PyramidEngine.normalizeLeagues(data);
+
     // 1. Итоговые таблицы до изменения составов лиг.
     final tables = <String, List<TableRow>>{};
     for (final league in data.leagues) {
@@ -112,15 +123,13 @@ class SeasonEngine {
         oldLeagueByClubId[clubId] = league;
       }
     }
-    final initialTransferBudget = <String, int>{
-      for (final club in data.clubs) club.id: club.transferBudgetEur,
-    };
-    final initialBalance = <String, int>{
-      for (final club in data.clubs) club.id: club.balanceEur,
-    };
     // Участники еврокубков следующего сезона определяются по итоговым таблицам
     // высших дивизионов до изменения составов лиг (повышения/понижения).
-    final euroQualifiers = EuropeanCupEngine.qualifiersFromTables(tables);
+    final euroQualifiers = EuropeanCupEngine.qualifiersFromTables(
+      tables,
+      data: data,
+      state: state,
+    );
     final userLeague = data.clubById(state.clubId)?.leagueId;
     int? userFinalPosition;
     if (userLeague != null && tables[userLeague] != null) {
@@ -173,6 +182,16 @@ class SeasonEngine {
         );
       }
     }
+
+    // 2a. Тренеры ИИ: отставки за провал, новый стиль и схема, вложения в
+    // инфраструктуру. Делается до изменения составов лиг и пересчёта
+    // репутации, чтобы ожидания считались по стартовым силам лиги.
+    ClubStrategyEngine.processSeasonEnd(
+      data: data,
+      state: state,
+      tables: tables,
+      date: newDate,
+    );
 
     // 2. Повышение/понижение по правилам лиг: для каждой пары соседних
     // дивизионов одной страны с заданными promotionSpots/relegationSpots.
@@ -227,6 +246,22 @@ class SeasonEngine {
         ]..sort((a, b) => clubName(a).compareTo(clubName(b)));
       }
     }
+    // 2b. Обмен с нижними дивизионами: в каждой стране нижняя часть таблицы
+    // меняется с пулом клубов нижнего дивизиона (для Англии и Испании —
+    // во втором дивизионе, для остальных 9 стран — в высшем).
+    final departedFromLeagueLines = <String>[];
+    PyramidEngine.applyMovement(
+      data: data,
+      state: state,
+      newLeagueClubs: newLeagueClubs,
+      tables: tables,
+      movedIds: movedIds,
+      promotedIds: promotedIds,
+      relegatedIds: relegatedIds,
+      promotedByLeague: promotedByLeague,
+      relegatedByLeague: relegatedByLeague,
+      departedFromLeagueLines: departedFromLeagueLines,
+    );
     for (final entry in newLeagueClubs.entries) {
       entry.value.sort((a, b) => clubName(a).compareTo(clubName(b)));
     }
@@ -253,8 +288,9 @@ class SeasonEngine {
         'В ${leagueNameById[entry.key] ?? entry.key} вышли: ${entry.value.map(clubName).join(', ')}.',
       );
     }
-    final relegationLines = <String>[];
+    final relegationLines = <String>[...departedFromLeagueLines];
     for (final entry in relegatedByLeague.entries) {
+      if (entry.key.startsWith('out:')) continue;
       relegationLines.add(
         'В ${leagueNameById[entry.key] ?? entry.key} опустились: ${entry.value.map(clubName).join(', ')}.',
       );
@@ -267,6 +303,42 @@ class SeasonEngine {
         date: newDate,
       );
     }
+
+    // 2c. Динамическая репутация клубов: спортивный результат меняет бренд,
+    // коммерческие доходы, цели совета, трансферную привлекательность и
+    // качество академии в следующих сезонах.
+    _updateClubReputations(
+      data: data,
+      state: state,
+      tables: tables,
+      archive: archive,
+      oldLeagueByClubId: oldLeagueByClubId,
+      promotedIds: promotedIds.toSet(),
+      relegatedIds: relegatedIds.toSet(),
+    );
+    final userRepChange = state.clubReputationChange[previousClubId] ?? 0;
+    if (userRepChange != 0) {
+      final newRep = state.getReputation(previousClubId);
+      state.addInboxMessage(
+        category: 'board',
+        title: userRepChange > 0 ? 'Репутация клуба выросла' : 'Репутация клуба снизилась',
+        body: 'Репутация $previousClubName изменилась на ${userRepChange > 0 ? '+' : ''}$userRepChange '
+            'и теперь составляет $newRep. От неё зависят коммерческие доходы, спонсоры, '
+            'цели совета, интерес игроков и качество выпускников академии.',
+        requiresAction: false,
+        actionType: 'board',
+        date: newDate,
+      );
+    }
+
+    // Спонсорские бонусы за итоговое место в лиге (до перезаключения
+    // спонсорских контрактов на новый сезон).
+    SponsorEngine.applyPerformanceBonuses(
+      data: data,
+      state: state,
+      tables: tables,
+      date: newDate,
+    );
 
     // Репутация тренера меняется по итогам сезона и влияет на предложения клубов.
     if (boardEvaluation != null && userFinalPosition != null) {
@@ -339,24 +411,23 @@ class SeasonEngine {
         table: tableByClubId[club.id] ?? tables[oldLeagueByClubId[club.id]?.id ?? ''],
       );
       final annualRevenue = forecast.monthlyRevenueEur * 12;
+      // Зарплатный бюджет считается от текущих доходов лиги и клуба. Если
+      // после вылета ведомость выше новых доходов, клуб вынужден сокращать
+      // расходы, а не получает автоматическую прибавку к старой ведомости.
       final recalculatedWageBudget = (annualRevenue / 52 * 0.95).round();
-      final currentWageBill = TransferEngine.wageBill(state, club.id);
-      clubState.wageBudgetEurPerWeek = max(
-        150000,
-        max(recalculatedWageBudget, (currentWageBill * 1.05).round()),
-      );
+      clubState.wageBudgetEurPerWeek = max(150000, recalculatedWageBudget);
 
-      final baseBudget = initialTransferBudget[club.id] ?? club.transferBudgetEur;
-      final budgetCap = max(baseBudget * 2.2, 3000000).round();
+      // Трансферный бюджет и баланс — от текущих доходов, без потолков от
+      // стартовых значений датасета. Старый завышенный бюджет плавно
+      // сокращается на 10% в год, а сверхприбыль уходит владельцам.
       final targetBudget = max(
-        clubState.transferBudgetEur * 0.95,
-        annualRevenue * 0.55,
+        clubState.transferBudgetEur * 0.9,
+        annualRevenue * 0.5,
       ).round();
-      clubState.transferBudgetEur = min(budgetCap, targetBudget);
+      final dynamicBudgetCap = max(annualRevenue * 1.1, 3000000.0).round();
+      clubState.transferBudgetEur = min(targetBudget, dynamicBudgetCap);
 
-      // Дивиденды/резерв совета: не даём балансу расти бесконечно.
-      final baseBalance = initialBalance[club.id] ?? club.balanceEur;
-      final balanceCap = max(baseBalance * 2.5, 1000000).round();
+      final balanceCap = max(annualRevenue * 1.5, 15000000.0).round();
       if (clubState.balanceEur > balanceCap) {
         final excess = clubState.balanceEur - balanceCap;
         clubState.balanceEur = balanceCap;
@@ -638,6 +709,10 @@ class SeasonEngine {
     // возрастная и слабая часть невостребованных игроков завершает карьеру.
     _trimFreeAgentPool(data, state);
 
+    // 6d. Коэффициенты прошлых еврокубковых сезонов плавно затухают:
+    // путёвки следующего сезона уже распределены по старым значениям.
+    EuropeanCoefficientEngine.decayForNewSeason(state);
+
     // 7. Новый календарь для сезонов 2+ (круговой метод) и стартовые раунды кубков.
     final newFixturesByLeague = <String, List<Fixture>>{};
     for (final league in data.leagues) {
@@ -691,6 +766,7 @@ class SeasonEngine {
 
     if (dismissed) {
       // Тренер покинул клуб, но карьера может продолжиться в другом клубе.
+      ClubStrategyEngine.replaceManager(data, state, previousClubId, tag: 'user_out');
       state.clubId = '';
       state.objectiveType = '';
       state.objectiveText = '';
@@ -777,6 +853,112 @@ class SeasonEngine {
       objectiveMet: boardEvaluation?.objectiveMet,
       boardVerdict: boardEvaluation?.verdict,
       jobOffers: state.jobOffers,
+    );
+  }
+
+  /// Пересчитывает репутацию всех клубов по итогам сезона: результат
+  /// относительно ожиданий (по стартовой репутации), титул, еврокубки, кубок,
+  /// повышение/понижение. Изменение за сезон ограничено ±6 пунктами.
+  static void _updateClubReputations({
+    required GameData data,
+    required CareerState state,
+    required Map<String, List<TableRow>> tables,
+    required SeasonArchive archive,
+    required Map<String, League> oldLeagueByClubId,
+    required Set<String> promotedIds,
+    required Set<String> relegatedIds,
+  }) {
+    state.clubReputationChange.clear();
+    final applied = <String>{};
+    int baseDelta(int actual, int expected) {
+      final diff = expected - actual;
+      if (diff >= 6) return 3;
+      if (diff >= 3) return 2;
+      if (diff >= 1) return 1;
+      if (diff <= -6) return -3;
+      if (diff <= -3) return -2;
+      if (diff <= -1) return -1;
+      return 0;
+    }
+
+    void applyDelta(String clubId, int delta) {
+      final club = data.clubById(clubId);
+      if (club == null) return;
+      final oldRep = club.reputation;
+      final newRep = (oldRep + delta).clamp(35, 97);
+      final actualDelta = newRep - oldRep;
+      club.reputation = newRep;
+      state.clubReputation[clubId] = newRep;
+      if (actualDelta != 0) state.clubReputationChange[clubId] = actualDelta;
+    }
+
+    for (final league in data.leagues) {
+      final table = tables[league.id];
+      if (table == null || table.isEmpty) continue;
+      // Ожидаемое место — по репутации на старте сезона и старому составу
+      // лиги (до повышения/понижения и пересчёта репутации).
+      final oldMembers = oldLeagueByClubId.entries
+          .where((entry) => entry.value.id == league.id)
+          .map((entry) => entry.key)
+          .toList();
+      final expectedOrder = oldMembers
+        ..sort((a, b) {
+          final repA = data.clubById(a)?.reputation ?? 50;
+          final repB = data.clubById(b)?.reputation ?? 50;
+          final byRep = repB.compareTo(repA);
+          return byRep != 0 ? byRep : a.compareTo(b);
+        });
+      final expectedRank = <String, int>{
+        for (var i = 0; i < expectedOrder.length; i++) expectedOrder[i]: i + 1,
+      };
+      for (var i = 0; i < table.length; i++) {
+        final clubId = table[i].clubId;
+        if (data.clubById(clubId) == null) continue;
+        applied.add(clubId);
+        final actual = i + 1;
+        var delta = baseDelta(actual, expectedRank[clubId] ?? actual);
+        if (actual == 1) delta = max(delta, 2);
+        if (promotedIds.contains(clubId)) delta += 3;
+        if (relegatedIds.contains(clubId)) delta -= 3;
+        // Еврокубковый титул и национальный кубок — дополнительный импульс.
+        for (final comp in archive.competitions.values) {
+          if (comp.winnerClubId != clubId) continue;
+          if (comp.kind == 'euro') {
+            delta += 2;
+          } else if (comp.kind == 'cup') {
+            delta += 1;
+          }
+        }
+        applyDelta(clubId, delta.clamp(-6, 6));
+      }
+    }
+    // Клубы, поднявшиеся из пула нижнего дивизиона (или опустившиеся туда),
+    // не фигурируют в таблицах сильнейших лиг — учитываем их переход отдельно.
+    for (final clubId in {...promotedIds, ...relegatedIds}) {
+      if (applied.contains(clubId)) continue;
+      final delta = promotedIds.contains(clubId) ? 3 : -3;
+      applyDelta(clubId, delta);
+    }
+  }
+
+  /// Публичная обёртка для тестов и инструментов: пересчитывает репутацию
+  /// клубов по переданным таблицам без запуска полного межсезонья.
+  static void recalculateClubReputationsForTest({
+    required GameData data,
+    required CareerState state,
+    required Map<String, List<TableRow>> tables,
+    required Map<String, League> oldLeagueByClubId,
+    Set<String> promotedIds = const {},
+    Set<String> relegatedIds = const {},
+  }) {
+    _updateClubReputations(
+      data: data,
+      state: state,
+      tables: tables,
+      archive: SeasonArchive(season: state.season, competitions: const {}),
+      oldLeagueByClubId: oldLeagueByClubId,
+      promotedIds: promotedIds,
+      relegatedIds: relegatedIds,
     );
   }
 

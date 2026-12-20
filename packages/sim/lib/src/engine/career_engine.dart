@@ -204,6 +204,7 @@ class CareerEngine {
       expectation: report.expectation,
       shootoutHome: shootoutHome,
       shootoutAway: shootoutAway,
+      attendance: report.attendance,
     );
   }
 
@@ -312,6 +313,7 @@ class CareerEngine {
       PressPromiseEngine.evaluate(data, state, date);
       _applyMediaPressure(state, date);
       _checkPlayerUnhappiness(data, state, date);
+      TransferEngine.processAIUnhappiness(data, state, date);
     }
 
     // Новости о закрытии/дедлайне трансферного окна.
@@ -410,10 +412,11 @@ class CareerEngine {
       final wages = forecast.monthlyWagesEur;
       final revenue = forecast.monthlyRevenueEur;
       clubState.balanceEur += revenue - wages;
-      // Ограничиваем накопление богатства уже в течение сезона, а не только
-      // на межсезонье: иначе баланс успевал вырасти в разы к весне.
-      final baseBalance = club.balanceEur;
-      final balanceCap = max(baseBalance * 2.5, 1000000).round();
+      // Мягкий потолок привязан к текущим доходам клуба, а не к стартовому
+      // балансу датасета: успешный и выросший клуб может копить на трансферы
+      // и инфраструктуру, а не упираться в навсегда замороженную сумму.
+      final annualRevenue = max(forecast.monthlyRevenueEur, 1) * 12;
+      final balanceCap = max(annualRevenue * 1.5, 15000000.0).round();
       if (clubState.balanceEur > balanceCap) {
         final excess = clubState.balanceEur - balanceCap;
         clubState.balanceEur = balanceCap;

@@ -10,6 +10,7 @@ import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/league.dart';
 import '../models/news_models.dart';
+import '../models/player.dart';
 import 'competition_stories.dart';
 import 'leaders_news_engine.dart';
 import 'news_outlets.dart';
@@ -70,6 +71,15 @@ class NewsEngine {
         if (article.storyId.isNotEmpty) article.storyId,
       ...state.mediaMemory.recentStoryIds,
     };
+    // Травмы: заметные повреждения (свои игроки и звёзды) попадают в ленту,
+    // а не только в личные входящие тренера.
+    generated.addAll(_buildInjuryArticles(
+      data: data,
+      state: state,
+      date: date,
+      matches: matches,
+      existingStories: existingStories,
+    ));
     final snapshot = matches.isEmpty ? null : WorldSnapshot.build(data, state);
 
     MatchDayResult? userMatch;
@@ -148,6 +158,93 @@ class NewsEngine {
     generated.addAll(PressNewsEngine.processPending(data, state, date: date));
 
     return generated;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Травмы
+  // ---------------------------------------------------------------------------
+
+  static List<NewsArticle> _buildInjuryArticles({
+    required GameData data,
+    required CareerState state,
+    required DateTime date,
+    required List<MatchDayResult> matches,
+    required Set<String> existingStories,
+  }) {
+    final candidates = <({
+      MatchDayResult result,
+      MatchEvent event,
+      Player player,
+      bool userSide,
+      int weeks,
+    })>[];
+    for (final result in matches) {
+      for (final event in result.report.events) {
+        if (event.type != MatchEventType.injury) continue;
+        final playerId = event.playerId;
+        final clubId = event.clubId;
+        if (playerId == null || clubId == null) continue;
+        final player = data.playerById(playerId);
+        if (player == null) continue;
+        final userSide = state.clubId.isNotEmpty && clubId == state.clubId;
+        if (!userSide && player.overall < 78) continue;
+        final storyId = 'story:injury:${result.fixture.id}:$playerId';
+        if (!existingStories.add(storyId)) continue;
+        candidates.add((
+          result: result,
+          event: event,
+          player: player,
+          userSide: userSide,
+          weeks: event.weeks ?? 1,
+        ));
+      }
+    }
+    if (candidates.isEmpty) return const [];
+    candidates.sort((a, b) {
+      final bySide = (b.userSide ? 1 : 0).compareTo(a.userSide ? 1 : 0);
+      if (bySide != 0) return bySide;
+      final byWeeks = b.weeks.compareTo(a.weeks);
+      if (byWeeks != 0) return byWeeks;
+      final byOverall = b.player.overall.compareTo(a.player.overall);
+      if (byOverall != 0) return byOverall;
+      return a.player.id.compareTo(b.player.id);
+    });
+    final out = <NewsArticle>[];
+    for (final item in candidates.take(2)) {
+      final event = item.event;
+      final report = item.result.report;
+      final clubId = event.clubId!;
+      final club = data.clubById(clubId);
+      final isHome = clubId == report.homeClubId;
+      final opponentId = isHome ? report.awayClubId : report.homeClubId;
+      final opponent = data.clubById(opponentId);
+      final playerName = item.player.shortName;
+      final weeks = item.weeks;
+      final storyId = 'story:injury:${item.result.fixture.id}:${item.player.id}';
+      final headline = item.userSide
+          ? 'Травма: $playerName выбыл на $weeks нед.'
+          : '${club?.name ?? clubId}: $playerName выбыл на $weeks нед.';
+      final lead = '$playerName получил повреждение в матче против ${opponent?.name ?? opponentId}.';
+      final body = 'В матче ${report.homeClubName} — ${report.awayClubName} (${report.homeScore}:${report.awayScore}) '
+          '$playerName (${club?.name ?? clubId}) получил травму и пропустит ближайшие $weeks нед. '
+          'Тренерскому штабу предстоит перестроить состав на несколько туров.';
+      final article = state.addArticle(
+        category: 'club',
+        outletId: item.userSide ? 'club' : 'match_center',
+        storyId: storyId,
+        headline: headline,
+        lead: lead,
+        body: body,
+        tone: 'negative',
+        importance: item.userSide ? 2 : 1,
+        relatedClubIds: [clubId],
+        relatedPlayerIds: [item.player.id],
+        fixtureId: item.result.fixture.id,
+        date: date,
+      );
+      out.add(article);
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------------------

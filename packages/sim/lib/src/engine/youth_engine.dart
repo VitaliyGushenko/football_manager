@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../models/career_state.dart';
+import '../models/club.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/nationality.dart';
@@ -253,6 +254,76 @@ class YouthEngine {
       }
     }
     return created;
+  }
+
+  /// Генерирует стартовый состав клуба нижнего дивизиона (20 игроков:
+  /// 2 вратаря, 6 защитников, 7 полузащитников, 5 форвардов). Используется
+  /// PyramidEngine для клубов, поднимающихся из пула нижних дивизионов.
+  static List<Player> generateSquadForClub({
+    required Club club,
+    required int overall,
+    required String season,
+    required int seed,
+  }) {
+    final rng = Random(stableHash('pyramid_squad|${club.id}|$season|$seed'));
+    final startYear = int.tryParse(season.split('/').first) ?? 2025;
+    const groups = ['GK', 'GK', 'DEF', 'DEF', 'DEF', 'DEF', 'DEF', 'DEF', 'MID', 'MID', 'MID', 'MID', 'MID', 'MID', 'MID', 'FWD', 'FWD', 'FWD', 'FWD', 'FWD'];
+    final countryCode = _namesByCountry.containsKey(club.country) ? club.country : 'ENG';
+    final (firstNames, lastNames) = _namesByCountry[countryCode]!;
+    final (natName, natNameRu) = _nationalityNames[countryCode]!;
+    final natIso3 = _nationalityIso3[countryCode] ?? countryCode;
+    final players = <Player>[];
+    for (var i = 0; i < groups.length; i++) {
+      final group = groups[i];
+      final position = _pickPosition(rng, group);
+      final age = 21 + rng.nextInt(9);
+      final ovr = (overall + rng.nextInt(9) - 4).clamp(45, 84);
+      final potential = min(91, ovr + 2 + rng.nextInt(8));
+      final attrs = _buildAttributes(rng, position, ovr);
+      final goalkeeping = group == 'GK' ? _buildGoalkeeping(rng, ovr) : <String, int>{};
+      final first = firstNames[rng.nextInt(firstNames.length)];
+      final last = lastNames[rng.nextInt(lastNames.length)];
+      final isGoalkeeper = position == 'GK';
+      final heightCm = isGoalkeeper
+          ? 183 + rng.nextInt(16)
+          : (group == 'DEF' || position == 'ST' ? 176 + rng.nextInt(19) : 168 + rng.nextInt(21));
+      final weightKg = isGoalkeeper
+          ? 76 + rng.nextInt(16)
+          : 60 + ((heightCm - 160) * 0.55).round() + rng.nextInt(7);
+      final birthYear = startYear - age;
+      final month = 1 + rng.nextInt(12);
+      final day = 1 + rng.nextInt(28);
+      final contractUntil = '${startYear + 2 + rng.nextInt(4)}-06-30';
+      players.add(Player(
+        id: 'player:pyramid_${club.id.replaceFirst('club:', '')}_${i + 1}',
+        sourceId: null,
+        name: '$first $last',
+        shortName: '$first ${last[0]}.',
+        nationality: Nationality(name: natName, nameRu: natNameRu, iso3: natIso3),
+        age: age,
+        dateOfBirth: '$birthYear-${month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')}',
+        heightCm: heightCm,
+        weightKg: weightKg,
+        preferredFoot: rng.nextDouble() < (isGoalkeeper ? 0.16 : 0.22) ? 'left' : 'right',
+        positions: [position],
+        primaryPosition: position,
+        overall: ovr,
+        potential: potential,
+        attributes: attrs,
+        goalkeeping: goalkeeping,
+        marketValueEur: estimateMarketValue(ovr, potential, age),
+        weeklyWageEur: max(1000, estimateWeeklyWage(ovr, age)),
+        contractUntil: contractUntil,
+        morale: 65,
+        fitness: 100,
+        form: 0,
+        isGenerated: true,
+        isLoanedIn: false,
+        squadNumber: i + 1,
+        clubId: club.id,
+      ));
+    }
+    return players;
   }
 
   /// Переводит выпускника академии из молодёжной команды в основной состав.

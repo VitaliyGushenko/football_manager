@@ -1,9 +1,11 @@
 import 'dart:math';
 
+import '../contract/player_talks.dart' show formatEuroShort;
 import '../models/career_state.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/sponsor_models.dart';
+import 'league_table.dart';
 
 /// Спонсорские контракты: сезонные предложения, подписной бонус, срок и
 /// влияние репутации/инфраструктуры на годовой доход.
@@ -42,6 +44,10 @@ class SponsorEngine {
     final names = [
       for (var i = 0; i < 3; i++) _sponsorNames[(offset + i * 3) % _sponsorNames.length],
     ];
+    final leagueSize = data.leagueById(club.leagueId)?.clubIds.length ?? 20;
+    final topHalfTarget = max(1, (leagueSize / 2).round());
+    final topSixTarget = leagueSize <= 12 ? 4 : 6;
+    final topFourTarget = leagueSize <= 12 ? 3 : 4;
     final result = <SponsorOffer>[
       SponsorOffer(
         id: 'sponsor:$seasonCode:$targetClubId:0',
@@ -49,6 +55,8 @@ class SponsorEngine {
         annualEur: (base * 1.08).round(),
         seasons: 1,
         signingBonusEur: (base * 0.06).round(),
+        bonusEur: (base * 0.18).round(),
+        bonusTargetPosition: topHalfTarget,
       ),
       SponsorOffer(
         id: 'sponsor:$seasonCode:$targetClubId:1',
@@ -56,6 +64,8 @@ class SponsorEngine {
         annualEur: (base * 0.96).round(),
         seasons: 2,
         signingBonusEur: (base * 0.08).round(),
+        bonusEur: (base * 0.30).round(),
+        bonusTargetPosition: topSixTarget,
       ),
       SponsorOffer(
         id: 'sponsor:$seasonCode:$targetClubId:2',
@@ -63,6 +73,8 @@ class SponsorEngine {
         annualEur: (base * 0.86).round(),
         seasons: 3,
         signingBonusEur: (base * 0.10).round(),
+        bonusEur: (base * 0.45).round(),
+        bonusTargetPosition: topFourTarget,
       ),
     ];
     return List.unmodifiable(result);
@@ -96,6 +108,8 @@ class SponsorEngine {
     clubState.sponsorName = offer.name;
     clubState.sponsorAnnualEur = offer.annualEur;
     clubState.sponsorSeasonsLeft = offer.seasons;
+    clubState.sponsorBonusEur = offer.bonusEur;
+    clubState.sponsorBonusTarget = offer.bonusTargetPosition;
     if (offer.signingBonusEur > 0) {
       clubState.balanceEur += offer.signingBonusEur;
       state.addLedgerEntry(
@@ -110,7 +124,8 @@ class SponsorEngine {
       title: 'Спонсорский контракт: ${offer.name}',
       body: 'Клуб подписал контракт с «${offer.name}» на ${offer.seasons} сез. '
           'Годовой доход: ${(offer.annualEur / 1000000).toStringAsFixed(1)} млн евро, '
-          'подписной бонус: ${(offer.signingBonusEur / 1000000).toStringAsFixed(1)} млн евро.',
+          'подписной бонус: ${(offer.signingBonusEur / 1000000).toStringAsFixed(1)} млн евро.'
+          '${offer.bonusEur > 0 && offer.bonusTargetPosition > 0 ? ' Бонус: ${formatEuroShort(offer.bonusEur)} за место не ниже ${offer.bonusTargetPosition}-го.' : ''}',
       requiresAction: false,
       actionType: 'finance',
       targetId: offer.id,
@@ -137,6 +152,8 @@ class SponsorEngine {
     clubState.sponsorName = offer.name;
     clubState.sponsorAnnualEur = offer.annualEur;
     clubState.sponsorSeasonsLeft = offer.seasons;
+    clubState.sponsorBonusEur = offer.bonusEur;
+    clubState.sponsorBonusTarget = offer.bonusTargetPosition;
   }
 
   /// Дозаполняет спонсорские контракты всех клубов ИИ.
@@ -164,8 +181,63 @@ class SponsorEngine {
         clubState.sponsorName = '';
         clubState.sponsorAnnualEur = 0;
         clubState.sponsorSeasonsLeft = 0;
+        clubState.sponsorBonusEur = 0;
+        clubState.sponsorBonusTarget = 0;
       }
     }
     ensureAIContracts(data, state);
+  }
+
+  /// Выплачивает спонсорские бонусы за итоговое место в лиге. Бонус получают
+  /// и клубы ИИ, и пользователь; у пользователя он попадает в леджер,
+  /// входящие и ленту новостей.
+  static void applyPerformanceBonuses({
+    required GameData data,
+    required CareerState state,
+    required Map<String, List<TableRow>> tables,
+    required DateTime date,
+  }) {
+    for (final club in data.clubs) {
+      final clubState = state.clubState(club.id);
+      if (clubState == null) continue;
+      if (clubState.sponsorName.isEmpty || clubState.sponsorSeasonsLeft <= 0) continue;
+      final bonus = clubState.sponsorBonusEur;
+      final target = clubState.sponsorBonusTarget;
+      if (bonus <= 0 || target <= 0) continue;
+      final table = tables[club.leagueId];
+      if (table == null || table.isEmpty) continue;
+      final index = table.indexWhere((row) => row.clubId == club.id);
+      if (index < 0) continue;
+      final position = index + 1;
+      if (position > target) continue;
+      clubState.balanceEur += bonus;
+      clubState.transferBudgetEur += (bonus * 0.25).round();
+      if (club.id != state.clubId) continue;
+      state.addLedgerEntry(
+        category: 'sponsor',
+        description: 'Спонсорский бонус: ${clubState.sponsorName} (${position}-е место)',
+        amountEur: bonus,
+        date: date,
+      );
+      state.addInboxMessage(
+        category: 'finance',
+        title: 'Спонсорский бонус',
+        body: '${clubState.sponsorName} выплатил бонус ${formatEuroShort(bonus)} за ${position}-е место '
+            'в чемпионате (условие — не ниже ${target}-го). Часть суммы добавлена в трансферный бюджет.',
+        requiresAction: false,
+        actionType: 'finance',
+        targetId: club.id,
+        date: date,
+      );
+      state.addArticle(
+        category: 'club',
+        outletId: 'club',
+        headline: '${club.name} получил спонсорский бонус',
+        body: '${clubState.sponsorName} выплатил ${formatEuroShort(bonus)} за ${position}-е место в лиге. '
+            'Бонус предусмотрен контрактом за финиш не ниже ${target}-го места.',
+        date: date,
+        relatedClubIds: [club.id],
+      );
+    }
   }
 }

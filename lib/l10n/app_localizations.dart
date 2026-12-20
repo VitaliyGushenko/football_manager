@@ -8739,6 +8739,24 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'неточная передача'**
   String get routineMisplaced;
+
+  /// No description provided for @ui_1275.
+  ///
+  /// In ru, this message translates to:
+  /// **'Поле'**
+  String get ui_1275;
+
+  /// No description provided for @matchAttendance.
+  ///
+  /// In ru, this message translates to:
+  /// **'Посещаемость: {p0}'**
+  String matchAttendance(String p0);
+
+  /// No description provided for @sponsorBonus.
+  ///
+  /// In ru, this message translates to:
+  /// **'Бонус: {p0} за место не ниже {p1}-го'**
+  String sponsorBonus(String p0, String p1);
 }
 
 class _AppLocalizationsDelegate

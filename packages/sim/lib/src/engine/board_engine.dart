@@ -247,13 +247,16 @@ class BoardEngine {
     final n = league?.clubIds.length ?? 20;
     final target = state.objectiveTarget;
     final objectiveMet = finalPosition <= target;
+    final previousMisses = state.boardObjectiveMisses;
+    // Повторное невыполнение цели усиливает давление, но не увольняет
+    // автоматически: решение всегда объясняется доверием, вылетом или
+    // провалом ниже порога, а не противоречит высокому доверию.
+    final repeatMissPenalty = !objectiveMet && previousMisses >= 1 ? 3 : 0;
     final int delta;
     if (objectiveMet) {
       delta = finalPosition == 1 && target > 1 ? 10 : 8;
     } else {
-      // Заметное отставание от цели сезона весит больше, чем прежде:
-      // иначе недельные обзоры и второстепенные цели полностью его гасили.
-      delta = -min(25, max(4, (finalPosition - target) * 2));
+      delta = -min(25, max(4, (finalPosition - target) * 2)) - repeatMissPenalty;
     }
 
     // Дополнительные цели совета: кубок и еврокубок.
@@ -282,12 +285,9 @@ class BoardEngine {
     final actuallyRelegated =
         league != null && actualRelegationSpots > 0 && finalPosition > n - actualRelegationSpots;
     final missedBadly = finalPosition - target >= 8;
-    final previousMisses = state.boardObjectiveMisses;
-    final chronicFailure = !objectiveMet && previousMisses >= 1;
     final dismissed = confidence <= 20 ||
         missedBadly ||
-        chronicFailure ||
-        (state.objectiveType == 'avoidRelegation' && actuallyRelegated);
+        actuallyRelegated;
     state.boardObjectiveMisses = objectiveMet ? 0 : previousMisses + 1;
     final before = state.boardConfidence;
     state.boardConfidence = confidence;
@@ -304,21 +304,27 @@ class BoardEngine {
 
     final String verdict;
     final secondaryText = secondaryNotes.isEmpty ? '' : '\n${secondaryNotes.join('. ')}.';
+    final streakText = !objectiveMet && previousMisses >= 1
+        ? ' Главная цель не выполнена второй сезон подряд.'
+        : '';
     if (objectiveMet) {
       verdict = 'Цель сезона «${state.objectiveText}» выполнена: итоговое $finalPosition-е место '
           'при цели не ниже $target-го. Доверие совета директоров: $confidence%.$secondaryText';
     } else if (dismissed) {
-      final reason = state.objectiveType == 'avoidRelegation' && actuallyRelegated
-          ? 'Клуб покинул лигу, и совет директоров принял решение расторгнуть контракт.'
-          : (missedBadly
-              ? 'Совет директоров счёл провал сезона недопустимым и принял решение расторгнуть контракт.'
-              : 'Доверие совета директоров исчерпано — контракт расторгнут.');
+      final String reason;
+      if (actuallyRelegated) {
+        reason = 'Клуб покинул лигу, и совет директоров принял решение расторгнуть контракт.';
+      } else if (confidence <= 20) {
+        reason = 'Доверие совета директоров исчерпано ($confidence%) — контракт расторгнут.';
+      } else {
+        reason = 'Совет директоров счёл отставание от цели недопустимым и принял решение расторгнуть контракт.';
+      }
       verdict = 'Цель сезона «${state.objectiveText}» не выполнена: итоговое $finalPosition-е место '
-          'при цели не ниже $target-го. $reason$secondaryText';
+          'при цели не ниже $target-го. $reason$streakText$secondaryText';
     } else {
       verdict = 'Цель сезона «${state.objectiveText}» не выполнена: итоговое $finalPosition-е место '
           'при цели не ниже $target-го. Доверие совета директоров снизилось до $confidence%, '
-          'но кредит доверия сохранён.$secondaryText';
+          'но кредит доверия сохранён.$streakText$secondaryText';
     }
 
     // Само увольнение обрабатывает SeasonEngine: тренер покидает клуб,

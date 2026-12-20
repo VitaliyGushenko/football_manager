@@ -158,6 +158,32 @@ class TrainingEngine {
       final rng = Random(stableHash('training|${player.id}|${isoDate(date)}|${state.season}|${state.careerSeed}'));
       var changed = false;
 
+      // Интенсивные тренировки несут риск травмы: тем выше, чем выше
+      // интенсивность, возраст и предрасположенность игрока.
+      if (ps.injuryWeeks <= 0 && intensity == 2) {
+        final injuryRng = Random(stableHash('training_injury|${player.id}|${isoDate(date)}|${state.season}|${state.careerSeed}'));
+        final focusRisk = focusKey == 'physical' ? 1.5 : (focusKey == 'recovery' ? 0.4 : 1.0);
+        final ageRisk = player.age >= 32 ? 1.4 : (player.age >= 29 ? 1.15 : 1.0);
+        final traitRisk = PlayerTraits.has(player, PlayerTrait.injuryProne) ? 1.6 : 1.0;
+        final risk = 0.035 * focusRisk * ageRisk * traitRisk;
+        if (injuryRng.nextDouble() < risk) {
+          final weeks = 1 + injuryRng.nextInt(3);
+          ps.injuryWeeks = weeks;
+          ps.addMorale(-4);
+          state.addInboxMessage(
+            category: 'injury',
+            title: 'Травма на тренировке: ${player.shortName}',
+            body: '${player.shortName} получил повреждение на интенсивной тренировке '
+                'и выбыл на $weeks нед. Стоит снизить нагрузку или дать игроку восстановление.',
+            requiresAction: true,
+            actionType: 'squad',
+            targetId: player.id,
+            date: date,
+          );
+          continue;
+        }
+      }
+
       // Возрастной спад идёт независимо от травм и выбранного фокуса.
       if (applyDecline(player: player, ps: ps, periodScale: 1.0, rng: rng)) {
         changed = true;

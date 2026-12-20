@@ -74,7 +74,7 @@ void main() {
     expect(restoredClub.colors.primary, '#112233');
     expect(restoredClub.rivalClubIds, ['club:other']);
 
-    const league = League(
+    final league = League(
       id: 'league:test',
       name: 'Тестовая лига',
       shortName: 'Тест',
@@ -115,7 +115,7 @@ void main() {
     final gameData = GameData(
       datasetVersion: 'test',
       season: '2025/26',
-      leagues: const [
+      leagues: [
         League(
           id: 'league:test',
           name: 'Тест',

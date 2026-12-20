@@ -9,12 +9,13 @@ class GameData {
     required this.datasetVersion,
     required this.season,
     required this.leagues,
-    required this.clubs,
+    required List<Club> clubs,
     required Map<String, List<Player>> playersByLeague,
     required Map<String, List<Fixture>> fixturesByLeague,
     List<Player> freeAgents = const [],
     Map<String, Map<String, int>> baselineHonours = const {},
-  })  : baselineHonours = {
+  })  : clubs = List<Club>.of(clubs),
+        baselineHonours = {
           for (final entry in baselineHonours.entries)
             entry.key: Map<String, int>.unmodifiable(Map<String, int>.of(entry.value)),
         },
@@ -133,8 +134,24 @@ class GameData {
         ...freeAgents,
       ];
 
-  /// Регистрирует нового игрока (выпускника академии), появившегося по ходу
-  /// карьеры. При [leagueId] == null игрок попадает в свободные агенты.
+  /// Регистрирует новый клуб (например, из нижнего дивизиона), появившийся
+  /// по ходу карьеры. При [leagueId] == null клуб не входит в составы лиг.
+  void registerClub(Club club, {String? leagueId}) {
+    if (_clubsById.containsKey(club.id)) return;
+    _clubsById[club.id] = club;
+    clubs.add(club);
+    if (leagueId != null) {
+      club.leagueId = leagueId;
+      final league = _leaguesById[leagueId];
+      if (league != null && !league.clubIds.contains(club.id)) {
+        league.clubIds.add(club.id);
+      }
+    }
+  }
+
+  /// Регистрирует нового игрока (выпускника академии или игрока нижнего
+  /// дивизиона), появившегося по ходу карьеры. При [leagueId] == null игрок
+  /// попадает в свободные агенты.
   void registerPlayer(Player player, String? leagueId) {
     _playersById[player.id] = player;
     final clubId = player.clubId;

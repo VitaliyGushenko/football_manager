@@ -59,17 +59,18 @@ void main(List<String> args) {
   ];
 
   final swTotal = Stopwatch()..start();
-  for (final (label, clubId, seed) in careers) {
+  for (final (label, initialClubId, seed) in careers) {
     print('\n=== $label ===');
     final data = base.cloneForCareer();
     final state = CareerState.create(
       data: data,
-      clubId: clubId,
+      clubId: initialClubId,
       coachName: 'Soak',
       coachNationality: 'Россия',
       coachAge: 40,
       careerSeed: seed,
     );
+    var clubId = initialClubId;
     for (var year = 1; year <= seasons; year++) {
       final clubBefore = data.clubById(clubId)!;
       final leagueBeforeId = clubBefore.leagueId;
@@ -144,7 +145,8 @@ void main(List<String> args) {
         'доверие ${state.boardConfidence}%, чемпион $champion ($championPts очк), '
         'состав ${_roster(data, state, clubId).length}, '
         'топ-11 ${_top11Avg(data, state, clubId).toStringAsFixed(1)}, возраст ${(ageSum / players).toStringAsFixed(1)}, '
-        'ЗП ${_m(wages * 52)}M/год, баланс ${_m(cs.balanceEur)}M, трансфер ${_m(cs.transferBudgetEur)}M',
+        'ЗП ${_m(wages * 52)}M/год, баланс ${_m(cs.balanceEur)}M, трансфер ${_m(cs.transferBudgetEur)}M, '
+        'репутация ${clubBefore.reputation}${(state.clubReputationChange[clubId] ?? 0) == 0 ? '' : ' (${(state.clubReputationChange[clubId] ?? 0) > 0 ? '+' : ''}${state.clubReputationChange[clubId]})'}',
       );
       print(
         '    лига/мир: ср.топ-11 ${avgTop11.toStringAsFixed(1)} (макс ${maxTop11.toStringAsFixed(1)}), '
@@ -160,7 +162,13 @@ void main(List<String> args) {
       transitionSw.stop();
       if (transition.dismissed) {
         print('    УВОЛЕН: ${transition.message}');
-        break;
+        if (state.jobOffers.isEmpty) break;
+        final offer = state.jobOffers.first;
+        JobOfferEngine.acceptOffer(data, state, offer.id);
+        final previousClubId = clubId;
+        clubId = state.clubId;
+        print('    => продолжил карьеру: ${data.clubById(previousClubId)?.name} -> ${data.clubById(clubId)?.name}');
+        if (year >= seasons) break;
       }
       if (!transition.success) {
         print('    ! переход не удался: ${transition.message}');

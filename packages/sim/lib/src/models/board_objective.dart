@@ -103,7 +103,15 @@ class BoardObjectiveRules {
           target: half,
         );
       }
-      // Нижний дивизион без третьего уровня: вылета нет, цель — не провалить сезон.
+      // Нижняя половина таблицы: если вылет из дивизиона реально существует
+      // (в том числе через пул нижнего дивизиона), цель — сохранить прописку.
+      if (rel > 0) {
+        return BoardObjective(
+          type: 'avoidRelegation',
+          text: 'Сохранить прописку в лиге (${league.name})',
+          target: safe,
+        );
+      }
       final midTarget = n >= 18 ? n - 3 : n - 2;
       return BoardObjective(
         type: 'midTable',

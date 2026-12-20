@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../models/career_state.dart';
+import '../models/cup_competition.dart';
 import '../models/european_competition.dart';
 import '../models/fixture.dart';
 import '../models/game_data.dart';
@@ -48,8 +49,19 @@ class EuropeanCupEngine {
     return _allocateQualifiers(data, ordered);
   }
 
-  /// Участники следующего сезона по итоговым таблицам завершившегося сезона.
-  static Map<String, List<String>> qualifiersFromTables(Map<String, List<TableRow>> tables) {
+  /// Участники следующего сезона по итоговым таблицам, обладателям
+  /// национальных кубков и силе стран в еврокубках.
+  ///
+  /// Если переданы [data] и [state], обладатель кубка получает путёвку в
+  /// Лигу Европы (занимая место одной из лиговых путёвок своей страны), а
+  /// одна путёвка ЛЕ/ЛК перераспределяется между сильнейшей и слабейшей
+  /// странами по клубным коэффициентам. Без них метод работает по-старому —
+  /// только по таблицам.
+  static Map<String, List<String>> qualifiersFromTables(
+    Map<String, List<TableRow>> tables, {
+    GameData? data,
+    CareerState? state,
+  }) {
     final ordered = <String, List<String>>{};
     for (final leagueId in europeanSlotsByLeague.keys) {
       final rows = tables[leagueId];
@@ -57,11 +69,16 @@ class EuropeanCupEngine {
         ordered[leagueId] = rows.map((row) => row.clubId).toList(growable: false);
       }
     }
+    final useContext = data != null && state != null;
+    final slotsByLeague = useContext
+        ? _adjustedSlots(data, state)
+        : europeanSlotsByLeague;
+    final cupWinners = useContext ? cupWinnersByCountry(data, state) : const <String, String>{};
     final result = <String, List<String>>{
       for (final comp in europeanCompetitions) comp.id: <String>[],
     };
     final used = <String>{};
-    for (final entry in europeanSlotsByLeague.entries) {
+    for (final entry in slotsByLeague.entries) {
       final slots = entry.value;
       final ids = ordered[entry.key] ?? const <String>[];
       var index = 0;
@@ -78,7 +95,18 @@ class EuropeanCupEngine {
       }
 
       take(slots.championsLeague, 'euro:ucl');
-      take(slots.europaLeague, 'euro:uel');
+      // Обладатель кубка попадает в Лигу Европы, если ещё не квалифицировался
+      // в Лигу чемпионов. Он занимает одну из путёвок ЛЕ своей страны.
+      var europaSlots = slots.europaLeague;
+      if (useContext) {
+        final league = data.leagueById(entry.key);
+        final winner = league == null ? null : cupWinners[league.country];
+        if (winner != null && used.add(winner)) {
+          result['euro:uel']!.add(winner);
+          if (europaSlots > 0) europaSlots -= 1;
+        }
+      }
+      take(europaSlots, 'euro:uel');
       take(slots.conferenceLeague, 'euro:uecl');
     }
     // Добор на случай неполных таблиц (например, старых сохранений).
@@ -92,6 +120,68 @@ class EuropeanCupEngine {
         if (result[comp.id]!.length >= europeanLeaguePhaseSize) break;
         if (used.add(id)) result[comp.id]!.add(id);
       }
+    }
+    return result;
+  }
+
+  /// Обладатели национальных кубков по странам в завершившемся сезоне.
+  static Map<String, String> cupWinnersByCountry(GameData data, CareerState state) {
+    final winners = <String, String>{};
+    for (final cup in cupCompetitions) {
+      Fixture? finalFixture;
+      for (final fixture in data.fixturesOfLeague(cup.id)) {
+        if (fixture.season != state.season) continue;
+        if (fixture.roundLabel == 'Финал') finalFixture = fixture;
+      }
+      if (finalFixture == null) continue;
+      final result = state.results[finalFixture.id];
+      if (result == null) continue;
+      final winner = CupEngine.winnerOf(finalFixture, result);
+      if (winner == null) continue;
+      final league = cup.leagueIds.isEmpty ? null : data.leagueById(cup.leagueIds.first);
+      final countryCode = league?.country;
+      if (countryCode != null) winners[countryCode] = winner;
+    }
+    return winners;
+  }
+
+  /// Перераспределение одной путёвки ЛЕ/ЛК между сильнейшей и слабейшей
+  /// странами по сумме коэффициентов трёх сильнейших клубов. Размеры
+  /// турниров (по 36 команд) и минимальное представительство не меняются.
+  static Map<String, EuropeanSlots> _adjustedSlots(GameData data, CareerState state) {
+    final result = Map<String, EuropeanSlots>.of(europeanSlotsByLeague);
+    final strength = <String, double>{};
+    for (final leagueId in europeanSlotsByLeague.keys) {
+      final league = data.leagueById(leagueId);
+      if (league == null) continue;
+      final values = league.clubIds
+          .map((id) => EuropeanCoefficientEngine.coefficient(data, state, id))
+          .toList()
+        ..sort((a, b) => b.compareTo(a));
+      strength[leagueId] = values.take(3).fold<double>(0.0, (sum, value) => sum + value);
+    }
+    if (strength.length < 2) return result;
+    final ranked = strength.keys.toList()
+      ..sort((a, b) {
+        final byStrength = strength[b]!.compareTo(strength[a]!);
+        return byStrength != 0 ? byStrength : a.compareTo(b);
+      });
+    final top = ranked.first;
+    final low = ranked.last;
+    if (top == low) return result;
+    final topSlots = result[top]!;
+    final lowSlots = result[low]!;
+    if (topSlots.conferenceLeague > 0 && lowSlots.europaLeague > 0) {
+      result[top] = EuropeanSlots(
+        topSlots.championsLeague,
+        topSlots.europaLeague + 1,
+        topSlots.conferenceLeague - 1,
+      );
+      result[low] = EuropeanSlots(
+        lowSlots.championsLeague,
+        lowSlots.europaLeague - 1,
+        lowSlots.conferenceLeague + 1,
+      );
     }
     return result;
   }
@@ -1254,6 +1344,29 @@ class EuropeanCupEngine {
     if (fixtures.isEmpty) return;
     state.fixtures.addAll(fixtures);
     data.appendFixtures(comp.id, fixtures);
+    // Жеребьёвка плей-офф еврокубка: новость для клуба пользователя.
+    if (state.clubId.isNotEmpty) {
+      for (final fixture in fixtures) {
+        if (fixture.homeClubId != state.clubId && fixture.awayClubId != state.clubId) continue;
+        final opponentId = fixture.homeClubId == state.clubId ? fixture.awayClubId : fixture.homeClubId;
+        final opponentName = data.clubById(opponentId)?.name ?? opponentId;
+        final isHome = fixture.homeClubId == state.clubId;
+        final stageLabel = fixture.roundLabel.isNotEmpty ? fixture.roundLabel : 'плей-офф';
+        state.addArticle(
+          category: 'cup',
+          outletId: 'club',
+          headline: '${comp.shortName}: жеребьёвка — ${isHome ? 'дома' : 'в гостях'} с $opponentName',
+          lead: '$stageLabel: соперник вашей команды — $opponentName.',
+          body: '${comp.name}: в стадии «$stageLabel» ваша команда встретится с $opponentName. '
+              'Первый матч запланирован на ${fixture.date}${isHome ? ' дома' : ' на выезде'}.',
+          importance: 2,
+          relatedClubIds: [state.clubId, opponentId],
+          fixtureId: fixture.id,
+          date: state.date,
+        );
+        break;
+      }
+    }
   }
 
   static List<_TiePair> _tiesFromFixtures(

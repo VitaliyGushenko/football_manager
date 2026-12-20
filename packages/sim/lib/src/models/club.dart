@@ -45,16 +45,19 @@ class Club {
   final String? stadium;
   final int? capacity;
   final ClubColors colors;
-  final int reputation;
+
+  /// Текущая репутация клуба. Стартует из датасета, но меняется по итогам
+  /// сезонов (см. SeasonEngine) и сохраняется в CareerState.clubReputation.
+  int reputation;
   final int transferBudgetEur;
   final int wageBudgetEurPerWeek;
   final int balanceEur;
   final int squadValueEur;
   final int wageBillEur;
   final int squadOverall;
-  final String badgeAsset;
-  final String preferredFormation;
-  final String preferredStyle;
+  String badgeAsset;
+  String preferredFormation;
+  String preferredStyle;
   final List<String> rivalClubIds;
 
   Club copy() => Club(

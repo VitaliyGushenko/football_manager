@@ -4,6 +4,7 @@ import '../contract/player_talks.dart' show PlayerTalks, formatEuroShort;
 import '../engine/cohesion_engine.dart';
 import '../models/career_state.dart';
 import '../models/club.dart';
+import '../models/formations.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/player.dart';
@@ -215,6 +216,23 @@ class TransferEngine {
     'W': 'вингера',
     'ST': 'нападающего',
   };
+
+  /// Целевая глубина состава под конкретную схему клуба: два запасных на
+  /// каждый используемый слот. Позиции LW/RW/LM/RM считаются вингерами (W).
+  static Map<String, int> targetsForFormation(String formation) {
+    final slots = formationSlots[formation] ?? formationSlots['4-3-3']!;
+    final counts = <String, int>{};
+    for (final slot in slots) {
+      final key = switch (slot) {
+        'LW' || 'RW' || 'LM' || 'RM' => 'W',
+        _ => slot,
+      };
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    return {
+      for (final entry in counts.entries) entry.key: entry.value + 2,
+    };
+  }
 
   static String _slotOf(Player p) {
     switch (p.primaryPosition) {
@@ -2175,6 +2193,7 @@ class TransferEngine {
     _generateIncomingOffers(data, state, rng, todayIso, ctx);
 
     var aiTransfersToday = 0;
+    var aiRumorsToday = 0;
     final clubs = data.clubs;
     for (var i = 0; i < clubs.length; i++) {
       if (((i + dayIndex) % 4) != 0) continue;
@@ -2188,6 +2207,15 @@ class TransferEngine {
       if (clubState == null) continue;
 
       _maybeReleaseSurplus(data, state, club.id, rng, ctx);
+
+      // Финансовые трудности: если клуб ушёл в минус или ведомость заметно
+      // превышает бюджет, он выставляет на трансфер самого высокооплачиваемого
+      // из не незаменимых игроков.
+      final overWages = clubState.wageBudgetEurPerWeek > 0 &&
+          ctx.wageBill(club.id) > clubState.wageBudgetEurPerWeek;
+      if (clubState.balanceEur < 0 || overWages) {
+        _listForFinancialReasons(data, state, club, ctx, todayIso);
+      }
 
       final needs = ctx.needs(club.id);
       if (needs.isEmpty) continue;
@@ -2219,6 +2247,19 @@ class TransferEngine {
             loanWageFits &&
             loansThisWindow(state, club.id) < maxAILoansPerClubPerWindow &&
             loanFee <= clubState.transferBudgetEur;
+        // Слух появляется ДО сделки — из реального интереса клуба к игроку.
+        if (aiRumorsToday < 2 &&
+            _maybePublishRumor(
+              data: data,
+              state: state,
+              candidate: candidate,
+              buyerClub: club,
+              isLoan: useLoan,
+              todayIso: todayIso,
+              rng: rng,
+            )) {
+          aiRumorsToday++;
+        }
         _executeTransfer(
           data: data,
           state: state,
@@ -2678,7 +2719,11 @@ class TransferEngine {
   ) {
     if (sortedRoster.isEmpty) return const [];
     final needs = <_Need>[];
-    for (final entry in slotTargets.entries) {
+    final formation = data.clubById(clubId)?.preferredFormation ?? '4-3-3';
+    final targets = targetsForFormation(formation);
+    // Схема клуба определяет, какие позиции вообще нужны: клубу с 4-4-2 не
+    // нужен атакующий полузащитник, а с 3-5-2 — четыре чистых вингера.
+    for (final entry in targets.entries) {
       final slot = entry.key;
       final targetCount = entry.value;
       final inSlot = sortedRoster.where((p) => _slotOf(p) == slot).toList();
@@ -2782,6 +2827,16 @@ class TransferEngine {
       score -= (fee / value - 1.0) * 4.0;
       score -= max(0, player.age - 27) * 0.3;
       score += (player.potential - player.overall) * 0.15;
+      // Стиль клуба влияет на приоритеты: владение ценит технику и пас,
+      // контратака — скорость и завершение.
+      final attrs = player.attributes;
+      if (club.preferredStyle == 'possession') {
+        final tech = ((attrs['passing'] ?? 60) + (attrs['technique'] ?? 60) + (attrs['vision'] ?? 60)) / 3.0;
+        score += (tech - 65.0) * 0.05;
+      } else if (club.preferredStyle == 'counter') {
+        final speed = ((attrs['pace'] ?? 60) + (attrs['acceleration'] ?? 60) + (attrs['finishing'] ?? 60)) / 3.0;
+        score += (speed - 65.0) * 0.05;
+      }
       score += rng.nextDouble() * 1.5;
       candidates.add(_AICandidate(
         playerId: playerId,
@@ -2800,6 +2855,151 @@ class TransferEngine {
     candidates.sort((a, b) => b.score.compareTo(a.score));
     final top = candidates.take(3).toList(growable: false);
     return top[rng.nextInt(top.length)];
+  }
+
+  /// Публикует слух о реальном интересе клуба ИИ к игроку до завершения
+  /// сделки. Один слух на игрока за окно; не для каждого мелкого перехода.
+  /// Выставляет на трансфер высокооплачиваемого игрока, если клуб ИИ в минусе
+  /// или превысил зарплатный бюджет. Игрок попадает в общий список трансферов
+  /// (с пониженной ценой) и может быть продан другим клубом.
+  static void _listForFinancialReasons(
+    GameData data,
+    CareerState state,
+    Club club,
+    _MarketContext ctx,
+    String todayIso,
+  ) {
+    final roster = List.of(ctx.roster(club.id));
+    roster.sort((a, b) {
+      final wageA = state.playerState(a.id)?.weeklyWageEur ?? 0;
+      final wageB = state.playerState(b.id)?.weeklyWageEur ?? 0;
+      final byWage = wageB.compareTo(wageA);
+      return byWage != 0 ? byWage : a.overall.compareTo(b.overall);
+    });
+    for (final player in roster) {
+      final ps = state.playerState(player.id);
+      if (ps == null || ps.clubId != club.id || ps.loanParentClubId != null) continue;
+      if (state.transferListed.contains(player.id)) continue;
+      final group = player.positionGroup;
+      final groupCount = ctx.groupCounts[club.id]?[group] ?? 0;
+      if (groupCount <= (groupMin[group] ?? 0)) continue;
+      if (ctx.squadSize(club.id) <= minSquadSize) continue;
+      state.transferListed.add(player.id);
+      state.addArticle(
+        category: 'transfer',
+        outletId: 'transfer_radar',
+        headline: '${club.name} выставляет ${player.shortName} на трансфер',
+        lead: 'Финансовые трудности заставляют ${club.name} расстаться с высокооплачиваемым игроком.',
+        body: '${club.name} испытывает финансовые трудности и выставила ${player.shortName} '
+            'на трансфер, чтобы разгрузить зарплатную ведомость. Цена игрока может быть снижена.',
+        tone: 'neutral',
+        importance: player.overall >= 78 ? 2 : 1,
+        relatedClubIds: [club.id],
+        relatedPlayerIds: [player.id],
+        date: parseIsoDate(todayIso),
+      );
+      return;
+    }
+  }
+
+  static bool _maybePublishRumor({
+    required GameData data,
+    required CareerState state,
+    required _AICandidate candidate,
+    required Club buyerClub,
+    required bool isLoan,
+    required String todayIso,
+    required Random rng,
+  }) {
+    final player = data.playerById(candidate.playerId);
+    if (player == null) return false;
+    final notable = player.overall >= 75 ||
+        candidate.feeEur >= 3000000 ||
+        (isLoan && player.overall >= 72 && player.age <= 23);
+    if (!notable) return false;
+    final windowKey = '${state.season}:${todayIso.substring(0, 4)}:${int.parse(todayIso.substring(5, 7)) <= 2 ? 'w' : 's'}';
+    final storyId = 'story:rumor:${player.id}:$windowKey';
+    if (state.newsFeed.any((article) => article.storyId == storyId) ||
+        state.mediaMemory.hasRecentStory(storyId)) {
+      return false;
+    }
+    final buyer = buyerClub.name;
+    final fromClub = candidate.fromClubId == null ? null : data.clubById(candidate.fromClubId!);
+    final fromName = fromClub?.name ?? 'свободный агент';
+    final outlets = ['transfer_radar', 'zheltaya_kartochka', 'tribuna'];
+    final headline = switch (rng.nextInt(3)) {
+      0 => 'Слух: $buyer интересуется ${player.shortName}',
+      1 => '${player.shortName} может перейти в $buyer',
+      _ => 'Инсайд: $buyer ведёт переговоры по ${player.shortName}',
+    };
+    final loanNote = isLoan ? ' Речь может идти об аренде.' : '';
+    state.addArticle(
+      category: 'transfer',
+      outletId: outlets[rng.nextInt(outlets.length)],
+      storyId: storyId,
+      headline: headline,
+      lead: 'По данным источников, $buyer проявляет интерес к ${player.shortName} ($fromName).',
+      body: 'По данным источников, $buyer рассматривает ${isLoan ? 'аренду' : 'подписание'} '
+          '${player.shortName} из $fromName.${isLoan ? loanNote : ' Сумма возможной сделки — около ${formatEuroShort(candidate.feeEur)}.'} '
+          'Официального подтверждения пока нет, стороны продолжают переговоры.',
+      tone: 'neutral',
+      importance: 1,
+      isRumor: true,
+      confidence: 0.55 + rng.nextDouble() * 0.25,
+      relatedClubIds: [
+        if (candidate.fromClubId != null) candidate.fromClubId!,
+        buyerClub.id,
+      ],
+      relatedPlayerIds: [player.id],
+      date: parseIsoDate(todayIso),
+    );
+    state.mediaMemory.rememberStory(storyId);
+    return true;
+  }
+
+  /// Недовольство игроков клубов ИИ: те, кто мало играет при достаточной
+  /// силе и низкой морали, просят выставить их на трансфер. Это снижает
+  /// цену выкупа и делает рынок следствием внутренней жизни клубов.
+  static int processAIUnhappiness(GameData data, CareerState state, DateTime date) {
+    final todayIso = isoDate(date);
+    var added = 0;
+    for (final entry in state.players.entries) {
+      if (added >= 3) break;
+      final ps = entry.value;
+      final clubId = ps.clubId;
+      if (clubId == null || clubId == state.clubId) continue;
+      if (ps.loanParentClubId != null) continue;
+      if (state.transferListed.contains(entry.key) || state.loanListed.contains(entry.key)) continue;
+      final clubState = state.clubState(clubId);
+      if (clubState == null || clubState.matchesPlayed < 8) continue;
+      final player = data.playerById(entry.key);
+      if (player == null || player.age > 33 || player.overall < 62) continue;
+      final maxMinutes = clubState.matchesPlayed * 90.0;
+      final share = ps.minutesPlayed / (maxMinutes <= 0 ? 1 : maxMinutes);
+      if (share >= 0.35 || ps.morale >= 58) continue;
+      final club = data.clubById(clubId);
+      if (club == null) continue;
+      final rng = Random(stableHash('ai_unhappy|${entry.key}|$todayIso|${state.careerSeed}'));
+      if (rng.nextDouble() > 0.35) continue;
+      state.transferListed.add(entry.key);
+      ps.addMorale(-2);
+      added++;
+      state.addArticle(
+        category: 'transfer',
+        outletId: 'transfer_radar',
+        headline: '${player.shortName} просит выставить его на трансфер',
+        lead: '${player.shortName} недоволен нехваткой игрового времени в ${club.name}.',
+        body: '${player.shortName} провёл на поле ${ps.minutesPlayed} минут в ${clubState.matchesPlayed} матчах '
+            'сезона и просит руководство ${club.name} рассмотреть варианты перехода. '
+            'Клуб готов обсуждать предложения; цена игрока может быть снижена.',
+        tone: 'neutral',
+        importance: player.overall >= 78 ? 2 : 1,
+        relatedClubIds: [club.id],
+        relatedPlayerIds: [player.id],
+        date: date,
+      );
+    }
+    return added;
   }
 
   static bool _maybeReleaseSurplus(

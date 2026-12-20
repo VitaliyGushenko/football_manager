@@ -4515,5 +4515,24 @@
   "routinePassLong": "длинную передачу",
   "routineClear": "выносит мяч",
   "routineMisplaced": "неточная передача",
-  "ui_1275": "Поле"
+  "ui_1275": "Поле",
+  "matchAttendance": "Посещаемость: {p0}",
+  "@matchAttendance": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "sponsorBonus": "Бонус: {p0} за место не ниже {p1}-го",
+  "@sponsorBonus": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      },
+      "p1": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -262,7 +262,11 @@ void main() {
         for (final leagueId in europeanSlotsByLeague.keys)
           leagueId: LeagueTable.compute(data, state, leagueId),
       };
-      final expectedQualifiers = EuropeanCupEngine.qualifiersFromTables(tables);
+      final expectedQualifiers = EuropeanCupEngine.qualifiersFromTables(
+        tables,
+        data: data,
+        state: state,
+      );
       for (final comp in europeanCompetitions) {
         expect(expectedQualifiers[comp.id], hasLength(36), reason: comp.id);
         expect(expectedQualifiers[comp.id]!.toSet(), hasLength(36));

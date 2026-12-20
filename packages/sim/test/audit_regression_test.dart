@@ -332,6 +332,41 @@ void main() {
     expect(shootouts, greaterThan(0));
   });
 
+  test('кубок: live-ничья после ET с серией пенальти не получает лишних голов ET', () {
+    final template = baseData.fixturesOfLeague('cup:eng_fa').first;
+    final state = newCareer(seed: 1);
+    for (var i = 0; i < 20; i++) {
+      final fixture = Fixture(
+        id: 'fixture:live_shootout_$i',
+        leagueId: template.leagueId,
+        season: template.season,
+        round: template.round,
+        roundLabel: template.roundLabel,
+        date: template.date,
+        time: template.time,
+        homeClubId: template.homeClubId,
+        awayClubId: template.awayClubId,
+        status: template.status,
+        homeScore: null,
+        awayScore: null,
+      );
+      final result = CupEngine.recordResult(
+        baseData,
+        state,
+        fixture,
+        1,
+        1,
+        shootoutHome: 4,
+        shootoutAway: 3,
+      );
+      expect(result.homeScore, 1);
+      expect(result.awayScore, 1);
+      expect(result.shootoutHome, 4);
+      expect(result.shootoutAway, 3);
+      expect(CupEngine.winnerOf(fixture, result), fixture.homeClubId);
+    }
+  });
+
   test('continuous: ментальность и индивидуальные указания меняют позиции', () {
     final fixture = baseData
         .fixturesOfClub(arsenalId)

@@ -72,7 +72,21 @@ class EuropeanCoefficientEngine {
     state.europeanCoefficients[clubId] = double.parse((current + delta).toStringAsFixed(2));
   }
 
-  /// Порядок клубов по коэффициенту (сильнейшие первыми).
+  /// Старение коэффициентов перед новым сезоном: вклад прошлых розыгрышей
+  /// плавно затухает (окно последних сезонов), чтобы старые заслуги не
+  /// гарантировали сеяние и квоты навсегда.
+  static void decayForNewSeason(CareerState state, {double factor = 0.75}) {
+    final updated = <String, double>{};
+    for (final entry in state.europeanCoefficients.entries) {
+      final next = double.parse((entry.value * factor).toStringAsFixed(2));
+      if (next >= 0.05) updated[entry.key] = next;
+    }
+    state.europeanCoefficients
+      ..clear()
+      ..addAll(updated);
+  }
+
+  /// Сортировка клубов по коэффициенту (сильнейшие первыми).
   static List<String> seedOrder(GameData data, CareerState state, Iterable<String> clubIds) {
     final ids = List<String>.of(clubIds);
     ids.sort((a, b) {

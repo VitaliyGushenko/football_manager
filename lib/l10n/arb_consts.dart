@@ -1426,4 +1426,6 @@ class ArbStrings {
   static String ui_1267(Object? p0, Object? p1) => '${p0} → ${p1}';
   static String ui_1268(Object? p0, Object? p1, Object? p2, Object? p3) => '${p0} · ${p1}${p2}${p3}';
   static String ui_1274(Object? p0) => '\\nПоражений в финалах: ${p0}.';
+  static String matchAttendance(Object? p0) => 'Посещаемость: ${p0}';
+  static String sponsorBonus(Object? p0, Object? p1) => 'Бонус: ${p0} за место не ниже ${p1}-го';
 }

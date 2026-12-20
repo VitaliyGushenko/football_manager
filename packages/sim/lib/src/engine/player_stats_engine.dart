@@ -111,6 +111,7 @@ class PlayerStatsEngine {
       awayScore: report.awayScore,
       shootoutHome: result?.shootoutHome,
       shootoutAway: result?.shootoutAway,
+      attendance: report.attendance,
       goals: List.unmodifiable(goals),
       cards: List.unmodifiable(cards),
       homeLineup: report.detailed ? List.unmodifiable(report.homeLineup) : const [],

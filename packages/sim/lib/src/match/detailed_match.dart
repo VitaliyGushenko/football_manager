@@ -4,6 +4,7 @@ import '../analysis/assistant_engine.dart';
 import '../analysis/match_review.dart';
 import '../analysis/pre_match_analysis.dart';
 import '../engine/cohesion_engine.dart';
+import '../engine/matchday_engine.dart';
 import '../models/career_state.dart';
 import '../models/club.dart';
 import '../models/fixture.dart';
@@ -3916,6 +3917,12 @@ class MatchSession implements MatchSessionPort {
       detailed: true,
       review: review,
       expectation: expectation,
+      attendance: MatchdayEngine.attendanceFor(
+        data: data,
+        state: state,
+        homeClubId: homeClub.id,
+        fixtureId: fixture.id,
+      ),
     );
   }
 }

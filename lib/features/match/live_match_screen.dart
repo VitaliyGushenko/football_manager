@@ -1680,6 +1680,12 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                       data: widget.data,
                       report: report,
                       userClubId: widget.career.clubId,
+                      attendance: MatchdayEngine.attendanceFor(
+                        data: widget.data,
+                        state: widget.career,
+                        homeClubId: report.homeClubId,
+                        fixtureId: report.fixtureId,
+                      ),
                     ),
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 10),

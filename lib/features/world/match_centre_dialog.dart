@@ -65,6 +65,16 @@ class _MatchCentreDialog extends StatelessWidget {
     final played = result != null || summary != null;
     final shootoutHome = result?.shootoutHome ?? summary?.shootoutHome;
     final shootoutAway = result?.shootoutAway ?? summary?.shootoutAway;
+    final attendance = !played
+        ? 0
+        : (summary != null && summary.attendance > 0
+            ? summary.attendance
+            : MatchdayEngine.attendanceFor(
+                data: data,
+                state: career,
+                homeClubId: fixture.homeClubId,
+                fixtureId: fixture.id,
+              ));
 
     return _shell(
       context,
@@ -101,6 +111,7 @@ class _MatchCentreDialog extends StatelessWidget {
               formatDateRu(fixture.date),
               if (fixture.roundLabel.isNotEmpty) fixture.roundLabel,
               if (shootoutHome != null && shootoutAway != null) ArbStrings.ui_1176((shootoutHome), (shootoutAway)),
+              if (attendance > 0) ArbStrings.matchAttendance(formatNumber(attendance)),
             ].join(' · '),
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),

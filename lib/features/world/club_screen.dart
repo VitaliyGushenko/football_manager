@@ -248,7 +248,15 @@ class _ClubScreenState extends State<ClubScreen> {
                           SizedBox(width: phone ? 4 : 6),
                           MetricPill(label: ArbStrings.ui_192, value: '${roster.length}'),
                           SizedBox(width: phone ? 4 : 6),
-                          MetricPill(label: ArbStrings.ui_49, value: '${club.reputation}'),
+                          MetricPill(
+                            label: ArbStrings.ui_49,
+                            value: (career.clubReputationChange[club.id] ?? 0) == 0
+                                ? '${club.reputation}'
+                                : '${club.reputation} ${(career.clubReputationChange[club.id] ?? 0) > 0 ? '▲' : '▼'}${(career.clubReputationChange[club.id] ?? 0).abs()}',
+                            valueColor: (career.clubReputationChange[club.id] ?? 0) > 0
+                                ? AppColors.accent
+                                : ((career.clubReputationChange[club.id] ?? 0) < 0 ? AppColors.danger : null),
+                          ),
                           if (club.id == career.clubId && clubState != null) ...[
                             SizedBox(width: phone ? 4 : 6),
                             MetricPill(label: ArbStrings.ui_201, value: formatEuro(clubState.transferBudgetEur), valueColor: AppColors.accent),

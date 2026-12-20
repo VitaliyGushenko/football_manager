@@ -1,5 +1,5 @@
 class League {
-  const League({
+  League({
     required this.id,
     required this.name,
     required this.shortName,
@@ -19,8 +19,12 @@ class League {
   final int tier;
   final String season;
   final List<String> clubIds;
-  final int promotionSpots;
-  final int relegationSpots;
+
+  /// Число мест повышения/понижения. Может уточняться в карьере: для лиг без
+  /// явного нижнего дивизиона в датасете включается обмен с пулом нижнего
+  /// дивизиона (3 вверх / 3 вниз).
+  int promotionSpots;
+  int relegationSpots;
   final int tvRevenueEurPerSeason;
 
   League copy() => League(

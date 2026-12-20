@@ -2,6 +2,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../common/format.dart';
 import '../common/widgets.dart';
 
 import '../../l10n/arb_consts.dart';
@@ -10,6 +11,7 @@ Future<void> showMatchReportDialog(
   required GameData data,
   required MatchReport report,
   required String userClubId,
+  int attendance = 0,
   String closeLabel = ArbStrings.continueGame,
 }) {
   return showDialog<void>(
@@ -19,6 +21,7 @@ Future<void> showMatchReportDialog(
       data: data,
       report: report,
       userClubId: userClubId,
+      attendance: attendance > 0 ? attendance : report.attendance,
       closeLabel: closeLabel,
     ),
   );
@@ -29,12 +32,14 @@ class _MatchReportDialog extends StatefulWidget {
     required this.data,
     required this.report,
     required this.userClubId,
+    required this.attendance,
     this.closeLabel = ArbStrings.continueGame,
   });
 
   final GameData data;
   final MatchReport report;
   final String userClubId;
+  final int attendance;
   final String closeLabel;
 
   @override
@@ -152,6 +157,15 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
               ),
+              if (widget.attendance > 0) ...[
+                const SizedBox(height: 1),
+                Text(
+                  ArbStrings.matchAttendance(formatNumber(widget.attendance)),
+                  key: const ValueKey('report-attendance'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 10, color: AppColors.textDim),
+                ),
+              ],
               if (review != null) ...[
                 const SizedBox(height: 5),
                 Row(

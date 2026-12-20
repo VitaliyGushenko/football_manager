@@ -174,6 +174,12 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
       data: _controller.data,
       report: report,
       userClubId: _controller.state.clubId,
+      attendance: MatchdayEngine.attendanceFor(
+        data: _controller.data,
+        state: _controller.state,
+        homeClubId: report.homeClubId,
+        fixtureId: report.fixtureId,
+      ),
       closeLabel: closeLabel,
     );
   }

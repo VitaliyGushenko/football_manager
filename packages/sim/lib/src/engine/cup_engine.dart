@@ -45,11 +45,21 @@ class CupEngine {
     if (cup == null) return FixtureResult(homeScore: homeScore, awayScore: awayScore);
 
     FixtureResult result;
+    final hasLiveShootout =
+        shootoutHome != null && shootoutAway != null && shootoutHome != shootoutAway;
     if (homeScore != awayScore) {
       result = FixtureResult(homeScore: homeScore, awayScore: awayScore);
+    } else if (hasLiveShootout) {
+      // Live-движок уже отыграл дополнительное время и серию пенальти:
+      // счёт после ET не меняем и не дорисовываем случайные голы.
+      result = FixtureResult(
+        homeScore: homeScore,
+        awayScore: awayScore,
+        shootoutHome: shootoutHome,
+        shootoutAway: shootoutAway,
+      );
     } else {
-      // Дополнительное время: если кто-то забивает — он проходит дальше,
-      // иначе серия пенальти с учётом силы бьющих и вратарей.
+      // Фоновый матч: сначала дополнительное время, затем серия пенальти.
       final et = PenaltyShootout.extraTimeGoals(
         data: data,
         state: state,
@@ -61,16 +71,6 @@ class CupEngine {
       final etAway = awayScore + et.awayGoals;
       if (etHome != etAway) {
         result = FixtureResult(homeScore: etHome, awayScore: etAway);
-      } else if (shootoutHome != null &&
-          shootoutAway != null &&
-          shootoutHome != shootoutAway) {
-        // Live-движок уже отыграл дополнительное время и серию пенальти.
-        result = FixtureResult(
-          homeScore: etHome,
-          awayScore: etAway,
-          shootoutHome: shootoutHome,
-          shootoutAway: shootoutAway,
-        );
       } else {
         final (simHome, simAway) = PenaltyShootout.simulate(
           data: data,
@@ -239,6 +239,27 @@ class CupEngine {
       if (next.isEmpty) continue;
       state.fixtures.addAll(next);
       data.appendFixtures(cup.id, next);
+      if (state.clubId.isNotEmpty) {
+        for (final fixture in next) {
+          if (fixture.homeClubId != state.clubId && fixture.awayClubId != state.clubId) continue;
+          final opponentId = fixture.homeClubId == state.clubId ? fixture.awayClubId : fixture.homeClubId;
+          final opponentName = data.clubById(opponentId)?.name ?? opponentId;
+          final isHome = fixture.homeClubId == state.clubId;
+          state.addArticle(
+            category: 'cup',
+            outletId: 'club',
+            headline: '${cup.shortName}: жеребьёвка — ${isHome ? 'дома' : 'в гостях'} с $opponentName',
+            lead: 'Соперник по следующему раунду — $opponentName.',
+            body: '${cup.name}: в следующем раунде ваша команда сыграет ${isHome ? 'дома' : 'на выезде'} '
+                'против $opponentName. Матч запланирован на ${fixture.date} (${fixture.roundLabel}).',
+            importance: 1,
+            relatedClubIds: [state.clubId, opponentId],
+            fixtureId: fixture.id,
+            date: state.date,
+          );
+          break;
+        }
+      }
     }
   }
 }

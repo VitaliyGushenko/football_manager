@@ -99,37 +99,13 @@ class TransferNewsEngine {
       ];
       final relatedPlayers = [record.playerId];
 
-      // Слух до завершения сделки — для заметных переходов.
-      if (fromClub != null && (record.feeEur >= 5000000 || player.overall >= 80)) {
-        final rumorRng = Random(stableHash('transfer_rumor|${record.id}|${state.careerSeed}'));
-        final rumorOutlets = ['transfer_radar', 'zheltaya_kartochka', 'tribuna'];
-        final rumors = [
-          'Слух: $toName интересуется $playerName',
-          '$playerName может перейти в $toName',
-          'Инсайд: $toName ведёт переговоры по $playerName',
-        ];
-        final rumor = _publish(
-          state,
-          date: date.subtract(const Duration(days: 1)),
-          category: 'transfer',
-          storyId: storyId,
-          outletId: rumorOutlets[rumorRng.nextInt(rumorOutlets.length)],
-          headline: rumors[rumorRng.nextInt(rumors.length)],
-          lead: 'По данным источников, $toName проявляет интерес к $playerName.',
-          body: 'По данным источников, $toName рассматривает подписание $playerName из $fromName. '
-              'Сумма возможной сделки — около ${formatEuroShort(record.feeEur)}. '
-              'Официального подтверждения пока нет, стороны продолжают переговоры.',
-          tone: 'neutral',
-          importance: 1,
-          relatedClubIds: relatedClubs,
-          relatedPlayerIds: relatedPlayers,
-          rng: rumorRng,
-          isRumor: true,
-          confidence: 0.55 + rumorRng.nextDouble() * 0.25,
-        );
-        generated.add(rumor);
-      }
-
+      // Слух до завершения сделки создаётся заранее в TransferEngine (из
+      // реального интереса клуба), а не задним числом. Здесь только фиксируем
+      // завершение перехода; если слух был, отмечаем его подтверждение.
+      final hadRumor = state.newsFeed.any(
+        (article) => article.isRumor && article.relatedPlayerIds.contains(player.id),
+      );
+      final rumorNote = hadRumor ? ' Ранее об интересе сообщали СМИ, и слух подтвердился.' : '';
       final String headline;
       final String lead;
       final String body;
@@ -143,7 +119,7 @@ class TransferNewsEngine {
         headline = headlines[rng.nextInt(headlines.length)];
         lead = '$playerName проведёт остаток сезона в $toName.';
         body = 'Клубы договорились об аренде $playerName из $fromName до конца сезона. '
-            'Стороны делят зарплату игрока; для $playerName это шанс получить больше игрового времени.';
+            'Стороны делят зарплату игрока; для $playerName это шанс получить больше игрового времени.$rumorNote';
         importance = player.overall >= 80 ? 2 : 1;
       } else if (record.fromClubId == null) {
         final headlines = [
@@ -167,7 +143,7 @@ class TransferNewsEngine {
         lead = '$fromName и $toName договорились о переходе $playerName.';
         body = 'Сумма сделки — ${formatEuroShort(record.feeEur)}, зарплата — '
             '${formatEuroShort(record.wageEur)}/нед, контракт на ${record.years} ${_yearsWord(record.years)}. '
-            '${_contextLine(player.overall, player.age)}';
+            '${_contextLine(player.overall, player.age)}$rumorNote';
         importance = record.feeEur >= 20000000 || player.overall >= 85
             ? 3
             : (record.feeEur >= 5000000 || player.overall >= 78 ? 2 : 1);
@@ -190,6 +166,69 @@ class TransferNewsEngine {
         relatedPlayerIds: relatedPlayers,
         rng: rng,
       ));
+    }
+
+    // Дедлайн трансферного окна: итоговая заметка о главных сделках последних
+    // дней. Публикуется 31 августа и 1 февраля — в день закрытия окна.
+    final isDeadline = (date.month == 8 && date.day == 31) || (date.month == 2 && date.day == 1);
+    if (isDeadline) {
+      final deadlineStory = 'story:deadline:${state.season}:$dayIso';
+      if (!existing.contains(deadlineStory)) {
+        existing.add(deadlineStory);
+        final fromIso = isoDate(date.subtract(const Duration(days: 2)));
+        final recent = state.transferHistory
+            .where((r) => r.date.compareTo(fromIso) >= 0 && r.date.compareTo(dayIso) <= 0)
+            .toList()
+          ..sort((a, b) => b.feeEur.compareTo(a.feeEur));
+        final topDeals = recent.take(4).toList();
+        final windowLabel = date.month == 8 ? 'Летнее' : 'Зимнее';
+        final lines = <String>[];
+        for (final record in topDeals) {
+          final playerName = data.playerById(record.playerId)?.shortName ?? 'Игрок';
+          final fromName = record.fromClubId == null
+              ? 'свободный агент'
+              : (data.clubById(record.fromClubId!)?.shortName ?? '—');
+          final toName = data.clubById(record.toClubId)?.shortName ?? '—';
+          lines.add(record.isLoan
+              ? '$playerName: $fromName → $toName (аренда)'
+              : '$playerName: $fromName → $toName (${record.fromClubId == null ? 'свободный агент' : formatEuroShort(record.feeEur)})');
+        }
+        final headline = recent.isEmpty
+            ? '$windowLabel трансферное окно: дедлайн без громких сделок'
+            : '$windowLabel трансферное окно: дедлайн — ${recent.length} ${_dealsWord(recent.length)}';
+        final lead = recent.isEmpty
+            ? 'В последние дни окна клубы не оформили крупных переходов.'
+            : 'В последние дни окна клубы оформили ${recent.length} ${_dealsWord(recent.length)}. Главные сделки: ${lines.first}.';
+        final body = [
+          recent.isEmpty
+              ? 'Трансферное окно закрывается без громких сделок: клубы предпочли сохранить составы.'
+              : 'Трансферное окно закрывается. За последние три дня оформлено ${recent.length} ${_dealsWord(recent.length)}.',
+          if (lines.isNotEmpty) 'Главные переходы:\n${lines.join('\n')}',
+          'Следующая возможность укрепить состав появится после открытия следующего трансферного окна.',
+        ].join('\n\n');
+        final relatedClubs = <String>{};
+        final relatedPlayers = <String>[];
+        for (final record in topDeals) {
+          if (record.fromClubId != null) relatedClubs.add(record.fromClubId!);
+          relatedClubs.add(record.toClubId);
+          relatedPlayers.add(record.playerId);
+        }
+        generated.add(_publish(
+          state,
+          date: date,
+          category: 'transfer',
+          storyId: deadlineStory,
+          outletId: 'transfer_radar',
+          headline: headline,
+          lead: lead,
+          body: body,
+          tone: recent.isEmpty ? 'neutral' : 'positive',
+          importance: 2,
+          relatedClubIds: relatedClubs.toList(growable: false),
+          relatedPlayerIds: relatedPlayers,
+          rng: rng,
+        ));
+      }
     }
 
     if (date.weekday == DateTime.monday) {

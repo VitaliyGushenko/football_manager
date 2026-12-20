@@ -130,8 +130,10 @@ void main() {
     final transition = SeasonEngine.startNextSeason(data, state);
     expect(transition.success, isTrue, reason: transition.message);
     expect(transition.newSeason, '2026/27');
-    expect(transition.promoted, hasLength(6));
-    expect(transition.relegated, hasLength(6));
+    // 3 из Чемпионшипа + 3 из Ла Лиги 2, по 3 из пула нижних дивизионов
+    // в каждом из 11 чемпионатов (для Англии и Испании — во вторые дивизионы).
+    expect(transition.promoted, hasLength(39));
+    expect(transition.relegated, hasLength(39));
     expect(state.season, '2026/27');
     expect(isoDate(state.date), '2026-07-01');
     expect(state.results, isEmpty);

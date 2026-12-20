@@ -89,12 +89,10 @@ class BoardAdvisor {
             (1 + 0.12 * (stadiumLevel - 1)))
         .round();
     final sponsorMonthly = clubState == null ? 0 : (clubState.sponsorAnnualEur / 12).round();
-    var revenue = tv + commercial + matchday + sponsorMonthly;
-    // Клубы ИИ не должны системно уходить в убыток из-за несовершенства
-    // датасета зарплат: подушка лиги покрывает разрыв до 3% ведомости.
-    if (clubId != state.clubId && wages > 0 && revenue < (wages * 1.03).round()) {
-      revenue = (wages * 1.03).round();
-    }
+    final revenue = tv + commercial + matchday + sponsorMonthly;
+    // Клубы ИИ больше не получают безусловную подушку до 103% ведомости:
+    // неудачные контракты и вылет могут привести к убыткам и вынужденным
+    // продажам. Финансовые трудности — часть живого мира, а не ошибка.
     final net = revenue - wages;
     final balanceAfter3 = balance + net * 3;
 

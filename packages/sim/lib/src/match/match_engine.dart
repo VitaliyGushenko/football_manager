@@ -7,6 +7,7 @@ import '../models/game_data.dart';
 import '../analysis/match_review.dart';
 import '../analysis/pre_match_analysis.dart';
 import '../engine/cohesion_engine.dart';
+import '../engine/matchday_engine.dart';
 import '../models/hash.dart';
 import '../models/player.dart';
 import '../models/player_traits.dart';
@@ -252,6 +253,7 @@ class MatchReport {
     this.expectation,
     this.shootoutHome,
     this.shootoutAway,
+    this.attendance = 0,
   });
 
   final String fixtureId;
@@ -280,6 +282,9 @@ class MatchReport {
   final int? shootoutHome;
   final int? shootoutAway;
 
+  /// Посещаемость матча (0 — старые сохранения или матч без трибун).
+  final int attendance;
+
   bool get decidedOnPenalties =>
       shootoutHome != null && shootoutAway != null && shootoutHome != shootoutAway;
 
@@ -304,6 +309,7 @@ class MatchReport {
         if (expectation != null) 'expectation': expectation!.toJson(),
         if (shootoutHome != null) 'shootoutHome': shootoutHome,
         if (shootoutAway != null) 'shootoutAway': shootoutAway,
+        if (attendance > 0) 'attendance': attendance,
       };
 
   factory MatchReport.fromJson(Map<String, dynamic> json) {
@@ -340,6 +346,7 @@ class MatchReport {
           : null,
       shootoutHome: (json['shootoutHome'] as num?)?.toInt(),
       shootoutAway: (json['shootoutAway'] as num?)?.toInt(),
+      attendance: (json['attendance'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -734,6 +741,12 @@ class MatchEngine {
       motmPlayerId: motmPlayerId,
       motmPlayerName: motmPlayerName,
       detailed: computeRatings,
+      attendance: MatchdayEngine.attendanceFor(
+        data: data,
+        state: state,
+        homeClubId: homeClub.id,
+        fixtureId: fixture.id,
+      ),
     );
   }
 

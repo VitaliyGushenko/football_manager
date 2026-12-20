@@ -91,6 +91,7 @@ class MatchSummary {
     required this.awayScore,
     this.shootoutHome,
     this.shootoutAway,
+    this.attendance = 0,
     this.goals = const [],
     this.cards = const [],
     this.homeLineup = const [],
@@ -106,6 +107,9 @@ class MatchSummary {
   final int awayScore;
   final int? shootoutHome;
   final int? shootoutAway;
+
+  /// Посещаемость матча (0 — если данные отсутствуют).
+  final int attendance;
   final List<MatchGoal> goals;
   final List<MatchCard> cards;
 
@@ -125,6 +129,7 @@ class MatchSummary {
         'as': awayScore,
         if (shootoutHome != null) 'sh': shootoutHome,
         if (shootoutAway != null) 'sa': shootoutAway,
+        if (attendance > 0) 'att': attendance,
         if (goals.isNotEmpty)
           'g': [
             for (final goal in goals) [goal.minute, goal.clubId, goal.playerId, goal.assistPlayerId],
@@ -169,6 +174,7 @@ class MatchSummary {
       awayScore: (json['as'] as num?)?.toInt() ?? 0,
       shootoutHome: (json['sh'] as num?)?.toInt(),
       shootoutAway: (json['sa'] as num?)?.toInt(),
+      attendance: (json['att'] as num?)?.toInt() ?? 0,
       goals: List.unmodifiable(goals),
       cards: List.unmodifiable(cards),
       homeLineup: List.unmodifiable(((json['lh'] as List?) ?? const []).map((e) => e.toString())),

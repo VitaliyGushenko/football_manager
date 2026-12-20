@@ -1,0 +1,49 @@
+import 'formations.dart';
+
+/// Тренерская стратегия клуба ИИ: кто руководит командой, насколько он силён,
+/// в каком стиле и по какой схеме играет клуб. Меняется при тренерских
+/// отставках и назначениях, сохраняется в CareerState.
+class ClubStrategy {
+  ClubStrategy({
+    required this.managerName,
+    required this.managerQuality,
+    required this.style,
+    required this.formation,
+    this.seasonsAtClub = 0,
+  });
+
+  String managerName;
+  int managerQuality;
+  String style;
+  String formation;
+  int seasonsAtClub;
+
+  ClubStrategy copy() => ClubStrategy(
+        managerName: managerName,
+        managerQuality: managerQuality,
+        style: style,
+        formation: formation,
+        seasonsAtClub: seasonsAtClub,
+      );
+
+  factory ClubStrategy.fromJson(Map<String, dynamic> json) => ClubStrategy(
+        managerName: json['managerName'] as String? ?? 'Главный тренер',
+        managerQuality: ((json['managerQuality'] as num?)?.toInt() ?? 60).clamp(35, 95),
+        style: _validStyle(json['style'] as String?),
+        formation: formationSlots.containsKey(json['formation']) ? json['formation'] as String : '4-3-3',
+        seasonsAtClub: maxInt(0, (json['seasonsAtClub'] as num?)?.toInt() ?? 0),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'managerName': managerName,
+        'managerQuality': managerQuality,
+        'style': style,
+        'formation': formation,
+        if (seasonsAtClub != 0) 'seasonsAtClub': seasonsAtClub,
+      };
+
+  static String _validStyle(String? value) =>
+      const {'balanced', 'possession', 'counter'}.contains(value) ? value! : 'balanced';
+
+  static int maxInt(int a, int b) => a > b ? a : b;
+}

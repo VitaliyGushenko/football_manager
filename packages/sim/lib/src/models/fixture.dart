@@ -46,7 +46,7 @@ class Fixture {
     if (leagueId.startsWith('league:') &&
         label.isNotEmpty &&
         !label.startsWith('Тур') &&
-        RegExp(r'^(Matchday|Round)', caseSensitive: false).hasMatch(label)) {
+        RegExp(r'^(\d+\.\s*)?(Matchday|Round)', caseSensitive: false).hasMatch(label)) {
       label = 'Тур $round';
     }
     return Fixture(

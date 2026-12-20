@@ -5142,4 +5142,17 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get routineMisplaced => 'неточная передача';
+
+  @override
+  String get ui_1275 => 'Поле';
+
+  @override
+  String matchAttendance(String p0) {
+    return 'Посещаемость: $p0';
+  }
+
+  @override
+  String sponsorBonus(String p0, String p1) {
+    return 'Бонус: $p0 за место не ниже $p1-го';
+  }
 }

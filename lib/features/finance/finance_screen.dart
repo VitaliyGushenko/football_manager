@@ -242,6 +242,14 @@ class FinanceScreen extends StatelessWidget {
               ArbStrings.ui_960((formatEuro(clubState.sponsorAnnualEur)), (clubState.sponsorSeasonsLeft)),
               style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
             ),
+            if (clubState.sponsorBonusEur > 0 && clubState.sponsorBonusTarget > 0) ...[
+              const SizedBox(height: 1),
+              Text(
+                ArbStrings.sponsorBonus(formatEuro(clubState.sponsorBonusEur), '${clubState.sponsorBonusTarget}'),
+                key: const ValueKey('sponsor-active-bonus'),
+                style: TextStyle(fontSize: 9, color: AppColors.accent, height: 1.2),
+              ),
+            ],
           ],
         ),
       );
@@ -278,6 +286,11 @@ class FinanceScreen extends StatelessWidget {
                           ArbStrings.ui_961((formatEuro(offer.annualEur)), (offer.seasons), (formatEuro(offer.signingBonusEur))),
                           style: TextStyle(fontSize: 9, color: AppColors.textMuted, height: 1.2),
                         ),
+                        if (offer.bonusEur > 0 && offer.bonusTargetPosition > 0)
+                          Text(
+                            ArbStrings.sponsorBonus(formatEuro(offer.bonusEur), '${offer.bonusTargetPosition}'),
+                            style: TextStyle(fontSize: 8.5, color: AppColors.accent, height: 1.2),
+                          ),
                       ],
                     ),
                   ),

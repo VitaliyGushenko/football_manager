@@ -108,8 +108,10 @@ void main() {
     final generated = TransferNewsEngine.processDay(data, state, date: date);
     expect(generated, isNotEmpty);
     final story = state.newsFeed.where((article) => article.storyId == 'story:transfer:transfer:test1').toList();
-    expect(story.length, 2);
-    expect(story.any((article) => article.isRumor && (article.confidence ?? 0) > 0.5), isTrue);
+    expect(story.length, 1);
+    // Слух не дорисовывается задним числом: он должен появляться до сделки
+    // через TransferEngine, а не из уже завершённого перехода.
+    expect(story.any((article) => article.isRumor), isFalse);
     expect(story.any((article) => article.headline.contains(player.shortName)), isTrue);
     final loanStory = state.newsFeed.where((article) => article.storyId == 'story:transfer:transfer:test2').toList();
     expect(loanStory, hasLength(1));

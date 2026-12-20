@@ -7,6 +7,8 @@ import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/job_offer.dart';
 import 'board_engine.dart';
+import 'club_strategy_engine.dart';
+import 'league_table.dart';
 
 /// Предложения возглавить другие клубы и смена места работы.
 class JobOfferEngine {
@@ -46,6 +48,15 @@ class JobOfferEngine {
       eligible = data.clubs
           .where((club) => club.id != currentClubId && club.reputation <= high && club.reputation >= low)
           .toList();
+    }
+    // В середине сезона приглашают прежде всего клубы, которые проваливают
+    // ожидания и готовы сменить тренера. Если таких в диапазоне нет (например,
+    // в тестовой ситуации без сыгранных матчей) — работает обычный подбор.
+    if (midSeason) {
+      final struggling = eligible
+          .where((club) => _isStruggling(data, state, club))
+          .toList(growable: false);
+      if (struggling.isNotEmpty) eligible = struggling;
     }
     if (eligible.isEmpty) return const [];
 
@@ -116,6 +127,19 @@ class JobOfferEngine {
     return offers;
   }
 
+  /// Клуб в середине сезона идёт заметно ниже ожиданий или близок к зоне
+  /// вылета — именно такие команды обычно меняют тренера.
+  static bool _isStruggling(GameData data, CareerState state, Club club) {
+    final table = LeagueTable.compute(data, state, club.leagueId);
+    if (table.isEmpty) return false;
+    final index = table.indexWhere((row) => row.clubId == club.id);
+    if (index < 0) return false;
+    final actual = index + 1;
+    final n = table.length;
+    final expected = ClubStrategyEngine.expectedRank(data, club.leagueId, club.id);
+    return actual - expected >= 4 || (actual > n - 4 && expected <= n ~/ 2);
+  }
+
   /// Принимает предложение: тренер переходит в новый клуб, сбрасываются
   /// клубные настройки, лидержер и тактика, назначается новая цель совета.
   static bool acceptOffer(GameData data, CareerState state, String offerId) {
@@ -126,6 +150,10 @@ class JobOfferEngine {
     if (club == null) return false;
     final league = data.leagueById(club.leagueId);
 
+    final previousClubId = state.clubId;
+    if (previousClubId.isNotEmpty) {
+      ClubStrategyEngine.replaceManager(data, state, previousClubId, tag: 'user_left');
+    }
     state.jobOffers.clear();
     state.clubId = club.id;
     state.careerOver = false;
@@ -172,6 +200,12 @@ class JobOfferEngine {
         reason: 'Назначение главным тренером ${club.name}',
       );
     }
+    // Клуб ИИ расстаётся с прежним тренером и получает нового — пользователя.
+    final strategy = ClubStrategyEngine.strategyOf(data, state, club.id);
+    strategy
+      ..managerName = state.coachName
+      ..managerQuality = state.coachReputation.clamp(35, 95)
+      ..seasonsAtClub = 0;
     BoardEngine.assignObjective(data, state);
 
     state.ledger.clear();
