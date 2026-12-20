@@ -429,6 +429,7 @@ class CareerState {
     List<String>? transferListed,
     List<String>? loanListed,
     List<TransferOffer>? incomingOffers,
+    List<TransferOfferAttempt>? transferOfferAttempts,
     List<TransferRecord>? transferHistory,
     List<TransferInstallment>? transferInstallments,
     this.nextTransferId = 1,
@@ -498,6 +499,7 @@ class CareerState {
         transferListed = transferListed ?? <String>[],
         loanListed = loanListed ?? <String>[],
         incomingOffers = incomingOffers ?? <TransferOffer>[],
+        transferOfferAttempts = transferOfferAttempts ?? <TransferOfferAttempt>[],
         transferHistory = transferHistory ?? <TransferRecord>[],
         transferInstallments = transferInstallments ?? <TransferInstallment>[],
         leagueClubs = leagueClubs ?? <String, List<String>>{},
@@ -731,6 +733,15 @@ class CareerState {
     }
   }
 
+  /// Запоминает попытку клуба ИИ подписать игрока пользователя (для
+  /// антиспама и повышения суммы при повторных предложениях).
+  void recordTransferOfferAttempt(TransferOfferAttempt attempt) {
+    transferOfferAttempts.add(attempt);
+    if (transferOfferAttempts.length > 200) {
+      transferOfferAttempts.removeRange(0, transferOfferAttempts.length - 200);
+    }
+  }
+
   void recordBoardConfidenceEvent({
     required int delta,
     required int confidenceAfter,
@@ -772,6 +783,7 @@ class CareerState {
   final List<String> transferListed;
   final List<String> loanListed;
   final List<TransferOffer> incomingOffers;
+  final List<TransferOfferAttempt> transferOfferAttempts;
   final List<TransferRecord> transferHistory;
   final List<TransferInstallment> transferInstallments;
   int nextTransferId;
@@ -889,6 +901,7 @@ class CareerState {
       transferListed: <String>[],
       loanListed: <String>[],
       incomingOffers: <TransferOffer>[],
+      transferOfferAttempts: <TransferOfferAttempt>[],
       transferHistory: <TransferRecord>[],
       transferInstallments: <TransferInstallment>[],
       nextTransferId: 1,
@@ -1308,6 +1321,10 @@ class CareerState {
         for (final item in (json['incomingOffers'] as List?) ?? const [])
           if (item is Map) TransferOffer.fromJson(item.cast<String, dynamic>()),
       ],
+      transferOfferAttempts: [
+        for (final item in (json['transferOfferAttempts'] as List?) ?? const [])
+          if (item is Map) TransferOfferAttempt.fromJson(item.cast<String, dynamic>()),
+      ],
       transferHistory: [
         for (final item in (json['transferHistory'] as List?) ?? const [])
           if (item is Map) TransferRecord.fromJson(item.cast<String, dynamic>()),
@@ -1481,6 +1498,9 @@ class CareerState {
         'transferListed': transferListed,
         'loanListed': loanListed,
         'incomingOffers': incomingOffers.map((offer) => offer.toJson()).toList(growable: false),
+        if (transferOfferAttempts.isNotEmpty)
+          'transferOfferAttempts':
+              transferOfferAttempts.map((attempt) => attempt.toJson()).toList(growable: false),
         'transferHistory': transferHistory.map((record) => record.toJson()).toList(growable: false),
         if (transferInstallments.isNotEmpty)
           'transferInstallments':

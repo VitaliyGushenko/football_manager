@@ -751,6 +751,7 @@ class SeasonEngine {
     CohesionEngine.prune(state);
     state.lastMatchReport = null;
     state.incomingOffers.clear();
+    state.transferOfferAttempts.clear();
     state.transferListed.clear();
     state.loanListed.clear();
     state.lineup = <String>[];

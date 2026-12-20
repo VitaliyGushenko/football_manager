@@ -160,6 +160,61 @@ class TransferRecord {
       };
 }
 
+/// История попыток клуба ИИ купить/арендовать/обменять игрока пользователя.
+/// Нужна, чтобы один и тот же клуб не повторял одинаковое предложение, а после
+/// паузы мог улучшить условия и попробовать ещё раз (не более 3 раз за окно).
+class TransferOfferAttempt {
+  const TransferOfferAttempt({
+    required this.id,
+    required this.playerId,
+    required this.clubId,
+    required this.date,
+    required this.feeEur,
+    required this.isLoan,
+    this.loanWageSharePct = 50,
+    this.cashAdjustmentEur = 0,
+    this.incomingPlayerId,
+  });
+
+  final String id;
+  final String playerId;
+
+  /// Клуб-покупатель (инициатор предложения).
+  final String clubId;
+  final String date;
+  final int feeEur;
+  final bool isLoan;
+  final int loanWageSharePct;
+  final int cashAdjustmentEur;
+  final String? incomingPlayerId;
+
+  bool get isSwap => incomingPlayerId != null;
+
+  factory TransferOfferAttempt.fromJson(Map<String, dynamic> json) => TransferOfferAttempt(
+        id: json['id'] as String? ?? 'offer:0',
+        playerId: json['playerId'] as String? ?? '',
+        clubId: json['clubId'] as String? ?? '',
+        date: json['date'] as String? ?? '',
+        feeEur: (json['feeEur'] as num?)?.toInt() ?? 0,
+        isLoan: json['isLoan'] as bool? ?? false,
+        loanWageSharePct: (json['loanWageSharePct'] as num?)?.toInt() ?? 50,
+        cashAdjustmentEur: (json['cashAdjustmentEur'] as num?)?.toInt() ?? 0,
+        incomingPlayerId: json['incomingPlayerId'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'playerId': playerId,
+        'clubId': clubId,
+        'date': date,
+        'feeEur': feeEur,
+        'isLoan': isLoan,
+        if (loanWageSharePct != 50) 'loanWageSharePct': loanWageSharePct,
+        if (cashAdjustmentEur != 0) 'cashAdjustmentEur': cashAdjustmentEur,
+        if (incomingPlayerId != null) 'incomingPlayerId': incomingPlayerId,
+      };
+}
+
 /// Предложение клуба ИИ по игроку пользователя (продажа, аренда или обмен).
 class TransferOffer {
   const TransferOffer({

@@ -55,6 +55,20 @@ class _AICandidate {
   final double score;
 }
 
+class _IncomingTarget {
+  const _IncomingTarget({
+    required this.playerId,
+    required this.isLoan,
+    required this.priority,
+    required this.chance,
+  });
+
+  final String playerId;
+  final bool isLoan;
+  final int priority;
+  final double chance;
+}
+
 /// Снимок рынка на один день: росторы, ведомости, нужды и кэш цен.
 /// Пересобирается после каждой сделки, чтобы не сканировать всех игроков на каждый запрос.
 class _MarketContext {
@@ -190,6 +204,15 @@ class TransferEngine {
 
   /// Обмены — редкое явление: не больше одного обмена ИИ за окно во всём мире.
   static const int maxAISwapsPerWindow = 1;
+
+  /// Входящие предложения: не больше 2 новых в день и 5 активных сразу.
+  static const int maxIncomingOffersPerDay = 2;
+  static const int maxActiveIncomingOffers = 5;
+
+  /// Один клуб может пытаться купить игрока не больше 3 раз за окно,
+  /// делая паузу минимум 14 дней между попытками и повышая условия.
+  static const int maxOfferAttemptsPerClubPlayer = 3;
+  static const int offerRetryCooldownDays = 14;
 
   static const Map<String, int> groupMin = {'GK': 2, 'DEF': 7, 'MID': 7, 'FWD': 3};
 
@@ -2387,70 +2410,182 @@ class TransferEngine {
     String todayIso,
     _MarketContext ctx,
   ) {
-    final targets = <String, bool>{};
+    if (state.clubId.isEmpty) return;
+    final userClubId = state.clubId;
+    final activeOffers = state.incomingOffers
+        .where((offer) => offer.expiresDate.compareTo(todayIso) >= 0)
+        .length;
+    if (activeOffers >= maxActiveIncomingOffers) return;
+
+    final targetMap = <String, _IncomingTarget>{};
     for (final id in state.transferListed) {
-      targets[id] = false;
+      targetMap[id] = _IncomingTarget(
+        playerId: id,
+        isLoan: false,
+        priority: 3,
+        chance: 0.75,
+      );
     }
     for (final id in state.loanListed) {
-      if (!targets.containsKey(id)) targets[id] = true;
+      targetMap.putIfAbsent(
+        id,
+        () => _IncomingTarget(
+          playerId: id,
+          isLoan: true,
+          priority: 3,
+          chance: 0.75,
+        ),
+      );
     }
-    // Недовольные игроки и игроки с истекающим контрактом тоже привлекают
-    // внимание рынка, даже если не выставлены на трансфер вручную.
+
+    // Недовольные игроки и игроки с истекающим контрактом привлекают внимание
+    // рынка, даже если не выставлены на трансфер вручную.
     final contractCutoff = isoDate(state.date.add(const Duration(days: 180)));
+    final userTeamLevel = ctx.teamLevel(userClubId);
+    final proactive = <Player>[];
     for (final entry in state.players.entries) {
       final ps = entry.value;
-      if (ps.clubId != state.clubId || ps.loanParentClubId != null) continue;
-      if (targets.containsKey(entry.key)) continue;
+      if (ps.clubId != userClubId || ps.loanParentClubId != null) continue;
+      final player = data.playerById(entry.key);
+      if (player == null) continue;
+      if (targetMap.containsKey(entry.key)) continue;
       if (ps.morale < 45 || ps.contractUntil.compareTo(contractCutoff) <= 0) {
-        targets[entry.key] = false;
-      }
-    }
-    if (targets.isEmpty) return;
-
-    var offersToday = 0;
-    for (final entry in targets.entries) {
-      if (offersToday >= 2) break;
-      final playerId = entry.key;
-      final isLoan = entry.value;
-      final player = data.playerById(playerId);
-      final ps = state.playerState(playerId);
-      if (player == null || ps == null || ps.clubId != state.clubId || ps.loanParentClubId != null) continue;
-      if (hasMovedThisWindow(state, playerId)) continue;
-      if (state.incomingOffers.any((offer) => offer.playerId == playerId && offer.expiresDate.compareTo(todayIso) >= 0)) {
+        targetMap[entry.key] = _IncomingTarget(
+          playerId: entry.key,
+          isLoan: false,
+          priority: 2,
+          chance: 0.4,
+        );
         continue;
       }
-      if (rng.nextInt(100) >= 60) continue;
+      if (hasMovedThisWindow(state, entry.key)) continue;
+      if (!ctx.canSell(userClubId, entry.key)) continue;
+      final corePlayer = player.overall >= max(52.0, userTeamLevel - 4);
+      final prospect = player.age <= 23 &&
+          player.potential >= userTeamLevel &&
+          player.potential - player.overall >= 3;
+      if (!corePlayer && !prospect) continue;
+      proactive.add(player);
+    }
 
-      final slot = _slotOf(player);
-      final fee = isLoan ? 0 : ctx.askingPrice(playerId);
+    // Клубы сами интересуются сильными игроками и перспективной молодёжью:
+    // это не спамит каждый день, но за окно такие запросы регулярно приходят.
+    proactive.sort((a, b) {
+      double value(Player p) =>
+          p.overall +
+          (p.age <= 23 ? (p.potential - p.overall) * 0.4 + 2 : 0) -
+          (p.age >= 33 ? 4 : 0);
+      final byValue = value(b).compareTo(value(a));
+      return byValue != 0 ? byValue : a.id.compareTo(b.id);
+    });
+    for (final player in proactive.take(16)) {
+      final ps = state.playerState(player.id);
+      final isLoan = player.age <= 22 &&
+          (ps?.appearances ?? 0) < 5 &&
+          player.potential - player.overall >= 4;
+      targetMap[player.id] = _IncomingTarget(
+        playerId: player.id,
+        isLoan: isLoan,
+        priority: 1,
+        chance: isLoan ? 0.08 : 0.06,
+      );
+    }
+    if (targetMap.isEmpty) return;
+
+    // Сначала обрабатываем выставленных/недовольных, внутри группы порядок
+    // случайный, чтобы шансы были у разных игроков.
+    final orderedTargets = <_IncomingTarget>[];
+    for (final priority in const [3, 2, 1]) {
+      final group = targetMap.values
+          .where((target) => target.priority == priority)
+          .toList()
+        ..shuffle(rng);
+      orderedTargets.addAll(group);
+    }
+
+    var offersToday = 0;
+    for (final target in orderedTargets) {
+      if (offersToday >= maxIncomingOffersPerDay) break;
+      final active = state.incomingOffers
+          .where((offer) => offer.expiresDate.compareTo(todayIso) >= 0)
+          .length;
+      if (active >= maxActiveIncomingOffers) break;
+      final playerId = target.playerId;
+      final player = data.playerById(playerId);
+      final ps = state.playerState(playerId);
+      if (player == null || ps == null || ps.clubId != userClubId || ps.loanParentClubId != null) {
+        continue;
+      }
+      if (hasMovedThisWindow(state, playerId)) continue;
+      if (!ctx.canSell(userClubId, playerId)) continue;
+      if (state.incomingOffers.any(
+        (offer) => offer.playerId == playerId && offer.expiresDate.compareTo(todayIso) >= 0,
+      )) {
+        continue;
+      }
+      if (rng.nextDouble() >= target.chance) continue;
+
+      final attemptsByClub = _offerAttemptsByClub(state, playerId, state.date);
+      final baseFee = ctx.askingPrice(playerId);
       _AICandidate? best;
       var bestScore = -1e9;
+      var bestIsLoan = target.isLoan;
+      var bestLoanShare = 50;
+      var bestAttemptCount = 0;
+
       for (final club in data.clubs) {
-        if (club.id == state.clubId) continue;
+        if (club.id == userClubId) continue;
         if (ctx.squadSize(club.id) >= maxSquadSize) continue;
         final clubState = state.clubState(club.id);
         if (clubState == null) continue;
-        var needScore = 0.0;
-        for (final need in ctx.needs(club.id)) {
-          if (need.slot == slot) {
-            needScore = need.score;
-            break;
+
+        final previousAttempts = attemptsByClub[club.id] ?? const <TransferOfferAttempt>[];
+        var isLoan = target.isLoan;
+        var loanShare = 50;
+        var fee = baseFee;
+        if (previousAttempts.isNotEmpty) {
+          if (previousAttempts.length >= maxOfferAttemptsPerClubPlayer) continue;
+          final latest = previousAttempts.reduce(
+            (a, b) => a.date.compareTo(b.date) >= 0 ? a : b,
+          );
+          final daysSince = state.date.difference(parseIsoDate(latest.date)).inDays;
+          if (daysSince < offerRetryCooldownDays) continue;
+          if (latest.isSwap) continue;
+          if (latest.isLoan) {
+            isLoan = true;
+            loanShare = min(90, latest.loanWageSharePct + 15);
+            if (loanShare <= latest.loanWageSharePct) continue;
+          } else {
+            isLoan = false;
+            var raised = _roundOfferFeeUp((latest.feeEur * 1.15).ceil());
+            if (raised <= latest.feeEur) raised = _roundOfferFeeUp(latest.feeEur + 1);
+            fee = max(baseFee, raised);
+            if (fee <= latest.feeEur) continue;
           }
         }
-        if (needScore < 2.0) continue;
-        final shareWage = (ps.weeklyWageEur * 50 / 100).round();
+        if (!isLoan && fee <= 0) continue;
+
+        final fitScore = _incomingOfferFitScore(player, club, ctx, isLoan: isLoan);
+        if (fitScore <= 0) continue;
+
+        final shareWage = (ps.weeklyWageEur * loanShare / 100).round();
         final demandWage = isLoan ? ps.weeklyWageEur : wageDemand(data, state, playerId, club.id);
         if (isLoan) {
           if (ctx.wageBill(club.id) + shareWage > clubState.wageBudgetEurPerWeek) continue;
           if (loansThisWindow(state, club.id) >= maxAILoansPerClubPerWindow) continue;
         } else {
-          if (fee > clubState.transferBudgetEur) continue;
+          final outstanding = outstandingInstallmentsEur(state, club.id);
+          if (fee + outstanding > clubState.transferBudgetEur) continue;
           if (fee > max(0, clubState.balanceEur)) continue;
-          if (fee + outstandingInstallmentsEur(state, club.id) > clubState.transferBudgetEur) continue;
           if (ctx.wageBill(club.id) + demandWage > clubState.wageBudgetEurPerWeek) continue;
         }
+
         final teamLevel = ctx.teamLevel(club.id);
-        final role = isLoan ? 'first_team' : (player.overall >= teamLevel - 1 ? 'key_player' : 'first_team');
+        final role = isLoan
+            ? 'first_team'
+            : (player.overall >= teamLevel - 1
+                ? 'key_player'
+                : (player.overall >= teamLevel - 5 ? 'first_team' : 'rotation'));
         final years = PlayerTalks.preferredContractYears(data, playerId);
         final rivalsCount = ctx
             .roster(club.id)
@@ -2465,31 +2600,40 @@ class TransferEngine {
           years: years,
           rolePromise: role,
           isLoan: isLoan,
-          loanWageSharePct: 50,
+          loanWageSharePct: loanShare,
           rivalsCount: rivalsCount,
           demandWageEur: demandWage,
           leagueStrengthOf: ctx.leagueStrengthOf,
         );
         if (!evaluation.accepted) continue;
-        final score = needScore + club.reputation * 0.05 + (clubState.transferBudgetEur - fee) / 50000000.0;
+
+        final score =
+            fitScore + club.reputation * 0.04 + (clubState.transferBudgetEur - fee) / 60000000.0;
         if (score > bestScore) {
           bestScore = score;
           best = _AICandidate(
             playerId: playerId,
-            fromClubId: state.clubId,
+            fromClubId: userClubId,
             toClubId: club.id,
             feeEur: fee,
             wageEur: demandWage,
             years: years,
             rolePromise: role,
-            needScore: needScore,
+            needScore: fitScore,
           );
+          bestIsLoan = isLoan;
+          bestLoanShare = loanShare;
+          bestAttemptCount = previousAttempts.length;
         }
       }
       if (best == null) continue;
+
       final listedForTransfer = state.transferListed.contains(playerId);
-      if (!isLoan &&
+      final bestAttempts = attemptsByClub[best.toClubId] ?? const <TransferOfferAttempt>[];
+      if (!bestIsLoan &&
           !listedForTransfer &&
+          !state.loanListed.contains(playerId) &&
+          bestAttempts.isEmpty &&
           swapsThisWindow(state) < maxAISwapsPerWindow &&
           rng.nextDouble() < 0.22) {
         final swapOffer = _buildIncomingSwapOffer(
@@ -2504,6 +2648,16 @@ class TransferEngine {
         if (swapOffer != null) {
           final incoming = data.playerById(swapOffer.incomingPlayerId!);
           state.incomingOffers.add(swapOffer);
+          state.recordTransferOfferAttempt(TransferOfferAttempt(
+            id: swapOffer.id,
+            playerId: playerId,
+            clubId: best.toClubId,
+            date: todayIso,
+            feeEur: 0,
+            isLoan: false,
+            cashAdjustmentEur: swapOffer.cashAdjustmentEur,
+            incomingPlayerId: swapOffer.incomingPlayerId,
+          ));
           final cashNote = swapOffer.cashAdjustmentEur > 0
               ? ' и доплату ${formatEuroShort(swapOffer.cashAdjustmentEur)}'
               : (swapOffer.cashAdjustmentEur < 0
@@ -2525,6 +2679,7 @@ class TransferEngine {
           continue;
         }
       }
+
       final offer = TransferOffer(
         id: 'offer:${state.nextTransferId++}',
         playerId: playerId,
@@ -2534,23 +2689,94 @@ class TransferEngine {
         wageEur: best.wageEur,
         years: best.years,
         rolePromise: best.rolePromise,
-        isLoan: isLoan,
-        loanWageSharePct: 50,
+        isLoan: bestIsLoan,
+        loanWageSharePct: bestLoanShare,
         createdDate: todayIso,
         expiresDate: isoDate(state.date.add(const Duration(days: 7))),
       );
       state.incomingOffers.add(offer);
+      state.recordTransferOfferAttempt(TransferOfferAttempt(
+        id: offer.id,
+        playerId: playerId,
+        clubId: best.toClubId,
+        date: todayIso,
+        feeEur: offer.feeEur,
+        isLoan: offer.isLoan,
+        loanWageSharePct: offer.loanWageSharePct,
+      ));
+      final improvedNote = bestAttemptCount > 0
+          ? ' Это улучшенное предложение после предыдущих переговоров.'
+          : '';
       state.addArticle(
         category: 'transfer',
         headline: 'Предложение по игроку: ${player.shortName}',
-        body: '${_clubName(data, best.toClubId)} ${isLoan ? 'хочет взять игрока в аренду' : 'предлагает ${formatEuroShort(best.feeEur)}'}. '
+        body: '${_clubName(data, best.toClubId)} ${bestIsLoan ? 'хочет взять игрока в аренду' : 'предлагает ${formatEuroShort(best.feeEur)}'}.$improvedNote '
             'Предложение действует 7 дней. Ответить можно на экране «Трансферы».',
         relatedClubIds: [state.clubId, best.toClubId],
         relatedPlayerIds: [player.id],
-        transferFeeEur: isLoan ? 0 : best.feeEur,
+        transferFeeEur: bestIsLoan ? 0 : best.feeEur,
       );
       offersToday++;
     }
+  }
+
+  static Map<String, List<TransferOfferAttempt>> _offerAttemptsByClub(
+    CareerState state,
+    String playerId,
+    DateTime currentDate,
+  ) {
+    final result = <String, List<TransferOfferAttempt>>{};
+    final currentWindow = TransferCalendar.windowFor(currentDate);
+    if (currentWindow == TransferWindow.closed) return result;
+    for (final attempt in state.transferOfferAttempts) {
+      if (attempt.playerId != playerId) continue;
+      final date = parseIsoDate(attempt.date);
+      if (date.year != currentDate.year) continue;
+      if (TransferCalendar.windowFor(date) != currentWindow) continue;
+      result.putIfAbsent(attempt.clubId, () => <TransferOfferAttempt>[]).add(attempt);
+    }
+    return result;
+  }
+
+  /// Насколько клубу ИИ интересен игрок пользователя: нужда в позиции,
+  /// явное усиление слота или аренда молодого игрока с потенциалом.
+  static double _incomingOfferFitScore(
+    Player player,
+    Club club,
+    _MarketContext ctx, {
+    required bool isLoan,
+  }) {
+    final roster = ctx.roster(club.id);
+    if (roster.isEmpty) return 0;
+    final level = ctx.teamLevel(club.id);
+    if (player.overall < level - 9 || player.overall > level + 8) return 0;
+    final slot = _slotOf(player);
+    var count = 0;
+    var topOverall = 0;
+    for (final candidate in roster) {
+      if (_slotOf(candidate) != slot) continue;
+      if (count == 0) topOverall = candidate.overall;
+      count++;
+    }
+    final targetCount = targetsForFormation(club.preferredFormation)[slot] ?? slotTargets[slot] ?? 2;
+    final depthNeed = max(0, targetCount - count);
+    final upgrade = count == 0 || player.overall >= topOverall + (isLoan ? 0 : 1);
+    final loanDepth = isLoan && count < targetCount + 1;
+    final prospect = isLoan && player.age <= 23 && player.potential >= level;
+    if (!upgrade && !loanDepth && !prospect) return 0;
+    if (!isLoan && !upgrade && depthNeed <= 0) return 0;
+    return 1.0 +
+        max(0, player.overall - topOverall) * 0.35 +
+        depthNeed * 1.0 +
+        (player.overall >= level - 1 ? 0.8 : 0.0) +
+        (isLoan ? 0.5 : 0.0);
+  }
+
+  static int _roundOfferFeeUp(int value) {
+    final step = value >= 20000000
+        ? 1000000
+        : (value >= 5000000 ? 500000 : (value >= 1000000 ? 100000 : 10000));
+    return ((value + step - 1) ~/ step) * step;
   }
 
   static TransferOffer? _buildIncomingSwapOffer({
