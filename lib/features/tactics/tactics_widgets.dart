@@ -55,59 +55,66 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
       plan: _draftPlan(),
       lineup: _lineup,
     );
+    final compareIndex = _compareFirstId == null ? -1 : _lineup.indexOf(_compareFirstId!);
     Widget pitch({required double width, required double height}) => TacticalBoardPitch(
           data: board,
           onSlotTap: _onSlotTap,
           onDropOnSlot: _onDropSlot,
           heldPlayerId: _heldPlayerId,
+          selectedSlotIndex: compareIndex >= 0 ? compareIndex : null,
           showArrows: _showArrows,
           showLinks: _showLinks,
         );
     return LayoutBuilder(
       builder: (context, constraints) {
         final largeHeader = phone && !landscapePhone;
+        final compareFirst = _playerById(_compareFirstId);
         final header = SizedBox(
           height: largeHeader ? 24 : (landscapePhone ? 20 : 18),
-          child: Row(
-            children: [
-              Text(
-                landscapePhone ? ArbStrings.ui_1276 : ArbStrings.ui_336,
-                style: TextStyle(
-                  fontSize: largeHeader ? 10.5 : 8.5,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 0.4,
-                  color: AppColors.accent,
-                ),
-              ),
-              SizedBox(width: largeHeader ? 8 : 6),
-              _layerChip(
-                ArbStrings.ui_337,
-                _showArrows,
-                () => _rebuild(() => _showArrows = !_showArrows),
-                large: largeHeader,
-              ),
-              SizedBox(width: largeHeader ? 6 : 4),
-              _layerChip(
-                ArbStrings.ui_338,
-                _showLinks,
-                () => _rebuild(() => _showLinks = !_showLinks),
-                large: largeHeader,
-              ),
-              const Spacer(),
-              Flexible(
-                child: Text(
-                  ArbStrings.ui_1003(((board.averageCohesion * 100).round())),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: largeHeader ? 10.5 : 8.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.teal,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          child: compareFirst != null
+              ? _compareModeHeader(compareFirst, largeHeader)
+              : (held != null
+                  ? _selectedPlayerHeader(held, largeHeader)
+                  : Row(
+                      children: [
+                        Text(
+                          landscapePhone ? ArbStrings.ui_1276 : ArbStrings.ui_336,
+                          style: TextStyle(
+                            fontSize: largeHeader ? 10.5 : 8.5,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.4,
+                            color: AppColors.accent,
+                          ),
+                        ),
+                        SizedBox(width: largeHeader ? 8 : 6),
+                        _layerChip(
+                          ArbStrings.ui_337,
+                          _showArrows,
+                          () => _rebuild(() => _showArrows = !_showArrows),
+                          large: largeHeader,
+                        ),
+                        SizedBox(width: largeHeader ? 6 : 4),
+                        _layerChip(
+                          ArbStrings.ui_338,
+                          _showLinks,
+                          () => _rebuild(() => _showLinks = !_showLinks),
+                          large: largeHeader,
+                        ),
+                        const Spacer(),
+                        Flexible(
+                          child: Text(
+                            ArbStrings.ui_1003(((board.averageCohesion * 100).round())),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: largeHeader ? 10.5 : 8.5,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.teal,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )),
         );
         final panelPadding = phone
             ? EdgeInsets.fromLTRB(4, landscapePhone ? 3 : 4, 4, landscapePhone ? 3 : 4)
@@ -203,6 +210,95 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
           ),
         );
       },
+    );
+  }
+
+  Widget _compareModeHeader(Player first, bool large) {
+    final fontSize = large ? 10.0 : 8.4;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        color: AppColors.teal.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: AppColors.teal.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.compare_arrows_rounded, size: large ? 13 : 11, color: AppColors.teal),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              ArbStrings.ui_1314((first.shortName)),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w800, color: AppColors.teal),
+            ),
+          ),
+          const SizedBox(width: 4),
+          InkWell(
+            key: const ValueKey('cancel-player-compare'),
+            borderRadius: BorderRadius.circular(5),
+            onTap: _cancelCompare,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+              child: Text(
+                ArbStrings.cancel,
+                style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w800, color: AppColors.accent),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _selectedPlayerHeader(Player held, bool large) {
+    final fontSize = large ? 10.0 : 8.2;
+    Widget action(String label, Key key, VoidCallback onTap, {Color? color}) {
+      return InkWell(
+        key: key,
+        borderRadius: BorderRadius.circular(5),
+        onTap: onTap,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: large ? 6 : 5, vertical: large ? 3 : 1.5),
+          decoration: BoxDecoration(
+            color: (color ?? AppColors.accent).withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(color: (color ?? AppColors.accent).withValues(alpha: 0.5)),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w800, color: color ?? AppColors.accent),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            held.shortName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w800, color: AppColors.accent),
+          ),
+        ),
+        const SizedBox(width: 3),
+        action(ArbStrings.ui_1287, const ValueKey('compare-selected-player'), () => _startCompare(held.id)),
+        const SizedBox(width: 3),
+        action(ArbStrings.ui_1315, const ValueKey('retrain-selected-player'), () => _openRetrainDialog(held.id)),
+        const SizedBox(width: 3),
+        action(
+          ArbStrings.cancel,
+          const ValueKey('clear-selected-player'),
+          () => _rebuild(() {
+            _heldPlayerId = null;
+            _message = null;
+          }),
+          color: AppColors.textMuted,
+        ),
+      ],
     );
   }
 
@@ -323,19 +419,23 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
     final id = _bench[index];
     final player = _playerById(id);
     final held = player != null && _heldPlayerId == player.id;
+    final comparing = player != null && _compareFirstId == player.id;
+    final highlight = held || comparing;
+    final highlightColor = comparing ? AppColors.teal : AppColors.accent;
     final label = player == null ? '+' : _shortName(player.shortName);
 
     Widget content = Container(
+      key: ValueKey('bench-slot-$index'),
       alignment: Alignment.center,
       padding: EdgeInsets.symmetric(horizontal: large ? 4 : 2),
       decoration: BoxDecoration(
-        color: held
-            ? AppColors.accent.withValues(alpha: 0.18)
+        color: highlight
+            ? highlightColor.withValues(alpha: 0.18)
             : (player == null ? AppColors.surfaceHigh.withValues(alpha: 0.5) : AppColors.surfaceHigh),
         borderRadius: BorderRadius.circular(large ? 9 : 7),
         border: Border.all(
-          color: held ? AppColors.accent.withValues(alpha: 0.8) : AppColors.border,
-          width: held ? 1.4 : 1,
+          color: highlight ? highlightColor.withValues(alpha: 0.8) : AppColors.border,
+          width: highlight ? 1.4 : 1,
         ),
       ),
       child: Text(
@@ -347,7 +447,7 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
           fontSize: player == null ? (large ? 14 : 11) : (large ? 10.5 : 8.2),
           height: 1.05,
           fontWeight: player == null ? FontWeight.w500 : FontWeight.w700,
-          color: player == null ? AppColors.textDim : (held ? AppColors.accent : AppColors.text),
+          color: player == null ? AppColors.textDim : (highlight ? highlightColor : AppColors.text),
         ),
       ),
     );

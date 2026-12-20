@@ -88,6 +88,10 @@ class PlayerState {
     required this.assists,
     required this.appearances,
     this.starts = 0,
+    this.retrainPosition,
+    this.retrainDaysLeft = 0,
+    this.retrainTotalDays = 0,
+    this.retrainStartDate,
     this.promisedRole,
     this.unfulfilledPromiseMatches = 0,
     this.lastTalkDate,
@@ -147,6 +151,20 @@ class PlayerState {
   /// Игрок молодёжной команды: выпускник академии, ещё не переведённый в основу.
   bool isYouth;
 
+  /// Активное переобучение на новую позицию: цель, оставшиеся дни, общая
+  /// длительность и дата старта. Пусто — переобучения нет.
+  String? retrainPosition;
+  int retrainDaysLeft;
+  int retrainTotalDays;
+  String? retrainStartDate;
+
+  bool get isRetraining => retrainPosition != null && retrainDaysLeft > 0;
+
+  double get retrainProgress {
+    if (retrainTotalDays <= 0 || retrainDaysLeft <= 0) return 0;
+    return (1.0 - retrainDaysLeft / retrainTotalDays).clamp(0.0, 1.0).toDouble();
+  }
+
   /// Статистика по соревнованиям текущего сезона (ключ — id лиги, кубка или еврокубка).
   final Map<String, CompStatLine> competitionStats;
 
@@ -185,6 +203,10 @@ class PlayerState {
         assists: (json['assists'] as num?)?.toInt() ?? 0,
         appearances: (json['appearances'] as num?)?.toInt() ?? 0,
         starts: (json['starts'] as num?)?.toInt() ?? 0,
+        retrainPosition: json['retrainPosition'] as String?,
+        retrainDaysLeft: (json['retrainDaysLeft'] as num?)?.toInt() ?? 0,
+        retrainTotalDays: (json['retrainTotalDays'] as num?)?.toInt() ?? 0,
+        retrainStartDate: json['retrainStartDate'] as String?,
         promisedRole: json['promisedRole'] as String?,
         unfulfilledPromiseMatches: (json['unfulfilledPromiseMatches'] as num?)?.toInt() ?? 0,
         lastTalkDate: json['lastTalkDate'] as String?,
@@ -223,6 +245,10 @@ class PlayerState {
         'assists': assists,
         'appearances': appearances,
         'starts': starts,
+        if (retrainPosition != null) 'retrainPosition': retrainPosition,
+        if (retrainDaysLeft != 0) 'retrainDaysLeft': retrainDaysLeft,
+        if (retrainTotalDays != 0) 'retrainTotalDays': retrainTotalDays,
+        if (retrainStartDate != null) 'retrainStartDate': retrainStartDate,
         'promisedRole': promisedRole,
         'unfulfilledPromiseMatches': unfulfilledPromiseMatches,
         'lastTalkDate': lastTalkDate,
@@ -357,6 +383,8 @@ class PlayerDevelopment {
     required this.potential,
     required this.attributes,
     required this.goalkeeping,
+    this.positions,
+    this.primaryPosition,
   });
 
   final int age;
@@ -364,6 +392,8 @@ class PlayerDevelopment {
   final int potential;
   final Map<String, int> attributes;
   final Map<String, int> goalkeeping;
+  final List<String>? positions;
+  final String? primaryPosition;
 
   factory PlayerDevelopment.fromJson(Map<String, dynamic> json) {
     Map<String, int> intMap(dynamic raw) {
@@ -375,12 +405,15 @@ class PlayerDevelopment {
       return result;
     }
 
+    final rawPositions = json['positions'];
     return PlayerDevelopment(
       age: (json['age'] as num?)?.toInt() ?? 0,
       overall: (json['overall'] as num?)?.toInt() ?? 0,
       potential: (json['potential'] as num?)?.toInt() ?? 0,
       attributes: intMap(json['attributes']),
       goalkeeping: intMap(json['goalkeeping']),
+      positions: rawPositions is List ? rawPositions.map((e) => e.toString()).toList(growable: false) : null,
+      primaryPosition: json['primaryPosition'] as String?,
     );
   }
 
@@ -390,6 +423,8 @@ class PlayerDevelopment {
         'potential': potential,
         'attributes': attributes,
         'goalkeeping': goalkeeping,
+        if (positions != null) 'positions': positions,
+        if (primaryPosition != null) 'primaryPosition': primaryPosition,
       };
 }
 
@@ -1123,6 +1158,12 @@ class CareerState {
       player.potential = development.potential;
       player.attributes = Map<String, int>.of(development.attributes);
       player.goalkeeping = Map<String, int>.of(development.goalkeeping);
+      if (development.positions != null && development.positions!.isNotEmpty) {
+        player.positions = List<String>.of(development.positions!);
+      }
+      if (development.primaryPosition != null) {
+        player.primaryPosition = development.primaryPosition!;
+      }
     }
   }
 

@@ -649,6 +649,8 @@ class SeasonEngine {
         potential: player.potential,
         attributes: Map<String, int>.of(attrs),
         goalkeeping: Map<String, int>.of(goalkeeping),
+        positions: List<String>.of(player.positions),
+        primaryPosition: player.primaryPosition,
       );
 
       // Сброс сезонной статистики и состояния.

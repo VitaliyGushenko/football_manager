@@ -41,8 +41,8 @@ class Player {
   final int heightCm;
   final int weightKg;
   final String preferredFoot;
-  final List<String> positions;
-  final String primaryPosition;
+  List<String> positions;
+  String primaryPosition;
   int overall;
   int potential;
   Map<String, int> attributes;

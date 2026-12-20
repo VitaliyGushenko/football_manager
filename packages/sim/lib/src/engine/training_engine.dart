@@ -276,6 +276,8 @@ class TrainingEngine {
       potential: player.potential,
       attributes: Map<String, int>.of(player.attributes),
       goalkeeping: Map<String, int>.of(player.goalkeeping),
+      positions: List<String>.of(player.positions),
+      primaryPosition: player.primaryPosition,
     );
   }
 

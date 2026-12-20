@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../common/widgets.dart';
+import 'player_comparison_dialog.dart';
 import 'player_instruction_dialog.dart';
+import 'player_retrain_dialog.dart';
 import 'tactical_board.dart';
 
 import '../../l10n/arb_consts.dart';
@@ -133,6 +135,8 @@ class _TacticsScreenState extends State<TacticsScreen> {
   final Map<String, List<PlayerInstruction>> _instructions = {};
 
   String? _heldPlayerId;
+  String? _compareFirstId;
+  bool _careerChanged = false;
   String? _message;
   int _tab = 0; // 0 — состав, 1 — установки, 2 — штаб, 3 — сравнение
   int _mobileTab = -1; // на телефоне: -1 — поле, 0..3 — вкладки правой панели
@@ -290,6 +294,15 @@ class _TacticsScreenState extends State<TacticsScreen> {
   }
 
   void _onSlotTap(int index) {
+    if (_compareFirstId != null) {
+      final id = _lineup[index];
+      if (id == null) {
+        setState(() => _message = ArbStrings.ui_1309);
+        return;
+      }
+      _completeComparison(id);
+      return;
+    }
     final held = _heldPlayerId;
     if (held != null) {
       _place(held, _Target.lineup(index));
@@ -304,6 +317,15 @@ class _TacticsScreenState extends State<TacticsScreen> {
   }
 
   void _onBenchTap(int index) {
+    if (_compareFirstId != null) {
+      final id = _bench[index];
+      if (id == null) {
+        setState(() => _message = ArbStrings.ui_1310);
+        return;
+      }
+      _completeComparison(id);
+      return;
+    }
     final held = _heldPlayerId;
     if (held != null) {
       _place(held, _Target.bench(index));
@@ -315,6 +337,80 @@ class _TacticsScreenState extends State<TacticsScreen> {
       return;
     }
     _tapNonStarter(id);
+  }
+
+  String? _slotForPlayer(String? playerId) {
+    if (playerId == null) return null;
+    final index = _lineup.indexOf(playerId);
+    return index >= 0 && index < _slots.length ? _slots[index] : null;
+  }
+
+  void _startCompare(String playerId) {
+    final player = _playerById(playerId);
+    if (player == null) return;
+    setState(() {
+      _compareFirstId = playerId;
+      _heldPlayerId = null;
+      _message = ArbStrings.ui_1311((player.shortName));
+    });
+  }
+
+  void _cancelCompare() {
+    setState(() {
+      _compareFirstId = null;
+      _message = null;
+    });
+  }
+
+  Future<void> _completeComparison(String secondId) async {
+    final firstId = _compareFirstId;
+    if (firstId == null) return;
+    if (firstId == secondId) {
+      setState(() => _message = ArbStrings.ui_1312);
+      return;
+    }
+    final first = _playerById(firstId);
+    final second = _playerById(secondId);
+    if (first == null || second == null) return;
+    final position = _slotForPlayer(firstId) ?? _slotForPlayer(secondId) ?? first.primaryPosition;
+    setState(() {
+      _compareFirstId = null;
+      _heldPlayerId = null;
+      _message = null;
+    });
+    await showDialog<void>(
+      context: context,
+      builder: (_) => PlayerComparisonDialog(
+        data: widget.data,
+        career: _career,
+        firstId: firstId,
+        secondId: secondId,
+        initialPosition: position,
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openRetrainDialog(String playerId) async {
+    final player = _playerById(playerId);
+    if (player == null) return;
+    final message = await showDialog<String>(
+      context: context,
+      builder: (_) => PlayerRetrainDialog(
+        data: widget.data,
+        career: _career,
+        playerId: playerId,
+      ),
+    );
+    if (!mounted || message == null) return;
+    setState(() {
+      _message = message;
+      _heldPlayerId = null;
+      _compareFirstId = null;
+      _careerChanged = true;
+    });
+    await widget.onSaved?.call();
+    if (mounted) setState(() {});
   }
 
   void _onDropSlot(int index, String playerId) => _place(playerId, _Target.lineup(index));
@@ -433,6 +529,14 @@ class _TacticsScreenState extends State<TacticsScreen> {
       ),
     );
     if (!mounted || edits == null) return;
+    if (edits.compare) {
+      _startCompare(playerId);
+      return;
+    }
+    if (edits.retrain) {
+      await _openRetrainDialog(playerId);
+      return;
+    }
     final currentIndex = _lineup.indexOf(playerId);
     setState(() {
       if (edits.setHeld) {
@@ -1153,6 +1257,8 @@ class _TacticsScreenState extends State<TacticsScreen> {
                     final entry = filtered[index];
                     final p = entry.player;
                     final held = _heldPlayerId == p.id;
+                    final ps = _career.playerState(p.id);
+                    final retraining = ps?.isRetraining ?? false;
                     final content = Container(
                       margin: EdgeInsets.only(bottom: short ? 3 : (phone ? 5 : 3)),
                       padding: EdgeInsets.symmetric(
@@ -1187,15 +1293,32 @@ class _TacticsScreenState extends State<TacticsScreen> {
                           ),
                           SizedBox(width: phone ? 8 : 5),
                           Expanded(
-                            child: Text(
-                              p.shortName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: phone ? 13.5 : 10,
-                                fontWeight: FontWeight.w700,
-                                color: held ? AppColors.accent : AppColors.text,
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  p.shortName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: phone ? 13.5 : 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: held ? AppColors.accent : AppColors.text,
+                                  ),
+                                ),
+                                if (retraining)
+                                  Text(
+                                    ArbStrings.ui_1313((positionLabel(ps!.retrainPosition!)), (ps.retrainDaysLeft)),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: phone ? 9 : 7.4,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.info,
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                           Text(
@@ -1227,7 +1350,13 @@ class _TacticsScreenState extends State<TacticsScreen> {
                       child: GestureDetector(
                         key: ValueKey('squad-player-${p.id}'),
                         behavior: HitTestBehavior.opaque,
-                        onTap: () => _tapNonStarter(p.id),
+                        onTap: () {
+                          if (_compareFirstId != null) {
+                            _completeComparison(p.id);
+                          } else {
+                            _tapNonStarter(p.id);
+                          }
+                        },
                         child: content,
                       ),
                     );
@@ -1396,7 +1525,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
   }
 
   void _handleBack() {
-    if (_savedPlansDirty) {
+    if (_savedPlansDirty || _careerChanged) {
       Navigator.of(context).pop(true);
     } else {
       Navigator.of(context).maybePop();

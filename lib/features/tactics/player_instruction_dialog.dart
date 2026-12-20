@@ -13,6 +13,8 @@ class PlayerEdits {
     required this.duty,
     required this.instructions,
     this.setHeld = false,
+    this.compare = false,
+    this.retrain = false,
   });
 
   final PlayerDuty duty;
@@ -20,6 +22,12 @@ class PlayerEdits {
 
   /// Если true — диалог не меняет указания, а включает режим перестановки игрока.
   final bool setHeld;
+
+  /// Если true — открыть режим сравнения с этим игроком.
+  final bool compare;
+
+  /// Если true — открыть диалог переквалификации этого игрока.
+  final bool retrain;
 }
 
 /// Карточка игрока на поле: роль и индивидуальные указания в рамках слота.
@@ -349,6 +357,60 @@ class _PlayerInstructionsDialogState extends State<PlayerInstructionsDialog> {
                   style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppColors.warning, height: 1.2),
                 ),
               ],
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: phone ? 32 : 28,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('player-compare-action'),
+                        onPressed: () => Navigator.of(context).pop(PlayerEdits(
+                          duty: _duty,
+                          instructions: List<PlayerInstruction>.unmodifiable(_instructions),
+                          compare: true,
+                        )),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          minimumSize: const Size(0, 28),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          textStyle: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
+                        ),
+                        icon: const Icon(Icons.compare_arrows_rounded, size: 14),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(ArbStrings.ui_1287),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: SizedBox(
+                      height: phone ? 32 : 28,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('player-retrain-action'),
+                        onPressed: () => Navigator.of(context).pop(PlayerEdits(
+                          duty: _duty,
+                          instructions: List<PlayerInstruction>.unmodifiable(_instructions),
+                          retrain: true,
+                        )),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          minimumSize: const Size(0, 28),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          textStyle: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
+                        ),
+                        icon: const Icon(Icons.school_outlined, size: 14),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(ArbStrings.ui_1288),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 4),
               if (phone)
                 Row(

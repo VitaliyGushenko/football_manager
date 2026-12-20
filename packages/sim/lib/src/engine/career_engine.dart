@@ -19,6 +19,7 @@ import 'media_engine.dart';
 import 'player_stats_engine.dart';
 import 'press_promise_engine.dart';
 import 'progression_engine.dart';
+import 'retrain_engine.dart';
 import 'scouting_engine.dart';
 import 'sponsor_engine.dart';
 
@@ -299,6 +300,7 @@ class CareerEngine {
     TransferEngine.processDailyAI(data, state);
     TransferEngine.settleInstallments(data, state);
     ScoutingEngine.processDaily(data, state, date);
+    RetrainEngine.processDaily(data, state, date);
 
     // Кубки: после завершения раунда достраиваем следующий.
     CupEngine.ensureNextRounds(data, state);

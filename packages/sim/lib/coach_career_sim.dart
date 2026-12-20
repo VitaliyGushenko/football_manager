@@ -1,6 +1,7 @@
 library;
 
 export 'src/advisor/board_advisor.dart';
+export 'src/advisor/player_comparison.dart';
 export 'src/advisor/squad_profile.dart';
 export 'src/advisor/tactics_advisor.dart';
 export 'src/advisor/transfer_advisor.dart';
@@ -38,6 +39,7 @@ export 'src/news/transfer_opinions_engine.dart';
 export 'src/news/world_snapshot.dart';
 export 'src/engine/player_stats_engine.dart';
 export 'src/engine/progression_engine.dart';
+export 'src/engine/retrain_engine.dart';
 export 'src/engine/scouting_engine.dart';
 export 'src/engine/sponsor_engine.dart';
 export 'src/engine/season_engine.dart';
