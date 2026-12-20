@@ -671,17 +671,32 @@ class _TacticsScreenState extends State<TacticsScreen> {
   void _rebuild(VoidCallback fn) => setState(fn);
 
   bool get _phone => usePhoneLayout(context);
+  bool get _phonePortrait => usePhonePortraitLayout(context);
+  bool get _phoneLandscape => usePhoneLandscapeLayout(context);
+
+  void _selectMobileTab(int tab) {
+    setState(() {
+      _mobileTab = tab;
+      if (tab == 0) _tab = 0;
+      if (tab == 1) _tab = 1;
+      if (tab == 2) _tab = 2;
+      if (tab == 3) _tab = 3;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final phone = _phone;
+    final portrait = _phonePortrait;
+    final landscape = _phoneLandscape;
+    final smallLandscape = landscape && MediaQuery.sizeOf(context).width < 760;
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildHeader(),
-        SizedBox(height: phone ? 3 : 4),
+        SizedBox(height: phone ? (landscape ? 2 : 3) : 4),
         Expanded(
-          child: phone
+          child: portrait
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -692,14 +707,25 @@ class _TacticsScreenState extends State<TacticsScreen> {
                     _buildMobileNav(),
                   ],
                 )
-              : AdaptiveRow(
-                  breakpoint: 760,
-                  children: [
-                    Expanded(flex: 56, child: _buildPitchPanel()),
-                    const SizedBox(width: 7),
-                    Expanded(flex: 44, child: _buildRightPanel()),
-                  ],
-                ),
+              : (smallLandscape
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: _mobileTab < 0 ? _buildPitchPanel() : _buildRightPanel(),
+                        ),
+                        const SizedBox(width: 4),
+                        _buildLandscapeSideNav(),
+                      ],
+                    )
+                  : AdaptiveRow(
+                      breakpoint: 760,
+                      children: [
+                        Expanded(flex: landscape ? 60 : 56, child: _buildPitchPanel()),
+                        SizedBox(width: landscape ? 5 : 7),
+                        Expanded(flex: landscape ? 40 : 44, child: _buildRightPanel()),
+                      ],
+                    )),
         ),
       ],
     );
@@ -738,13 +764,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
                 child: InkWell(
                   key: ValueKey('tactics-mobile-tab-${item.$3}'),
                   borderRadius: BorderRadius.circular(9),
-                  onTap: () => setState(() {
-                    _mobileTab = item.$3;
-                    if (item.$3 == 0) _tab = 0;
-                    if (item.$3 == 1) _tab = 1;
-                    if (item.$3 == 2) _tab = 2;
-                    if (item.$3 == 3) _tab = 3;
-                  }),
+                  onTap: () => _selectMobileTab(item.$3),
                   child: Container(
                     height: 44,
                     decoration: BoxDecoration(
@@ -789,12 +809,70 @@ class _TacticsScreenState extends State<TacticsScreen> {
     );
   }
 
+  /// Узкая боковая навигация для ландшафтного телефона: не отнимает высоту
+  /// у поля и позволяет переключать поле/состав/установки/штаб/сравнение.
+  Widget _buildLandscapeSideNav() {
+    const items = <(IconData, String, int)>[
+      (Icons.sports_soccer_rounded, ArbStrings.ui_1275, -1),
+      (Icons.groups_2_outlined, ArbStrings.ui_284, 0),
+      (Icons.tune_rounded, ArbStrings.ui_623, 1),
+      (Icons.support_agent_rounded, ArbStrings.ui_624, 2),
+      (Icons.compare_arrows_rounded, ArbStrings.ui_625, 3),
+    ];
+    return Container(
+      width: 42,
+      padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 2),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        children: [
+          for (final item in items)
+            Expanded(
+              child: Tooltip(
+                message: item.$2,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: InkWell(
+                    key: ValueKey('tactics-landscape-tab-${item.$3}'),
+                    borderRadius: BorderRadius.circular(9),
+                    onTap: () => _selectMobileTab(item.$3),
+                    child: Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: _mobileTab == item.$3
+                            ? AppColors.accent.withValues(alpha: 0.16)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(
+                          color: _mobileTab == item.$3
+                              ? AppColors.accent.withValues(alpha: 0.55)
+                              : Colors.transparent,
+                        ),
+                      ),
+                      child: Icon(
+                        item.$1,
+                        size: 18,
+                        color: _mobileTab == item.$3 ? AppColors.accent : AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildHeader() {
     final club = _club;
     if (_phone) {
       final label = widget.editDraft ? ArbStrings.ui_622 : ArbStrings.saveButton;
       return SizedBox(
-        height: 36,
+        height: _phoneLandscape ? 34 : 36,
         child: Row(
           children: [
             if (!widget.embedded) ...[
@@ -938,9 +1016,16 @@ class _TacticsScreenState extends State<TacticsScreen> {
 
   Widget _buildRightPanel() {
     final phone = _phone;
-    final tab = phone ? math.max(0, _mobileTab) : _tab;
+    final portrait = _phonePortrait;
+    final landscape = _phoneLandscape;
+    final tab = portrait ? math.max(0, _mobileTab) : _tab;
     return Container(
-      padding: EdgeInsets.fromLTRB(phone ? 9 : 8, phone ? 8 : 6, phone ? 9 : 8, phone ? 6 : 6),
+      padding: EdgeInsets.fromLTRB(
+        phone ? (landscape ? 7 : 9) : 8,
+        phone ? (landscape ? 5 : 8) : 6,
+        phone ? (landscape ? 7 : 9) : 8,
+        phone ? (landscape ? 5 : 6) : 6,
+      ),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(14),
@@ -949,7 +1034,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!phone) ...[
+          if (!portrait) ...[
             Row(
               children: [
                 _tabButton(ArbStrings.ui_284, 0),
@@ -961,7 +1046,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
                 _tabButton(ArbStrings.ui_625, 3),
               ],
             ),
-            const SizedBox(height: 5),
+            SizedBox(height: landscape ? 3 : 5),
           ],
           Expanded(
             child: tab == 0
@@ -1004,6 +1089,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
 
   Widget _buildSquadTab() {
     final phone = _phone;
+    final short = phone && useShortLayout(context);
     final nonStarters = _nonStarters;
     final filtered = _filter == 'ALL'
         ? nonStarters
@@ -1030,14 +1116,14 @@ class _TacticsScreenState extends State<TacticsScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 2),
+        SizedBox(height: short ? 1 : 2),
         Text(
           ArbStrings.ui_627,
-          maxLines: 2,
+          maxLines: short ? 1 : 2,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: phone ? 10.5 : 8.5, color: AppColors.textDim, height: 1.25),
+          style: TextStyle(fontSize: short ? 9.5 : (phone ? 10.5 : 8.5), color: AppColors.textDim, height: 1.25),
         ),
-        SizedBox(height: phone ? 7 : 4),
+        SizedBox(height: short ? 4 : (phone ? 7 : 4)),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -1050,7 +1136,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
             ],
           ),
         ),
-        SizedBox(height: phone ? 7 : 4),
+        SizedBox(height: short ? 4 : (phone ? 7 : 4)),
         Expanded(
           child: filtered.isEmpty
               ? Center(
@@ -1068,8 +1154,11 @@ class _TacticsScreenState extends State<TacticsScreen> {
                     final p = entry.player;
                     final held = _heldPlayerId == p.id;
                     final content = Container(
-                      margin: EdgeInsets.only(bottom: phone ? 5 : 3),
-                      padding: EdgeInsets.symmetric(horizontal: phone ? 8 : 6, vertical: phone ? 8 : 3),
+                      margin: EdgeInsets.only(bottom: short ? 3 : (phone ? 5 : 3)),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: phone ? 8 : 6,
+                        vertical: short ? 5 : (phone ? 8 : 3),
+                      ),
                       decoration: BoxDecoration(
                         color: held ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
                         borderRadius: BorderRadius.circular(phone ? 10 : 7),
@@ -1149,11 +1238,15 @@ class _TacticsScreenState extends State<TacticsScreen> {
 
   Widget _smallFilterChip(String label, bool selected, VoidCallback onTap) {
     final phone = _phone;
+    final short = phone && useShortLayout(context);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(6),
       child: Container(
-        padding: EdgeInsets.symmetric(horizontal: phone ? 10 : 7, vertical: phone ? 6 : 2.5),
+        padding: EdgeInsets.symmetric(
+          horizontal: short ? 8 : (phone ? 10 : 7),
+          vertical: short ? 4 : (phone ? 6 : 2.5),
+        ),
         decoration: BoxDecoration(
           color: selected ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
           borderRadius: BorderRadius.circular(6),

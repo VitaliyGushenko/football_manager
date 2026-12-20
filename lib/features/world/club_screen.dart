@@ -165,12 +165,13 @@ class _ClubScreenState extends State<ClubScreen> {
     final tabs = _tabs;
     final selectedIndex = tabs.indexWhere((tab) => tab.id == _tabId);
     final phone = usePhoneLayout(context);
+    final landscapePhone = usePhoneLandscapeLayout(context);
     if (club == null) {
       return Scaffold(
         key: ValueKey('club-screen-${widget.clubId}'),
         body: SafeArea(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(phone ? 8 : 12, phone ? 5 : 8, phone ? 8 : 12, phone ? 6 : 10),
+            padding: EdgeInsets.fromLTRB(phone ? 8 : 12, phone ? (landscapePhone ? 3 : 5) : 8, phone ? 8 : 12, phone ? (landscapePhone ? 4 : 6) : 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -195,79 +196,95 @@ class _ClubScreenState extends State<ClubScreen> {
     final clubState = career.clubState(club.id);
     final primary = colorFromHex(club.colors.primary);
     final secondary = colorFromHex(club.colors.secondary);
+    final pills = <Widget>[
+      MetricPill(label: ArbStrings.ui_815, value: row == null ? '—' : ArbStrings.ui_929((positionIndex + 1)), valueColor: AppColors.accent),
+      SizedBox(width: phone ? 4 : 6),
+      MetricPill(label: ArbStrings.ui_816, value: row == null ? '0' : '${row.points}'),
+      SizedBox(width: phone ? 4 : 6),
+      MetricPill(label: ArbStrings.ui_817, value: row == null ? '0' : '${row.played}'),
+      SizedBox(width: phone ? 4 : 6),
+      MetricPill(label: ArbStrings.ui_818, value: '$strength', valueColor: ratingColor(strength)),
+      SizedBox(width: phone ? 4 : 6),
+      MetricPill(label: ArbStrings.ui_192, value: '${roster.length}'),
+      SizedBox(width: phone ? 4 : 6),
+      MetricPill(
+        label: ArbStrings.ui_49,
+        value: (career.clubReputationChange[club.id] ?? 0) == 0
+            ? '${club.reputation}'
+            : '${club.reputation} ${(career.clubReputationChange[club.id] ?? 0) > 0 ? '▲' : '▼'}${(career.clubReputationChange[club.id] ?? 0).abs()}',
+        valueColor: (career.clubReputationChange[club.id] ?? 0) > 0
+            ? AppColors.accent
+            : ((career.clubReputationChange[club.id] ?? 0) < 0 ? AppColors.danger : null),
+      ),
+      if (club.id == career.clubId && clubState != null) ...[
+        SizedBox(width: phone ? 4 : 6),
+        MetricPill(label: ArbStrings.ui_201, value: formatEuro(clubState.transferBudgetEur), valueColor: AppColors.accent),
+      ],
+    ];
     return Scaffold(
       key: ValueKey('club-screen-${club.id}'),
       body: SafeArea(
         child: Padding(
-          padding: EdgeInsets.fromLTRB(phone ? 8 : 12, phone ? 5 : 8, phone ? 8 : 12, phone ? 6 : 10),
+          padding: EdgeInsets.fromLTRB(
+            phone ? 8 : 12,
+            phone ? (landscapePhone ? 3 : 5) : 8,
+            phone ? 8 : 12,
+            phone ? (landscapePhone ? 4 : 6) : 10,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              WorldHeader(
-                title: club.name,
-                subtitle: ArbStrings.ui_1163((league?.name ?? ''), (countryNameRu(club.country)), (career.season)),
-                icon: Icons.shield_outlined,
-                trailing: club.id == career.clubId
-                    ? Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: AppColors.accent.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppColors.accent.withValues(alpha: 0.4)),
-                        ),
-                        child: Text(
-                          ArbStrings.ui_814,
-                          style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: AppColors.accent, letterSpacing: 0.4),
-                        ),
-                      )
-                    : null,
-              ),
-              SizedBox(height: phone ? 4 : 6),
-              Row(
-                children: [
-                  ClubBadge(
-                    asset: club.badgeAsset,
-                    name: club.name,
-                    primary: primary,
-                    secondary: secondary,
-                    size: phone ? 34 : 44,
-                  ),
-                  SizedBox(width: phone ? 6 : 8),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          MetricPill(label: ArbStrings.ui_815, value: row == null ? '—' : ArbStrings.ui_929((positionIndex + 1)), valueColor: AppColors.accent),
-                          SizedBox(width: phone ? 4 : 6),
-                          MetricPill(label: ArbStrings.ui_816, value: row == null ? '0' : '${row.points}'),
-                          SizedBox(width: phone ? 4 : 6),
-                          MetricPill(label: ArbStrings.ui_817, value: row == null ? '0' : '${row.played}'),
-                          SizedBox(width: phone ? 4 : 6),
-                          MetricPill(label: ArbStrings.ui_818, value: '$strength', valueColor: ratingColor(strength)),
-                          SizedBox(width: phone ? 4 : 6),
-                          MetricPill(label: ArbStrings.ui_192, value: '${roster.length}'),
-                          SizedBox(width: phone ? 4 : 6),
-                          MetricPill(
-                            label: ArbStrings.ui_49,
-                            value: (career.clubReputationChange[club.id] ?? 0) == 0
-                                ? '${club.reputation}'
-                                : '${club.reputation} ${(career.clubReputationChange[club.id] ?? 0) > 0 ? '▲' : '▼'}${(career.clubReputationChange[club.id] ?? 0).abs()}',
-                            valueColor: (career.clubReputationChange[club.id] ?? 0) > 0
-                                ? AppColors.accent
-                                : ((career.clubReputationChange[club.id] ?? 0) < 0 ? AppColors.danger : null),
+              if (landscapePhone)
+                _buildLandscapeHeader(
+                  context,
+                  club: club,
+                  league: league,
+                  career: career,
+                  primary: primary,
+                  secondary: secondary,
+                  pills: pills,
+                )
+              else ...[
+                WorldHeader(
+                  title: club.name,
+                  subtitle: ArbStrings.ui_1163((league?.name ?? ''), (countryNameRu(club.country)), (career.season)),
+                  icon: Icons.shield_outlined,
+                  trailing: club.id == career.clubId
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.accent.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: AppColors.accent.withValues(alpha: 0.4)),
                           ),
-                          if (club.id == career.clubId && clubState != null) ...[
-                            SizedBox(width: phone ? 4 : 6),
-                            MetricPill(label: ArbStrings.ui_201, value: formatEuro(clubState.transferBudgetEur), valueColor: AppColors.accent),
-                          ],
-                        ],
+                          child: Text(
+                            ArbStrings.ui_814,
+                            style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: AppColors.accent, letterSpacing: 0.4),
+                          ),
+                        )
+                      : null,
+                ),
+                SizedBox(height: phone ? 4 : 6),
+                Row(
+                  children: [
+                    ClubBadge(
+                      asset: club.badgeAsset,
+                      name: club.name,
+                      primary: primary,
+                      secondary: secondary,
+                      size: phone ? 34 : 44,
+                    ),
+                    SizedBox(width: phone ? 6 : 8),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(children: pills),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              SizedBox(height: phone ? 4 : 6),
+                  ],
+                ),
+              ],
+              SizedBox(height: phone ? (landscapePhone ? 3 : 4) : 6),
               WorldTabBar(
                 tabs: tabs.map((tab) => tab.label).toList(),
                 selected: selectedIndex < 0 ? 0 : selectedIndex,
@@ -280,7 +297,7 @@ class _ClubScreenState extends State<ClubScreen> {
                 },
                 keyPrefix: 'club',
               ),
-              SizedBox(height: phone ? 4 : 6),
+              SizedBox(height: phone ? (landscapePhone ? 3 : 4) : 6),
               Expanded(
                 child: IndexedStack(
                   index: selectedIndex < 0 ? 0 : selectedIndex,
@@ -296,6 +313,101 @@ class _ClubScreenState extends State<ClubScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// Компактная однострочная шапка клуба на телефоне в ландшафте: возврат,
+  /// эмблема, название, отметка своего клуба и прокручиваемые метрики.
+  Widget _buildLandscapeHeader(
+    BuildContext context, {
+    required Club club,
+    required League? league,
+    required CareerState career,
+    required Color primary,
+    required Color secondary,
+    required List<Widget> pills,
+  }) {
+    return SizedBox(
+      height: 36,
+      child: Row(
+        children: [
+          Tooltip(
+            message: ArbStrings.back,
+            child: Material(
+              color: AppColors.surfaceHigh,
+              borderRadius: BorderRadius.circular(9),
+              child: InkWell(
+                key: const ValueKey('club-landscape-back'),
+                onTap: () => Navigator.of(context).maybePop(),
+                borderRadius: BorderRadius.circular(9),
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: const Icon(Icons.arrow_back_rounded, size: 17),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          ClubBadge(
+            asset: club.badgeAsset,
+            name: club.name,
+            primary: primary,
+            secondary: secondary,
+            size: 30,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            flex: 4,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  club.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900, height: 1.05),
+                ),
+                Text(
+                  '${league?.name ?? ''} · ${countryNameRu(club.country)} · ${career.season}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.1),
+                ),
+              ],
+            ),
+          ),
+          if (club.id == career.clubId) ...[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              decoration: BoxDecoration(
+                color: AppColors.accent.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(7),
+                border: Border.all(color: AppColors.accent.withValues(alpha: 0.4)),
+              ),
+              child: Text(
+                ArbStrings.ui_814,
+                style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w900, color: AppColors.accent, letterSpacing: 0.3),
+              ),
+            ),
+          ],
+          const SizedBox(width: 6),
+          Expanded(
+            flex: 6,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: pills),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -14,14 +14,36 @@ int stableHash(String input) {
   return hash;
 }
 
-/// Телефон в портретной ориентации: узкий и вытянутый по вертикали экран.
-/// На таких экранах плотные двухпанельные раскладки заменяются мобильными.
-bool usePhoneLayout(BuildContext context, {double breakpoint = 700}) {
+/// Телефон в любой ориентации: короткая сторона экрана меньше 600 логических
+/// пикселей. Ловит и портретные, и ландшафтные телефоны (например, 784×384),
+/// не затрагивая 10-дюймовые планшеты.
+bool usePhoneLayout(BuildContext context) {
   final size = MediaQuery.sizeOf(context);
-  return size.width < breakpoint && size.height >= size.width * 0.85;
+  if (size.shortestSide >= 600) return false;
+  // Ландшафтные экраны уже 700 px (например, 640×360) считаем компактными
+  // планшетами/окнами и оставляем им двухпанельную раскладку; реальные
+  // телефоны в ландшафте (784×384 и шире) получают мобильный режим.
+  if (size.width > size.height) return size.width >= 700;
+  return true;
 }
 
-/// Узкий экран (телефон в любой ориентации).
+/// Телефон именно в портретной ориентации.
+bool usePhonePortraitLayout(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  return usePhoneLayout(context) && size.height >= size.width;
+}
+
+/// Телефон в ландшафтной ориентации (низкий широкий экран).
+bool usePhoneLandscapeLayout(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  return usePhoneLayout(context) && size.width > size.height;
+}
+
+/// Короткий экран по высоте: телефон в ландшафте или невысокое окно.
+bool useShortLayout(BuildContext context, {double maxHeight = 520}) =>
+    MediaQuery.sizeOf(context).height < maxHeight;
+
+/// Узкий экран (телефон в портретной ориентации).
 bool useNarrowLayout(BuildContext context, {double breakpoint = 600}) =>
     MediaQuery.sizeOf(context).width < breakpoint;
 
@@ -207,7 +229,7 @@ class MetricPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compact = useNarrowLayout(context);
+    final compact = usePhoneLayout(context);
     return Semantics(
       container: true,
       label: '$label: $value',

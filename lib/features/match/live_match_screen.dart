@@ -225,7 +225,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
   }
 
   Widget _buildMainArea(BuildContext context, MatchFlowController c) {
-    if (!usePhoneLayout(context)) {
+    if (!usePhonePortraitLayout(context)) {
       return AdaptiveRow(
         breakpoint: 760,
         children: [
@@ -2552,6 +2552,8 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final phone = usePhoneLayout(context);
+    final portraitPhone = usePhonePortraitLayout(context);
+    final landscapePhone = usePhoneLandscapeLayout(context);
     final height = phone
         ? size.height * 0.94
         : math.min(size.height * 0.92, 560.0);
@@ -2614,7 +2616,7 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
                 ],
               ),
               const SizedBox(height: 5),
-              if (phone) ...[
+              if (portraitPhone) ...[
                 Row(
                   children: [
                     Expanded(
@@ -2629,14 +2631,14 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
                 const SizedBox(height: 5),
               ],
               Expanded(
-                child: phone
+                child: portraitPhone
                     ? (_mobileTab == 0 ? pitchArea : settingsArea)
                     : Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(flex: 5, child: pitchArea),
+                          Expanded(flex: landscapePhone ? 6 : 5, child: pitchArea),
                           const SizedBox(width: 8),
-                          Expanded(flex: 6, child: settingsArea),
+                          Expanded(flex: landscapePhone ? 5 : 6, child: settingsArea),
                         ],
                       ),
               ),
@@ -2720,7 +2722,7 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
   }
 
   Widget _buildInMatchPitchArea(TacticalBoardData board) {
-    final phone = usePhoneLayout(context);
+    final phone = usePhonePortraitLayout(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2880,7 +2882,7 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
   }
 
   Widget _layerToggle(String label, bool active, VoidCallback onTap) {
-    final phone = usePhoneLayout(context);
+    final phone = usePhonePortraitLayout(context);
     return InkWell(
       borderRadius: BorderRadius.circular(6),
       onTap: onTap,

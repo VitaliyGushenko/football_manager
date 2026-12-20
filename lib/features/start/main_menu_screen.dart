@@ -223,7 +223,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           builder: (context, _) {
             return LayoutBuilder(
               builder: (context, constraints) {
-                final compact = constraints.maxWidth < 760;
+                final compact = constraints.maxWidth < 760 || usePhoneLayout(context);
                 return Padding(
                   padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
                   child: AdaptiveSplit(

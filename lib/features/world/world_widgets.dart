@@ -28,9 +28,10 @@ class WorldHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tint = iconColor ?? AppColors.accent;
+    final shortScreen = useShortLayout(context);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final narrow = constraints.maxWidth < 460;
+        final narrow = constraints.maxWidth < 520 || shortScreen;
         final buttonSize = narrow ? 34.0 : 38.0;
         return Row(
           children: [
@@ -151,7 +152,7 @@ class _WorldTabBarState extends State<WorldTabBar> {
 
   @override
   Widget build(BuildContext context) {
-    final compact = useNarrowLayout(context);
+    final compact = usePhoneLayout(context) || useNarrowLayout(context);
     final height = compact ? 38.0 : 44.0;
     return SizedBox(
       height: height,

@@ -1282,7 +1282,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
   // ---------------------------------------------------------------------------
 
   Widget _buildActionBar() {
-    final phone = usePhoneLayout(context);
+    final phone = usePhonePortraitLayout(context);
     if (phone) {
       return Container(
         height: 46,

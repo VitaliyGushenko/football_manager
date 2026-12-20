@@ -1101,6 +1101,7 @@ class ArbStrings {
   static const String ui_1272 = '◇ пунктирное кольцо — адресат передачи или бьющий';
   static const String ui_1273 = 'Стрелка: ';
   static const String ui_1275 = 'Поле';
+  static const String ui_1276 = 'АТАКА →';
   static String ui_902(Object? p0) => 'Ошибка симуляции дня: ${p0}';
   static String ui_903(Object? p0) => 'Ошибка симуляции сезона: ${p0}';
   static String ui_904(Object? p0) => 'Ошибка подготовки дня матча: ${p0}';

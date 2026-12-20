@@ -780,6 +780,202 @@ void main() {
     }
   });
 
+  testWidgets('ландшафтный телефон 784x384: клуб, крупное горизонтальное поле, состав и трансферы', (tester) async {
+    final data = base.cloneForCareer();
+    final career = _newCareer(data);
+    await _pumpPhone(
+      tester,
+      ClubScreen(data: data, career: career, clubId: _arsenalId),
+      logicalSize: const Size(784, 384),
+      textScale: 1.0,
+    );
+    _expectNoOverflow(tester, 'club landscape 784');
+
+    var tab = find.byKey(const ValueKey('club-tab-1'));
+    await tester.ensureVisible(tab);
+    await tester.pumpAndSettle();
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    _expectNoOverflow(tester, 'tactics landscape 784');
+    final pitch = tester.getRect(find.byType(TacticalBoardPitch));
+    expect(pitch.width, greaterThan(280));
+    expect(pitch.height, greaterThan(170));
+    expect(pitch.width, greaterThan(pitch.height));
+    for (final label in [ArbStrings.ui_625, ArbStrings.ui_624, ArbStrings.ui_623, ArbStrings.ui_284]) {
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+      _expectNoOverflow(tester, 'tactics landscape tab $label');
+    }
+
+    tab = find.byKey(const ValueKey('club-tab-0'));
+    await tester.ensureVisible(tab);
+    await tester.pumpAndSettle();
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    _expectNoOverflow(tester, 'squad landscape 784');
+    final roster = data.playersOfClub(_arsenalId).toList()
+      ..sort((a, b) => b.overall.compareTo(a.overall));
+    await tester.tap(find.text(roster.first.shortName).first);
+    await tester.pumpAndSettle();
+    _expectNoOverflow(tester, 'squad detail landscape 784');
+    expect(find.byKey(const ValueKey('squad-phone-back')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('squad-phone-back')));
+    await tester.pumpAndSettle();
+
+    tab = find.byKey(const ValueKey('club-tab-5'));
+    await tester.ensureVisible(tab);
+    await tester.pumpAndSettle();
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    _expectNoOverflow(tester, 'transfers landscape 784');
+    final marketRow = find.byWidgetPredicate(
+      (widget) => widget.key is ValueKey<String> && (widget.key! as ValueKey<String>).value.startsWith('market-row-'),
+    );
+    expect(marketRow, findsWidgets);
+    expect(tester.getRect(marketRow.first).width, greaterThan(500));
+    await tester.tap(marketRow.first);
+    await tester.pumpAndSettle();
+    _expectNoOverflow(tester, 'transfers detail landscape 784');
+    expect(find.byKey(const ValueKey('transfer-phone-back')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('transfer-phone-back')));
+    await tester.pumpAndSettle();
+
+    for (final index in [6, 7, 8, 9, 10]) {
+      tab = find.byKey(ValueKey('club-tab-$index'));
+      await tester.ensureVisible(tab);
+      await tester.pumpAndSettle();
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+      _expectNoOverflow(tester, 'club landscape 784 tab $index');
+    }
+  });
+
+  testWidgets('ландшафтный телефон 784x384: живой матч, тактика на матч и замены', (tester) async {
+    final data = base.cloneForCareer();
+    final career = _newCareer(data);
+    final fixture = _nextFixture(data, career);
+    await _pumpPhone(
+      tester,
+      Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: ElevatedButton(
+              onPressed: () {
+                showLiveMatchScreen(context, data: data, career: career, fixture: fixture);
+              },
+              child: const Text('open-live'),
+            ),
+          ),
+        ),
+      ),
+      logicalSize: const Size(784, 384),
+      textScale: 1.0,
+    );
+    await tester.tap(find.text('open-live'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    _expectNoOverflow(tester, 'live landscape 784');
+
+    await tester.tap(find.text(ArbStrings.ui_280).last);
+    await tester.pumpAndSettle();
+    _expectNoOverflow(tester, 'in-match tactics landscape 784');
+    final dialogPitch = tester.getRect(find.byType(TacticalBoardPitch));
+    expect(dialogPitch.width, greaterThan(280));
+    expect(dialogPitch.height, greaterThan(180));
+    await tester.tap(find.text(ArbStrings.cancel).last);
+    await tester.pump(const Duration(milliseconds: 250));
+
+    await tester.tap(find.text(ArbStrings.ui_281).last);
+    await tester.pumpAndSettle();
+    _expectNoOverflow(tester, 'in-match substitutions landscape 784');
+    await tester.tap(find.text(ArbStrings.cancel).last);
+    await tester.pump(const Duration(milliseconds: 250));
+
+    await tester.tap(find.byKey(const ValueKey('transport-skip-match')));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    _expectNoOverflow(tester, 'live landscape fulltime');
+    await tester.tap(find.byKey(const ValueKey('live-continue')));
+    await tester.pumpAndSettle();
+    _expectNoOverflow(tester, 'live landscape exit');
+  });
+
+  testWidgets('ландшафтный телефон 784x384: остальные экраны без переполнений', (tester) async {
+    const landscape = Size(784, 384);
+    final data = base.cloneForCareer();
+    final career = _newCareer(data);
+    final fixture = _nextFixture(data, career);
+    final player = data.playersOfClub(_arsenalId).first;
+    final tempDir = Directory.systemTemp.createTempSync('coach_career_landscape_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+    final repository = SaveRepository(directoryOverride: tempDir, data: data);
+
+    Future<void> check(String name, Widget screen, {double textScale = 1.0}) async {
+      await _pumpPhone(tester, screen, logicalSize: landscape, textScale: textScale);
+      _expectNoOverflow(tester, name);
+    }
+
+    Widget embedded(Widget child) => Scaffold(body: SafeArea(child: Padding(padding: const EdgeInsets.all(6), child: child)));
+
+    await check(
+      'hub landscape',
+      HubScreen(
+        data: data,
+        baseData: base,
+        initialCareer: career,
+        repository: repository,
+        autoAdvanceDelay: const Duration(hours: 1),
+      ),
+    );
+    await check('world landscape', WorldScreen(data: data, career: career));
+    await check(
+      'competition landscape',
+      CompetitionScreen(data: data, career: career, competitionId: _premierId),
+    );
+    await check('player landscape', PlayerScreen(data: data, career: career, playerId: player.id));
+    await check('transfers landscape', TransfersScreen(data: data, career: career, onChanged: () async {}));
+    await check('training landscape', embedded(TrainingScreen(data: data, career: career, embedded: true)));
+    await check('finance landscape', embedded(FinanceScreen(data: data, career: career, embedded: true)));
+    await check('board landscape', embedded(BoardScreen(data: data, career: career, embedded: true)));
+    await check('advisor landscape', embedded(AdvisorScreen(data: data, career: career, embedded: true)));
+    await check('trophy landscape', TrophyRoomScreen(data: data, career: career));
+    await check('coach profile landscape', CoachProfileScreen(data: data, career: career));
+    await check('european landscape', EuropeanScreen(data: data, career: career));
+    await check('cup landscape', CupScreen(data: data, career: career));
+    await check(
+      'pre-match landscape',
+      PreMatchAnalysisScreen(data: data, career: career, fixture: fixture),
+    );
+    await check('settings landscape', const SettingsScreen(datasetVersion: 'test', season: '2025/26'));
+    await check('help landscape', const HelpScreen());
+    await check('save slots landscape', SaveSlotsScreen(repository: repository));
+    await check('onboarding landscape', const OnboardingScreen());
+    await check('main menu landscape', MainMenuScreen(data: data, repository: repository));
+    await check('new game landscape', NewGameScreen(data: data, repository: repository));
+    await check('start landscape', StartScreen(data: data, repository: repository));
+  });
+
+  testWidgets('узкий ландшафт 720x360: боковая навигация тактики без переполнений', (tester) async {
+    final data = base.cloneForCareer();
+    final career = _newCareer(data);
+    await _pumpPhone(
+      tester,
+      TacticsScreen(data: data, career: career),
+      logicalSize: const Size(720, 360),
+      textScale: 1.0,
+    );
+    _expectNoOverflow(tester, 'tactics 720x360');
+    final pitch = tester.getRect(find.byType(TacticalBoardPitch));
+    expect(pitch.height, greaterThan(250));
+    for (final tab in [0, 1, 2, 3, -1]) {
+      await tester.tap(find.byKey(ValueKey('tactics-landscape-tab-$tab')));
+      await tester.pumpAndSettle();
+      _expectNoOverflow(tester, 'tactics 720x360 side tab $tab');
+    }
+  });
+
   testWidgets('телефон в ландшафте 844x390: основные экраны без переполнений', (tester) async {
     final data = base.cloneForCareer();
     final career = _newCareer(data);

@@ -42,11 +42,19 @@ class TacticalBoardPitch extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth, constraints.maxHeight);
-        final field = _fieldRect(size);
+        final horizontal = size.width > size.height * 1.15;
+        final field = _fieldRect(size, horizontal: horizontal);
         Offset positionOfSlot(int slotIndex) {
           final anchor = slotIndex >= 0 && slotIndex < anchors.length
               ? anchors[slotIndex]
               : const PitchPoint(0.5, 0.5);
+          if (horizontal) {
+            // Горизонтальное поле: свои ворота слева, атака вправо.
+            return Offset(
+              field.left + anchor.x * field.width,
+              field.top + anchor.y * field.height,
+            );
+          }
           return Offset(
             field.left + anchor.y * field.width,
             field.top + (1.0 - anchor.x) * field.height,
@@ -54,9 +62,14 @@ class TacticalBoardPitch extends StatelessWidget {
         }
 
         // На маленьком экране узлы пропорционально уменьшаются, чтобы не перекрываться.
-        final nodeWidth = math.min(_nodeWidth, math.max(30.0, field.width * 0.18));
-        final nodeHeight = math.max(38.0, nodeWidth * (_nodeHeight / _nodeWidth));
+        final nodeWidth = horizontal
+            ? math.min(64.0, math.max(34.0, field.width * 0.15))
+            : math.min(_nodeWidth, math.max(30.0, field.width * 0.18));
+        final nodeHeight = horizontal
+            ? math.max(32.0, nodeWidth * (_nodeHeight / _nodeWidth))
+            : math.max(38.0, nodeWidth * (_nodeHeight / _nodeWidth));
         final nodeScale = nodeWidth / _nodeWidth;
+        final minVisualScale = horizontal ? 0.76 : 0.66;
 
         final positions = <int, Offset>{};
         for (final node in data.nodes) {
@@ -101,6 +114,7 @@ class TacticalBoardPitch extends StatelessWidget {
               child: CustomPaint(
                 painter: _VerticalBoardPainter(
                   field: field,
+                  horizontal: horizontal,
                   links: paintLinks,
                   arrows: paintArrows,
                 ),
@@ -117,9 +131,9 @@ class TacticalBoardPitch extends StatelessWidget {
                     color: Colors.black.withValues(alpha: 0.35),
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: const Text(
-                    ArbStrings.ui_336,
-                    style: TextStyle(
+                  child: Text(
+                    horizontal ? ArbStrings.ui_1276 : ArbStrings.ui_336,
+                    style: const TextStyle(
                       fontSize: 8,
                       fontWeight: FontWeight.w900,
                       letterSpacing: 0.6,
@@ -137,7 +151,7 @@ class TacticalBoardPitch extends StatelessWidget {
                     top: positionOfSlot(i).dy - nodeHeight / 2,
                     width: nodeWidth,
                     height: nodeHeight,
-                    child: _buildEmptySlot(i, slots[i], nodeScale),
+                    child: _buildEmptySlot(i, slots[i], nodeScale, minVisualScale),
                   ),
             for (final node in data.nodes)
               Positioned(
@@ -147,7 +161,7 @@ class TacticalBoardPitch extends StatelessWidget {
                 height: nodeHeight,
                 child: KeyedSubtree(
                   key: ValueKey('board-node-${node.slotIndex}'),
-                  child: _buildNode(node, nodeScale),
+                  child: _buildNode(node, nodeScale, minVisualScale),
                 ),
               ),
           ],
@@ -156,8 +170,8 @@ class TacticalBoardPitch extends StatelessWidget {
     );
   }
 
-  Rect _fieldRect(Size size) {
-    const aspect = 68 / 105;
+  Rect _fieldRect(Size size, {required bool horizontal}) {
+    final aspect = horizontal ? 105 / 68 : 68 / 105;
     const pad = 2.0;
     final aw = math.max(1.0, size.width - pad * 2);
     final ah = math.max(1.0, size.height - pad * 2);
@@ -173,12 +187,12 @@ class TacticalBoardPitch extends StatelessWidget {
     return Rect.fromLTWH((size.width - w) / 2, (size.height - h) / 2, w, h);
   }
 
-  Widget _buildNode(BoardNode node, double scale) {
+  Widget _buildNode(BoardNode node, double scale, double minVisualScale) {
     final isHeld = heldPlayerId == node.playerId;
     final isSelected = selectedSlotIndex == node.slotIndex;
     final energyColor = fitnessColor(node.energy * 100);
     // Даже на маленьком поле оставляем круг и значки читаемыми.
-    final visualScale = math.max(scale, 0.66);
+    final visualScale = math.max(scale, minVisualScale);
     final circle = 27.0 * visualScale;
     Widget content = GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -348,8 +362,8 @@ class TacticalBoardPitch extends StatelessWidget {
     return content;
   }
 
-  Widget _buildEmptySlot(int slotIndex, String slot, double scale) {
-    final visualScale = math.max(scale, 0.66);
+  Widget _buildEmptySlot(int slotIndex, String slot, double scale, double minVisualScale) {
+    final visualScale = math.max(scale, minVisualScale);
     final content = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onSlotTap == null ? null : () => onSlotTap!(slotIndex),
@@ -439,9 +453,15 @@ class _PaintArrow {
 }
 
 class _VerticalBoardPainter extends CustomPainter {
-  const _VerticalBoardPainter({required this.field, required this.links, required this.arrows});
+  const _VerticalBoardPainter({
+    required this.field,
+    required this.horizontal,
+    required this.links,
+    required this.arrows,
+  });
 
   final Rect field;
+  final bool horizontal;
   final List<_PaintLink> links;
   final List<_PaintArrow> arrows;
 
@@ -458,7 +478,9 @@ class _VerticalBoardPainter extends CustomPainter {
     const stripes = 10;
     for (var i = 0; i < stripes; i += 2) {
       canvas.drawRect(
-        Rect.fromLTWH(field.left, field.top + field.height * i / stripes, field.width, field.height / stripes),
+        horizontal
+            ? Rect.fromLTWH(field.left + field.width * i / stripes, field.top, field.width / stripes, field.height)
+            : Rect.fromLTWH(field.left, field.top + field.height * i / stripes, field.width, field.height / stripes),
         stripe,
       );
     }
@@ -472,15 +494,27 @@ class _VerticalBoardPainter extends CustomPainter {
     }
 
     rect(0, 0, 1, 1);
-    canvas.drawLine(p(0, 0.5), p(1, 0.5), line);
-    canvas.drawCircle(p(0.5, 0.5), field.width * 0.16, line);
-    // Штрафные и вратарские у нижних (своих) и верхних (чужих) ворот.
-    rect(0.21, 0, 0.79, 0.157);
-    rect(0.36, 0, 0.64, 0.052);
-    rect(0.21, 1 - 0.157, 0.79, 1);
-    rect(0.36, 1 - 0.052, 0.64, 1);
-    canvas.drawCircle(p(0.5, 0.105), 1.1, Paint()..color = Colors.white54);
-    canvas.drawCircle(p(0.5, 0.895), 1.1, Paint()..color = Colors.white54);
+    if (horizontal) {
+      // Горизонтальное поле: ворота слева (свои) и справа (чужие).
+      canvas.drawLine(p(0.5, 0), p(0.5, 1), line);
+      canvas.drawCircle(p(0.5, 0.5), field.height * 0.16, line);
+      rect(0, 0.21, 0.157, 0.79);
+      rect(0, 0.36, 0.052, 0.64);
+      rect(1 - 0.157, 0.21, 1, 0.79);
+      rect(1 - 0.052, 0.36, 1, 0.64);
+      canvas.drawCircle(p(0.105, 0.5), 1.1, Paint()..color = Colors.white54);
+      canvas.drawCircle(p(0.895, 0.5), 1.1, Paint()..color = Colors.white54);
+    } else {
+      canvas.drawLine(p(0, 0.5), p(1, 0.5), line);
+      canvas.drawCircle(p(0.5, 0.5), field.width * 0.16, line);
+      // Штрафные и вратарские у нижних (своих) и верхних (чужих) ворот.
+      rect(0.21, 0, 0.79, 0.157);
+      rect(0.36, 0, 0.64, 0.052);
+      rect(0.21, 1 - 0.157, 0.79, 1);
+      rect(0.36, 1 - 0.052, 0.64, 1);
+      canvas.drawCircle(p(0.5, 0.105), 1.1, Paint()..color = Colors.white54);
+      canvas.drawCircle(p(0.5, 0.895), 1.1, Paint()..color = Colors.white54);
+    }
     canvas.restore();
 
     // Линии связей: толщина — сила связки, цвет — сыгранность пары.
@@ -499,9 +533,9 @@ class _VerticalBoardPainter extends CustomPainter {
       if (len < 0.01) continue;
       final ux = arrow.dx / len;
       final uy = arrow.dy / len;
-      // Экранные координаты: вперёд — вверх (отрицательный Y).
-      final dirX = ux;
-      final dirY = -uy;
+      // Экранные координаты: вперёд — вверх (вертикальное поле) или вправо (горизонтальное).
+      final dirX = horizontal ? uy : ux;
+      final dirY = horizontal ? ux : -uy;
       final length = 24.0 + 20.0 * len.clamp(0.0, 1.0);
       final start = arrow.origin + Offset(dirX, dirY) * 12.0;
       final end = arrow.origin + Offset(dirX, dirY) * length;
@@ -527,5 +561,8 @@ class _VerticalBoardPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _VerticalBoardPainter oldDelegate) =>
-      oldDelegate.field != field || oldDelegate.links != links || oldDelegate.arrows != arrows;
+      oldDelegate.field != field ||
+      oldDelegate.horizontal != horizontal ||
+      oldDelegate.links != links ||
+      oldDelegate.arrows != arrows;
 }

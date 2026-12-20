@@ -46,6 +46,7 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
 
   Widget _buildPitchPanel() {
     final phone = _phone;
+    final landscapePhone = _phoneLandscape;
     final benchCount = _bench.whereType<String>().length;
     final held = _playerById(_heldPlayerId);
     final board = TacticalBoardData.buildFromLineup(
@@ -64,32 +65,33 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
         );
     return LayoutBuilder(
       builder: (context, constraints) {
+        final largeHeader = phone && !landscapePhone;
         final header = SizedBox(
-          height: phone ? 24 : 18,
+          height: largeHeader ? 24 : (landscapePhone ? 20 : 18),
           child: Row(
             children: [
               Text(
-                ArbStrings.ui_336,
+                landscapePhone ? ArbStrings.ui_1276 : ArbStrings.ui_336,
                 style: TextStyle(
-                  fontSize: phone ? 10.5 : 8.5,
+                  fontSize: largeHeader ? 10.5 : 8.5,
                   fontWeight: FontWeight.w900,
                   letterSpacing: 0.4,
                   color: AppColors.accent,
                 ),
               ),
-              SizedBox(width: phone ? 8 : 6),
+              SizedBox(width: largeHeader ? 8 : 6),
               _layerChip(
                 ArbStrings.ui_337,
                 _showArrows,
                 () => _rebuild(() => _showArrows = !_showArrows),
-                large: phone,
+                large: largeHeader,
               ),
-              SizedBox(width: phone ? 6 : 4),
+              SizedBox(width: largeHeader ? 6 : 4),
               _layerChip(
                 ArbStrings.ui_338,
                 _showLinks,
                 () => _rebuild(() => _showLinks = !_showLinks),
-                large: phone,
+                large: largeHeader,
               ),
               const Spacer(),
               Flexible(
@@ -98,7 +100,7 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: phone ? 10.5 : 8.5,
+                    fontSize: largeHeader ? 10.5 : 8.5,
                     fontWeight: FontWeight.w800,
                     color: AppColors.teal,
                   ),
@@ -107,14 +109,16 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
             ],
           ),
         );
-        final panelPadding = phone ? const EdgeInsets.fromLTRB(4, 4, 4, 4) : const EdgeInsets.fromLTRB(5, 3, 5, 3);
+        final panelPadding = phone
+            ? EdgeInsets.fromLTRB(4, landscapePhone ? 3 : 4, 4, landscapePhone ? 3 : 4)
+            : const EdgeInsets.fromLTRB(5, 3, 5, 3);
         final panelDecoration = BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: AppColors.border),
         );
-        if (phone) {
-          // На телефоне поле занимает почти всю доступную высоту на всю ширину,
+        if (phone && !landscapePhone) {
+          // На портретном телефоне поле занимает почти всю доступную высоту на всю ширину,
           // а скамейка выносится в компактную горизонтальную полосу под полем.
           return Container(
             padding: panelPadding,
@@ -153,11 +157,15 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
         }
         // На узких экранах колонка запаса компактнее, на широких — шире,
         // чтобы имена читались, а поле получало максимум высоты.
-        final railWidth = constraints.maxWidth < 360 ? 72.0 : 92.0;
+        // На ландшафтном телефоне поле рисуется горизонтально (атака вправо):
+        // так оно использует всю ширину панели и остаётся крупным.
+        final railWidth = phone ? 76.0 : (constraints.maxWidth < 360 ? 72.0 : 92.0);
         const boardGap = 5.0;
-        const fieldAspect = 68 / 105;
-        final innerWidth = math.max(1.0, constraints.maxWidth - 10);
-        final boardAreaHeight = math.max(1.0, constraints.maxHeight - 6 - 20);
+        final fieldAspect = landscapePhone ? 105 / 68 : 68 / 105;
+        // Учитываем и padding, и рамку контейнера (по 1 px с каждой стороны).
+        final innerWidth = math.max(1.0, constraints.maxWidth - (phone ? 10.0 : 12.0));
+        final headerHeight = phone ? (landscapePhone ? 20.0 : 24.0) : 18.0;
+        final boardAreaHeight = math.max(1.0, constraints.maxHeight - 8.0 - headerHeight - 2.0);
         final maxFieldWidth = math.max(1.0, innerWidth - railWidth - boardGap - 4);
         final fieldHeight = math.min(
           math.max(1.0, boardAreaHeight - 4),
@@ -186,7 +194,7 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
                     SizedBox(
                       width: railWidth,
                       height: boardAreaHeight,
-                      child: _buildBenchRail(benchCount, held),
+                      child: _buildBenchRail(benchCount, held, large: landscapePhone),
                     ),
                   ],
                 ),
@@ -267,7 +275,7 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
     );
   }
 
-  Widget _buildBenchRail(int benchCount, Player? held) {
+  Widget _buildBenchRail(int benchCount, Player? held, {bool large = false}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -275,17 +283,22 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
           ArbStrings.ui_1083((benchCount)),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 7.8, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: AppColors.textMuted),
+          style: TextStyle(
+            fontSize: large ? 8.5 : 7.8,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.3,
+            color: AppColors.textMuted,
+          ),
         ),
         const SizedBox(height: 1),
         SizedBox(
-          height: 11,
+          height: large ? 12 : 11,
           child: Text(
             held != null ? ArbStrings.ui_1084((held.shortName)) : ArbStrings.ui_663,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 7.2,
+              fontSize: large ? 8 : 7.2,
               fontWeight: held != null ? FontWeight.w800 : FontWeight.w400,
               color: held != null ? AppColors.accent : AppColors.textDim,
             ),
@@ -297,7 +310,7 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
             children: [
               for (var i = 0; i < 7; i++) ...[
                 if (i > 0) const SizedBox(height: 2),
-                Expanded(child: _benchSlot(i)),
+                Expanded(child: _benchSlot(i, large: large)),
               ],
             ],
           ),

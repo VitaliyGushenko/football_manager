@@ -317,7 +317,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
 
   Widget _buildTabs() {
     final offers = widget.career.incomingOffers.length;
-    final phone = useNarrowLayout(context);
+    final phone = usePhoneLayout(context);
     final chips = <Widget>[
       _tabChip(ArbStrings.ui_30, 0),
       _tabChip(ArbStrings.ui_34, 1),
@@ -346,7 +346,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
 
   Widget _tabChip(String label, int index) {
     final selected = _tab == index;
-    final phone = useNarrowLayout(context);
+    final phone = usePhoneLayout(context);
     return ChoiceChip(
       selected: selected,
       showCheckmark: false,
@@ -711,7 +711,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
 
   Widget _filterChip(String key, String label) {
     final selected = _positionFilter == key;
-    final phone = useNarrowLayout(context);
+    final phone = usePhoneLayout(context);
     return ChoiceChip(
       selected: selected,
       showCheckmark: false,
