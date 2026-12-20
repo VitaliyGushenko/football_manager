@@ -359,7 +359,7 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
         final hovered = candidate.isNotEmpty;
         final child = player == null
             ? GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _onBenchTap(index), child: content)
-            : Draggable<String>(
+            : LongPressDraggable<String>(
                 data: player.id,
                 feedback: Material(color: Colors.transparent, child: _benchDragFeedback(player.shortName)),
                 childWhenDragging: Opacity(opacity: 0.3, child: content),

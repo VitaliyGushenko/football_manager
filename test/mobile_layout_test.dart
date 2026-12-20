@@ -780,6 +780,98 @@ void main() {
     }
   });
 
+  testWidgets('телефон: список тактики прокручивается, а drag-and-drop не мешает скроллу', (tester) async {
+    final data = base.cloneForCareer();
+    final career = _newCareer(data);
+    await _pumpPhone(tester, TacticsScreen(data: data, career: career));
+    await tester.tap(find.byKey(const ValueKey('tactics-mobile-tab-0')));
+    await tester.pumpAndSettle();
+    _expectNoOverflow(tester, 'tactics squad list');
+    expect(find.byWidgetPredicate((w) => w is LongPressDraggable<String>), findsWidgets);
+    final vertical = find.byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    );
+    expect(vertical, findsWidgets);
+    final scrollable = tester.state<ScrollableState>(vertical.first);
+    final row = find.byWidgetPredicate(
+      (widget) =>
+          widget.key is ValueKey<String> && (widget.key! as ValueKey<String>).value.startsWith('squad-player-'),
+    );
+    expect(row, findsWidgets);
+    await tester.drag(row.first, const Offset(0, -260));
+    await tester.pumpAndSettle();
+    expect(scrollable.position.pixels, greaterThan(0));
+    _expectNoOverflow(tester, 'tactics squad scrolled');
+  });
+
+  testWidgets('ландшафтный телефон 784x384: хаб — новости видны, пресса и симуляция матча по кнопкам', (tester) async {
+    final data = base.cloneForCareer();
+    final career = _newCareer(data);
+    final tempDir = Directory.systemTemp.createTempSync('coach_career_hub_landscape_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+    await _pumpPhone(
+      tester,
+      HubScreen(
+        data: data,
+        baseData: base,
+        initialCareer: career,
+        repository: SaveRepository(directoryOverride: tempDir, data: data),
+        autoAdvanceDelay: const Duration(hours: 1),
+      ),
+      logicalSize: const Size(784, 384),
+      textScale: 1.0,
+    );
+    _expectNoOverflow(tester, 'hub landscape with news');
+    final mainArticle = NewsEngine.frontPageArticle(career.newsFeed);
+    expect(mainArticle, isNotNull);
+    final headline = find.text(mainArticle!.headline);
+    expect(headline, findsWidgets);
+    expect(tester.getRect(headline.first).bottom, lessThanOrEqualTo(352));
+    expect(find.byKey(const ValueKey('hub-press-conference')), findsOneWidget);
+    expect(find.byKey(const ValueKey('hub-simulate-match')), findsOneWidget);
+
+    // Пресс-конференция перед матчем — только по кнопке.
+    await tester.tap(find.byKey(const ValueKey('hub-press-conference')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Пресс-конференция'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('press-skip')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('press-close')));
+    await tester.pumpAndSettle();
+    expect(career.pressHistory.any((record) => record.preMatch), isTrue);
+    expect(find.byKey(const ValueKey('hub-press-conference')), findsNothing);
+
+    // Симуляция ближайшего матча: результат применяется, отчёт показывается,
+    // а послематчевая пресс-конференция сама не открывается.
+    final fixture = _nextFixture(data, career);
+    await tester.tap(find.byKey(const ValueKey('hub-simulate-match')));
+    await tester.pumpAndSettle();
+    expect(career.results.containsKey(fixture.id), isTrue);
+    expect(isoDate(career.date), fixture.date);
+    _expectNoOverflow(tester, 'hub simulate report');
+    expect(find.textContaining('Послематчевая пресс-конференция'), findsNothing);
+    await tester.tap(find.text('Продолжить').last);
+    await tester.pumpAndSettle();
+    _expectNoOverflow(tester, 'hub after simulation');
+    expect(find.textContaining('Послематчевая пресс-конференция'), findsNothing);
+
+    // После матча пресс-конференция тоже открывается кнопкой.
+    expect(find.byKey(const ValueKey('hub-press-conference')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('hub-press-conference')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Послематчевая пресс-конференция'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('press-skip')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('press-close')));
+    await tester.pumpAndSettle();
+    expect(
+      career.pressHistory.any((record) => !record.preMatch && record.fixtureId == fixture.id),
+      isTrue,
+    );
+  });
+
   testWidgets('ландшафтный телефон 784x384: клуб, крупное горизонтальное поле, состав и трансферы', (tester) async {
     final data = base.cloneForCareer();
     final career = _newCareer(data);

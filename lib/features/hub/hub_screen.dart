@@ -57,7 +57,6 @@ class _MatchDayFlow {
   final String fixtureId;
   TacticalPlan basePlan;
   TacticalPlan? planOverride;
-  bool pressDone = false;
   bool talkDone = false;
   bool analysisDone = false;
 }
@@ -186,6 +185,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
 
   Future<void> _runPress(PressConference conference) async {
     _pauseAutoForInteraction();
+    if (conference.questions.isEmpty) return;
     await showPressConferenceDialog(
       context,
       career: _controller.state,
@@ -195,9 +195,57 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     await _controller.commitExternalChange();
   }
 
+  bool _hasPressRecord(String fixtureId, {required bool preMatch}) {
+    if (fixtureId.isEmpty) return false;
+    for (final record in _controller.state.pressHistory) {
+      if (record.fixtureId == fixtureId && record.preMatch == preMatch) return true;
+    }
+    return false;
+  }
+
+  /// Пресс-конференция перед ближайшим матчем — запускается только по кнопке.
+  Future<void> _runPreMatchPress() async {
+    _pauseAutoForInteraction();
+    if (_controller.busy || _controller.autoRunning) return;
+    final fixture = _controller.nextFixture;
+    if (fixture == null) return;
+    final conference = PressConference.beforeMatch(_controller.data, _controller.state, fixture);
+    await _runPress(conference);
+    if (mounted) setState(() {});
+  }
+
+  /// Послематчевая пресс-конференция — запускается только по кнопке из хаба.
+  Future<void> _runPostMatchPress() async {
+    _pauseAutoForInteraction();
+    if (_controller.busy || _controller.autoRunning) return;
+    final report = _controller.state.lastMatchReport;
+    if (report == null) return;
+    final conference = PressConference.afterMatch(_controller.data, _controller.state, report);
+    await _runPress(conference);
+    if (mounted) setState(() {});
+  }
+
+  /// Быстрая симуляция ближайшего матча без живого 2D-экрана и без
+  /// автоматических пресс-конференций/установок.
+  Future<void> _simulateNextMatch() async {
+    _pauseAutoForInteraction();
+    if (_controller.busy || _controller.autoRunning) return;
+    final report = await _controller.simulateNextMatch();
+    if (!mounted) return;
+    if (report == null) {
+      _showError();
+      return;
+    }
+    _matchDayFlow = null;
+    setState(() {});
+    await _showReport(report);
+    if (mounted) setState(() {});
+  }
+
   /// Единый вход подготовки матча пользователя:
-  /// день матча (подготовленный автопрогоном) → пресса → командная установка →
+  /// день матча (подготовленный автопрогоном) → командная установка →
   /// «Подготовка к матчу» → живой 2D-матч → отчёт → послематчевый разбор.
+  /// Пресс-конференции в этот поток не входят — они открываются кнопками.
   Future<void> _playNextMatch() async {
     _pauseAutoForInteraction();
     if (_controller.busy) return;
@@ -240,13 +288,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
       flow = _MatchDayFlow(fixtureId: fixture.id, basePlan: _controller.state.tacticalPlan);
       _matchDayFlow = flow;
     }
-    // 2. Пресс-конференция — один раз на фикстур.
-    if (!flow.pressDone) {
-      await _runPress(PressConference.beforeMatch(_controller.data, _controller.state, fixture));
-      if (!mounted) return;
-      flow.pressDone = true;
-    }
-    // 3. Командная установка — один раз на фикстур.
+    // 2. Командная установка — один раз на фикстур.
     if (!flow.talkDone) {
       final preTalk = TeamTalkEngine.preMatch(_controller.data, _controller.state, fixture);
       final preOption = await showTeamTalkDialog(context, talk: preTalk);
@@ -350,7 +392,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       _snack(reaction);
     }
-    await _runPress(PressConference.afterMatch(_controller.data, _controller.state, report));
+    if (mounted) setState(() {});
   }
 
   Future<bool> _confirm(String title, String message) async {
@@ -900,6 +942,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
       builder: (context, _) {
         final state = _controller.state;
         final club = _controller.club;
+        final phone = usePhoneLayout(context);
         if (club == null) {
           if (state.careerOver) {
             return _buildCareerOverScreen(context, state);
@@ -921,17 +964,22 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
               child: Stack(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                    padding: EdgeInsets.fromLTRB(
+                      phone ? 8 : 12,
+                      phone ? 4 : 8,
+                      phone ? 8 : 12,
+                      phone ? 5 : 10,
+                    ),
                     child: Column(
                       children: [
                         _buildHeader(context, state, club),
-                        const SizedBox(height: 8),
+                        SizedBox(height: phone ? 5 : 8),
                         Expanded(
                           child: AdaptiveRow(
                             breakpoint: 760,
                             children: [
                               Expanded(flex: 5, child: _buildOverview(context, state, club)),
-                              const SizedBox(width: 10),
+                              SizedBox(width: phone ? 6 : 10),
                               Expanded(flex: 6, child: _buildStandings(context, state, club)),
                             ],
                           ),
@@ -1176,22 +1224,32 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     final played = fixtures.where((fixture) => state.results.containsKey(fixture.id)).length;
     final topScorer = _topScorer(state, club.id);
     final mainArticle = NewsEngine.frontPageArticle(state.newsFeed);
+    final compact = usePhoneLayout(context) || useShortLayout(context);
+    final lastReport = state.lastMatchReport;
+    final postPressPending = lastReport != null &&
+        !_hasPressRecord(lastReport.fixtureId, preMatch: false);
+    final prePressPending = next != null &&
+        !seasonFinished &&
+        !state.careerOver &&
+        !_hasPressRecord(next.id, preMatch: true);
+    final showPressButton = !state.careerOver && !seasonFinished && (postPressPending || prePressPending);
+    final actionsBlocked = _controller.busy || _controller.autoRunning;
 
     return Panel(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      padding: EdgeInsets.fromLTRB(compact ? 8 : 12, compact ? 7 : 10, compact ? 8 : 12, compact ? 7 : 10),
       child: SingleChildScrollView(
         padding: EdgeInsets.zero,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SectionTitle(ArbStrings.ui_230, icon: Icons.event_rounded),
-            const SizedBox(height: 6),
+            SizedBox(height: compact ? 4 : 6),
             if (state.jobOffers.isNotEmpty) ...[
               _buildJobOffersCard(state),
-              const SizedBox(height: 8),
+              SizedBox(height: compact ? 5 : 8),
             ],
             if (next != null)
-              _NextMatchCard(data: _controller.data, club: club, league: league, fixture: next)
+              _NextMatchCard(data: _controller.data, club: club, league: league, fixture: next, compact: compact)
             else
               Container(
                 padding: const EdgeInsets.all(10),
@@ -1227,38 +1285,85 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
                   ],
                 ),
               ),
-            const SizedBox(height: 8),
+            SizedBox(height: compact ? 5 : 8),
             if (autoStatus != null) ...[
               autoStatus,
-              const SizedBox(height: 6),
+              SizedBox(height: compact ? 4 : 6),
             ],
             Wrap(
-              spacing: 7,
-              runSpacing: 7,
+              spacing: compact ? 4 : 7,
+              runSpacing: compact ? 4 : 7,
               children: [
                 if (!seasonFinished && next != null) ...[
                   if (_controller.autoRunning)
                     FilledButton.icon(
                       key: const ValueKey('auto-stop'),
                       onPressed: _controller.stopAutoAdvance,
-                      icon: const Icon(Icons.pause_rounded, size: 17),
-                      label: const Text(ArbStrings.ui_235),
+                      style: FilledButton.styleFrom(
+                        padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 16, vertical: compact ? 5 : 9),
+                        minimumSize: Size(0, compact ? 32 : 38),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: Icon(Icons.pause_rounded, size: compact ? 14 : 16),
+                      label: Text(ArbStrings.ui_235, style: TextStyle(fontSize: compact ? 10 : 12)),
                     )
                   else if (_controller.matchBlocksAutoAdvance)
                     FilledButton.icon(
                       key: const ValueKey('go-match'),
                       onPressed: _controller.busy ? null : _playNextMatch,
-                      icon: const Icon(Icons.sports_soccer_rounded, size: 17),
-                      label: const Text(ArbStrings.ui_236),
+                      style: FilledButton.styleFrom(
+                        padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 16, vertical: compact ? 5 : 9),
+                        minimumSize: Size(0, compact ? 32 : 38),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: Icon(Icons.sports_soccer_rounded, size: compact ? 14 : 16),
+                      label: Text(ArbStrings.ui_236, style: TextStyle(fontSize: compact ? 10 : 12)),
                     )
                   else
                     FilledButton.icon(
                       key: const ValueKey('auto-play'),
                       onPressed: _controller.busy ? null : _controller.startAutoAdvance,
-                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                      label: const Text(ArbStrings.ui_237),
+                      style: FilledButton.styleFrom(
+                        padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 16, vertical: compact ? 5 : 9),
+                        minimumSize: Size(0, compact ? 32 : 38),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: Icon(Icons.play_arrow_rounded, size: compact ? 15 : 17),
+                      label: Text(ArbStrings.ui_237, style: TextStyle(fontSize: compact ? 10 : 12)),
                     ),
                 ],
+                if (showPressButton)
+                  OutlinedButton.icon(
+                    key: const ValueKey('hub-press-conference'),
+                    onPressed: actionsBlocked
+                        ? null
+                        : () => postPressPending ? _runPostMatchPress() : _runPreMatchPress(),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.teal,
+                      side: BorderSide(color: AppColors.teal.withValues(alpha: 0.45)),
+                      padding: EdgeInsets.symmetric(horizontal: compact ? 5 : 10),
+                      minimumSize: Size(0, compact ? 30 : 36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: TextStyle(fontSize: compact ? 10 : 11.5, fontWeight: FontWeight.w800),
+                    ),
+                    icon: Icon(Icons.mic_none_rounded, size: compact ? 14 : 15),
+                    label: const Text(ArbStrings.hubPressConference),
+                  ),
+                if (!seasonFinished && !state.careerOver && next != null)
+                  OutlinedButton.icon(
+                    key: const ValueKey('hub-simulate-match'),
+                    onPressed: actionsBlocked ? null : _simulateNextMatch,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.accent,
+                      side: BorderSide(color: AppColors.accent.withValues(alpha: 0.45)),
+                      padding: EdgeInsets.symmetric(horizontal: compact ? 5 : 10),
+                      minimumSize: Size(0, compact ? 30 : 36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: TextStyle(fontSize: compact ? 10 : 11.5, fontWeight: FontWeight.w800),
+                    ),
+                    icon: Icon(Icons.fast_forward_rounded, size: compact ? 14 : 15),
+                    label: const Text(ArbStrings.hubSimulateMatch),
+                  ),
                 if (!seasonFinished && next == null)
                   FilledButton.icon(
                     onPressed: _controller.busy ? null : _onFinishSeason,
@@ -1279,15 +1384,44 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
                   ),
               ],
             ),
-            const SizedBox(height: 6),
+            SizedBox(height: compact ? 4 : 6),
+            // Главная новость сразу под кнопками матча, чтобы быть видимой
+            // на первом экране хаба (включая ландшафтный телефон).
+            SectionTitle(
+              ArbStrings.ui_241,
+              icon: Icons.newspaper_rounded,
+              trailing: TextButton(
+                onPressed: () => _openNews(),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.accent,
+                  padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 6, vertical: 0),
+                  minimumSize: Size(0, compact ? 18 : 26),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(
+                  ArbStrings.ui_242,
+                  style: TextStyle(fontSize: compact ? 10 : 10.5, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+            SizedBox(height: compact ? 2 : 4),
+            if (mainArticle == null)
+              Text(ArbStrings.ui_243, style: TextStyle(fontSize: 11.5, color: AppColors.textMuted))
+            else
+              _MainNewsCard(
+                article: mainArticle,
+                compact: compact,
+                onTap: () => _openNews(articleId: mainArticle.id),
+              ),
+            SizedBox(height: compact ? 5 : 8),
             _buildSaveStatus(),
-            const SizedBox(height: 8),
+            SizedBox(height: compact ? 5 : 8),
             _buildBoardMiniCard(state),
-            const SizedBox(height: 8),
+            SizedBox(height: compact ? 5 : 8),
             _buildPromisesCard(state),
-            const SizedBox(height: 8),
+            SizedBox(height: compact ? 5 : 8),
             _buildStaffCard(state),
-            const SizedBox(height: 8),
+            SizedBox(height: compact ? 5 : 8),
             _buildTrophyCard(state),
             if (_matchDayFlow?.planOverride != null) ...[
               const SizedBox(height: 6),
@@ -1336,29 +1470,6 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
                 onTap: () => _showReport(state.lastMatchReport!, closeLabel: ArbStrings.close),
               ),
             ],
-            const SizedBox(height: 10),
-            SectionTitle(
-              ArbStrings.ui_241,
-              icon: Icons.newspaper_rounded,
-              trailing: TextButton(
-                onPressed: () => _openNews(),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.accent,
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
-                  minimumSize: const Size(0, 28),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: const Text(ArbStrings.ui_242, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-              ),
-            ),
-            const SizedBox(height: 4),
-            if (mainArticle == null)
-              Text(ArbStrings.ui_243, style: TextStyle(fontSize: 11.5, color: AppColors.textMuted))
-            else
-              _MainNewsCard(
-                article: mainArticle,
-                onTap: () => _openNews(articleId: mainArticle.id),
-              ),
           ],
         ),
       ),

@@ -573,16 +573,23 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('К матчу'), findsOneWidget);
+    expect(find.byKey(const ValueKey('hub-press-conference')), findsOneWidget);
+    expect(find.byKey(const ValueKey('hub-simulate-match')), findsOneWidget);
 
-    await tester.tap(find.text('К матчу'));
+    // Пресс-конференция перед матчем — только по кнопке.
+    await tester.tap(find.byKey(const ValueKey('hub-press-conference')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Пресс-конференция'), findsOneWidget);
+    expect(find.textContaining('Пресс-конференция перед матчем'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('press-skip')));
     await tester.pumpAndSettle();
     expect(find.text('Пресс-конференция пропущена'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('press-close')));
     await tester.pumpAndSettle();
+    expect(state.pressHistory.any((record) => record.preMatch), isTrue);
 
+    await tester.tap(find.text('К матчу'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Пресс-конференция перед матчем'), findsNothing);
     expect(find.text('Установка на матч'), findsOneWidget);
     final preTalkOption = find.byWidgetPredicate(
       (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('team-talk-'),
@@ -635,13 +642,21 @@ void main() {
     expect(postTalkOption, findsWidgets);
     await tester.tap(postTalkOption.first);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Послематчевая пресс-конференция'), findsOneWidget);
-    await tester.tap(find.text('Пропустить'));
-    await tester.pumpAndSettle();
 
+    // После матча пресс-конференция не открывается сама — только по кнопке.
+    expect(find.textContaining('Послематчевая пресс-конференция'), findsNothing);
     expect(state.results.containsKey(fixture.id), isTrue);
     expect(isoDate(state.date), fixture.date);
     expect(find.text('Играть'), findsOneWidget);
+    expect(find.byKey(const ValueKey('hub-press-conference')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('hub-press-conference')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Послематчевая пресс-конференция'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('press-skip')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('press-close')));
+    await tester.pumpAndSettle();
+    expect(state.pressHistory.any((record) => !record.preMatch), isTrue);
     expect(tester.takeException(), isNull);
   });
 
@@ -681,14 +696,10 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // День матча → пресса → установка → подготовка.
+    // День матча → установка → подготовка (пресса только по отдельной кнопке).
     await tester.tap(find.text('К матчу'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Пресс-конференция'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('press-skip')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('press-close')));
-    await tester.pumpAndSettle();
+    expect(find.textContaining('Пресс-конференция перед матчем'), findsNothing);
     expect(find.text('Установка на матч'), findsOneWidget);
     final preTalkOption = find.byWidgetPredicate(
       (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('team-talk-'),
@@ -721,7 +732,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Подготовка к матчу'), findsOneWidget);
     expect(find.text('Установка на матч'), findsNothing);
-    expect(find.textContaining('Пресс-конференция'), findsNothing);
+    expect(find.textContaining('Пресс-конференция перед матчем'), findsNothing);
     expect(find.byKey(const ValueKey('start-match')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

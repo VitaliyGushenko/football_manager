@@ -352,6 +352,66 @@ class CareerController extends ChangeNotifier {
     }
   }
 
+  /// Быстро симулирует ближайший матч пользователя без живого экрана:
+  /// при необходимости прогоняет дни до его даты, применяет результат,
+  /// статистику, финансы и новости. Пресс-конференции и установки не запускает.
+  Future<MatchReport?> simulateNextMatch() async {
+    if (_busy) return null;
+    pauseAutoAdvance();
+    final fixture = nextFixture;
+    if (fixture == null) {
+      _error = ArbStrings.ui_207;
+      _notify();
+      return null;
+    }
+    _setBusy(true);
+    try {
+      MatchReport? report;
+      final today = isoDate(_state.date);
+      if (fixture.date.compareTo(today) <= 0) {
+        final simulated = MatchEngine.simulate(
+          data: data,
+          state: _state,
+          fixture: fixture,
+          detailed: true,
+        );
+        report = CareerEngine.completePendingUserMatch(data, _state, simulated);
+      } else {
+        for (var day = 0; day < 400; day++) {
+          if (_disposed) return null;
+          // Даём кадру отрисоваться между днями, чтобы оверлей не замирал.
+          await Future<void>.delayed(Duration.zero);
+          if (_disposed) return null;
+          final summary = CareerEngine.advanceOneDay(data, _state);
+          if (summary.userMatch != null) {
+            report = summary.userMatch;
+            break;
+          }
+          if (seasonFinished || _state.careerOver || nextFixture == null) break;
+        }
+      }
+      if (report == null) {
+        _error = ArbStrings.ui_21;
+        _notify();
+        return null;
+      }
+      _state.recordMatchLessons(report.review?.lessons ?? const []);
+      _state.lastMatchWatermark = _state.results.length;
+      _lastMatchReport = report;
+      _state.lastMatchReport = report;
+      _autoStopReason = null;
+      _error = null;
+      await _autosave();
+      return report;
+    } catch (error) {
+      _error = ArbStrings.ui_905((error));
+      _notify();
+      return null;
+    } finally {
+      _setBusy(false);
+    }
+  }
+
   Future<SeasonTransitionResult?> startNextSeason() async {
     if (_busy) return null;
     pauseAutoAdvance();

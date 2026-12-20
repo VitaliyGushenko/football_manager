@@ -83,12 +83,14 @@ class _NextMatchCard extends StatelessWidget {
     required this.club,
     required this.league,
     required this.fixture,
+    this.compact = false,
   });
 
   final GameData data;
   final Club club;
   final League? league;
   final Fixture fixture;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -100,7 +102,7 @@ class _NextMatchCard extends StatelessWidget {
     final competitionName =
         cup?.shortName ?? euro?.shortName ?? data.leagueById(fixture.leagueId)?.name ?? league?.name ?? '';
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: EdgeInsets.all(compact ? 6 : 10),
       decoration: BoxDecoration(
         color: AppColors.surfaceHigh,
         borderRadius: BorderRadius.circular(12),
@@ -114,9 +116,9 @@ class _NextMatchCard extends StatelessWidget {
               name: opponent.name,
               primary: colorFromHex(opponent.colors.primary),
               secondary: colorFromHex(opponent.colors.secondary),
-              size: 42,
+              size: compact ? 32 : 42,
             ),
-          const SizedBox(width: 10),
+          SizedBox(width: compact ? 7 : 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -151,19 +153,19 @@ class _NextMatchCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
+                SizedBox(height: compact ? 2 : 4),
                 Text(
                   opponent?.name ?? opponentId,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900),
+                  style: TextStyle(fontSize: compact ? 13.5 : 14.5, fontWeight: FontWeight.w900),
                 ),
-                const SizedBox(height: 2),
+                SizedBox(height: compact ? 1 : 2),
                 Text(
                   '${formatDateRu(fixture.date)}${fixture.time != null ? ' · ${fixture.time}' : ''} · $competitionName',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: compact ? 10 : 10.5, color: AppColors.textMuted),
                 ),
               ],
             ),
@@ -555,10 +557,11 @@ class _InboxDialog extends StatelessWidget {
 /// Компактное окно главной новости в меню карьеры. Нажатие открывает раздел
 /// «Новости» сразу на этой публикации.
 class _MainNewsCard extends StatelessWidget {
-  const _MainNewsCard({required this.article, required this.onTap});
+  const _MainNewsCard({required this.article, required this.onTap, this.compact = false});
 
   final NewsArticle article;
   final VoidCallback onTap;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -567,7 +570,7 @@ class _MainNewsCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(11),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+        padding: EdgeInsets.fromLTRB(compact ? 9 : 10, compact ? 5 : 8, compact ? 9 : 10, compact ? 5 : 8),
         decoration: BoxDecoration(
           color: AppColors.surfaceHigh,
           borderRadius: BorderRadius.circular(11),
@@ -607,34 +610,36 @@ class _MainNewsCard extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 4),
+            SizedBox(height: compact ? 3 : 4),
             Text(
               article.headline,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: compact ? 12 : 12.5,
                 fontWeight: article.isRead ? FontWeight.w700 : FontWeight.w900,
                 height: 1.2,
               ),
             ),
-            if (article.lead.isNotEmpty) ...[
+            if (!compact) ...[
+              if (article.lead.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(
+                  article.lead,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
+                ),
+              ],
               const SizedBox(height: 3),
-              Text(
-                article.lead,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  ArbStrings.ui_273,
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accent),
+                ),
               ),
             ],
-            const SizedBox(height: 3),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Text(
-                ArbStrings.ui_273,
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accent),
-              ),
-            ),
           ],
         ),
       ),

@@ -1218,7 +1218,9 @@ class _TacticsScreenState extends State<TacticsScreen> {
                         ],
                       ),
                     );
-                    return Draggable<String>(
+                    // Долгое нажатие для перетаскивания, чтобы обычный свайп
+                    // прокручивал список игроков, а не запускал drag-and-drop.
+                    return LongPressDraggable<String>(
                       data: p.id,
                       feedback: Material(color: Colors.transparent, child: _benchDragFeedback(p.shortName)),
                       childWhenDragging: Opacity(opacity: 0.3, child: content),
