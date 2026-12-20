@@ -15,6 +15,8 @@ class ThemePickerGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final current = AppThemeController.instance.theme;
+    final textScale = (MediaQuery.textScalerOf(context).scale(10) / 10).clamp(1.0, 2.0);
+    final cardExtent = 70.0 + (textScale - 1.0) * 34.0 + (compact ? 4.0 : 0.0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -44,7 +46,7 @@ class ThemePickerGrid extends StatelessWidget {
                     padding: EdgeInsets.zero,
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: compact ? 1 : 2,
-                      mainAxisExtent: 70,
+                      mainAxisExtent: cardExtent,
                       crossAxisSpacing: 8,
                       mainAxisSpacing: 8,
                     ),

@@ -1282,6 +1282,114 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
   // ---------------------------------------------------------------------------
 
   Widget _buildActionBar() {
+    final phone = usePhoneLayout(context);
+    if (phone) {
+      return Container(
+        height: 46,
+        padding: const EdgeInsets.symmetric(horizontal: 5),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            if (_planDirty) ...[
+              Tooltip(
+                message: ArbStrings.ui_487,
+                child: Icon(Icons.edit_rounded, size: 16, color: AppColors.accent),
+              ),
+              const SizedBox(width: 4),
+              Tooltip(
+                message: ArbStrings.ui_488,
+                child: SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: OutlinedButton(
+                    key: const ValueKey('reset-prematch-plan'),
+                    onPressed: _resetPlan,
+                    style: OutlinedButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(36, 36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Icon(Icons.undo_rounded, size: 17),
+                  ),
+                ),
+              ),
+            ] else
+              Expanded(
+                child: Text(
+                  ArbStrings.ui_489,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                ),
+              ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: SizedBox(
+                height: 38,
+                child: OutlinedButton(
+                  key: const ValueKey('prematch-back'),
+                  onPressed: _confirmBack,
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 38),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.arrow_back_rounded, size: 15),
+                        const SizedBox(width: 4),
+                        Text(
+                          ArbStrings.back,
+                          maxLines: 1,
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: SizedBox(
+                height: 38,
+                child: FilledButton(
+                  key: const ValueKey('start-match'),
+                  onPressed: () => _finish(startMatch: true),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    minimumSize: const Size(0, 38),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.play_arrow_rounded, size: 18),
+                        const SizedBox(width: 4),
+                        Text(
+                          ArbStrings.ui_490,
+                          maxLines: 1,
+                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Container(
       height: 40,
       padding: const EdgeInsets.symmetric(horizontal: 4),

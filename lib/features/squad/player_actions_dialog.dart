@@ -583,15 +583,17 @@ class _ContractNegotiationDialogState extends State<_ContractNegotiationDialog> 
                   ),
                 ],
                 const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
                     if (!_accepted) ...[
                       TextButton(
                         onPressed: () => Navigator.of(context).pop(null),
                         child: const Text(ArbStrings.close),
                       ),
-                      const SizedBox(width: 6),
                       FilledButton.icon(
                         onPressed: _propose,
                         icon: const Icon(Icons.send_rounded, size: 15),

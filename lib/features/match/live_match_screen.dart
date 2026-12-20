@@ -217,18 +217,38 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
     return Column(
       children: [
         _buildTopBar(c),
-        Expanded(
-          child: AdaptiveRow(
-            breakpoint: 760,
-            children: [
-              Expanded(flex: 60, child: _buildPitchPanel(c)),
-              Expanded(flex: 40, child: _buildSidePanel(context, c)),
-            ],
-          ),
-        ),
+        Expanded(child: _buildMainArea(context, c)),
         if (showTransport && pauseReason != null) _buildPauseBanner(c, pauseReason),
         if (showTransport) _buildTransportBar(c),
       ],
+    );
+  }
+
+  Widget _buildMainArea(BuildContext context, MatchFlowController c) {
+    if (!usePhoneLayout(context)) {
+      return AdaptiveRow(
+        breakpoint: 760,
+        children: [
+          Expanded(flex: 60, child: _buildPitchPanel(c)),
+          Expanded(flex: 40, child: _buildSidePanel(context, c)),
+        ],
+      );
+    }
+    // На телефоне поле занимает ровно столько высоты, сколько нужно его
+    // пропорциям, а вся оставшаяся высота уходит на панель событий/управления.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const aspect = 105 / 68;
+        final desired = (constraints.maxWidth - 9) / aspect + 12;
+        final maxHeight = constraints.maxHeight * 0.52;
+        final pitchHeight = math.min(desired, math.max(170.0, maxHeight));
+        return Column(
+          children: [
+            SizedBox(height: pitchHeight, child: _buildPitchPanel(c)),
+            Expanded(child: _buildSidePanel(context, c)),
+          ],
+        );
+      },
     );
   }
 
@@ -276,9 +296,10 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
   // ---------------------------------------------------------------------------
 
   Widget _buildTopBar(MatchFlowController c) {
+    final narrow = useNarrowLayout(context);
     return Container(
-      height: 42,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      height: narrow ? 40 : 42,
+      padding: EdgeInsets.symmetric(horizontal: narrow ? 4 : 6),
       decoration: BoxDecoration(
         color: AppColors.surface,
         border: Border(bottom: BorderSide(color: AppColors.border)),
@@ -291,10 +312,10 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
             onTap: _confirmExit,
           ),
           Expanded(child: _buildScoreboard(c)),
-          const SizedBox(width: 6),
+          SizedBox(width: narrow ? 4 : 6),
           Container(
-            constraints: const BoxConstraints(minWidth: 70),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            constraints: BoxConstraints(minWidth: narrow ? 56 : 70),
+            padding: EdgeInsets.symmetric(horizontal: narrow ? 5 : 8, vertical: 3),
             decoration: BoxDecoration(
               color: AppColors.surfaceHigh,
               borderRadius: BorderRadius.circular(9),
@@ -307,13 +328,20 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                   valueListenable: c.progressListenable,
                   builder: (context, _, _) => Text(
                     c.clockLabel,
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, height: 1.0),
+                    style: TextStyle(fontSize: narrow ? 13.5 : 15, fontWeight: FontWeight.w900, height: 1.0),
                   ),
                 ),
                 const SizedBox(height: 1),
                 Text(
                   _phaseLabel(c.phase),
-                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppColors.textMuted, height: 1.0),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: narrow ? 8 : 9,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textMuted,
+                    height: 1.0,
+                  ),
                 ),
               ],
             ),
@@ -324,6 +352,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
   }
 
   Widget _buildScoreboard(MatchFlowController c) {
+    final narrow = useNarrowLayout(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -334,9 +363,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
             alignEnd: true,
           ),
         ),
-        const SizedBox(width: 6),
+        SizedBox(width: narrow ? 3 : 6),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          padding: EdgeInsets.symmetric(horizontal: narrow ? 7 : 10, vertical: 3),
           decoration: BoxDecoration(
             color: AppColors.bg,
             borderRadius: BorderRadius.circular(9),
@@ -344,10 +373,15 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
           ),
           child: Text(
             '${c.homeScore} : ${c.awayScore}',
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, height: 1.05, letterSpacing: 0.4),
+            style: TextStyle(
+              fontSize: narrow ? 15 : 17,
+              fontWeight: FontWeight.w900,
+              height: 1.05,
+              letterSpacing: 0.4,
+            ),
           ),
         ),
-        const SizedBox(width: 6),
+        SizedBox(width: narrow ? 3 : 6),
         Flexible(
           child: _TeamTag(
             club: _awayClub,
@@ -364,8 +398,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
   // ---------------------------------------------------------------------------
 
   Widget _buildPitchPanel(MatchFlowController c) {
+    final phone = usePhoneLayout(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 6, 3, 6),
+      padding: phone ? const EdgeInsets.fromLTRB(5, 5, 5, 3) : const EdgeInsets.fromLTRB(6, 6, 3, 6),
       child: Container(
         decoration: BoxDecoration(
           color: const Color(0xFF0E1F16),
@@ -487,10 +522,11 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
         ],
       );
     }
+    final phone = usePhoneLayout(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(3, 6, 6, 6),
+      padding: phone ? const EdgeInsets.fromLTRB(5, 2, 5, 5) : const EdgeInsets.fromLTRB(3, 6, 6, 6),
       child: Container(
-        padding: const EdgeInsets.all(8),
+        padding: EdgeInsets.all(phone ? 7 : 8),
         decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(14),
@@ -1746,6 +1782,13 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
             ),
             const SizedBox(width: 4),
             _TransportButton(
+              key: const ValueKey('transport-skip-match'),
+              icon: Icons.done_all_rounded,
+              label: ArbStrings.ui_316,
+              onTap: c.skipToEnd,
+            ),
+            const SizedBox(width: 4),
+            _TransportButton(
               icon: Icons.skip_next_rounded,
               label: ArbStrings.ui_314,
               onTap: c.skipToNextHighlight,
@@ -1755,12 +1798,6 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               icon: Icons.fast_forward_rounded,
               label: ArbStrings.ui_315,
               onTap: c.skipCurrentHalf,
-            ),
-            const SizedBox(width: 4),
-            _TransportButton(
-              icon: Icons.done_all_rounded,
-              label: ArbStrings.ui_316,
-              onTap: c.skipToEnd,
             ),
             const SizedBox(width: 8),
             for (final speed in MatchFlowController.availableSpeeds) ...[
@@ -1949,14 +1986,15 @@ class _TeamTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final narrow = useNarrowLayout(context);
     final color = colorFromHex(club.colors.primary);
     final dot = Container(
-      width: 9,
-      height: 9,
+      width: narrow ? 6 : 9,
+      height: narrow ? 6 : 9,
       decoration: BoxDecoration(
         color: color,
         shape: BoxShape.circle,
-        border: Border.all(color: colorFromHex(club.colors.secondary), width: 1.2),
+        border: Border.all(color: colorFromHex(club.colors.secondary), width: narrow ? 1 : 1.2),
       ),
     );
     final name = Flexible(
@@ -1965,13 +2003,13 @@ class _TeamTag extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          fontSize: 11.5,
+          fontSize: narrow ? 10.5 : 11.5,
           fontWeight: isUser ? FontWeight.w900 : FontWeight.w600,
           color: isUser ? AppColors.text : AppColors.textMuted,
         ),
       ),
     );
-    final userBadge = isUser
+    final userBadge = isUser && !narrow
         ? Container(
             margin: const EdgeInsets.symmetric(horizontal: 4),
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
@@ -2104,6 +2142,7 @@ class _SideTab extends StatelessWidget {
 
 class _TransportButton extends StatelessWidget {
   const _TransportButton({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,
@@ -2353,6 +2392,7 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
   bool _showLinks = true;
   String? _comparisonKey;
   TacticalComparison? _comparisonResult;
+  int _mobileTab = 0;
 
   String _planSignature(TacticalPlan plan) {
     final duties = plan.playerDuties.entries.map((entry) => '${entry.key}=${entry.value.key}').toList()..sort();
@@ -2504,8 +2544,12 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final height = math.min(MediaQuery.sizeOf(context).height * 0.92, 560.0);
-    final width = math.min(MediaQuery.sizeOf(context).width - 20, 920.0);
+    final size = MediaQuery.sizeOf(context);
+    final phone = usePhoneLayout(context);
+    final height = phone
+        ? size.height * 0.94
+        : math.min(size.height * 0.92, 560.0);
+    final width = phone ? size.width - 12 : math.min(size.width - 20, 920.0);
     final basePlan = _basePlan();
     final candidatePlan = _candidatePlan();
     final board = _boardFor(candidatePlan);
@@ -2527,9 +2571,11 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
     final verdictColor = comparison.improves
         ? AppColors.teal
         : (comparison.worsens ? AppColors.danger : AppColors.warning);
+    final pitchArea = _buildInMatchPitchArea(board);
+    final settingsArea = _buildInMatchSettingsArea(comparison, verdictColor);
     return Dialog(
       backgroundColor: AppColors.surface,
-      insetPadding: const EdgeInsets.all(8),
+      insetPadding: EdgeInsets.all(phone ? 5 : 8),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(color: AppColors.border),
@@ -2538,7 +2584,7 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
         width: width,
         height: height,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          padding: EdgeInsets.fromLTRB(phone ? 8 : 12, 8, phone ? 8 : 12, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -2562,171 +2608,31 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
                 ],
               ),
               const SizedBox(height: 5),
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+              if (phone) ...[
+                Row(
                   children: [
                     Expanded(
-                      flex: 5,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SizedBox(
-                            height: 22,
-                            child: Row(
-                              children: [
-                                Text(
-                                  ArbStrings.ui_336,
-                                  style: TextStyle(
-                                    fontSize: 8,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: 0.4,
-                                    color: AppColors.accent,
-                                  ),
-                                ),
-                                const Spacer(),
-                                _layerToggle(ArbStrings.ui_337, _showArrows, () => setState(() => _showArrows = !_showArrows)),
-                                const SizedBox(width: 4),
-                                _layerToggle(ArbStrings.ui_338, _showLinks, () => setState(() => _showLinks = !_showLinks)),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    ArbStrings.ui_1003(((board.averageCohesion * 100).round())),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontSize: 8.2, fontWeight: FontWeight.w800, color: AppColors.teal),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Expanded(
-                            child: TacticalBoardPitch(
-                              data: board,
-                              showArrows: _showArrows,
-                              showLinks: _showLinks,
-                              showEmptySlots: false,
-                            ),
-                          ),
-                        ],
-                      ),
+                      child: _inMatchMobileTab(0, ArbStrings.ui_1275, Icons.sports_soccer_rounded),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 4),
                     Expanded(
-                      flex: 6,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ExplainCard(
-                            title: comparison.improves
-                                ? ArbStrings.ui_339
-                                : (comparison.worsens ? ArbStrings.ui_340 : ArbStrings.ui_341),
-                            icon: Icons.compare_arrows_rounded,
-                            color: verdictColor,
-                            evidence: [
-                              'xG: ${formatMetricNumber(comparison.baseXg)} → ${formatMetricNumber(comparison.candidateXg)} '
-                                  '(${comparison.deltaXg >= 0 ? '+' : ''}${formatMetricNumber(comparison.deltaXg)})',
-                              ArbStrings.ui_1004((formatMetricNumber(comparison.baseOpponentXg)), (formatMetricNumber(comparison.candidateOpponentXg))),
-                              ArbStrings.ui_1005(((comparison.basePossession * 100).round()), ((comparison.candidatePossession * 100).round()), ((comparison.baseWinProbability * 100).round()), ((comparison.candidateWinProbability * 100).round())),
-                              for (final warning in comparison.warnings.take(2)) warning,
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Expanded(
-                            child: SingleChildScrollView(
-                              padding: EdgeInsets.zero,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _group(ArbStrings.ui_342, [
-                                    for (final f in formationNames)
-                                      _chip(f, _formation == f, () => setState(() => _formation = f)),
-                                  ]),
-                                  _group(ArbStrings.ui_343, [
-                                    for (final key in mentalityKeys)
-                                      _chip(mentalityLabelsRu[key] ?? key, _mentality == key, () => setState(() => _mentality = key)),
-                                  ]),
-                                  _group(ArbStrings.ui_344, [
-                                    for (var i = 0; i < defensiveLineLabelsRu.length; i++)
-                                      _chip(defensiveLineLabelsRu[i], _defensiveLine == i, () => setState(() => _defensiveLine = i)),
-                                  ]),
-                                  _group(ArbStrings.ui_345, [
-                                    for (final key in attackFocusKeys)
-                                      _chip(attackFocusLabelsRu[key] ?? key, _attackFocus == key, () => setState(() => _attackFocus = key)),
-                                  ]),
-                                  _group(ArbStrings.ui_346, [
-                                    for (var i = 0; i < pressingLabelsRu.length; i++)
-                                      _chip(pressingLabelsRu[i], _pressing == i, () => setState(() => _pressing = i)),
-                                  ]),
-                                  _group(ArbStrings.ui_347, [
-                                    for (var i = 0; i < tempoLabelsRu.length; i++)
-                                      _chip(tempoLabelsRu[i], _tempo == i, () => setState(() => _tempo = i)),
-                                  ]),
-                                  _group(ArbStrings.ui_348, [
-                                    for (var i = 0; i < widthLabelsRu.length; i++)
-                                      _chip(widthLabelsRu[i], _width == i, () => setState(() => _width = i)),
-                                  ]),
-                                  _group(ArbStrings.ui_349, [
-                                    for (var i = 0; i < passingStyleLabelsRu.length; i++)
-                                      _chip(passingStyleLabelsRu[i], _passingStyle == i, () => setState(() => _passingStyle = i)),
-                                  ]),
-                                  _group(ArbStrings.inMatchRolesTitle, [
-                                    for (final p in _userPlayers)
-                                      _chip(
-                                        '${p.shortName}: ${(_duties[p.playerId] ?? p.duty).label}',
-                                        false,
-                                        () => _cycleDuty(p.playerId),
-                                        key: ValueKey('inmatch-duty-${p.playerId}'),
-                                      ),
-                                  ]),
-                                  _group(ArbStrings.inMatchInstructionsTitle, [
-                                    for (final p in _userPlayers)
-                                      _chip(
-                                        p.shortName,
-                                        _selectedPlayerId == p.playerId,
-                                        () => setState(() => _selectedPlayerId = p.playerId),
-                                        key: ValueKey('inmatch-select-${p.playerId}'),
-                                      ),
-                                    if (_selectedPlayerId != null)
-                                      for (final type in const [
-                                        IndividualInstruction.stayWide,
-                                        IndividualInstruction.cutInside,
-                                        IndividualInstruction.runsBehind,
-                                        IndividualInstruction.dropDeep,
-                                        IndividualInstruction.holdPosition,
-                                        IndividualInstruction.dribbleMore,
-                                        IndividualInstruction.shootMore,
-                                        IndividualInstruction.crossMore,
-                                        IndividualInstruction.throughBalls,
-                                        IndividualInstruction.pressAggressive,
-                                        IndividualInstruction.easeOffTackle,
-                                      ])
-                                        if (type.isAllowedForSlot(
-                                          _userPlayers
-                                                  .firstWhere((p) =>
-                                                      p.playerId == _selectedPlayerId)
-                                                  .slot,
-                                        ))
-                                          _chip(
-                                            type.label,
-                                            (_instructions[_selectedPlayerId!] ?? const [])
-                                                .any((i) => i.type == type),
-                                            () => _toggleInstruction(
-                                                _selectedPlayerId!, type),
-                                            key: ValueKey(
-                                                'inmatch-instruction-${type.key}'),
-                                          ),
-                                  ]),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      child: _inMatchMobileTab(1, ArbStrings.ui_623, Icons.tune_rounded),
                     ),
                   ],
                 ),
+                const SizedBox(height: 5),
+              ],
+              Expanded(
+                child: phone
+                    ? (_mobileTab == 0 ? pitchArea : settingsArea)
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(flex: 5, child: pitchArea),
+                          const SizedBox(width: 8),
+                          Expanded(flex: 6, child: settingsArea),
+                        ],
+                      ),
               ),
               const SizedBox(height: 4),
               Row(
@@ -2768,12 +2674,212 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
     );
   }
 
+  Widget _inMatchMobileTab(int index, String label, IconData icon) {
+    final selected = _mobileTab == index;
+    return InkWell(
+      key: ValueKey('inmatch-mobile-tab-$index'),
+      borderRadius: BorderRadius.circular(9),
+      onTap: () => setState(() => _mobileTab = index),
+      child: Container(
+        height: 40,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(
+            color: selected ? AppColors.accent.withValues(alpha: 0.6) : AppColors.border,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: selected ? AppColors.accent : AppColors.textMuted),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  color: selected ? AppColors.accent : AppColors.textMuted,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInMatchPitchArea(TacticalBoardData board) {
+    final phone = usePhoneLayout(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: phone ? 26 : 22,
+          child: Row(
+            children: [
+              Text(
+                ArbStrings.ui_336,
+                style: TextStyle(
+                  fontSize: phone ? 10.5 : 8,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.4,
+                  color: AppColors.accent,
+                ),
+              ),
+              const Spacer(),
+              _layerToggle(ArbStrings.ui_337, _showArrows, () => setState(() => _showArrows = !_showArrows)),
+              const SizedBox(width: 4),
+              _layerToggle(ArbStrings.ui_338, _showLinks, () => setState(() => _showLinks = !_showLinks)),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  ArbStrings.ui_1003(((board.averageCohesion * 100).round())),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: phone ? 10 : 8.2,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.teal,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 2),
+        Expanded(
+          child: TacticalBoardPitch(
+            data: board,
+            showArrows: _showArrows,
+            showLinks: _showLinks,
+            showEmptySlots: false,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildInMatchSettingsArea(TacticalComparison comparison, Color verdictColor) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ExplainCard(
+          title: comparison.improves
+              ? ArbStrings.ui_339
+              : (comparison.worsens ? ArbStrings.ui_340 : ArbStrings.ui_341),
+          icon: Icons.compare_arrows_rounded,
+          color: verdictColor,
+          evidence: [
+            'xG: ${formatMetricNumber(comparison.baseXg)} → ${formatMetricNumber(comparison.candidateXg)} '
+                '(${comparison.deltaXg >= 0 ? '+' : ''}${formatMetricNumber(comparison.deltaXg)})',
+            ArbStrings.ui_1004((formatMetricNumber(comparison.baseOpponentXg)), (formatMetricNumber(comparison.candidateOpponentXg))),
+            ArbStrings.ui_1005(((comparison.basePossession * 100).round()), ((comparison.candidatePossession * 100).round()), ((comparison.baseWinProbability * 100).round()), ((comparison.candidateWinProbability * 100).round())),
+            for (final warning in comparison.warnings.take(2)) warning,
+          ],
+        ),
+        const SizedBox(height: 4),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _group(ArbStrings.ui_342, [
+                  for (final f in formationNames)
+                    _chip(f, _formation == f, () => setState(() => _formation = f)),
+                ]),
+                _group(ArbStrings.ui_343, [
+                  for (final key in mentalityKeys)
+                    _chip(mentalityLabelsRu[key] ?? key, _mentality == key, () => setState(() => _mentality = key)),
+                ]),
+                _group(ArbStrings.ui_344, [
+                  for (var i = 0; i < defensiveLineLabelsRu.length; i++)
+                    _chip(defensiveLineLabelsRu[i], _defensiveLine == i, () => setState(() => _defensiveLine = i)),
+                ]),
+                _group(ArbStrings.ui_345, [
+                  for (final key in attackFocusKeys)
+                    _chip(attackFocusLabelsRu[key] ?? key, _attackFocus == key, () => setState(() => _attackFocus = key)),
+                ]),
+                _group(ArbStrings.ui_346, [
+                  for (var i = 0; i < pressingLabelsRu.length; i++)
+                    _chip(pressingLabelsRu[i], _pressing == i, () => setState(() => _pressing = i)),
+                ]),
+                _group(ArbStrings.ui_347, [
+                  for (var i = 0; i < tempoLabelsRu.length; i++)
+                    _chip(tempoLabelsRu[i], _tempo == i, () => setState(() => _tempo = i)),
+                ]),
+                _group(ArbStrings.ui_348, [
+                  for (var i = 0; i < widthLabelsRu.length; i++)
+                    _chip(widthLabelsRu[i], _width == i, () => setState(() => _width = i)),
+                ]),
+                _group(ArbStrings.ui_349, [
+                  for (var i = 0; i < passingStyleLabelsRu.length; i++)
+                    _chip(passingStyleLabelsRu[i], _passingStyle == i, () => setState(() => _passingStyle = i)),
+                ]),
+                _group(ArbStrings.inMatchRolesTitle, [
+                  for (final p in _userPlayers)
+                    _chip(
+                      '${p.shortName}: ${(_duties[p.playerId] ?? p.duty).label}',
+                      false,
+                      () => _cycleDuty(p.playerId),
+                      key: ValueKey('inmatch-duty-${p.playerId}'),
+                    ),
+                ]),
+                _group(ArbStrings.inMatchInstructionsTitle, [
+                  for (final p in _userPlayers)
+                    _chip(
+                      p.shortName,
+                      _selectedPlayerId == p.playerId,
+                      () => setState(() => _selectedPlayerId = p.playerId),
+                      key: ValueKey('inmatch-select-${p.playerId}'),
+                    ),
+                  if (_selectedPlayerId != null)
+                    for (final type in const [
+                      IndividualInstruction.stayWide,
+                      IndividualInstruction.cutInside,
+                      IndividualInstruction.runsBehind,
+                      IndividualInstruction.dropDeep,
+                      IndividualInstruction.holdPosition,
+                      IndividualInstruction.dribbleMore,
+                      IndividualInstruction.shootMore,
+                      IndividualInstruction.crossMore,
+                      IndividualInstruction.throughBalls,
+                      IndividualInstruction.pressAggressive,
+                      IndividualInstruction.easeOffTackle,
+                    ])
+                      if (type.isAllowedForSlot(
+                        _userPlayers
+                                .firstWhere((p) => p.playerId == _selectedPlayerId)
+                                .slot,
+                      ))
+                        _chip(
+                          type.label,
+                          (_instructions[_selectedPlayerId!] ?? const [])
+                              .any((i) => i.type == type),
+                          () => _toggleInstruction(_selectedPlayerId!, type),
+                          key: ValueKey('inmatch-instruction-${type.key}'),
+                        ),
+                ]),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _layerToggle(String label, bool active, VoidCallback onTap) {
+    final phone = usePhoneLayout(context);
     return InkWell(
       borderRadius: BorderRadius.circular(6),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        padding: EdgeInsets.symmetric(horizontal: phone ? 8 : 5, vertical: phone ? 4 : 2),
         decoration: BoxDecoration(
           color: active ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
           borderRadius: BorderRadius.circular(6),
@@ -2782,7 +2888,7 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 8.2,
+            fontSize: phone ? 10 : 8.2,
             fontWeight: active ? FontWeight.w800 : FontWeight.w600,
             color: active ? AppColors.accent : AppColors.textMuted,
           ),
@@ -2792,38 +2898,45 @@ class _InMatchTacticsDialogState extends State<InMatchTacticsDialog> {
   }
 
   Widget _group(String title, List<Widget> chips) {
+    final phone = usePhoneLayout(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: EdgeInsets.only(bottom: phone ? 9 : 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             title,
-            style: TextStyle(fontSize: 8.1, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: AppColors.textMuted),
+            style: TextStyle(
+              fontSize: phone ? 10.5 : 8.1,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.6,
+              color: AppColors.textMuted,
+            ),
           ),
-          const SizedBox(height: 3),
-          Wrap(spacing: 4, runSpacing: 4, children: chips),
+          SizedBox(height: phone ? 5 : 3),
+          Wrap(spacing: phone ? 6 : 4, runSpacing: phone ? 6 : 4, children: chips),
         ],
       ),
     );
   }
 
   Widget _chip(String label, bool selected, VoidCallback onTap, {Key? key}) {
+    final phone = usePhoneLayout(context);
     return InkWell(
       key: key,
       onTap: onTap,
-      borderRadius: BorderRadius.circular(7),
+      borderRadius: BorderRadius.circular(phone ? 9 : 7),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: EdgeInsets.symmetric(horizontal: phone ? 10 : 8, vertical: phone ? 7 : 4),
         decoration: BoxDecoration(
           color: selected ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(phone ? 9 : 7),
           border: Border.all(color: selected ? AppColors.accent.withValues(alpha: 0.7) : AppColors.border),
         ),
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 10,
+            fontSize: phone ? 11.5 : 10,
             fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
             color: selected ? AppColors.accent : AppColors.text,
           ),
@@ -2904,12 +3017,16 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
         ((out.slot == 'GK') == (incoming.positionGroup == 'GK'));
     final selectingGk = _outId != null && out != null && out.slot == 'GK';
     final selectingOutfield = _outId != null && out != null && out.slot != 'GK';
-    final height = math.min(MediaQuery.sizeOf(context).height * 0.88, 330.0);
-    final width = math.min(MediaQuery.sizeOf(context).width - 24, 580.0);
+    final phone = usePhoneLayout(context);
+    final height = math.min(
+      MediaQuery.sizeOf(context).height * (phone ? 0.84 : 0.88),
+      phone ? 520.0 : 330.0,
+    );
+    final width = math.min(MediaQuery.sizeOf(context).width - (phone ? 12 : 24), 580.0);
 
     return Dialog(
       backgroundColor: AppColors.surface,
-      insetPadding: const EdgeInsets.all(10),
+      insetPadding: EdgeInsets.all(phone ? 6 : 10),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(color: AppColors.border),
@@ -2918,7 +3035,7 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
         width: width,
         height: height,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+          padding: EdgeInsets.fromLTRB(phone ? 10 : 12, 9, phone ? 10 : 12, 9),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -2929,9 +3046,15 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
                   const Expanded(
                     child: Text(ArbStrings.ui_281, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900)),
                   ),
-                  Text(
-                    ArbStrings.ui_1006((remaining), (widget.club.shortName)),
-                    style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, fontWeight: FontWeight.w700),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      ArbStrings.ui_1006((remaining), (widget.club.shortName)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ],
               ),
@@ -3037,30 +3160,74 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
                       style: TextStyle(fontSize: 9, color: AppColors.textMuted, height: 1.2),
                     ),
                   ),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      minimumSize: const Size(0, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  if (phone) ...[
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: SizedBox(
+                        height: 36,
+                        child: TextButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            minimumSize: const Size(0, 36),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(ArbStrings.cancel, style: TextStyle(fontSize: 12)),
+                          ),
+                        ),
+                      ),
                     ),
-                    child: const Text(ArbStrings.cancel, style: TextStyle(fontSize: 11)),
-                  ),
-                  const SizedBox(width: 4),
-                  FilledButton(
-                    key: const ValueKey('confirm-substitution'),
-                    onPressed: validPair
-                        ? () => Navigator.of(context).pop(CoachOrders(substitutions: [
-                              MatchSubstitution(outPlayerId: out.playerId, inPlayerId: incoming.playerId),
-                            ]))
-                        : null,
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      minimumSize: const Size(0, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: SizedBox(
+                        height: 36,
+                        child: FilledButton(
+                          key: const ValueKey('confirm-substitution'),
+                          onPressed: validPair
+                              ? () => Navigator.of(context).pop(CoachOrders(substitutions: [
+                                    MatchSubstitution(outPlayerId: out.playerId, inPlayerId: incoming.playerId),
+                                  ]))
+                              : null,
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            minimumSize: const Size(0, 36),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(ArbStrings.ui_355, style: TextStyle(fontSize: 12)),
+                          ),
+                        ),
+                      ),
                     ),
-                    child: const Text(ArbStrings.ui_355, style: TextStyle(fontSize: 11.5)),
-                  ),
+                  ] else ...[
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        minimumSize: const Size(0, 32),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text(ArbStrings.cancel, style: TextStyle(fontSize: 11)),
+                    ),
+                    const SizedBox(width: 4),
+                    FilledButton(
+                      key: const ValueKey('confirm-substitution'),
+                      onPressed: validPair
+                          ? () => Navigator.of(context).pop(CoachOrders(substitutions: [
+                                MatchSubstitution(outPlayerId: out.playerId, inPlayerId: incoming.playerId),
+                              ]))
+                          : null,
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        minimumSize: const Size(0, 32),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text(ArbStrings.ui_355, style: TextStyle(fontSize: 11.5)),
+                    ),
+                  ],
                 ],
               ),
             ],
@@ -3097,13 +3264,21 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: selected ? AppColors.accent : AppColors.text),
+              style: TextStyle(
+                fontSize: usePhoneLayout(context) ? 12 : 10.5,
+                fontWeight: FontWeight.w800,
+                color: selected ? AppColors.accent : AppColors.text,
+              ),
             ),
             Text(
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 8.5, color: AppColors.textMuted, height: 1.15),
+              style: TextStyle(
+                fontSize: usePhoneLayout(context) ? 10 : 8.5,
+                color: AppColors.textMuted,
+                height: 1.15,
+              ),
             ),
           ],
         ),

@@ -67,13 +67,17 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
         .toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
+    final phone = usePhoneLayout(context);
     return Dialog(
-      insetPadding: const EdgeInsets.all(10),
+      insetPadding: EdgeInsets.all(phone ? 6 : 10),
       backgroundColor: Colors.transparent,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 780, maxHeight: 440),
+        constraints: BoxConstraints(
+          maxWidth: 780,
+          maxHeight: phone ? MediaQuery.sizeOf(context).height * 0.88 : 440,
+        ),
         child: Panel(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          padding: EdgeInsets.fromLTRB(phone ? 10 : 14, 10, phone ? 10 : 14, 10),
           color: AppColors.surface,
           radius: 18,
           child: Column(
@@ -163,88 +167,89 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
               Expanded(
                 child: review != null && _tab == 1
                     ? _buildReviewBody(review)
-                    : Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      flex: 5,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                    : AdaptiveRow(
+                        breakpoint: 760,
+                        spacing: 10,
                         children: [
-                          const SectionTitle(ArbStrings.ui_383, icon: Icons.timeline_rounded),
-                          const SizedBox(height: 3),
                           Expanded(
-                            child: ListView.builder(
-                              padding: EdgeInsets.zero,
-                              itemCount: report.events.length,
-                              itemBuilder: (context, index) => _EventRow(event: report.events[index]),
+                            flex: 5,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const SectionTitle(ArbStrings.ui_383, icon: Icons.timeline_rounded),
+                                const SizedBox(height: 3),
+                                Expanded(
+                                  child: ListView.builder(
+                                    padding: EdgeInsets.zero,
+                                    itemCount: report.events.length,
+                                    itemBuilder: (context, index) => _EventRow(event: report.events[index]),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 4,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const SectionTitle(ArbStrings.ui_384, icon: Icons.bar_chart_rounded),
+                                const SizedBox(height: 3),
+                                Expanded(
+                                  child: SingleChildScrollView(
+                                    padding: EdgeInsets.zero,
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: [
+                                        _StatRow(label: ArbStrings.ui_325, home: '${stats.homePossession}%', away: '${stats.awayPossession}%'),
+                                        _StatRow(label: ArbStrings.ui_323, home: '${stats.homeShots}', away: '${stats.awayShots}'),
+                                        _StatRow(label: ArbStrings.ui_324, home: '${stats.homeShotsOnTarget}', away: '${stats.awayShotsOnTarget}'),
+                                        _StatRow(
+                                            label: 'xG',
+                                            home: formatMetricNumber(stats.homeXg),
+                                            away: formatMetricNumber(stats.awayXg)),
+                                        if (stats.homePasses + stats.awayPasses > 0) ...[
+                                          _StatRow(
+                                            label: ArbStrings.ui_385,
+                                            home: '${stats.homeCompletedPasses}/${stats.homePasses}',
+                                            away: '${stats.awayCompletedPasses}/${stats.awayPasses}',
+                                          ),
+                                          _StatRow(
+                                            label: ArbStrings.ui_386,
+                                            home: '${stats.homeCompletedLongPasses}/${stats.homeLongPasses}',
+                                            away: '${stats.awayCompletedLongPasses}/${stats.awayLongPasses}',
+                                          ),
+                                          _StatRow(
+                                            label: ArbStrings.ui_387,
+                                            home: '${stats.homeSuccessfulDribbles}/${stats.homeDribbles}',
+                                            away: '${stats.awaySuccessfulDribbles}/${stats.awayDribbles}',
+                                          ),
+                                          _StatRow(
+                                            label: ArbStrings.ui_388,
+                                            home: '${stats.homeInterceptions}',
+                                            away: '${stats.awayInterceptions}',
+                                          ),
+                                        ],
+                                        _StatRow(label: ArbStrings.ui_333, home: '${stats.homeCorners}', away: '${stats.awayCorners}'),
+                                        _StatRow(label: ArbStrings.ui_330, home: '${stats.homeFouls}', away: '${stats.awayFouls}'),
+                                        _StatRow(label: ArbStrings.ui_331, home: '${stats.homeYellowCards}', away: '${stats.awayYellowCards}'),
+                                        _StatRow(label: ArbStrings.ui_332, home: '${stats.homeRedCards}', away: '${stats.awayRedCards}'),
+                                        if (rated.isNotEmpty) ...[
+                                          const SizedBox(height: 8),
+                                          const SectionTitle(ArbStrings.ui_389, icon: Icons.star_outline_rounded),
+                                          const SizedBox(height: 3),
+                                          for (final entry in rated) _RatingRow(player: data.playerById(entry.key), rating: entry.value),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 4,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const SectionTitle(ArbStrings.ui_384, icon: Icons.bar_chart_rounded),
-                          const SizedBox(height: 3),
-                          Expanded(
-                            child: SingleChildScrollView(
-                              padding: EdgeInsets.zero,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _StatRow(label: ArbStrings.ui_325, home: '${stats.homePossession}%', away: '${stats.awayPossession}%'),
-                                  _StatRow(label: ArbStrings.ui_323, home: '${stats.homeShots}', away: '${stats.awayShots}'),
-                                  _StatRow(label: ArbStrings.ui_324, home: '${stats.homeShotsOnTarget}', away: '${stats.awayShotsOnTarget}'),
-                                  _StatRow(
-                                      label: 'xG',
-                                      home: formatMetricNumber(stats.homeXg),
-                                      away: formatMetricNumber(stats.awayXg)),
-                                  if (stats.homePasses + stats.awayPasses > 0) ...[
-                                    _StatRow(
-                                      label: ArbStrings.ui_385,
-                                      home: '${stats.homeCompletedPasses}/${stats.homePasses}',
-                                      away: '${stats.awayCompletedPasses}/${stats.awayPasses}',
-                                    ),
-                                    _StatRow(
-                                      label: ArbStrings.ui_386,
-                                      home: '${stats.homeCompletedLongPasses}/${stats.homeLongPasses}',
-                                      away: '${stats.awayCompletedLongPasses}/${stats.awayLongPasses}',
-                                    ),
-                                    _StatRow(
-                                      label: ArbStrings.ui_387,
-                                      home: '${stats.homeSuccessfulDribbles}/${stats.homeDribbles}',
-                                      away: '${stats.awaySuccessfulDribbles}/${stats.awayDribbles}',
-                                    ),
-                                    _StatRow(
-                                      label: ArbStrings.ui_388,
-                                      home: '${stats.homeInterceptions}',
-                                      away: '${stats.awayInterceptions}',
-                                    ),
-                                  ],
-                                  _StatRow(label: ArbStrings.ui_333, home: '${stats.homeCorners}', away: '${stats.awayCorners}'),
-                                  _StatRow(label: ArbStrings.ui_330, home: '${stats.homeFouls}', away: '${stats.awayFouls}'),
-                                  _StatRow(label: ArbStrings.ui_331, home: '${stats.homeYellowCards}', away: '${stats.awayYellowCards}'),
-                                  _StatRow(label: ArbStrings.ui_332, home: '${stats.homeRedCards}', away: '${stats.awayRedCards}'),
-                                  if (rated.isNotEmpty) ...[
-                                    const SizedBox(height: 8),
-                                    const SectionTitle(ArbStrings.ui_389, icon: Icons.star_outline_rounded),
-                                    const SizedBox(height: 3),
-                                    for (final entry in rated) _RatingRow(player: data.playerById(entry.key), rating: entry.value),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
               ),
               const SizedBox(height: 6),
               Align(
@@ -292,8 +297,9 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
   }
 
   Widget _buildReviewBody(MatchReview review) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return AdaptiveRow(
+      breakpoint: 760,
+      spacing: 10,
       children: [
         Expanded(
           flex: 5,
@@ -329,7 +335,7 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
             ],
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 10),
         Expanded(
           flex: 4,
           child: Column(

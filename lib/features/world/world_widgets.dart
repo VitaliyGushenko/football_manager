@@ -28,65 +28,72 @@ class WorldHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tint = iconColor ?? AppColors.accent;
-    return Row(
-      children: [
-        IconButton(
-          onPressed: () => Navigator.of(context).maybePop(),
-          tooltip: ArbStrings.back,
-          style: IconButton.styleFrom(
-            backgroundColor: AppColors.surfaceHigh,
-            side: BorderSide(color: AppColors.border),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            minimumSize: const Size(38, 38),
-            maximumSize: const Size(38, 38),
-            padding: EdgeInsets.zero,
-          ),
-          icon: const Icon(Icons.arrow_back_rounded, size: 18),
-        ),
-        const SizedBox(width: 8),
-        Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: tint.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: tint.withValues(alpha: 0.4)),
-          ),
-          child: Icon(icon, size: 20, color: tint),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.05),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final narrow = constraints.maxWidth < 460;
+        final buttonSize = narrow ? 34.0 : 38.0;
+        return Row(
+          children: [
+            IconButton(
+              onPressed: () => Navigator.of(context).maybePop(),
+              tooltip: ArbStrings.back,
+              style: IconButton.styleFrom(
+                backgroundColor: AppColors.surfaceHigh,
+                side: BorderSide(color: AppColors.border),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                minimumSize: Size.square(buttonSize),
+                maximumSize: Size.square(buttonSize),
+                padding: EdgeInsets.zero,
               ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+              icon: Icon(Icons.arrow_back_rounded, size: narrow ? 17 : 18),
+            ),
+            SizedBox(width: narrow ? 6 : 8),
+            Container(
+              width: narrow ? 32 : 38,
+              height: narrow ? 32 : 38,
+              decoration: BoxDecoration(
+                color: tint.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: tint.withValues(alpha: 0.4)),
               ),
+              child: Icon(icon, size: narrow ? 17 : 20, color: tint),
+            ),
+            SizedBox(width: narrow ? 6 : 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: narrow ? 14.5 : 16, fontWeight: FontWeight.w900, height: 1.05),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: narrow ? 9.5 : 10.5, color: AppColors.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            if (trailing != null) ...[
+              SizedBox(width: narrow ? 6 : 8),
+              trailing!,
             ],
-          ),
-        ),
-        if (trailing != null) ...[
-          const SizedBox(width: 8),
-          trailing!,
-        ],
-      ],
+          ],
+        );
+      },
     );
   }
 }
 
-/// Горизонтальная панель вкладок экранов мира.
-class WorldTabBar extends StatelessWidget {
+/// Горизонтальная панель вкладок экранов мира. Автоматически прокручивает
+/// выбранную вкладку в видимую область на узких экранах.
+class WorldTabBar extends StatefulWidget {
   const WorldTabBar({
     super.key,
     required this.tabs,
@@ -101,39 +108,89 @@ class WorldTabBar extends StatelessWidget {
   final String keyPrefix;
 
   @override
+  State<WorldTabBar> createState() => _WorldTabBarState();
+}
+
+class _WorldTabBarState extends State<WorldTabBar> {
+  final ScrollController _scroll = ScrollController();
+  final Map<int, GlobalKey> _tabKeys = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleReveal();
+  }
+
+  @override
+  void didUpdateWidget(covariant WorldTabBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selected != widget.selected || oldWidget.tabs.length != widget.tabs.length) {
+      _scheduleReveal();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _scheduleReveal() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final context = _tabKeys[widget.selected]?.currentContext;
+      if (context == null) return;
+      Scrollable.ensureVisible(
+        context,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final compact = useNarrowLayout(context);
+    final height = compact ? 38.0 : 44.0;
     return SizedBox(
-      height: 44,
+      height: height,
       child: SingleChildScrollView(
+        controller: _scroll,
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            for (var index = 0; index < tabs.length; index++) ...[
-              if (index > 0) const SizedBox(width: 6),
+            for (var index = 0; index < widget.tabs.length; index++) ...[
+              if (index > 0) SizedBox(width: compact ? 4 : 6),
               Semantics(
                 button: true,
-                selected: index == selected,
+                selected: index == widget.selected,
                 child: InkWell(
-                  key: ValueKey('$keyPrefix-tab-$index'),
+                  key: ValueKey('${widget.keyPrefix}-tab-$index'),
                   borderRadius: BorderRadius.circular(9),
-                  onTap: () => onSelected(index),
+                  onTap: () => widget.onSelected(index),
                   child: Container(
-                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                    key: _tabKeys.putIfAbsent(index, GlobalKey.new),
+                    constraints: BoxConstraints(minWidth: compact ? 40 : 44, minHeight: height),
                     alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 12),
                     decoration: BoxDecoration(
-                      color: index == selected ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
+                      color: index == widget.selected
+                          ? AppColors.accent.withValues(alpha: 0.16)
+                          : AppColors.surfaceHigh,
                       borderRadius: BorderRadius.circular(9),
                       border: Border.all(
-                        color: index == selected ? AppColors.accent.withValues(alpha: 0.55) : AppColors.border,
+                        color: index == widget.selected
+                            ? AppColors.accent.withValues(alpha: 0.55)
+                            : AppColors.border,
                       ),
                     ),
                     child: Text(
-                      tabs[index],
+                      widget.tabs[index],
                       style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: index == selected ? FontWeight.w800 : FontWeight.w600,
-                        color: index == selected ? AppColors.accent : AppColors.textMuted,
+                        fontSize: compact ? 11.5 : 11,
+                        fontWeight: index == widget.selected ? FontWeight.w800 : FontWeight.w600,
+                        color: index == widget.selected ? AppColors.accent : AppColors.textMuted,
                       ),
                     ),
                   ),

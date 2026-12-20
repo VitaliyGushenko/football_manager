@@ -14,6 +14,17 @@ int stableHash(String input) {
   return hash;
 }
 
+/// Телефон в портретной ориентации: узкий и вытянутый по вертикали экран.
+/// На таких экранах плотные двухпанельные раскладки заменяются мобильными.
+bool usePhoneLayout(BuildContext context, {double breakpoint = 700}) {
+  final size = MediaQuery.sizeOf(context);
+  return size.width < breakpoint && size.height >= size.width * 0.85;
+}
+
+/// Узкий экран (телефон в любой ориентации).
+bool useNarrowLayout(BuildContext context, {double breakpoint = 600}) =>
+    MediaQuery.sizeOf(context).width < breakpoint;
+
 /// Адаптивная раскладка двух панелей: рядом на широком экране и столбцом на узком.
 class AdaptiveSplit extends StatelessWidget {
   const AdaptiveSplit({
@@ -196,6 +207,7 @@ class MetricPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final compact = useNarrowLayout(context);
     return Semantics(
       container: true,
       label: '$label: $value',
@@ -207,14 +219,14 @@ class MetricPill extends StatelessWidget {
           '$label ',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+          style: TextStyle(fontSize: compact ? 10.5 : 11, color: AppColors.textMuted),
         );
         Widget valueText = Text(
           value,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 12,
+            fontSize: compact ? 11.5 : 12,
             fontWeight: FontWeight.w800,
             color: valueColor ?? AppColors.text,
           ),
@@ -224,18 +236,18 @@ class MetricPill extends StatelessWidget {
           valueText = Flexible(child: valueText);
         }
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 10, vertical: compact ? 4 : 6),
           decoration: BoxDecoration(
             color: AppColors.surfaceHigh,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(compact ? 8 : 10),
             border: Border.all(color: AppColors.border),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                ExcludeSemantics(child: Icon(icon, size: 14, color: AppColors.textMuted)),
-                const SizedBox(width: 5),
+                ExcludeSemantics(child: Icon(icon, size: compact ? 12 : 14, color: AppColors.textMuted)),
+                SizedBox(width: compact ? 3 : 5),
               ],
               labelText,
               valueText,

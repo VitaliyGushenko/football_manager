@@ -164,12 +164,13 @@ class _ClubScreenState extends State<ClubScreen> {
     final club = data.clubById(widget.clubId);
     final tabs = _tabs;
     final selectedIndex = tabs.indexWhere((tab) => tab.id == _tabId);
+    final phone = usePhoneLayout(context);
     if (club == null) {
       return Scaffold(
         key: ValueKey('club-screen-${widget.clubId}'),
         body: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            padding: EdgeInsets.fromLTRB(phone ? 8 : 12, phone ? 5 : 8, phone ? 8 : 12, phone ? 6 : 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -198,7 +199,7 @@ class _ClubScreenState extends State<ClubScreen> {
       key: ValueKey('club-screen-${club.id}'),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          padding: EdgeInsets.fromLTRB(phone ? 8 : 12, phone ? 5 : 8, phone ? 8 : 12, phone ? 6 : 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -221,29 +222,35 @@ class _ClubScreenState extends State<ClubScreen> {
                       )
                     : null,
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: phone ? 4 : 6),
               Row(
                 children: [
-                  ClubBadge(asset: club.badgeAsset, name: club.name, primary: primary, secondary: secondary, size: 44),
-                  const SizedBox(width: 8),
+                  ClubBadge(
+                    asset: club.badgeAsset,
+                    name: club.name,
+                    primary: primary,
+                    secondary: secondary,
+                    size: phone ? 34 : 44,
+                  ),
+                  SizedBox(width: phone ? 6 : 8),
                   Expanded(
                     child: SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
                           MetricPill(label: ArbStrings.ui_815, value: row == null ? '—' : ArbStrings.ui_929((positionIndex + 1)), valueColor: AppColors.accent),
-                          const SizedBox(width: 6),
+                          SizedBox(width: phone ? 4 : 6),
                           MetricPill(label: ArbStrings.ui_816, value: row == null ? '0' : '${row.points}'),
-                          const SizedBox(width: 6),
+                          SizedBox(width: phone ? 4 : 6),
                           MetricPill(label: ArbStrings.ui_817, value: row == null ? '0' : '${row.played}'),
-                          const SizedBox(width: 6),
+                          SizedBox(width: phone ? 4 : 6),
                           MetricPill(label: ArbStrings.ui_818, value: '$strength', valueColor: ratingColor(strength)),
-                          const SizedBox(width: 6),
+                          SizedBox(width: phone ? 4 : 6),
                           MetricPill(label: ArbStrings.ui_192, value: '${roster.length}'),
-                          const SizedBox(width: 6),
+                          SizedBox(width: phone ? 4 : 6),
                           MetricPill(label: ArbStrings.ui_49, value: '${club.reputation}'),
                           if (club.id == career.clubId && clubState != null) ...[
-                            const SizedBox(width: 6),
+                            SizedBox(width: phone ? 4 : 6),
                             MetricPill(label: ArbStrings.ui_201, value: formatEuro(clubState.transferBudgetEur), valueColor: AppColors.accent),
                           ],
                         ],
@@ -252,7 +259,7 @@ class _ClubScreenState extends State<ClubScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: phone ? 4 : 6),
               WorldTabBar(
                 tabs: tabs.map((tab) => tab.label).toList(),
                 selected: selectedIndex < 0 ? 0 : selectedIndex,
@@ -265,7 +272,7 @@ class _ClubScreenState extends State<ClubScreen> {
                 },
                 keyPrefix: 'club',
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: phone ? 4 : 6),
               Expanded(
                 child: IndexedStack(
                   index: selectedIndex < 0 ? 0 : selectedIndex,

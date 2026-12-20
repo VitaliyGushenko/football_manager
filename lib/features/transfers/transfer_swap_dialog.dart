@@ -372,15 +372,17 @@ class _SwapPlayerDialogState extends State<_SwapPlayerDialog> {
                   _MessageBox(message: _message!, good: _messageGood),
                 ],
                 const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
                     if (!_accepted) ...[
                       TextButton(
                         onPressed: () => Navigator.of(context).pop(false),
                         child: const Text(ArbStrings.cancel),
                       ),
-                      const SizedBox(width: 6),
                       FilledButton.icon(
                         key: const ValueKey('swap-submit'),
                         onPressed: _submit,

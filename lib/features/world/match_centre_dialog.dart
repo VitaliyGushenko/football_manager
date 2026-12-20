@@ -114,8 +114,9 @@ class _MatchCentreDialog extends StatelessWidget {
                       style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                     ),
                   )
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                : AdaptiveRow(
+                    breakpoint: 760,
+                    spacing: 10,
                     children: [
                       Expanded(
                         flex: 5,
@@ -170,13 +171,17 @@ class _MatchCentreDialog extends StatelessWidget {
   }
 
   Widget _shell(BuildContext context, Widget child) {
+    final phone = usePhoneLayout(context);
     return Dialog(
-      insetPadding: const EdgeInsets.all(12),
+      insetPadding: EdgeInsets.all(phone ? 6 : 12),
       backgroundColor: Colors.transparent,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760, maxHeight: 470),
+        constraints: BoxConstraints(
+          maxWidth: 760,
+          maxHeight: phone ? MediaQuery.sizeOf(context).height * 0.86 : 470,
+        ),
         child: Panel(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          padding: EdgeInsets.fromLTRB(phone ? 10 : 14, 10, phone ? 10 : 14, 10),
           color: AppColors.surface,
           radius: 16,
           child: Column(

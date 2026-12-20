@@ -81,10 +81,11 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
         .toList(growable: false);
     final status = _status(comp, fixtures, userFixtures);
 
+    final phone = usePhoneLayout(context);
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          padding: EdgeInsets.fromLTRB(phone ? 8 : 12, phone ? 5 : 8, phone ? 8 : 12, phone ? 6 : 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -220,10 +221,10 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                   );
                 },
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: phone ? 6 : 8),
               Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: AdaptiveRow(
+                  breakpoint: 760,
                   children: [
                     Expanded(
                       flex: 5,
@@ -328,6 +329,7 @@ class _EuropeanScreenState extends State<EuropeanScreen> {
                                         : Icons.account_tree_outlined,
                                   ),
                                 ),
+                                const SizedBox(width: 4),
                                 _ViewToggle(
                                   label: ArbStrings.ui_173,
                                   selected: _showTable,

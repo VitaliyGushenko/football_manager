@@ -135,6 +135,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
   String? _heldPlayerId;
   String? _message;
   int _tab = 0; // 0 — состав, 1 — установки, 2 — штаб, 3 — сравнение
+  int _mobileTab = -1; // на телефоне: -1 — поле, 0..3 — вкладки правой панели
   String _filter = 'ALL';
   bool _showArrows = true;
   bool _showLinks = true;
@@ -282,6 +283,9 @@ class _TacticsScreenState extends State<TacticsScreen> {
     setState(() {
       _heldPlayerId = playerId;
       _message = ArbStrings.ui_1067((player?.shortName ?? ArbStrings.ui_531));
+      // На телефоне после выбора игрока сразу показываем поле: остаётся
+      // коснуться нужной позиции. Отменить выбор можно кнопкой на поле.
+      if (_phone) _mobileTab = -1;
     });
   }
 
@@ -666,22 +670,36 @@ class _TacticsScreenState extends State<TacticsScreen> {
 
   void _rebuild(VoidCallback fn) => setState(fn);
 
+  bool get _phone => usePhoneLayout(context);
+
   @override
   Widget build(BuildContext context) {
+    final phone = _phone;
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildHeader(),
-        const SizedBox(height: 4),
+        SizedBox(height: phone ? 3 : 4),
         Expanded(
-          child: AdaptiveRow(
-            breakpoint: 760,
-            children: [
-              Expanded(flex: 56, child: _buildPitchPanel()),
-              const SizedBox(width: 7),
-              Expanded(flex: 44, child: _buildRightPanel()),
-            ],
-          ),
+          child: phone
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _mobileTab < 0 ? _buildPitchPanel() : _buildRightPanel(),
+                    ),
+                    const SizedBox(height: 4),
+                    _buildMobileNav(),
+                  ],
+                )
+              : AdaptiveRow(
+                  breakpoint: 760,
+                  children: [
+                    Expanded(flex: 56, child: _buildPitchPanel()),
+                    const SizedBox(width: 7),
+                    Expanded(flex: 44, child: _buildRightPanel()),
+                  ],
+                ),
         ),
       ],
     );
@@ -689,15 +707,171 @@ class _TacticsScreenState extends State<TacticsScreen> {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 4, 8, 5),
+          padding: EdgeInsets.fromLTRB(phone ? 5 : 8, 4, phone ? 5 : 8, 5),
           child: body,
         ),
       ),
     );
   }
 
+  Widget _buildMobileNav() {
+    final items = <(IconData, String, int)>[
+      (Icons.sports_soccer_rounded, ArbStrings.ui_1275, -1),
+      (Icons.groups_2_outlined, ArbStrings.ui_284, 0),
+      (Icons.tune_rounded, ArbStrings.ui_623, 1),
+      (Icons.support_agent_rounded, ArbStrings.ui_624, 2),
+      (Icons.compare_arrows_rounded, ArbStrings.ui_625, 3),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          for (final item in items)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                child: InkWell(
+                  key: ValueKey('tactics-mobile-tab-${item.$3}'),
+                  borderRadius: BorderRadius.circular(9),
+                  onTap: () => setState(() {
+                    _mobileTab = item.$3;
+                    if (item.$3 == 0) _tab = 0;
+                    if (item.$3 == 1) _tab = 1;
+                    if (item.$3 == 2) _tab = 2;
+                    if (item.$3 == 3) _tab = 3;
+                  }),
+                  child: Container(
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: _mobileTab == item.$3
+                          ? AppColors.accent.withValues(alpha: 0.16)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(
+                        color: _mobileTab == item.$3
+                            ? AppColors.accent.withValues(alpha: 0.55)
+                            : Colors.transparent,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          item.$1,
+                          size: 17,
+                          color: _mobileTab == item.$3 ? AppColors.accent : AppColors.textMuted,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          item.$2,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: _mobileTab == item.$3 ? FontWeight.w800 : FontWeight.w600,
+                            color: _mobileTab == item.$3 ? AppColors.accent : AppColors.textMuted,
+                            height: 1.0,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildHeader() {
     final club = _club;
+    if (_phone) {
+      final label = widget.editDraft ? ArbStrings.ui_622 : ArbStrings.saveButton;
+      return SizedBox(
+        height: 36,
+        child: Row(
+          children: [
+            if (!widget.embedded) ...[
+              _iconButton(
+                icon: Icons.arrow_back_rounded,
+                tooltip: ArbStrings.back,
+                onTap: _handleBack,
+              ),
+              const SizedBox(width: 6),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    ArbStrings.ui_280,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900, height: 1.05),
+                  ),
+                  Text(
+                    _message ?? club?.name ?? '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: _message == null ? FontWeight.w400 : FontWeight.w700,
+                      color: _message == null ? AppColors.textMuted : AppColors.warning,
+                      height: 1.15,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 5),
+            _iconButton(
+              icon: Icons.auto_fix_high_rounded,
+              tooltip: ArbStrings.ui_621,
+              onTap: _autoPick,
+            ),
+            const SizedBox(width: 4),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 132),
+              child: SizedBox(
+                height: 34,
+                child: FilledButton(
+                  key: const ValueKey('save-tactics'),
+                  onPressed: _save,
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    minimumSize: const Size(0, 34),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.check_rounded, size: 15),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return SizedBox(
       height: 32,
       child: Row(
@@ -763,8 +937,10 @@ class _TacticsScreenState extends State<TacticsScreen> {
   }
 
   Widget _buildRightPanel() {
+    final phone = _phone;
+    final tab = phone ? math.max(0, _mobileTab) : _tab;
     return Container(
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+      padding: EdgeInsets.fromLTRB(phone ? 9 : 8, phone ? 8 : 6, phone ? 9 : 8, phone ? 6 : 6),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(14),
@@ -773,24 +949,26 @@ class _TacticsScreenState extends State<TacticsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              _tabButton(ArbStrings.ui_284, 0),
-              const SizedBox(width: 3),
-              _tabButton(ArbStrings.ui_623, 1),
-              const SizedBox(width: 3),
-              _tabButton(ArbStrings.ui_624, 2),
-              const SizedBox(width: 3),
-              _tabButton(ArbStrings.ui_625, 3),
-            ],
-          ),
-          const SizedBox(height: 5),
+          if (!phone) ...[
+            Row(
+              children: [
+                _tabButton(ArbStrings.ui_284, 0),
+                const SizedBox(width: 3),
+                _tabButton(ArbStrings.ui_623, 1),
+                const SizedBox(width: 3),
+                _tabButton(ArbStrings.ui_624, 2),
+                const SizedBox(width: 3),
+                _tabButton(ArbStrings.ui_625, 3),
+              ],
+            ),
+            const SizedBox(height: 5),
+          ],
           Expanded(
-            child: _tab == 0
+            child: tab == 0
                 ? _buildSquadTab()
-                : (_tab == 1
+                : (tab == 1
                     ? _buildSettingsTab()
-                    : (_tab == 2 ? _buildAdvisorTab() : _buildComparisonTab())),
+                    : (tab == 2 ? _buildAdvisorTab() : _buildComparisonTab())),
           ),
         ],
       ),
@@ -825,6 +1003,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
   }
 
   Widget _buildSquadTab() {
+    final phone = _phone;
     final nonStarters = _nonStarters;
     final filtered = _filter == 'ALL'
         ? nonStarters
@@ -837,12 +1016,17 @@ class _TacticsScreenState extends State<TacticsScreen> {
             Expanded(
               child: Text(
                 ArbStrings.ui_626,
-                style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: AppColors.textMuted),
+                style: TextStyle(
+                  fontSize: phone ? 11.5 : 9,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                  color: AppColors.textMuted,
+                ),
               ),
             ),
             Text(
               '$_formation · 11',
-              style: TextStyle(fontSize: 8.8, fontWeight: FontWeight.w800, color: AppColors.accent),
+              style: TextStyle(fontSize: phone ? 11.5 : 8.8, fontWeight: FontWeight.w800, color: AppColors.accent),
             ),
           ],
         ),
@@ -851,29 +1035,29 @@ class _TacticsScreenState extends State<TacticsScreen> {
           ArbStrings.ui_627,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 8.5, color: AppColors.textDim, height: 1.2),
+          style: TextStyle(fontSize: phone ? 10.5 : 8.5, color: AppColors.textDim, height: 1.25),
         ),
-        const SizedBox(height: 4),
+        SizedBox(height: phone ? 7 : 4),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
               for (final entry in const [('ALL', ArbStrings.ui_407), ('GK', ArbStrings.ui_628), ('DEF', ArbStrings.ui_605), ('MID', ArbStrings.ui_629), ('FWD', ArbStrings.ui_630)])
                 Padding(
-                  padding: const EdgeInsets.only(right: 3),
+                  padding: EdgeInsets.only(right: phone ? 5 : 3),
                   child: _smallFilterChip(entry.$2, _filter == entry.$1, () => setState(() => _filter = entry.$1)),
                 ),
             ],
           ),
         ),
-        const SizedBox(height: 4),
+        SizedBox(height: phone ? 7 : 4),
         Expanded(
           child: filtered.isEmpty
               ? Center(
                   child: Text(
                     ArbStrings.ui_631,
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 10, color: AppColors.textMuted),
+                    style: TextStyle(fontSize: phone ? 12 : 10, color: AppColors.textMuted),
                   ),
                 )
               : ListView.builder(
@@ -884,11 +1068,11 @@ class _TacticsScreenState extends State<TacticsScreen> {
                     final p = entry.player;
                     final held = _heldPlayerId == p.id;
                     final content = Container(
-                      margin: const EdgeInsets.only(bottom: 3),
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                      margin: EdgeInsets.only(bottom: phone ? 5 : 3),
+                      padding: EdgeInsets.symmetric(horizontal: phone ? 8 : 6, vertical: phone ? 8 : 3),
                       decoration: BoxDecoration(
                         color: held ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
-                        borderRadius: BorderRadius.circular(7),
+                        borderRadius: BorderRadius.circular(phone ? 10 : 7),
                         border: Border.all(
                           color: held ? AppColors.accent.withValues(alpha: 0.7) : AppColors.border,
                         ),
@@ -896,26 +1080,30 @@ class _TacticsScreenState extends State<TacticsScreen> {
                       child: Row(
                         children: [
                           Container(
-                            width: 30,
+                            width: phone ? 38 : 30,
                             alignment: Alignment.center,
-                            padding: const EdgeInsets.symmetric(vertical: 1.5),
+                            padding: EdgeInsets.symmetric(vertical: phone ? 3 : 1.5),
                             decoration: BoxDecoration(
                               color: AppColors.bg,
                               borderRadius: BorderRadius.circular(5),
                             ),
                             child: Text(
                               positionLabel(p.primaryPosition),
-                              style: TextStyle(fontSize: 7.4, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+                              style: TextStyle(
+                                fontSize: phone ? 10 : 7.4,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.textMuted,
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 5),
+                          SizedBox(width: phone ? 8 : 5),
                           Expanded(
                             child: Text(
                               p.shortName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 10,
+                                fontSize: phone ? 13.5 : 10,
                                 fontWeight: FontWeight.w700,
                                 color: held ? AppColors.accent : AppColors.text,
                               ),
@@ -923,15 +1111,19 @@ class _TacticsScreenState extends State<TacticsScreen> {
                           ),
                           Text(
                             '${p.overall}',
-                            style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w900, color: AppColors.text),
+                            style: TextStyle(
+                              fontSize: phone ? 12.5 : 9.5,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.text,
+                            ),
                           ),
-                          const SizedBox(width: 4),
+                          SizedBox(width: phone ? 8 : 4),
                           SizedBox(
-                            width: 34,
+                            width: phone ? 46 : 34,
                             child: Text(
                               entry.onBench ? ArbStrings.ui_632 : ArbStrings.ui_633,
                               textAlign: TextAlign.right,
-                              style: TextStyle(fontSize: 7.6, color: AppColors.textDim),
+                              style: TextStyle(fontSize: phone ? 9.5 : 7.6, color: AppColors.textDim),
                             ),
                           ),
                         ],
@@ -956,11 +1148,12 @@ class _TacticsScreenState extends State<TacticsScreen> {
   }
 
   Widget _smallFilterChip(String label, bool selected, VoidCallback onTap) {
+    final phone = _phone;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(6),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+        padding: EdgeInsets.symmetric(horizontal: phone ? 10 : 7, vertical: phone ? 6 : 2.5),
         decoration: BoxDecoration(
           color: selected ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
           borderRadius: BorderRadius.circular(6),
@@ -969,7 +1162,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 8.8,
+            fontSize: phone ? 11.5 : 8.8,
             fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
             color: selected ? AppColors.accent : AppColors.textMuted,
           ),
@@ -1408,17 +1601,19 @@ class _TacticsScreenState extends State<TacticsScreen> {
 
   Widget _comparisonRow(String label, String base, String candidate) {
     final changed = base != candidate;
+    final phone = _phone;
+    final fontSize = phone ? 11.5 : 9.5;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+      padding: EdgeInsets.symmetric(vertical: phone ? 4 : 2, horizontal: 2),
       child: Row(
         children: [
           SizedBox(
-            width: 86,
+            width: phone ? 104 : 86,
             child: Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 9.2, color: AppColors.textMuted),
+              style: TextStyle(fontSize: phone ? 11 : 9.2, color: AppColors.textMuted),
             ),
           ),
           Expanded(
@@ -1426,11 +1621,11 @@ class _TacticsScreenState extends State<TacticsScreen> {
               base,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+              style: TextStyle(fontSize: fontSize, color: AppColors.textMuted),
             ),
           ),
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 3),
             child: Icon(Icons.arrow_forward_rounded, size: 11, color: AppColors.textDim),
           ),
           Expanded(
@@ -1439,7 +1634,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 9.5,
+                fontSize: fontSize,
                 fontWeight: changed ? FontWeight.w800 : FontWeight.w500,
                 color: changed ? AppColors.accent : AppColors.textMuted,
               ),
@@ -1462,8 +1657,10 @@ class _TacticsScreenState extends State<TacticsScreen> {
     final bad = higherBetter ? delta < -0.005 : delta > 0.005;
     final color = good ? AppColors.teal : (bad ? AppColors.danger : AppColors.textMuted);
     final deltaText = '${delta >= 0 ? '+' : ''}${formatMetricNumber(delta, digits: digits)}';
+    final phone = _phone;
+    final fontSize = phone ? 11.5 : 9.5;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1.5, horizontal: 2),
+      padding: EdgeInsets.symmetric(vertical: phone ? 3.5 : 1.5, horizontal: 2),
       child: Row(
         children: [
           Expanded(
@@ -1471,35 +1668,35 @@ class _TacticsScreenState extends State<TacticsScreen> {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700),
+              style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w700),
             ),
           ),
           SizedBox(
-            width: 40,
+            width: phone ? 42 : 40,
             child: Text(
               formatMetricNumber(base, digits: digits),
               textAlign: TextAlign.right,
-              style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+              style: TextStyle(fontSize: fontSize, color: AppColors.textMuted),
             ),
           ),
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 3),
             child: Icon(Icons.arrow_forward_rounded, size: 11, color: AppColors.textDim),
           ),
           SizedBox(
-            width: 40,
+            width: phone ? 42 : 40,
             child: Text(
               formatMetricNumber(candidate, digits: digits),
               textAlign: TextAlign.right,
-              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900),
+              style: TextStyle(fontSize: phone ? 12 : 10, fontWeight: FontWeight.w900),
             ),
           ),
           SizedBox(
-            width: 44,
+            width: phone ? 46 : 44,
             child: Text(
               deltaText,
               textAlign: TextAlign.right,
-              style: TextStyle(fontSize: 9.2, fontWeight: FontWeight.w800, color: color),
+              style: TextStyle(fontSize: phone ? 11 : 9.2, fontWeight: FontWeight.w800, color: color),
             ),
           ),
         ],
@@ -1554,37 +1751,44 @@ class _TacticsScreenState extends State<TacticsScreen> {
   }
 
   Widget _settingGroup(String title, List<Widget> chips) {
+    final phone = _phone;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: EdgeInsets.only(bottom: phone ? 9 : 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             title,
-            style: TextStyle(fontSize: 8.1, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: AppColors.textMuted),
+            style: TextStyle(
+              fontSize: phone ? 10.5 : 8.1,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.6,
+              color: AppColors.textMuted,
+            ),
           ),
-          const SizedBox(height: 3),
-          Wrap(spacing: 4, runSpacing: 4, children: chips),
+          SizedBox(height: phone ? 5 : 3),
+          Wrap(spacing: phone ? 6 : 4, runSpacing: phone ? 6 : 4, children: chips),
         ],
       ),
     );
   }
 
   Widget _settingChip(String label, bool selected, VoidCallback onTap, {double fontSize = 10}) {
+    final phone = _phone;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(7),
+      borderRadius: BorderRadius.circular(phone ? 9 : 7),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: EdgeInsets.symmetric(horizontal: phone ? 12 : 8, vertical: phone ? 8 : 4),
         decoration: BoxDecoration(
           color: selected ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(phone ? 9 : 7),
           border: Border.all(color: selected ? AppColors.accent.withValues(alpha: 0.7) : AppColors.border),
         ),
         child: Text(
           label,
           style: TextStyle(
-            fontSize: fontSize,
+            fontSize: phone ? math.max(fontSize, 11.5) : fontSize,
             fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
             color: selected ? AppColors.accent : AppColors.text,
           ),

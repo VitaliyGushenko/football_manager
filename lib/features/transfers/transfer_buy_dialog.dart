@@ -412,15 +412,17 @@ class _BuyPlayerDialogState extends State<_BuyPlayerDialog> {
                   _MessageBox(message: _message!, good: _messageGood),
                 ],
                 const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
                     if (!_accepted) ...[
                       TextButton(
                         onPressed: () => Navigator.of(context).pop(false),
                         child: const Text(ArbStrings.cancel),
                       ),
-                      const SizedBox(width: 6),
                       FilledButton.icon(
                         onPressed: _submit,
                         icon: const Icon(Icons.send_rounded, size: 15),

@@ -21,12 +21,12 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
     );
   }
 
-  Widget _layerChip(String label, bool active, VoidCallback onTap) {
+  Widget _layerChip(String label, bool active, VoidCallback onTap, {bool large = false}) {
     return InkWell(
       borderRadius: BorderRadius.circular(6),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        padding: EdgeInsets.symmetric(horizontal: large ? 8 : 6, vertical: large ? 4 : 2),
         decoration: BoxDecoration(
           color: active ? AppColors.accent.withValues(alpha: 0.16) : AppColors.surfaceHigh,
           borderRadius: BorderRadius.circular(6),
@@ -35,7 +35,7 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 8.2,
+            fontSize: large ? 10 : 8.2,
             fontWeight: active ? FontWeight.w800 : FontWeight.w600,
             color: active ? AppColors.accent : AppColors.textMuted,
           ),
@@ -45,6 +45,7 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
   }
 
   Widget _buildPitchPanel() {
+    final phone = _phone;
     final benchCount = _bench.whereType<String>().length;
     final held = _playerById(_heldPlayerId);
     final board = TacticalBoardData.buildFromLineup(
@@ -53,8 +54,103 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
       plan: _draftPlan(),
       lineup: _lineup,
     );
+    Widget pitch({required double width, required double height}) => TacticalBoardPitch(
+          data: board,
+          onSlotTap: _onSlotTap,
+          onDropOnSlot: _onDropSlot,
+          heldPlayerId: _heldPlayerId,
+          showArrows: _showArrows,
+          showLinks: _showLinks,
+        );
     return LayoutBuilder(
       builder: (context, constraints) {
+        final header = SizedBox(
+          height: phone ? 24 : 18,
+          child: Row(
+            children: [
+              Text(
+                ArbStrings.ui_336,
+                style: TextStyle(
+                  fontSize: phone ? 10.5 : 8.5,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.4,
+                  color: AppColors.accent,
+                ),
+              ),
+              SizedBox(width: phone ? 8 : 6),
+              _layerChip(
+                ArbStrings.ui_337,
+                _showArrows,
+                () => _rebuild(() => _showArrows = !_showArrows),
+                large: phone,
+              ),
+              SizedBox(width: phone ? 6 : 4),
+              _layerChip(
+                ArbStrings.ui_338,
+                _showLinks,
+                () => _rebuild(() => _showLinks = !_showLinks),
+                large: phone,
+              ),
+              const Spacer(),
+              Flexible(
+                child: Text(
+                  ArbStrings.ui_1003(((board.averageCohesion * 100).round())),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: phone ? 10.5 : 8.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.teal,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+        final panelPadding = phone ? const EdgeInsets.fromLTRB(4, 4, 4, 4) : const EdgeInsets.fromLTRB(5, 3, 5, 3);
+        final panelDecoration = BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.border),
+        );
+        if (phone) {
+          // На телефоне поле занимает почти всю доступную высоту на всю ширину,
+          // а скамейка выносится в компактную горизонтальную полосу под полем.
+          return Container(
+            padding: panelPadding,
+            decoration: panelDecoration,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                header,
+                const SizedBox(height: 2),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, fieldConstraints) {
+                      const fieldAspect = 68 / 105;
+                      final availWidth = math.max(1.0, fieldConstraints.maxWidth - 4);
+                      final availHeight = math.max(1.0, fieldConstraints.maxHeight - 4);
+                      final fieldHeight = math.min(availHeight, availWidth / fieldAspect);
+                      final fieldWidth = fieldHeight * fieldAspect;
+                      return Center(
+                        child: SizedBox(
+                          width: fieldWidth + 4,
+                          height: fieldHeight + 4,
+                          child: pitch(width: fieldWidth, height: fieldHeight),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 2),
+                SizedBox(
+                  height: 54,
+                  child: _buildBenchStrip(benchCount, held),
+                ),
+              ],
+            ),
+          );
+        }
         // На узких экранах колонка запаса компактнее, на широких — шире,
         // чтобы имена читались, а поле получало максимум высоты.
         final railWidth = constraints.maxWidth < 360 ? 72.0 : 92.0;
@@ -69,44 +165,12 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
         );
         final fieldWidth = fieldHeight * fieldAspect;
         return Container(
-          padding: const EdgeInsets.fromLTRB(5, 3, 5, 3),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border),
-          ),
+          padding: panelPadding,
+          decoration: panelDecoration,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(
-                height: 18,
-                child: Row(
-                  children: [
-                    Text(
-                      ArbStrings.ui_336,
-                      style: TextStyle(
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.4,
-                        color: AppColors.accent,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    _layerChip(ArbStrings.ui_337, _showArrows, () => _rebuild(() => _showArrows = !_showArrows)),
-                    const SizedBox(width: 4),
-                    _layerChip(ArbStrings.ui_338, _showLinks, () => _rebuild(() => _showLinks = !_showLinks)),
-                    const Spacer(),
-                    Flexible(
-                      child: Text(
-                        ArbStrings.ui_1003(((board.averageCohesion * 100).round())),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: AppColors.teal),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              header,
               const SizedBox(height: 2),
               Expanded(
                 child: Row(
@@ -116,14 +180,7 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
                     SizedBox(
                       width: fieldWidth + 4,
                       height: fieldHeight + 4,
-                      child: TacticalBoardPitch(
-                        data: board,
-                        onSlotTap: _onSlotTap,
-                        onDropOnSlot: _onDropSlot,
-                        heldPlayerId: _heldPlayerId,
-                        showArrows: _showArrows,
-                        showLinks: _showLinks,
-                      ),
+                      child: pitch(width: fieldWidth, height: fieldHeight),
                     ),
                     const SizedBox(width: boardGap),
                     SizedBox(
@@ -138,6 +195,75 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildBenchStrip(int benchCount, Player? held) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 14,
+          child: Row(
+            children: [
+              Text(
+                ArbStrings.ui_1083((benchCount)),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.3,
+                  color: AppColors.textMuted,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: held != null
+                    ? GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _rebuild(() {
+                          _heldPlayerId = null;
+                          _message = null;
+                        }),
+                        child: Text(
+                          '${ArbStrings.ui_1084((held.shortName))} · ${ArbStrings.cancel}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.accent,
+                          ),
+                        ),
+                      )
+                    : Text(
+                        ArbStrings.ui_663,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: TextStyle(fontSize: 9, color: AppColors.textDim),
+                      ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 2),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var i = 0; i < 7; i++) ...[
+                  if (i > 0) const SizedBox(width: 4),
+                  SizedBox(width: 58, child: _benchSlot(i, large: true)),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -180,7 +306,7 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
     );
   }
 
-  Widget _benchSlot(int index) {
+  Widget _benchSlot(int index, {bool large = false}) {
     final id = _bench[index];
     final player = _playerById(id);
     final held = player != null && _heldPlayerId == player.id;
@@ -188,12 +314,12 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
 
     Widget content = Container(
       alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: 2),
+      padding: EdgeInsets.symmetric(horizontal: large ? 4 : 2),
       decoration: BoxDecoration(
         color: held
             ? AppColors.accent.withValues(alpha: 0.18)
             : (player == null ? AppColors.surfaceHigh.withValues(alpha: 0.5) : AppColors.surfaceHigh),
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(large ? 9 : 7),
         border: Border.all(
           color: held ? AppColors.accent.withValues(alpha: 0.8) : AppColors.border,
           width: held ? 1.4 : 1,
@@ -201,11 +327,11 @@ extension _TacticsBoardBuilders on _TacticsScreenState {
       ),
       child: Text(
         label,
-        maxLines: 2,
+        maxLines: large ? 1 : 2,
         overflow: TextOverflow.ellipsis,
         textAlign: TextAlign.center,
         style: TextStyle(
-          fontSize: player == null ? 11 : 8.2,
+          fontSize: player == null ? (large ? 14 : 11) : (large ? 10.5 : 8.2),
           height: 1.05,
           fontWeight: player == null ? FontWeight.w500 : FontWeight.w700,
           color: player == null ? AppColors.textDim : (held ? AppColors.accent : AppColors.text),

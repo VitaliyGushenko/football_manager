@@ -40,6 +40,7 @@ class _SquadScreenState extends State<SquadScreen> {
   String _sort = 'overall';
   String _search = '';
   bool _expiringOnly = false;
+  bool _showPhoneDetail = false;
 
   @override
   void initState() {
@@ -159,23 +160,82 @@ class _SquadScreenState extends State<SquadScreen> {
   @override
   Widget build(BuildContext context) {
     final selected = _selectedPlayer;
-    final body = Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(flex: 6, child: _buildSquadPanel(context)),
-        const SizedBox(width: 10),
-        Expanded(flex: 5, child: _buildPlayerPanel(context, selected)),
-      ],
-    );
+    final phone = usePhoneLayout(context);
+    final Widget body;
+    if (phone) {
+      // На телефоне список и карточка игрока занимают весь экран по очереди:
+      // касание по строке открывает подробную карточку с кнопкой возврата.
+      if (_showPhoneDetail && selected != null) {
+        body = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Material(
+                  color: AppColors.surfaceHigh,
+                  borderRadius: BorderRadius.circular(9),
+                  child: InkWell(
+                    key: const ValueKey('squad-phone-back'),
+                    borderRadius: BorderRadius.circular(9),
+                    onTap: () => setState(() => _showPhoneDetail = false),
+                    child: Container(
+                      height: 36,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.arrow_back_rounded, size: 16, color: AppColors.accent),
+                          const SizedBox(width: 5),
+                          Text(
+                            ArbStrings.ui_284,
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    selected.shortName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Expanded(child: _buildPlayerPanel(context, selected)),
+          ],
+        );
+      } else {
+        body = _buildSquadPanel(context);
+      }
+    } else {
+      body = Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(flex: 6, child: _buildSquadPanel(context)),
+          const SizedBox(width: 10),
+          Expanded(flex: 5, child: _buildPlayerPanel(context, selected)),
+        ],
+      );
+    }
     if (widget.embedded) return body;
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          padding: EdgeInsets.fromLTRB(phone ? 8 : 12, phone ? 6 : 8, phone ? 8 : 12, phone ? 8 : 10),
           child: Column(
             children: [
               _buildHeader(context),
-              const SizedBox(height: 8),
+              SizedBox(height: phone ? 6 : 8),
               Expanded(child: body),
             ],
           ),
@@ -297,16 +357,17 @@ class _SquadScreenState extends State<SquadScreen> {
   }
 
   Widget _buildSquadPanel(BuildContext context) {
+    final phone = usePhoneLayout(context);
     final players = _filteredPlayers;
     final expiringCount = widget.career == null
         ? 0
         : _allPlayers.where(_isExpiring).length;
     return Panel(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      padding: EdgeInsets.fromLTRB(phone ? 8 : 10, phone ? 7 : 8, phone ? 8 : 10, phone ? 7 : 8),
       child: Column(
         children: [
           SizedBox(
-            height: 30,
+            height: phone ? 36 : 30,
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
@@ -326,12 +387,12 @@ class _SquadScreenState extends State<SquadScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 6),
+          SizedBox(height: phone ? 5 : 6),
           Row(
             children: [
               Expanded(
                 child: SizedBox(
-                  height: 34,
+                  height: phone ? 38 : 34,
                   child: TextField(
                     controller: _searchController,
                     onChanged: (value) {
@@ -344,16 +405,16 @@ class _SquadScreenState extends State<SquadScreen> {
                     decoration: InputDecoration(
                       hintText: ArbStrings.ui_523,
                       prefixIcon: Icon(Icons.search, size: 16, color: AppColors.textMuted),
-                      prefixIconConstraints: BoxConstraints(minWidth: 30, minHeight: 30),
-                      contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                      prefixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               Container(
-                width: 138,
-                height: 34,
+                width: phone ? 116 : 138,
+                height: phone ? 38 : 34,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 decoration: BoxDecoration(
                   color: AppColors.surfaceHigh,
@@ -367,7 +428,7 @@ class _SquadScreenState extends State<SquadScreen> {
                     isExpanded: true,
                     dropdownColor: AppColors.surfaceHigh,
                     icon: Icon(Icons.swap_vert, size: 15, color: AppColors.textMuted),
-                    style: TextStyle(fontSize: 11.5, color: AppColors.text, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: phone ? 12 : 11.5, color: AppColors.text, fontWeight: FontWeight.w600),
                     items: const [
                       DropdownMenuItem(value: 'overall', child: Text(ArbStrings.ui_524, overflow: TextOverflow.ellipsis)),
                       DropdownMenuItem(value: 'name', child: Text(ArbStrings.ui_525, overflow: TextOverflow.ellipsis)),
@@ -388,23 +449,25 @@ class _SquadScreenState extends State<SquadScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4),
-            child: Row(
-              children: [
-                SizedBox(width: 20, child: _HeaderCell('#')),
-                SizedBox(width: 34, child: _HeaderCell(ArbStrings.ui_530)),
-                SizedBox(width: 14),
-                Expanded(child: _HeaderCell(ArbStrings.ui_531)),
-                SizedBox(width: 24, child: _HeaderCell(ArbStrings.ui_532, center: true)),
-                SizedBox(width: 30, child: _HeaderCell(ArbStrings.ui_533, center: true)),
-                SizedBox(width: 46, child: _HeaderCell(ArbStrings.ui_534, right: true)),
-                SizedBox(width: 52, child: _HeaderCell(ArbStrings.ui_535, right: true)),
-              ],
+          SizedBox(height: phone ? 5 : 6),
+          if (!phone) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 4),
+              child: Row(
+                children: [
+                  SizedBox(width: 20, child: _HeaderCell('#')),
+                  SizedBox(width: 34, child: _HeaderCell(ArbStrings.ui_530)),
+                  SizedBox(width: 14),
+                  Expanded(child: _HeaderCell(ArbStrings.ui_531)),
+                  SizedBox(width: 24, child: _HeaderCell(ArbStrings.ui_532, center: true)),
+                  SizedBox(width: 30, child: _HeaderCell(ArbStrings.ui_533, center: true)),
+                  SizedBox(width: 46, child: _HeaderCell(ArbStrings.ui_534, right: true)),
+                  SizedBox(width: 52, child: _HeaderCell(ArbStrings.ui_535, right: true)),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 2),
+            const SizedBox(height: 2),
+          ],
           Expanded(
             child: players.isEmpty
                 ? Center(
@@ -424,7 +487,10 @@ class _SquadScreenState extends State<SquadScreen> {
                         morale: _playerState(player)?.morale ?? player.morale,
                         expiringLabel: _expiringStatus(player),
                         selected: player.id == _selectedPlayerId,
-                        onTap: () => setState(() => _selectedPlayerId = player.id),
+                        onTap: () => setState(() {
+                          _selectedPlayerId = player.id;
+                          if (phone) _showPhoneDetail = true;
+                        }),
                       );
                     },
                   ),
@@ -436,12 +502,13 @@ class _SquadScreenState extends State<SquadScreen> {
 
   Widget _filterChip(String key, String label) {
     final selected = _positionFilter == key;
+    final phone = usePhoneLayout(context);
     return ChoiceChip(
       selected: selected,
       showCheckmark: false,
       visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      materialTapTargetSize: phone ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap,
+      padding: EdgeInsets.symmetric(horizontal: phone ? 6 : 4),
       labelPadding: const EdgeInsets.symmetric(horizontal: 2),
       selectedColor: AppColors.accent.withValues(alpha: 0.15),
       backgroundColor: AppColors.surfaceHigh,
@@ -452,7 +519,7 @@ class _SquadScreenState extends State<SquadScreen> {
       label: Text(
         label,
         style: TextStyle(
-          fontSize: 11,
+          fontSize: phone ? 12 : 11,
           fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
           color: selected ? AppColors.accent : AppColors.textMuted,
         ),
@@ -468,13 +535,14 @@ class _SquadScreenState extends State<SquadScreen> {
 
   Widget _expiringChip(int count) {
     final selected = _expiringOnly;
+    final phone = usePhoneLayout(context);
     return ChoiceChip(
       key: const ValueKey('squad-filter-expiring'),
       selected: selected,
       showCheckmark: false,
       visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      materialTapTargetSize: phone ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap,
+      padding: EdgeInsets.symmetric(horizontal: phone ? 6 : 4),
       labelPadding: const EdgeInsets.symmetric(horizontal: 2),
       selectedColor: AppColors.warning.withValues(alpha: 0.18),
       backgroundColor: AppColors.surfaceHigh,
@@ -494,7 +562,7 @@ class _SquadScreenState extends State<SquadScreen> {
           Text(
             ArbStrings.ui_1053((count)),
             style: TextStyle(
-              fontSize: 11,
+              fontSize: phone ? 12 : 11,
               fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
               color: selected ? AppColors.warning : AppColors.textMuted,
             ),
@@ -847,9 +915,10 @@ class _PlayerRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final phone = usePhoneLayout(context);
     final posColor = positionColor(player.primaryPosition);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
+      padding: EdgeInsets.only(bottom: phone ? 4 : 2),
       child: Material(
         color: selected ? AppColors.accent.withValues(alpha: 0.10) : Colors.transparent,
         borderRadius: BorderRadius.circular(9),
@@ -857,7 +926,7 @@ class _PlayerRow extends StatelessWidget {
           borderRadius: BorderRadius.circular(9),
           onTap: onTap,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            padding: EdgeInsets.symmetric(horizontal: phone ? 4 : 4, vertical: phone ? 7 : 4),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(9),
               border: Border.all(
@@ -867,17 +936,21 @@ class _PlayerRow extends StatelessWidget {
             child: Row(
               children: [
                 SizedBox(
-                  width: 20,
+                  width: phone ? 20 : 20,
                   child: Text(
                     '${squadNumber ?? player.squadNumber ?? '-'}',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: phone ? 11.5 : 10.5,
+                      color: AppColors.textMuted,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 SizedBox(
-                  width: 34,
+                  width: phone ? 36 : 34,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    padding: EdgeInsets.symmetric(vertical: phone ? 3 : 2),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: posColor.withValues(alpha: 0.14),
@@ -885,7 +958,11 @@ class _PlayerRow extends StatelessWidget {
                     ),
                     child: Text(
                       positionLabel(player.primaryPosition),
-                      style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: posColor),
+                      style: TextStyle(
+                        fontSize: phone ? 10 : 8.5,
+                        fontWeight: FontWeight.w800,
+                        color: posColor,
+                      ),
                     ),
                   ),
                 ),
@@ -904,7 +981,7 @@ class _PlayerRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: phone ? 13 : 12,
                       fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                       color: selected ? AppColors.accent : AppColors.text,
                     ),
@@ -923,31 +1000,35 @@ class _PlayerRow extends StatelessWidget {
                     ),
                   ),
                 SizedBox(
-                  width: 24,
+                  width: phone ? 24 : 24,
                   child: Text(
                     '${player.age}',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                    style: TextStyle(fontSize: phone ? 11.5 : 11, color: AppColors.textMuted),
                   ),
                 ),
                 SizedBox(
-                  width: 30,
-                  child: Center(child: RatingBadge(value: player.overall, size: 26)),
+                  width: phone ? 32 : 30,
+                  child: Center(child: RatingBadge(value: player.overall, size: phone ? 29 : 26)),
                 ),
                 SizedBox(
-                  width: 46,
+                  width: phone ? 45 : 46,
                   child: Text(
                     formatEuro(player.marketValueEur),
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: phone ? 11 : 10.5, fontWeight: FontWeight.w600),
                   ),
                 ),
                 SizedBox(
-                  width: 52,
+                  width: phone ? 46 : 52,
                   child: Text(
                     formatEuro(player.weeklyWageEur),
                     textAlign: TextAlign.right,
-                    style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: phone ? 11 : 10.5, color: AppColors.textMuted),
                   ),
                 ),
               ],

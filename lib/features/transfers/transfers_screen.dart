@@ -43,6 +43,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
   String _positionFilter = 'ALL';
   String? _marketSelectedId;
   String? _squadSelectedId;
+  bool _phoneDetail = false;
 
   @override
   void initState() {
@@ -207,12 +208,13 @@ class _TransfersScreenState extends State<TransfersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final phone = usePhoneLayout(context);
     if (widget.embedded) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildTabs(),
-          const SizedBox(height: 6),
+          SizedBox(height: phone ? 5 : 6),
           Expanded(child: _buildBody()),
         ],
       );
@@ -220,14 +222,14 @@ class _TransfersScreenState extends State<TransfersScreen> {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          padding: EdgeInsets.fromLTRB(phone ? 8 : 12, phone ? 5 : 8, phone ? 8 : 12, phone ? 6 : 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _buildHeader(),
-              const SizedBox(height: 6),
+              SizedBox(height: phone ? 5 : 6),
               _buildTabs(),
-              const SizedBox(height: 6),
+              SizedBox(height: phone ? 5 : 6),
               Expanded(child: _buildBody()),
             ],
           ),
@@ -315,20 +317,28 @@ class _TransfersScreenState extends State<TransfersScreen> {
 
   Widget _buildTabs() {
     final offers = widget.career.incomingOffers.length;
+    final phone = useNarrowLayout(context);
+    final chips = <Widget>[
+      _tabChip(ArbStrings.ui_30, 0),
+      _tabChip(ArbStrings.ui_34, 1),
+      _tabChip(ArbStrings.ui_687, 4),
+      _tabChip(offers > 0 ? ArbStrings.ui_1111((offers)) : ArbStrings.ui_688, 2),
+      _tabChip(ArbStrings.ui_689, 3),
+    ];
+    if (phone) {
+      // На узком экране все вкладки видны сразу в две строки — без скрытой
+      // горизонтальной прокрутки.
+      return Wrap(spacing: 5, runSpacing: 5, children: chips);
+    }
     return SizedBox(
       height: 34,
       child: ListView(
         scrollDirection: Axis.horizontal,
         children: [
-          _tabChip(ArbStrings.ui_30, 0),
-          const SizedBox(width: 6),
-          _tabChip(ArbStrings.ui_34, 1),
-          const SizedBox(width: 6),
-          _tabChip(ArbStrings.ui_687, 4),
-          const SizedBox(width: 6),
-          _tabChip(offers > 0 ? ArbStrings.ui_1111((offers)) : ArbStrings.ui_688, 2),
-          const SizedBox(width: 6),
-          _tabChip(ArbStrings.ui_689, 3),
+          for (var i = 0; i < chips.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            chips[i],
+          ],
         ],
       ),
     );
@@ -336,12 +346,13 @@ class _TransfersScreenState extends State<TransfersScreen> {
 
   Widget _tabChip(String label, int index) {
     final selected = _tab == index;
+    final phone = useNarrowLayout(context);
     return ChoiceChip(
       selected: selected,
       showCheckmark: false,
       visualDensity: VisualDensity.compact,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      padding: EdgeInsets.symmetric(horizontal: phone ? 8 : 6),
       labelPadding: const EdgeInsets.symmetric(horizontal: 2),
       selectedColor: AppColors.accent.withValues(alpha: 0.15),
       backgroundColor: AppColors.surfaceHigh,
@@ -350,16 +361,82 @@ class _TransfersScreenState extends State<TransfersScreen> {
       label: Text(
         label,
         style: TextStyle(
-          fontSize: 11.5,
+          fontSize: phone ? 12 : 11.5,
           fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
           color: selected ? AppColors.accent : AppColors.textMuted,
         ),
       ),
-      onSelected: (_) => setState(() => _tab = index),
+      onSelected: (_) => setState(() {
+        _tab = index;
+        _phoneDetail = false;
+      }),
+    );
+  }
+
+  Widget _phoneDetailBar(String title, VoidCallback onBack) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Material(
+            color: AppColors.surfaceHigh,
+            borderRadius: BorderRadius.circular(9),
+            child: InkWell(
+              key: const ValueKey('transfer-phone-back'),
+              borderRadius: BorderRadius.circular(9),
+              onTap: onBack,
+              child: Container(
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.arrow_back_rounded, size: 16, color: AppColors.accent),
+                    const SizedBox(width: 5),
+                    Text(ArbStrings.back, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildBody() {
+    final phone = usePhoneLayout(context);
+    if (phone && (_tab == 0 || _tab == 1)) {
+      final market = _tab == 0;
+      final selectedId = market ? _marketSelectedId : _squadSelectedId;
+      final selectedPlayer = selectedId == null ? null : widget.data.playerById(selectedId);
+      if (_phoneDetail && selectedPlayer != null) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _phoneDetailBar(
+              selectedPlayer.shortName,
+              () => setState(() => _phoneDetail = false),
+            ),
+            Expanded(child: market ? _buildMarketDetail() : _buildSquadDetail()),
+          ],
+        );
+      }
+      return market ? _buildMarketList() : _buildSquadList();
+    }
     switch (_tab) {
       case 0:
         return Row(
@@ -555,32 +632,33 @@ class _TransfersScreenState extends State<TransfersScreen> {
 
   Widget _buildMarketList() {
     final players = _marketPlayers;
+    final phone = usePhoneLayout(context);
     return Panel(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+      padding: EdgeInsets.fromLTRB(phone ? 8 : 8, phone ? 7 : 8, phone ? 8 : 8, phone ? 7 : 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SectionTitle(ArbStrings.ui_1115((players.length)), icon: Icons.public_rounded),
-          const SizedBox(height: 5),
+          SizedBox(height: phone ? 5 : 5),
           SizedBox(
-            height: 34,
+            height: phone ? 38 : 34,
             child: TextField(
               controller: _searchController,
               onChanged: (value) => _searchDebouncer.run(() {
                 if (mounted) setState(() => _search = value);
               }),
-              style: const TextStyle(fontSize: 12),
+              style: TextStyle(fontSize: phone ? 13 : 12),
               decoration: InputDecoration(
                 hintText: ArbStrings.ui_523,
                 prefixIcon: Icon(Icons.search, size: 15, color: AppColors.textMuted),
-                prefixIconConstraints: BoxConstraints(minWidth: 30, minHeight: 30),
-                contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                prefixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
               ),
             ),
           ),
-          const SizedBox(height: 4),
+          SizedBox(height: phone ? 5 : 4),
           SizedBox(
-            height: 34,
+            height: phone ? 38 : 34,
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
@@ -600,7 +678,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 4),
+          SizedBox(height: phone ? 5 : 4),
           Expanded(
             child: players.isEmpty
                 ? Center(
@@ -618,7 +696,10 @@ class _TransfersScreenState extends State<TransfersScreen> {
                         ps: ps,
                         club: ps.clubId == null ? null : widget.data.clubById(ps.clubId!),
                         selected: player.id == _marketSelectedId,
-                        onTap: () => setState(() => _marketSelectedId = player.id),
+                        onTap: () => setState(() {
+                          _marketSelectedId = player.id;
+                          if (usePhoneLayout(context)) _phoneDetail = true;
+                        }),
                       );
                     },
                   ),
@@ -630,12 +711,13 @@ class _TransfersScreenState extends State<TransfersScreen> {
 
   Widget _filterChip(String key, String label) {
     final selected = _positionFilter == key;
+    final phone = useNarrowLayout(context);
     return ChoiceChip(
       selected: selected,
       showCheckmark: false,
       visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      padding: const EdgeInsets.symmetric(horizontal: 3),
+      materialTapTargetSize: phone ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap,
+      padding: EdgeInsets.symmetric(horizontal: phone ? 6 : 3),
       labelPadding: const EdgeInsets.symmetric(horizontal: 1),
       selectedColor: AppColors.accent.withValues(alpha: 0.15),
       backgroundColor: AppColors.surfaceHigh,
@@ -644,12 +726,15 @@ class _TransfersScreenState extends State<TransfersScreen> {
       label: Text(
         label,
         style: TextStyle(
-          fontSize: 10.5,
+          fontSize: phone ? 11.5 : 10.5,
           fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
           color: selected ? AppColors.accent : AppColors.textMuted,
         ),
       ),
-      onSelected: (_) => setState(() => _positionFilter = key),
+      onSelected: (_) => setState(() {
+        _positionFilter = key;
+        _phoneDetail = false;
+      }),
     );
   }
 
@@ -964,7 +1049,10 @@ class _TransfersScreenState extends State<TransfersScreen> {
                         ps: ps,
                         hasOffers: hasOffers,
                         selected: player.id == _squadSelectedId,
-                        onTap: () => setState(() => _squadSelectedId = player.id),
+                        onTap: () => setState(() {
+                          _squadSelectedId = player.id;
+                          if (usePhoneLayout(context)) _phoneDetail = true;
+                        }),
                       );
                     },
                   ),

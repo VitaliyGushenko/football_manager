@@ -437,129 +437,163 @@ class _SlotRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final phone = usePhoneLayout(context);
     final isAuto = slot == SaveRepository.autosaveSlot;
     final isSaveMode = mode == SaveSlotsMode.save;
     final canSaveHere = isSaveMode && !isAuto && onSave != null;
     final title = isAuto ? context.l10n.autosave : context.l10n.slotName(slot);
     final accent = isAuto ? AppColors.teal : AppColors.accent;
-
+    final iconBox = Container(
+      width: phone ? 36 : 42,
+      height: phone ? 36 : 42,
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: accent.withValues(alpha: 0.35)),
+      ),
+      child: Icon(
+        isAuto ? Icons.autorenew_rounded : Icons.save_outlined,
+        color: accent,
+        size: phone ? 18 : 20,
+      ),
+    );
+    final infoBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 2,
+          children: [
+            Text(title, style: TextStyle(fontSize: phone ? 13 : 13.5, fontWeight: FontWeight.w800, color: accent)),
+            if (isAuto)
+              Text(
+                context.l10n.autoUpdated,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 10, color: AppColors.textDim),
+              ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        if (info == null)
+          Text(context.l10n.emptySlot, style: TextStyle(fontSize: 12, color: AppColors.textMuted))
+        else ...[
+          Text(
+            '${info!.clubName} · ${info!.coachName}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 1),
+          Text(
+            context.l10n.seasonSaved(
+              info!.season,
+              formatDateRu(info!.date),
+              formatDateTimeShort(info!.savedAt),
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+          ),
+        ],
+      ],
+    );
+    final saveAction = canSaveHere
+        ? SizedBox(
+            height: 34,
+            child: FilledButton.icon(
+              onPressed: busy ? null : onSave,
+              icon: const Icon(Icons.save_rounded, size: 16),
+              label: Text(info == null ? context.l10n.saveButton : context.l10n.overwriteButton),
+            ),
+          )
+        : null;
+    final loadAction = !isSaveMode && onLoad != null
+        ? SizedBox(
+            height: 34,
+            child: FilledButton.icon(
+              onPressed: busy ? null : onLoad,
+              icon: const Icon(Icons.play_arrow_rounded, size: 16),
+              label: Text(context.l10n.loadGame),
+            ),
+          )
+        : null;
+    final actions = <Widget>[
+      ?saveAction,
+      ?loadAction,
+      if (isSaveMode && onLoad != null)
+        IconButton(
+          onPressed: busy ? null : onLoad,
+          tooltip: context.l10n.loadSaveTooltip,
+          icon: Icon(Icons.play_circle_outline_rounded, size: 20, color: AppColors.accent),
+        ),
+      if (onCloudUpload != null)
+        IconButton(
+          key: ValueKey('save-cloud-upload-$slot'),
+          onPressed: busy ? null : onCloudUpload,
+          tooltip: context.l10n.cloudUploadTooltip,
+          icon: Icon(Icons.cloud_upload_outlined, size: 18, color: AppColors.info),
+        ),
+      if (onCloudDownload != null)
+        IconButton(
+          key: ValueKey('save-cloud-download-$slot'),
+          onPressed: busy ? null : onCloudDownload,
+          tooltip: context.l10n.cloudDownloadTooltip,
+          icon: Icon(Icons.cloud_download_outlined, size: 18, color: AppColors.info),
+        ),
+      if (onExport != null)
+        IconButton(
+          key: ValueKey('save-export-$slot'),
+          onPressed: busy ? null : onExport,
+          tooltip: context.l10n.exportSave,
+          icon: Icon(Icons.ios_share_rounded, size: 18, color: AppColors.teal),
+        ),
+      if (onDelete != null)
+        IconButton(
+          onPressed: busy ? null : onDelete,
+          tooltip: context.l10n.deleteSaveTooltip,
+          icon: Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.danger),
+        ),
+    ];
+    if (phone) {
+      return Panel(
+        padding: const EdgeInsets.fromLTRB(10, 9, 10, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                iconBox,
+                const SizedBox(width: 10),
+                Expanded(child: infoBlock),
+              ],
+            ),
+            if (actions.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 4,
+                runSpacing: 4,
+                children: actions,
+              ),
+            ],
+          ],
+        ),
+      );
+    }
     return Panel(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: accent.withValues(alpha: 0.35)),
-            ),
-            child: Icon(
-              isAuto ? Icons.autorenew_rounded : Icons.save_outlined,
-              color: accent,
-              size: 20,
-            ),
-          ),
+          iconBox,
           const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Text(title, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: accent)),
-                    if (isAuto) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        context.l10n.autoUpdated,
-                        style: TextStyle(fontSize: 10, color: AppColors.textDim),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 2),
-                if (info == null)
-                  Text(context.l10n.emptySlot, style: TextStyle(fontSize: 12, color: AppColors.textMuted))
-                else ...[
-                  Text(
-                    '${info!.clubName} · ${info!.coachName}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 1),
-                  Text(
-                    context.l10n.seasonSaved(
-                      info!.season,
-                      formatDateRu(info!.date),
-                      formatDateTimeShort(info!.savedAt),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
-                  ),
-                ],
-              ],
-            ),
-          ),
+          Expanded(child: infoBlock),
           const SizedBox(width: 8),
-          if (canSaveHere) ...[
-            SizedBox(
-              height: 34,
-              child: FilledButton.icon(
-                onPressed: busy ? null : onSave,
-                icon: const Icon(Icons.save_rounded, size: 16),
-                label: Text(info == null ? context.l10n.saveButton : context.l10n.overwriteButton),
-              ),
-            ),
-            const SizedBox(width: 6),
-          ],
-          if (!isSaveMode && onLoad != null) ...[
-            SizedBox(
-              height: 34,
-              child: FilledButton.icon(
-                onPressed: busy ? null : onLoad,
-                icon: const Icon(Icons.play_arrow_rounded, size: 16),
-                label: Text(context.l10n.loadGame),
-              ),
-            ),
-            const SizedBox(width: 6),
-          ],
-          if (isSaveMode && onLoad != null)
-            IconButton(
-              onPressed: busy ? null : onLoad,
-              tooltip: context.l10n.loadSaveTooltip,
-              icon: Icon(Icons.play_circle_outline_rounded, size: 20, color: AppColors.accent),
-            ),
-          if (onCloudUpload != null)
-            IconButton(
-              key: ValueKey('save-cloud-upload-$slot'),
-              onPressed: busy ? null : onCloudUpload,
-              tooltip: context.l10n.cloudUploadTooltip,
-              icon: Icon(Icons.cloud_upload_outlined, size: 18, color: AppColors.info),
-            ),
-          if (onCloudDownload != null)
-            IconButton(
-              key: ValueKey('save-cloud-download-$slot'),
-              onPressed: busy ? null : onCloudDownload,
-              tooltip: context.l10n.cloudDownloadTooltip,
-              icon: Icon(Icons.cloud_download_outlined, size: 18, color: AppColors.info),
-            ),
-          if (onExport != null)
-            IconButton(
-              key: ValueKey('save-export-$slot'),
-              onPressed: busy ? null : onExport,
-              tooltip: context.l10n.exportSave,
-              icon: Icon(Icons.ios_share_rounded, size: 18, color: AppColors.teal),
-            ),
-          if (onDelete != null)
-            IconButton(
-              onPressed: busy ? null : onDelete,
-              tooltip: context.l10n.deleteSaveTooltip,
-              icon: Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.danger),
-            ),
+          for (final action in actions) ...[action, const SizedBox(width: 4)],
         ],
       ),
     );

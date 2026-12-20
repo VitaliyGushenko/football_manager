@@ -4514,5 +4514,6 @@
   "routinePassShort": "короткий пас",
   "routinePassLong": "длинную передачу",
   "routineClear": "выносит мяч",
-  "routineMisplaced": "неточная передача"
+  "routineMisplaced": "неточная передача",
+  "ui_1275": "Поле"
 }
