@@ -5147,6 +5147,18 @@ class AppLocalizationsRu extends AppLocalizations {
   String get ui_1275 => 'Поле';
 
   @override
+  String get ui_1276 => 'АТАКА →';
+
+  @override
+  String get hubPressBefore => 'Пресс-конференция перед матчем';
+
+  @override
+  String get hubPressAfter => 'Пресс-конференция после матча';
+
+  @override
+  String get hubSimulateMatch => 'Симуляция матча';
+
+  @override
   String matchAttendance(String p0) {
     return 'Посещаемость: $p0';
   }
@@ -5155,4 +5167,54 @@ class AppLocalizationsRu extends AppLocalizations {
   String sponsorBonus(String p0, String p1) {
     return 'Бонус: $p0 за место не ниже $p1-го';
   }
+
+  @override
+  String get newsSettingsSection => 'Новости';
+
+  @override
+  String get newsSettingsHint =>
+      'Управляйте тем, что попадает в газету: слухи, громкие трансферы и матчи сильных клубов.';
+
+  @override
+  String get newsShowRumors => 'Показывать слухи';
+
+  @override
+  String get newsTransferMinTitle => 'Трансферы от суммы';
+
+  @override
+  String get newsTransferMinAll => 'Все';
+
+  @override
+  String newsTransferMinFrom(String p0) {
+    return 'от $p0';
+  }
+
+  @override
+  String get newsTransferMinHint =>
+      'Трансферы и слухи ниже выбранной суммы не попадают в ленту. Ваши сделки и предложения видны всегда.';
+
+  @override
+  String get newsStrongClubsTitle => 'Счёт матчей только сильных клубов';
+
+  @override
+  String get newsStrongClubsHint =>
+      'Матчевые отчёты и обзоры туров — только с участием сильных клубов и вашей команды.';
+
+  @override
+  String get newsSettingsOpenTooltip => 'Настройки новостей';
+
+  @override
+  String get newsOpinionsTitle => 'Мнения экспертов';
+
+  @override
+  String get newsVerdictStrengthen => 'Усилит';
+
+  @override
+  String get newsVerdictDoubt => 'Не усилит';
+
+  @override
+  String get newsVerdictNeed => 'Закроет проблему';
+
+  @override
+  String get newsVerdictUnclear => 'Непонятный трансфер';
 }

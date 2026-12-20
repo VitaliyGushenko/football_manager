@@ -1223,7 +1223,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     final fixtures = league == null ? const <Fixture>[] : _controller.data.fixturesOfLeague(league.id);
     final played = fixtures.where((fixture) => state.results.containsKey(fixture.id)).length;
     final topScorer = _topScorer(state, club.id);
-    final mainArticle = NewsEngine.frontPageArticle(state.newsFeed);
+    final mainArticle = NewsEngine.frontPageArticle(state.visibleNews(_controller.data));
     final compact = usePhoneLayout(context) || useShortLayout(context);
     final lastReport = state.lastMatchReport;
     final postPressPending = lastReport != null &&

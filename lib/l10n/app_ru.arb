@@ -4538,5 +4538,27 @@
         "type": "String"
       }
     }
-  }
+  },
+  "newsSettingsSection": "Новости",
+  "newsSettingsHint": "Управляйте тем, что попадает в газету: слухи, громкие трансферы и матчи сильных клубов.",
+  "newsShowRumors": "Показывать слухи",
+  "newsTransferMinTitle": "Трансферы от суммы",
+  "newsTransferMinAll": "Все",
+  "newsTransferMinFrom": "от {p0}",
+  "@newsTransferMinFrom": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "newsTransferMinHint": "Трансферы и слухи ниже выбранной суммы не попадают в ленту. Ваши сделки и предложения видны всегда.",
+  "newsStrongClubsTitle": "Счёт матчей только сильных клубов",
+  "newsStrongClubsHint": "Матчевые отчёты и обзоры туров — только с участием сильных клубов и вашей команды.",
+  "newsSettingsOpenTooltip": "Настройки новостей",
+  "newsOpinionsTitle": "Мнения экспертов",
+  "newsVerdictStrengthen": "Усилит",
+  "newsVerdictDoubt": "Не усилит",
+  "newsVerdictNeed": "Закроет проблему",
+  "newsVerdictUnclear": "Непонятный трансфер"
 }

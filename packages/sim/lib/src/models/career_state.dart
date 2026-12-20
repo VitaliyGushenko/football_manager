@@ -409,6 +409,7 @@ class CareerState {
     required this.nextInboxId,
     List<NewsArticle>? newsFeed,
     this.nextNewsId = 1,
+    NewsPreferences? newsPreferences,
     MediaMemory? mediaMemory,
     List<PressConferenceRecord>? pressHistory,
     PressMemory? pressMemory,
@@ -479,6 +480,7 @@ class CareerState {
     Map<String, ClubStrategy>? clubStrategies,
     List<Club>? newClubs,
   })  : newsFeed = newsFeed ?? <NewsArticle>[],
+        newsPreferences = newsPreferences ?? const NewsPreferences(),
         mediaMemory = mediaMemory ?? MediaMemory(),
         pressHistory = pressHistory ?? <PressConferenceRecord>[],
         pressMemory = pressMemory ?? PressMemory(),
@@ -547,6 +549,28 @@ class CareerState {
   /// Публичная лента новостей (издания, инсайдеры, клубная пресса).
   final List<NewsArticle> newsFeed;
   int nextNewsId;
+
+  /// Настройки контента газеты (слухи, порог трансферов, сильные клубы).
+  /// Синхронизируются с настройками приложения перед генерацией новостей.
+  NewsPreferences newsPreferences;
+
+  /// Лента новостей с учётом настроек контента (для экранов и счётчиков).
+  List<NewsArticle> visibleNews(GameData data) {
+    if (newsPreferences.isDefault) return newsFeed;
+    return [
+      for (final article in newsFeed)
+        if (newsPreferences.allowsArticle(
+          article,
+          userClubId: clubId,
+          reputationOf: (id) => data.clubById(id)?.reputation ?? 0,
+        ))
+          article,
+    ];
+  }
+
+  int visibleUnreadNewsCount(GameData data) => visibleNews(data)
+      .where((article) => !article.isRead)
+      .length;
 
   /// Сохраняемая память медиамира (антиповторы, кулдауны, давление).
   final MediaMemory mediaMemory;
@@ -1113,6 +1137,8 @@ class CareerState {
     double? confidence,
     List<String> relatedClubIds = const [],
     List<String> relatedPlayerIds = const [],
+    List<NewsOpinion> opinions = const [],
+    int? transferFeeEur,
     String? competitionId,
     String? fixtureId,
     DateTime? date,
@@ -1133,6 +1159,8 @@ class CareerState {
       confidence: confidence,
       relatedClubIds: List<String>.unmodifiable(relatedClubIds),
       relatedPlayerIds: List<String>.unmodifiable(relatedPlayerIds),
+      opinions: List<NewsOpinion>.unmodifiable(opinions),
+      transferFeeEur: transferFeeEur,
       competitionId: competitionId,
       fixtureId: fixtureId,
     );
@@ -1249,6 +1277,11 @@ class CareerState {
       nextInboxId: feeds.nextInboxId,
       newsFeed: feeds.newsFeed,
       nextNewsId: feeds.nextNewsId,
+      newsPreferences: json['newsPreferences'] is Map
+          ? NewsPreferences.fromJson(
+              (json['newsPreferences'] as Map).cast<String, dynamic>(),
+            )
+          : const NewsPreferences(),
       mediaMemory: json['mediaMemory'] is Map
           ? MediaMemory.fromJson((json['mediaMemory'] as Map).cast<String, dynamic>())
           : MediaMemory(),
@@ -1423,6 +1456,7 @@ class CareerState {
         'nextInboxId': nextInboxId,
         'newsFeed': newsFeed.map((item) => item.toJson()).toList(growable: false),
         'nextNewsId': nextNewsId,
+        'newsPreferences': newsPreferences.toJson(),
         'mediaMemory': mediaMemory.toJson(),
         'pressHistory': pressHistory.map((item) => item.toJson()).toList(growable: false),
         'pressMemory': pressMemory.toJson(),

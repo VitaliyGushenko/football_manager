@@ -331,6 +331,7 @@ class CareerEngine {
             : 'Зимнее окно закрыто. Следующая возможность укрепить состав появится летом.',
         date: date,
         outletId: 'transfer_radar',
+        relatedClubIds: [state.clubId],
       );
     }
   }

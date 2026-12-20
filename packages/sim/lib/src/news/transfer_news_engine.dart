@@ -5,7 +5,9 @@ import '../models/career_state.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/news_models.dart';
+import '../transfer/transfer_models.dart';
 import 'news_outlets.dart';
+import 'transfer_opinions_engine.dart';
 
 /// Трансферные новости мира: слухи до сделки, сообщения о переходах и арендах
 /// клубов ИИ, недельные дайджесты трансферного рынка.
@@ -25,9 +27,11 @@ class TransferNewsEngine {
       ...state.mediaMemory.recentStoryIds,
     };
     final rng = Random(stableHash('transfer_news|${state.season}|$dayIso|${state.careerSeed}'));
+    final minFee = state.newsPreferences.minTransferFeeEur;
 
     final todayRecords = state.transferHistory
-        .where((record) => record.date == dayIso)
+        .where((record) =>
+            record.date == dayIso && (minFee <= 0 || _effectiveFee(record) >= minFee))
         .toList()
       ..sort((a, b) => (a.feeEur + a.wageEur).compareTo(b.feeEur + b.wageEur));
 
@@ -60,8 +64,28 @@ class TransferNewsEngine {
         ];
         final swapHeadline = headlines[rng.nextInt(headlines.length)];
         final swapLead = '$fromName и $toName договорились об обмене: ${player.shortName} переходит в $toName, ${other.shortName} — в $fromName.';
+        final swapOpinions = toClub == null
+            ? const <NewsOpinion>[]
+            : TransferOpinionsEngine.build(
+                data: data,
+                state: state,
+                record: record,
+                player: player,
+                fromClub: fromClub,
+                toClub: toClub,
+              );
+        final swapFanLine = toClub == null
+            ? ''
+            : TransferOpinionsEngine.fanLine(
+                record: record,
+                state: state,
+                player: player,
+                fromClub: fromClub,
+                toClub: toClub,
+              );
         final swapBody = 'Сделка оформлена как обмен игроками.$cashNote '
-            'Для обоих футболистов это шанс получить новую роль и больше игрового времени.';
+            'Для обоих футболистов это шанс получить новую роль и больше игрового времени.'
+            '${swapFanLine.isEmpty ? '' : '\n\n$swapFanLine'}';
         final swapOutlets = ['transfer_radar', 'football_herald', 'regional_courier'];
         final swapOutlet = NewsOutlets.resolve(swapOutlets[rng.nextInt(swapOutlets.length)]);
         generated.add(_publish(
@@ -75,6 +99,8 @@ class TransferNewsEngine {
           body: swapBody,
           tone: 'neutral',
           importance: 1,
+          opinions: swapOpinions,
+          transferFeeEur: _effectiveFee(record),
           relatedClubIds: [
             if (record.fromClubId != null) record.fromClubId!,
             record.toClubId,
@@ -98,6 +124,25 @@ class TransferNewsEngine {
         record.toClubId,
       ];
       final relatedPlayers = [record.playerId];
+      final opinions = toClub == null
+          ? const <NewsOpinion>[]
+          : TransferOpinionsEngine.build(
+              data: data,
+              state: state,
+              record: record,
+              player: player,
+              fromClub: fromClub,
+              toClub: toClub,
+            );
+      final fanLine = toClub == null
+          ? ''
+          : TransferOpinionsEngine.fanLine(
+              record: record,
+              state: state,
+              player: player,
+              fromClub: fromClub,
+              toClub: toClub,
+            );
 
       // Слух до завершения сделки создаётся заранее в TransferEngine (из
       // реального интереса клуба), а не задним числом. Здесь только фиксируем
@@ -119,7 +164,8 @@ class TransferNewsEngine {
         headline = headlines[rng.nextInt(headlines.length)];
         lead = '$playerName проведёт остаток сезона в $toName.';
         body = 'Клубы договорились об аренде $playerName из $fromName до конца сезона. '
-            'Стороны делят зарплату игрока; для $playerName это шанс получить больше игрового времени.$rumorNote';
+            'Стороны делят зарплату игрока; для $playerName это шанс получить больше игрового времени.$rumorNote'
+            '${fanLine.isEmpty ? '' : '\n\n$fanLine'}';
         importance = player.overall >= 80 ? 2 : 1;
       } else if (record.fromClubId == null) {
         final headlines = [
@@ -131,7 +177,8 @@ class TransferNewsEngine {
         lead = '$toName подписал $playerName на правах свободного агента.';
         body = '$playerName достался $toName без компенсации. '
             'Контракт рассчитан на ${record.years} ${_yearsWord(record.years)}, зарплата — '
-            '${formatEuroShort(record.wageEur)}/нед.';
+            '${formatEuroShort(record.wageEur)}/нед.'
+            '${fanLine.isEmpty ? '' : '\n\n$fanLine'}';
         importance = player.overall >= 82 ? 2 : 1;
       } else {
         final headlines = [
@@ -143,7 +190,8 @@ class TransferNewsEngine {
         lead = '$fromName и $toName договорились о переходе $playerName.';
         body = 'Сумма сделки — ${formatEuroShort(record.feeEur)}, зарплата — '
             '${formatEuroShort(record.wageEur)}/нед, контракт на ${record.years} ${_yearsWord(record.years)}. '
-            '${_contextLine(player.overall, player.age)}$rumorNote';
+            '${_contextLine(player.overall, player.age)}$rumorNote'
+            '${fanLine.isEmpty ? '' : '\n\n$fanLine'}';
         importance = record.feeEur >= 20000000 || player.overall >= 85
             ? 3
             : (record.feeEur >= 5000000 || player.overall >= 78 ? 2 : 1);
@@ -162,6 +210,8 @@ class TransferNewsEngine {
         body: body,
         tone: importance >= 2 ? 'positive' : 'neutral',
         importance: importance,
+        opinions: opinions,
+        transferFeeEur: _effectiveFee(record),
         relatedClubIds: relatedClubs,
         relatedPlayerIds: relatedPlayers,
         rng: rng,
@@ -174,12 +224,16 @@ class TransferNewsEngine {
     if (isDeadline) {
       final deadlineStory = 'story:deadline:${state.season}:$dayIso';
       if (!existing.contains(deadlineStory)) {
-        existing.add(deadlineStory);
         final fromIso = isoDate(date.subtract(const Duration(days: 2)));
         final recent = state.transferHistory
-            .where((r) => r.date.compareTo(fromIso) >= 0 && r.date.compareTo(dayIso) <= 0)
+            .where((r) =>
+                r.date.compareTo(fromIso) >= 0 &&
+                r.date.compareTo(dayIso) <= 0 &&
+                (minFee <= 0 || _effectiveFee(r) >= minFee))
             .toList()
           ..sort((a, b) => b.feeEur.compareTo(a.feeEur));
+        if (minFee <= 0 || recent.isNotEmpty) {
+        existing.add(deadlineStory);
         final topDeals = recent.take(4).toList();
         final windowLabel = date.month == 8 ? 'Летнее' : 'Зимнее';
         final lines = <String>[];
@@ -224,10 +278,12 @@ class TransferNewsEngine {
           body: body,
           tone: recent.isEmpty ? 'neutral' : 'positive',
           importance: 2,
+          transferFeeEur: recent.isEmpty ? null : _effectiveFee(recent.first),
           relatedClubIds: relatedClubs.toList(growable: false),
           relatedPlayerIds: relatedPlayers,
           rng: rng,
         ));
+        }
       }
     }
 
@@ -236,7 +292,10 @@ class TransferNewsEngine {
       if (!existing.contains(digestStory)) {
         final startIso = isoDate(date.subtract(const Duration(days: 6)));
         final week = state.transferHistory
-            .where((record) => record.date.compareTo(startIso) >= 0 && record.date.compareTo(dayIso) <= 0)
+            .where((record) =>
+                record.date.compareTo(startIso) >= 0 &&
+                record.date.compareTo(dayIso) <= 0 &&
+                (minFee <= 0 || _effectiveFee(record) >= minFee))
             .toList();
         if (week.isNotEmpty) {
           existing.add(digestStory);
@@ -267,6 +326,7 @@ class TransferNewsEngine {
                 'Главные переходы:\n${lines.join('\n')}',
             tone: 'neutral',
             importance: 2,
+            transferFeeEur: _effectiveFee(week.first),
             relatedClubIds: const [],
             relatedPlayerIds: const [],
             rng: rng,
@@ -291,6 +351,8 @@ class TransferNewsEngine {
     required List<String> relatedClubIds,
     required List<String> relatedPlayerIds,
     required Random rng,
+    List<NewsOpinion> opinions = const [],
+    int? transferFeeEur,
     bool isRumor = false,
     double? confidence,
   }) {
@@ -311,8 +373,17 @@ class TransferNewsEngine {
       confidence: confidence,
       relatedClubIds: relatedClubIds,
       relatedPlayerIds: relatedPlayerIds,
+      opinions: opinions,
+      transferFeeEur: transferFeeEur,
       date: date,
     );
+  }
+
+  /// Сумма сделки для фильтра «трансферы от суммы»: для обмена — модуль
+  /// денежной доплаты, для аренды и свободного агента — 0.
+  static int _effectiveFee(TransferRecord record) {
+    if (record.isLoan || record.fromClubId == null) return 0;
+    return record.feeEur.abs();
   }
 
   static String _contextLine(int overall, int age) {

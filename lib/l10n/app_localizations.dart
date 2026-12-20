@@ -8746,6 +8746,30 @@ abstract class AppLocalizations {
   /// **'Поле'**
   String get ui_1275;
 
+  /// No description provided for @ui_1276.
+  ///
+  /// In ru, this message translates to:
+  /// **'АТАКА →'**
+  String get ui_1276;
+
+  /// No description provided for @hubPressBefore.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пресс-конференция перед матчем'**
+  String get hubPressBefore;
+
+  /// No description provided for @hubPressAfter.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пресс-конференция после матча'**
+  String get hubPressAfter;
+
+  /// No description provided for @hubSimulateMatch.
+  ///
+  /// In ru, this message translates to:
+  /// **'Симуляция матча'**
+  String get hubSimulateMatch;
+
   /// No description provided for @matchAttendance.
   ///
   /// In ru, this message translates to:
@@ -8757,6 +8781,96 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Бонус: {p0} за место не ниже {p1}-го'**
   String sponsorBonus(String p0, String p1);
+
+  /// No description provided for @newsSettingsSection.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новости'**
+  String get newsSettingsSection;
+
+  /// No description provided for @newsSettingsHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Управляйте тем, что попадает в газету: слухи, громкие трансферы и матчи сильных клубов.'**
+  String get newsSettingsHint;
+
+  /// No description provided for @newsShowRumors.
+  ///
+  /// In ru, this message translates to:
+  /// **'Показывать слухи'**
+  String get newsShowRumors;
+
+  /// No description provided for @newsTransferMinTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Трансферы от суммы'**
+  String get newsTransferMinTitle;
+
+  /// No description provided for @newsTransferMinAll.
+  ///
+  /// In ru, this message translates to:
+  /// **'Все'**
+  String get newsTransferMinAll;
+
+  /// No description provided for @newsTransferMinFrom.
+  ///
+  /// In ru, this message translates to:
+  /// **'от {p0}'**
+  String newsTransferMinFrom(String p0);
+
+  /// No description provided for @newsTransferMinHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Трансферы и слухи ниже выбранной суммы не попадают в ленту. Ваши сделки и предложения видны всегда.'**
+  String get newsTransferMinHint;
+
+  /// No description provided for @newsStrongClubsTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Счёт матчей только сильных клубов'**
+  String get newsStrongClubsTitle;
+
+  /// No description provided for @newsStrongClubsHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Матчевые отчёты и обзоры туров — только с участием сильных клубов и вашей команды.'**
+  String get newsStrongClubsHint;
+
+  /// No description provided for @newsSettingsOpenTooltip.
+  ///
+  /// In ru, this message translates to:
+  /// **'Настройки новостей'**
+  String get newsSettingsOpenTooltip;
+
+  /// No description provided for @newsOpinionsTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Мнения экспертов'**
+  String get newsOpinionsTitle;
+
+  /// No description provided for @newsVerdictStrengthen.
+  ///
+  /// In ru, this message translates to:
+  /// **'Усилит'**
+  String get newsVerdictStrengthen;
+
+  /// No description provided for @newsVerdictDoubt.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не усилит'**
+  String get newsVerdictDoubt;
+
+  /// No description provided for @newsVerdictNeed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Закроет проблему'**
+  String get newsVerdictNeed;
+
+  /// No description provided for @newsVerdictUnclear.
+  ///
+  /// In ru, this message translates to:
+  /// **'Непонятный трансфер'**
+  String get newsVerdictUnclear;
 }
 
 class _AppLocalizationsDelegate

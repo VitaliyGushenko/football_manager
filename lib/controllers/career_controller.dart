@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 
+import '../app/news_settings_controller.dart';
 import '../services/save/save_repository.dart';
 import '../services/simulation/season_simulator.dart';
 
@@ -35,7 +36,10 @@ class CareerController extends ChangeNotifier {
     required CareerState initialState,
     required this.repository,
     this.autoAdvanceDelay = defaultAutoAdvanceDelay,
-  }) : _state = initialState;
+  }) : _state = initialState {
+    _syncNewsPreferences(notify: false);
+    NewsSettingsController.instance.addListener(_onNewsSettingsChanged);
+  }
 
   /// Задержка между днями автоматического прогона.
   static const Duration defaultAutoAdvanceDelay = Duration(milliseconds: 1200);
@@ -256,6 +260,7 @@ class CareerController extends ChangeNotifier {
       }
       data = simulated.data;
       _state = simulated.state;
+      _syncNewsPreferences(notify: false);
       _error = null;
       await _autosave();
       return AdvanceResult(
@@ -520,10 +525,20 @@ class CareerController extends ChangeNotifier {
     _cancelAutoTimer();
     _autoRunning = false;
     _autoStopReason = null;
+    state.newsPreferences = NewsSettingsController.instance.preferences;
     _state = state;
     _lastMatchReport = state.lastMatchReport;
     _error = null;
     _notify();
+  }
+
+  void _onNewsSettingsChanged() => _syncNewsPreferences(notify: true);
+
+  void _syncNewsPreferences({required bool notify}) {
+    final next = NewsSettingsController.instance.preferences;
+    if (_state.newsPreferences == next) return;
+    _state.newsPreferences = next;
+    if (notify) _notify();
   }
 
   void markAllNewsRead() {
@@ -597,6 +612,7 @@ class CareerController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    NewsSettingsController.instance.removeListener(_onNewsSettingsChanged);
     _cancelAutoTimer();
     _autoRunning = false;
     super.dispose();

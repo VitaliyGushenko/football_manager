@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:footballmanager/app/news_settings_controller.dart';
 import 'package:footballmanager/app/theme.dart';
 import 'package:footballmanager/features/hub/hub_screen.dart';
 import 'package:footballmanager/services/save/save_repository.dart';
@@ -162,6 +163,78 @@ void main() {
     expect(find.text('ГЛАВНОЕ'), findsOneWidget);
     expect(find.text('Все'), findsOneWidget);
     expect(find.textContaining('Ещё '), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('настройки контента скрывают слухи и мелкие трансферы, статья показывает мнения экспертов', (tester) async {
+    NewsSettingsController.instance.reset();
+    addTearDown(NewsSettingsController.instance.reset);
+    final h = _harnessWithUserMatch();
+    final strongClub = h.data.clubs.firstWhere((club) => club.reputation >= 90);
+    final weakClub = h.data.clubs.firstWhere((club) => club.reputation < 55);
+    h.state.addArticle(
+      category: 'transfer',
+      headline: 'Тестовый слух о переходе',
+      body: 'Тело слуха',
+      isRumor: true,
+      transferFeeEur: 30000000,
+      relatedClubIds: [h.state.clubId, strongClub.id],
+      date: h.state.date,
+    );
+    h.state.addArticle(
+      category: 'transfer',
+      headline: 'Тестовый мелкий трансфер',
+      body: 'Тело мелкого трансфера',
+      transferFeeEur: 1000000,
+      relatedClubIds: ['club:eng_chelsea', strongClub.id],
+      date: h.state.date,
+    );
+    h.state.addArticle(
+      category: 'transfer',
+      headline: 'Тестовый крупный трансфер',
+      lead: 'Лид крупного трансфера.',
+      body: 'Основной текст новости о трансфере.',
+      transferFeeEur: 30000000,
+      relatedClubIds: ['club:eng_chelsea', strongClub.id],
+      opinions: const [
+        NewsOpinion(
+          author: 'Иван Экспертов',
+          role: 'скаут',
+          verdict: 'strengthen',
+          quote: 'Клуб точно усилится.',
+        ),
+      ],
+      date: h.state.date,
+    );
+    h.state.addArticle(
+      category: 'match',
+      headline: 'Тестовый матч слабых клубов',
+      body: 'Тело матча',
+      relatedClubIds: [weakClub.id],
+      date: h.state.date,
+    );
+    NewsSettingsController.instance.update(const NewsPreferences(
+      showRumors: false,
+      minTransferFeeEur: 10000000,
+      strongClubsOnly: true,
+    ));
+    await _pumpHub(tester, h);
+    await _tapVisible(tester, find.text('Все новости'));
+    expect(find.text('Тестовый крупный трансфер'), findsWidgets);
+    expect(find.text('Тестовый слух о переходе'), findsNothing);
+    expect(find.text('Тестовый мелкий трансфер'), findsNothing);
+    expect(find.text('Тестовый матч слабых клубов'), findsNothing);
+
+    await _tapVisible(tester, find.text('Тестовый крупный трансфер').first);
+    expect(find.text('Мнения экспертов'), findsOneWidget);
+    expect(find.text('Иван Экспертов'), findsOneWidget);
+    expect(find.text('Усилит'), findsOneWidget);
+    expect(find.textContaining('Клуб точно усилится.'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('news-settings-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-screen')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-news-rumors-toggle')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -5,6 +5,7 @@ import '../../app/debounce.dart';
 import '../../app/theme.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
+import '../news/news_opinions.dart';
 import 'club_screen.dart';
 import 'competition_screen.dart';
 import 'match_centre_dialog.dart';
@@ -487,7 +488,7 @@ class _WorldScreenState extends State<WorldScreen> {
           const SizedBox(height: 8),
           const SectionTitle(ArbStrings.ui_883, icon: Icons.newspaper_rounded),
           const SizedBox(height: 3),
-          ..._buildNewsPulse(context, career),
+          ..._buildNewsPulse(context, data, career),
           const SizedBox(height: 8),
           SectionTitle(ArbStrings.ui_1202((career.seasonHistory.length)), icon: Icons.emoji_events_outlined),
           const SizedBox(height: 3),
@@ -525,8 +526,8 @@ class _WorldScreenState extends State<WorldScreen> {
     ];
   }
 
-  List<Widget> _buildNewsPulse(BuildContext context, CareerState career) {
-    final articles = career.newsFeed.take(4).toList();
+  List<Widget> _buildNewsPulse(BuildContext context, GameData data, CareerState career) {
+    final articles = career.visibleNews(data).take(4).toList();
     if (articles.isEmpty) {
       return [Text(ArbStrings.ui_885, style: TextStyle(fontSize: 10.5, color: AppColors.textMuted))];
     }
@@ -642,6 +643,23 @@ class _WorldScreenState extends State<WorldScreen> {
                         for (final paragraph in paragraphs) ...[
                           Text(paragraph, style: const TextStyle(fontSize: 11.5, height: 1.4)),
                           const SizedBox(height: 6),
+                        ],
+                        if (article.opinions.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            ArbStrings.newsOpinionsTitle,
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textDim,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          for (var index = 0; index < article.opinions.length; index++) ...[
+                            NewsOpinionCard(opinion: article.opinions[index]),
+                            if (index < article.opinions.length - 1) const SizedBox(height: 6),
+                          ],
                         ],
                       ],
                     ),

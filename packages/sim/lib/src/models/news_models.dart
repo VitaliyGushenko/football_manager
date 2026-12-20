@@ -61,6 +61,140 @@ class InboxMessage {
       };
 }
 
+/// Живое мнение стороннего эксперта о событии (например, о трансфере):
+/// кто высказался, его роль, вердикт и цитата. Отображается внутри статьи.
+class NewsOpinion {
+  const NewsOpinion({
+    required this.author,
+    required this.role,
+    required this.verdict,
+    required this.quote,
+  });
+
+  final String author;
+  final String role;
+
+  /// Код вердикта: `strengthen`, `doubt`, `need`, `unclear`.
+  final String verdict;
+  final String quote;
+
+  factory NewsOpinion.fromJson(Map<String, dynamic> json) => NewsOpinion(
+        author: json['author'] as String? ?? '',
+        role: json['role'] as String? ?? '',
+        verdict: json['verdict'] as String? ?? 'unclear',
+        quote: json['quote'] as String? ?? '',
+      );
+
+  Map<String, dynamic> toJson() => {
+        'author': author,
+        'role': role,
+        'verdict': verdict,
+        'quote': quote,
+      };
+}
+
+/// Настройки контента газеты/ленты новостей. Хранятся в приложении отдельно
+/// от сохранения, но копируются в [CareerState] перед генерацией новостей,
+/// чтобы движок мог не создавать лишние материалы.
+class NewsPreferences {
+  const NewsPreferences({
+    this.showRumors = true,
+    this.minTransferFeeEur = 0,
+    this.strongClubsOnly = false,
+    this.strongClubMinReputation = 80,
+  });
+
+  /// Показывать слухи о возможных переходах.
+  final bool showRumors;
+
+  /// Минимальная сумма трансфера для публикации в ленте (0 — без порога).
+  final int minTransferFeeEur;
+
+  /// Показывать матчевые материалы и обзоры только сильных клубов.
+  final bool strongClubsOnly;
+
+  /// Порог репутации «сильного» клуба для [strongClubsOnly].
+  final int strongClubMinReputation;
+
+  bool get isDefault =>
+      showRumors && minTransferFeeEur <= 0 && !strongClubsOnly;
+
+  NewsPreferences copyWith({
+    bool? showRumors,
+    int? minTransferFeeEur,
+    bool? strongClubsOnly,
+    int? strongClubMinReputation,
+  }) =>
+      NewsPreferences(
+        showRumors: showRumors ?? this.showRumors,
+        minTransferFeeEur: (minTransferFeeEur ?? this.minTransferFeeEur).clamp(0, 1000000000),
+        strongClubsOnly: strongClubsOnly ?? this.strongClubsOnly,
+        strongClubMinReputation:
+            (strongClubMinReputation ?? this.strongClubMinReputation).clamp(40, 99),
+      );
+
+  factory NewsPreferences.fromJson(Map<String, dynamic> json) => NewsPreferences(
+        showRumors: json['showRumors'] as bool? ?? true,
+        minTransferFeeEur: ((json['minTransferFeeEur'] as num?)?.toInt() ?? 0).clamp(0, 1000000000),
+        strongClubsOnly: json['strongClubsOnly'] as bool? ?? false,
+        strongClubMinReputation:
+            ((json['strongClubMinReputation'] as num?)?.toInt() ?? 80).clamp(40, 99),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'showRumors': showRumors,
+        'minTransferFeeEur': minTransferFeeEur,
+        'strongClubsOnly': strongClubsOnly,
+        'strongClubMinReputation': strongClubMinReputation,
+      };
+
+  /// Проходит ли статья фильтр настроек ленты. Пользовательские материалы
+  /// (связанные с его клубом) не скрываются порогом суммы трансфера и
+  /// фильтром сильных клубов, чтобы тренер не пропустил важное.
+  bool allowsArticle(
+    NewsArticle article, {
+    String userClubId = '',
+    int Function(String clubId)? reputationOf,
+  }) {
+    if (!showRumors && article.isRumor) return false;
+    final userInvolved = userClubId.isNotEmpty && article.relatedClubIds.contains(userClubId);
+    if (article.category == 'transfer' && !userInvolved && minTransferFeeEur > 0) {
+      final fee = article.transferFeeEur;
+      if (fee == null || fee < minTransferFeeEur) return false;
+    }
+    if (strongClubsOnly && !userInvolved && _isMatchScoreNews(article)) {
+      final threshold = strongClubMinReputation;
+      final strong = article.relatedClubIds.any(
+        (clubId) => (reputationOf?.call(clubId) ?? 0) >= threshold,
+      );
+      if (!strong) return false;
+    }
+    return true;
+  }
+
+  static bool _isMatchScoreNews(NewsArticle article) =>
+      article.category == 'match' || article.category == 'roundup';
+
+  bool isStrongClub(String clubId, int Function(String clubId) reputationOf) =>
+      reputationOf(clubId) >= strongClubMinReputation;
+
+  @override
+  bool operator ==(Object other) =>
+      other is NewsPreferences &&
+      other.showRumors == showRumors &&
+      other.minTransferFeeEur == minTransferFeeEur &&
+      other.strongClubsOnly == strongClubsOnly &&
+      other.strongClubMinReputation == strongClubMinReputation;
+
+  @override
+  int get hashCode => Object.hash(
+        showRumors,
+        minTransferFeeEur,
+        strongClubsOnly,
+        strongClubMinReputation,
+      );
+}
+
 /// Публикация в ленте новостей: материал издания, инсайдера или клубной
 /// пресс-службы. Несколько статей об одном событии объединяются [storyId].
 class NewsArticle {
@@ -80,11 +214,14 @@ class NewsArticle {
     this.confidence,
     List<String>? relatedClubIds,
     List<String>? relatedPlayerIds,
+    List<NewsOpinion>? opinions,
+    this.transferFeeEur,
     this.competitionId,
     this.fixtureId,
     this.isRead = false,
   })  : relatedClubIds = relatedClubIds ?? <String>[],
-        relatedPlayerIds = relatedPlayerIds ?? <String>[];
+        relatedPlayerIds = relatedPlayerIds ?? <String>[],
+        opinions = opinions ?? const <NewsOpinion>[];
 
   final String id;
   final String date;
@@ -115,6 +252,12 @@ class NewsArticle {
   final double? confidence;
   final List<String> relatedClubIds;
   final List<String> relatedPlayerIds;
+
+  /// Мнения экспертов/сторонних людей, встроенные в статью (для трансферов).
+  final List<NewsOpinion> opinions;
+
+  /// Сумма трансфера для фильтра «трансферы от суммы» (null — не указана).
+  final int? transferFeeEur;
   final String? competitionId;
   final String? fixtureId;
   bool isRead;
@@ -139,6 +282,11 @@ class NewsArticle {
         relatedPlayerIds: ((json['relatedPlayerIds'] as List?) ?? const [])
             .map((item) => item.toString())
             .toList(growable: false),
+        opinions: [
+          for (final raw in (json['opinions'] as List?) ?? const [])
+            if (raw is Map) NewsOpinion.fromJson(raw.cast<String, dynamic>()),
+        ],
+        transferFeeEur: (json['transferFeeEur'] as num?)?.toInt(),
         competitionId: json['competitionId'] as String?,
         fixtureId: json['fixtureId'] as String?,
         isRead: json['isRead'] as bool? ?? false,
@@ -160,6 +308,9 @@ class NewsArticle {
         if (confidence != null) 'confidence': confidence,
         if (relatedClubIds.isNotEmpty) 'relatedClubIds': relatedClubIds,
         if (relatedPlayerIds.isNotEmpty) 'relatedPlayerIds': relatedPlayerIds,
+        if (opinions.isNotEmpty)
+          'opinions': opinions.map((item) => item.toJson()).toList(growable: false),
+        if (transferFeeEur != null) 'transferFeeEur': transferFeeEur,
         if (competitionId != null) 'competitionId': competitionId,
         if (fixtureId != null) 'fixtureId': fixtureId,
         'isRead': isRead,

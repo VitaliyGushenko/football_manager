@@ -62,6 +62,7 @@ class NewsEngine {
     bool includeRoundReviews = true,
   }) {
     final generated = <NewsArticle>[];
+    final prefs = state.newsPreferences;
     // Трансферные новости и гонка бомбардиров добавляются раньше матчевых
     // материалов, чтобы отчёт о матче пользователя оставался первым в ленте.
     generated.addAll(TransferNewsEngine.processDay(data, state, date: date));
@@ -107,6 +108,9 @@ class NewsEngine {
           snapshot: snapshot,
         );
         if (!facts.notable || existingStories.contains(facts.storyId)) continue;
+        if (prefs.strongClubsOnly && !facts.involvesStrongClub(prefs.strongClubMinReputation)) {
+          continue;
+        }
         notable.add(facts);
       }
       notable.sort((a, b) {
@@ -156,6 +160,25 @@ class NewsEngine {
     // Материалы по пресс-конференциям тренера (в т. ч. ожидающие публикации
     // после прошлых дней). Повторно уже освещённые записи не обрабатываются.
     generated.addAll(PressNewsEngine.processPending(data, state, date: date));
+
+    // Финальная чистка по настройкам контента: случайно созданные движками
+    // материалы, не проходящие фильтр, не должны засорять ленту и счётчик.
+    if (!prefs.isDefault) {
+      int reputationOf(String clubId) => data.clubById(clubId)?.reputation ?? 0;
+      final hiddenIds = <String>{
+        for (final article in generated)
+          if (!prefs.allowsArticle(
+            article,
+            userClubId: state.clubId,
+            reputationOf: reputationOf,
+          ))
+            article.id,
+      };
+      if (hiddenIds.isNotEmpty) {
+        generated.removeWhere((article) => hiddenIds.contains(article.id));
+        state.newsFeed.removeWhere((article) => hiddenIds.contains(article.id));
+      }
+    }
 
     return generated;
   }
@@ -944,6 +967,9 @@ class _MatchFacts {
 
   bool get notable => notability > 0;
 
+  bool involvesStrongClub(int minReputation) =>
+      isUserMatch || home.reputation >= minReputation || away.reputation >= minReputation;
+
   int get importance {
     if (isUserMatch) return 3;
     return 2;
@@ -1195,12 +1221,20 @@ class _RoundFacts {
     required this.snapshot,
     required this.isUserLeague,
   }) {
+    final prefs = state.newsPreferences;
     for (final fixture in fixtures) {
       final result = state.results[fixture.id];
       if (result == null) continue;
       final home = data.clubById(fixture.homeClubId);
       final away = data.clubById(fixture.awayClubId);
       if (home == null || away == null) continue;
+      if (prefs.strongClubsOnly &&
+          home.id != state.clubId &&
+          away.id != state.clubId &&
+          home.reputation < prefs.strongClubMinReputation &&
+          away.reputation < prefs.strongClubMinReputation) {
+        continue;
+      }
       _matches.add(_RoundMatch(
         fixture: fixture,
         home: home,

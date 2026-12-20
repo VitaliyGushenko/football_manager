@@ -5,8 +5,10 @@ import '../../app/theme.dart';
 import '../../controllers/career_controller.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
+import '../settings/settings_screen.dart';
 import '../world/club_screen.dart';
 import '../world/player_screen.dart';
+import 'news_opinions.dart';
 
 import '../../l10n/arb_consts.dart';
 /// Полноценный раздел «Новости»: главная публикация, фильтры, лента по датам,
@@ -76,6 +78,13 @@ class _NewsScreenState extends State<NewsScreen> {
     );
   }
 
+  Future<void> _openNewsSettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+    );
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -84,9 +93,10 @@ class _NewsScreenState extends State<NewsScreen> {
           animation: widget.controller,
           builder: (context, _) {
             final state = widget.controller.state;
+            final visibleFeed = state.visibleNews(widget.controller.data);
             final selected = _selectedArticleId == null
                 ? null
-                : _findArticle(state.newsFeed, _selectedArticleId!);
+                : _findArticle(visibleFeed, _selectedArticleId!);
             return Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
               child: Column(
@@ -117,7 +127,22 @@ class _NewsScreenState extends State<NewsScreen> {
                       const Expanded(
                         child: SectionTitle(ArbStrings.ui_403, icon: Icons.newspaper_rounded),
                       ),
-                      if (state.unreadNewsCount > 0)
+                      IconButton(
+                        key: const ValueKey('news-settings-button'),
+                        onPressed: _openNewsSettings,
+                        tooltip: ArbStrings.newsSettingsOpenTooltip,
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppColors.surfaceHigh,
+                          side: BorderSide(color: AppColors.border),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          minimumSize: const Size(32, 32),
+                          maximumSize: const Size(32, 32),
+                          padding: EdgeInsets.zero,
+                        ),
+                        icon: Icon(Icons.tune_rounded, size: 17, color: AppColors.accent),
+                      ),
+                      if (state.visibleUnreadNewsCount(widget.controller.data) > 0) ...[
+                        const SizedBox(width: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
@@ -126,17 +151,18 @@ class _NewsScreenState extends State<NewsScreen> {
                             border: Border.all(color: AppColors.accent.withValues(alpha: 0.35)),
                           ),
                           child: Text(
-                            ArbStrings.ui_1015((state.unreadNewsCount)),
+                            ArbStrings.ui_1015((state.visibleUnreadNewsCount(widget.controller.data))),
                             style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accent),
                           ),
                         ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 8),
                   Expanded(
                     child: selected == null
-                        ? _buildFeed(state)
-                        : _buildArticle(state, selected),
+                        ? _buildFeed(state, visibleFeed)
+                        : _buildArticle(state, selected, visibleFeed),
                   ),
                 ],
               ),
@@ -154,8 +180,7 @@ class _NewsScreenState extends State<NewsScreen> {
     return null;
   }
 
-  Widget _buildFeed(CareerState state) {
-    final feed = state.newsFeed;
+  Widget _buildFeed(CareerState state, List<NewsArticle> feed) {
     if (feed.isEmpty) {
       return Center(
         child: Text(ArbStrings.ui_243, style: TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
@@ -261,11 +286,11 @@ class _NewsScreenState extends State<NewsScreen> {
     );
   }
 
-  Widget _buildArticle(CareerState state, NewsArticle article) {
+  Widget _buildArticle(CareerState state, NewsArticle article, List<NewsArticle> feed) {
     final outlet = NewsOutlets.resolve(article.outletId);
     final otherAngles = article.storyId.isEmpty
         ? const <NewsArticle>[]
-        : state.newsFeed
+        : feed
             .where((item) => item.storyId == article.storyId && item.id != article.id)
             .toList(growable: false);
     final paragraphs = article.body
@@ -382,6 +407,34 @@ class _NewsScreenState extends State<NewsScreen> {
                     paragraph,
                     style: const TextStyle(fontSize: 12.5, height: 1.45),
                   ),
+                  const SizedBox(height: 9),
+                ],
+                if (article.opinions.isNotEmpty) ...[
+                  Container(height: 1, color: AppColors.border),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(Icons.record_voice_over_outlined, size: 14, color: AppColors.accent),
+                      const SizedBox(width: 5),
+                      Text(
+                        ArbStrings.newsOpinionsTitle,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textDim,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  for (var index = 0; index < article.opinions.length; index++) ...[
+                    NewsOpinionCard(
+                      key: ValueKey('news-opinion-${article.id}-$index'),
+                      opinion: article.opinions[index],
+                    ),
+                    if (index < article.opinions.length - 1) const SizedBox(height: 6),
+                  ],
                   const SizedBox(height: 9),
                 ],
                 if (relatedClubs.isNotEmpty || relatedPlayers.isNotEmpty) ...[

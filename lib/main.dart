@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app.dart';
+import 'app/news_settings_controller.dart';
 import 'app/theme.dart';
 import 'app/theme_controller.dart';
 import 'features/start/globe_view.dart' show warmUpGlobeGeometryInIsolate;
@@ -25,6 +26,7 @@ Future<void> main() async {
     brightness: WidgetsBinding.instance.platformDispatcher.platformBrightness,
   );
   await AudioService.instance.load();
+  await NewsSettingsController.instance.load();
   await warmUpGlobeGeometryInIsolate();
   SystemChrome.setSystemUIOverlayStyle(buildSystemUiOverlayStyle());
   runApp(const CoachCareerApp());
