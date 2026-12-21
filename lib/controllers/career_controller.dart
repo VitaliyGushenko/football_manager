@@ -117,12 +117,14 @@ class CareerController extends ChangeNotifier {
   AutoAdvanceStopReason? get autoBlockReason {
     if (_state.careerOver) return AutoAdvanceStopReason.careerOver;
     if (seasonFinished) return AutoAdvanceStopReason.seasonFinished;
+    // Перед матчем приоритет у остановки «день матча»: события и письма
+    // останутся доступны в хабе, а следующий автопрогон остановится на них.
+    if (matchBlocksAutoAdvance) return AutoAdvanceStopReason.matchDay;
     // Автопрогон останавливают только письма, реально требующие действия;
     // информационные уведомления не должны прерывать симуляцию.
     if (_state.inbox.any((message) => !message.isRead && message.requiresAction)) {
       return AutoAdvanceStopReason.inbox;
     }
-    if (matchBlocksAutoAdvance) return AutoAdvanceStopReason.matchDay;
     return null;
   }
 

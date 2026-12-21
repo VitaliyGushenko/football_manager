@@ -14,6 +14,7 @@ import '../world/player_screen.dart';
 import '../match/live_match_screen.dart';
 import '../match/match_report_dialog.dart';
 import '../match/team_talk_dialog.dart';
+import '../common/choice_reaction_dialog.dart';
 import '../news/news_screen.dart';
 import '../pre_match/pre_match_analysis_screen.dart';
 import '../press/press_dialog.dart';
@@ -190,6 +191,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
       context,
       career: _controller.state,
       conference: conference,
+      data: _controller.data,
     );
     if (!mounted) return;
     await _controller.commitExternalChange();
@@ -291,14 +293,17 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     // 2. Командная установка — один раз на фикстур.
     if (!flow.talkDone) {
       final preTalk = TeamTalkEngine.preMatch(_controller.data, _controller.state, fixture);
-      final preOption = await showTeamTalkDialog(context, talk: preTalk);
+      final preOption = await showTeamTalkDialog(
+        context,
+        talk: preTalk,
+        onOptionSelected: (optionId) =>
+            TeamTalkEngine.applyPreMatchDetailed(_controller.data, _controller.state, fixture, optionId),
+      );
       if (!mounted) return;
       flow.talkDone = true;
       if (preOption != null) {
-        final reaction = TeamTalkEngine.applyPreMatch(_controller.data, _controller.state, fixture, preOption);
         await _controller.commitExternalChange();
         if (!mounted) return;
-        _snack(reaction);
       }
     }
     // 4. «Подготовка к матчу» — последний экран перед стартовым свистком.
@@ -384,13 +389,16 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     await _showReport(report);
     if (!mounted) return;
     final postTalk = TeamTalkEngine.postMatch(_controller.data, _controller.state, report);
-    final postOption = await showTeamTalkDialog(context, talk: postTalk);
+    final postOption = await showTeamTalkDialog(
+      context,
+      talk: postTalk,
+      onOptionSelected: (optionId) =>
+          TeamTalkEngine.applyPostMatchDetailed(_controller.data, _controller.state, report, optionId),
+    );
     if (!mounted) return;
     if (postOption != null) {
-      final reaction = TeamTalkEngine.applyPostMatch(_controller.data, _controller.state, report, postOption);
       await _controller.commitExternalChange();
       if (!mounted) return;
-      _snack(reaction);
     }
     if (mounted) setState(() {});
   }
@@ -915,10 +923,55 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
       } else {
         await _openClub(_controller.state.clubId);
       }
+    } else if (type == 'event') {
+      await _handleClubEvent(target);
     } else {
       await _openClub(_controller.state.clubId, initialTab: 'squad');
     }
     if (mounted) await _controller.commitExternalChange();
+  }
+
+  Future<void> _handleClubEvent(String eventId) async {
+    final active = _controller.state.clubEvents.activeEvent;
+    if (active == null || active.id != eventId) return;
+    final selected = await showChoiceReactionDialog(
+      context,
+      title: active.title,
+      subtitle: _controller.club?.name ?? '',
+      body: active.body,
+      options: [
+        for (final choice in active.choices)
+          ChoiceReactionOption(
+            id: choice.id,
+            label: choice.label,
+            description: choice.description,
+          ),
+      ],
+      sectionTitle: ArbStrings.clubEventChoiceTitle,
+      reactionsTitle: '',
+      effectsTitle: ArbStrings.teamTalkEffectsTitle,
+      continueLabel: ArbStrings.continueGame,
+      keyPrefix: 'club-event',
+      icon: Icons.event_available_outlined,
+      onOptionSelected: (choiceId) {
+        final outcome = ClubEventEngine.resolve(
+          _controller.data,
+          _controller.state,
+          eventId,
+          choiceId,
+        );
+        return ChoiceReactionResult(
+          message: outcome.message,
+          effects: outcome.effects,
+        );
+      },
+    );
+    if (!mounted) return;
+    if (selected != null) {
+      await _controller.commitExternalChange();
+      if (!mounted) return;
+      setState(() {});
+    }
   }
 
   Future<void> _openNews({String? articleId}) async {
@@ -1236,6 +1289,18 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
         _controller.matchBlocksAutoAdvance;
     final prePressPending = nearMatch && !_hasPressRecord(next.id, preMatch: true);
     final showPressButton = !state.careerOver && !seasonFinished && (postPressPending || prePressPending);
+    final flowForNext = next != null && _matchDayFlow?.fixtureId == next.id
+        ? _matchDayFlow
+        : null;
+    final matchDaySteps = next == null
+        ? const <MatchDayStep>[]
+        : MatchDayStepsEngine.build(
+            _controller.data,
+            state,
+            next,
+            talkDone: flowForNext?.talkDone ?? false,
+            analysisDone: flowForNext?.analysisDone ?? false,
+          );
     final actionsBlocked = _controller.busy || _controller.autoRunning;
 
     return Panel(
@@ -1252,7 +1317,15 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
               SizedBox(height: compact ? 5 : 8),
             ],
             if (next != null)
-              _NextMatchCard(data: _controller.data, club: club, league: league, fixture: next, compact: compact)
+              _NextMatchCard(
+                data: _controller.data,
+                club: club,
+                league: league,
+                fixture: next,
+                steps: matchDaySteps,
+                postPressPending: postPressPending,
+                compact: compact,
+              )
             else
               Container(
                 padding: const EdgeInsets.all(10),
@@ -1337,38 +1410,53 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
                     ),
                 ],
                 if (showPressButton)
-                  IconButton(
-                    key: const ValueKey('hub-press-conference'),
-                    tooltip: postPressPending ? ArbStrings.hubPressAfter : ArbStrings.hubPressBefore,
-                    onPressed: actionsBlocked
-                        ? null
-                        : () => postPressPending ? _runPostMatchPress() : _runPreMatchPress(),
-                    style: IconButton.styleFrom(
-                      foregroundColor: AppColors.teal,
-                      backgroundColor: AppColors.surfaceHigh,
-                      side: BorderSide(color: AppColors.teal.withValues(alpha: 0.45)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      minimumSize: Size.square(compact ? 32 : 36),
-                      maximumSize: Size.square(compact ? 32 : 36),
-                      padding: EdgeInsets.zero,
+                  Semantics(
+                    button: true,
+                    label: postPressPending
+                        ? ArbStrings.hubPressAfter
+                        : ArbStrings.hubPressBefore,
+                    child: TextButton.icon(
+                      key: const ValueKey('hub-press-conference'),
+                      onPressed: actionsBlocked
+                          ? null
+                          : () => postPressPending ? _runPostMatchPress() : _runPreMatchPress(),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.teal,
+                        backgroundColor: AppColors.surfaceHigh,
+                        side: BorderSide(color: AppColors.teal.withValues(alpha: 0.45)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        minimumSize: Size(0, compact ? 32 : 38),
+                        padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 12),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: Icon(Icons.mic_none_rounded, size: compact ? 15 : 17),
+                      label: Text(
+                        postPressPending
+                            ? ArbStrings.hubPressPostButton
+                            : ArbStrings.hubPressPreButton,
+                        style: TextStyle(fontSize: compact ? 10 : 12, fontWeight: FontWeight.w700),
+                      ),
                     ),
-                    icon: Icon(Icons.mic_none_rounded, size: compact ? 17 : 19),
                   ),
                 if (nearMatch)
-                  IconButton(
-                    key: const ValueKey('hub-simulate-match'),
-                    tooltip: ArbStrings.hubSimulateMatch,
-                    onPressed: actionsBlocked ? null : _simulateNextMatch,
-                    style: IconButton.styleFrom(
-                      foregroundColor: AppColors.accent,
-                      backgroundColor: AppColors.surfaceHigh,
-                      side: BorderSide(color: AppColors.accent.withValues(alpha: 0.45)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      minimumSize: Size.square(compact ? 32 : 36),
-                      maximumSize: Size.square(compact ? 32 : 36),
-                      padding: EdgeInsets.zero,
+                  Semantics(
+                    button: true,
+                    label: ArbStrings.hubSimulateHint,
+                    child: IconButton(
+                      key: const ValueKey('hub-simulate-match'),
+                      tooltip: ArbStrings.hubSimulateHint,
+                      onPressed: actionsBlocked ? null : _simulateNextMatch,
+                      style: IconButton.styleFrom(
+                        foregroundColor: AppColors.accent,
+                        backgroundColor: AppColors.surfaceHigh,
+                        side: BorderSide(color: AppColors.accent.withValues(alpha: 0.45)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        minimumSize: Size.square(compact ? 32 : 38),
+                        maximumSize: Size.square(compact ? 32 : 38),
+                        padding: EdgeInsets.zero,
+                      ),
+                      icon: Icon(Icons.fast_forward_rounded, size: compact ? 17 : 19),
                     ),
-                    icon: Icon(Icons.fast_forward_rounded, size: compact ? 17 : 19),
                   ),
                 if (!seasonFinished && next == null)
                   FilledButton.icon(
@@ -1390,6 +1478,14 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
                   ),
               ],
             ),
+            if (nearMatch && !compact) ...[
+              const SizedBox(height: 4),
+              Text(
+                ArbStrings.hubSimulateHint,
+                key: const ValueKey('hub-simulate-hint'),
+                style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+              ),
+            ],
             SizedBox(height: compact ? 4 : 6),
             // Главная новость сразу под кнопками матча, чтобы быть видимой
             // на первом экране хаба (включая ландшафтный телефон).

@@ -232,14 +232,18 @@ void main() {
     expect(press.first.importance, 3);
     expect(press.any((a) => a.tone == 'analytical'), isTrue, reason: 'должен быть альтернативный взгляд/защита');
     expect(press.any((a) => a.body.contains('атакующий футбол')), isTrue, reason: 'обещание должно попасть в статьи');
+    final criticalHeadline = press.first.headline.toLowerCase();
     expect(
-      press.any((a) =>
-          a.headline.contains('слова') ||
-          a.headline.contains('прошлым') ||
-          a.headline.contains('обещан') ||
-          a.headline.contains('риторика') ||
-          a.headline.contains('кризис')),
+      criticalHeadline.contains('слова') ||
+          criticalHeadline.contains('прошлым') ||
+          criticalHeadline.contains('обещан') ||
+          criticalHeadline.contains('риторика') ||
+          criticalHeadline.contains('кризис') ||
+          criticalHeadline.contains('тонет') ||
+          criticalHeadline.contains('обещает') ||
+          criticalHeadline.contains('игры нет'),
       isTrue,
+      reason: press.first.headline,
     );
   });
 

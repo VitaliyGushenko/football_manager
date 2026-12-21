@@ -1277,10 +1277,16 @@ class _TacticsScreenState extends State<TacticsScreen> {
         ? nonStarters
         : nonStarters.where((entry) => entry.player.positionGroup == _filter).toList();
     final lineIssue = _lineupProblemText;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (lineIssue != null) ...[
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // В очень низкой встроенной панели (например, ландшафт 640×360 внутри
+        // экрана клуба) оставляем заголовок и прокручиваемый список, чтобы
+        // фиксированная шапка вкладки не переполняла колонку.
+        final tight = constraints.maxHeight < 140;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (lineIssue != null) ...[
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
             decoration: BoxDecoration(
@@ -1321,30 +1327,33 @@ class _TacticsScreenState extends State<TacticsScreen> {
             ),
           ],
         ),
-        SizedBox(height: short ? 1 : 2),
-        Text(
-          ArbStrings.ui_627,
-          maxLines: short ? 1 : 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: short ? 9.5 : (phone ? 10.5 : 8.5), color: AppColors.textDim, height: 1.25),
-        ),
-        SizedBox(height: short ? 4 : (phone ? 7 : 4)),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final entry in const [('ALL', ArbStrings.ui_407), ('GK', ArbStrings.ui_628), ('DEF', ArbStrings.ui_605), ('MID', ArbStrings.ui_629), ('FWD', ArbStrings.ui_630)])
-                Padding(
-                  padding: EdgeInsets.only(right: phone ? 5 : 3),
-                  child: _smallFilterChip(entry.$2, _filter == entry.$1, () => setState(() => _filter = entry.$1)),
+            if (!tight) ...[
+              SizedBox(height: short ? 1 : 2),
+              Text(
+                ArbStrings.ui_627,
+                maxLines: short ? 1 : 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: short ? 9.5 : (phone ? 10.5 : 8.5), color: AppColors.textDim, height: 1.25),
+              ),
+              SizedBox(height: short ? 4 : (phone ? 7 : 4)),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final entry in const [('ALL', ArbStrings.ui_407), ('GK', ArbStrings.ui_628), ('DEF', ArbStrings.ui_605), ('MID', ArbStrings.ui_629), ('FWD', ArbStrings.ui_630)])
+                      Padding(
+                        padding: EdgeInsets.only(right: phone ? 5 : 3),
+                        child: _smallFilterChip(entry.$2, _filter == entry.$1, () => setState(() => _filter = entry.$1)),
+                      ),
+                  ],
                 ),
-            ],
-          ),
-        ),
-        SizedBox(height: short ? 4 : (phone ? 7 : 4)),
-        _buildSavedLineupsBar(),
-        SizedBox(height: short ? 3 : (phone ? 5 : 3)),
-        Expanded(
+              ),
+              SizedBox(height: short ? 4 : (phone ? 7 : 4)),
+              _buildSavedLineupsBar(),
+              SizedBox(height: short ? 3 : (phone ? 5 : 3)),
+            ] else
+              const SizedBox(height: 2),
+            Expanded(
           child: filtered.isEmpty
               ? Center(
                   child: Text(
@@ -1465,8 +1474,10 @@ class _TacticsScreenState extends State<TacticsScreen> {
                     );
                   },
                 ),
-        ),
-      ],
+          ),
+        ],
+        );
+      },
     );
   }
 

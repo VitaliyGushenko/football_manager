@@ -217,6 +217,7 @@ class AssistantContext {
     required this.userBench,
     required this.userSubsRemaining,
     required this.opponentPlanSignature,
+    this.talkNote = '',
   });
 
   final int minute;
@@ -236,6 +237,9 @@ class AssistantContext {
 
   /// Подпись текущего плана соперника: смена состава или установок меняет её.
   final String opponentPlanSignature;
+
+  /// Выбранная тренером предматчевая установка (для контекста выводов).
+  final String talkNote;
 
   String get userClubId => userResolved.clubId;
   String get opponentClubId => opponentResolved.clubId;
@@ -261,6 +265,7 @@ class AssistantContext {
     List<Player>? userBench,
     int? userSubsRemaining,
     String? opponentPlanSignature,
+    String? talkNote,
   }) {
     return AssistantContext(
       minute: minute ?? this.minute,
@@ -278,6 +283,7 @@ class AssistantContext {
       userBench: userBench ?? this.userBench,
       userSubsRemaining: userSubsRemaining ?? this.userSubsRemaining,
       opponentPlanSignature: opponentPlanSignature ?? this.opponentPlanSignature,
+      talkNote: talkNote ?? this.talkNote,
     );
   }
 }
@@ -2138,7 +2144,7 @@ class AssistantEngine {
           : AssistantSeverity.info,
       title: verdictTitle,
       body: 'Проверили изменение «${eval.action.title}» (${eval.startMinute}\'–${ctx.minute}\'): $numbers. '
-          '$confidenceLine $conclusion',
+          '$confidenceLine $conclusion${ctx.talkNote.isEmpty ? '' : ' ${ctx.talkNote}.'}',
       verdict: outcome.verdict,
       problemKey: eval.problemKey,
       relatedActionTitle: eval.action.title,
@@ -2376,6 +2382,7 @@ class AssistantEngine {
       if (tired.isNotEmpty) 'Уставшие: ${tired.join(', ')}.',
       if (booked.isNotEmpty) 'С жёлтой: ${booked.join(', ')}.',
       if (worked.isNotEmpty) 'Уже сработало: ${worked.join(', ')}.',
+      if (ctx.talkNote.isNotEmpty) '${ctx.talkNote}.',
       ...comparison,
     ];
     return HalfTimeSummary(
@@ -2442,6 +2449,7 @@ class AssistantEngine {
             'самый уставший — ${outfield.first.shortName} (${outfield.first.energy.round()}%).',
       if (_messages.any((m) => m.kind == AssistantMessageKind.verdict && m.verdict == AssistantVerdict.reset))
         'Были сброшенные проверки эффекта — условия менялись.',
+      if (ctx.talkNote.isNotEmpty) '${ctx.talkNote}.',
     ];
     final body = lines.join(' ');
     if (addMessage) {

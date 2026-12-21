@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../engine/club_strategy_engine.dart';
 import '../models/attribute_defs.dart';
 import '../models/career_state.dart';
 import '../models/fixture.dart';
@@ -240,6 +241,7 @@ class PreMatchAnalysis {
     required this.duels,
     required this.recommendations,
     required this.opponentSetupLabel,
+    this.opponentManagerLine = '',
     this.fatigueWarnings = const [],
   });
 
@@ -254,6 +256,9 @@ class PreMatchAnalysis {
   final List<PlayerDuel> duels;
   final List<PlanRecommendation> recommendations;
   final String opponentSetupLabel;
+
+  /// Строка о тренере, стиле, схеме и стаже соперника.
+  final String opponentManagerLine;
 
   /// Предупреждения об уставших игроках стартового состава (до матча).
   final List<String> fatigueWarnings;
@@ -374,6 +379,7 @@ class PreMatchAnalyzer {
       duels: duels,
       recommendations: recommendations,
       opponentSetupLabel: _setupLabel(opponentResolved.plan),
+      opponentManagerLine: ClubStrategyEngine.managerLine(data, state, opponentClubId),
       fatigueWarnings: List.unmodifiable(fatigueWarnings),
     );
   }

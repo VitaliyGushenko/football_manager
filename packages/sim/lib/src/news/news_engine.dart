@@ -835,6 +835,14 @@ class NewsEngine {
   /// Выбирает вариант шаблона, по возможности не повторяя недавно
   /// использованные в этом же пуле (издание + тип материала).
   static String _pickTemplate(CareerState state, Random rng, String key, List<String> options) {
+    NewsOutlet? outlet;
+    for (final candidate in NewsOutlets.all) {
+      if (candidate.id == 'club' || candidate.id == 'archive') continue;
+      if (key.contains(':${candidate.id}') || key.endsWith(candidate.id)) {
+        outlet = candidate;
+        break;
+      }
+    }
     if (options.length == 1) {
       state.mediaMemory.rememberTemplate('$key#0');
       return options.first;
@@ -854,7 +862,25 @@ class NewsEngine {
       state.mediaMemory.recentTemplateIds.removeWhere((id) => id.startsWith(prefix));
       available = [for (var i = 0; i < options.length; i++) i];
     }
-    final index = available[rng.nextInt(available.length)];
+    var index = available[rng.nextInt(available.length)];
+    if (outlet != null && available.length > 1) {
+      final weights = <double>[];
+      var total = 0.0;
+      for (final i in available) {
+        final affinity = NewsOutletStyle.templateAffinity(outlet, options[i]);
+        final weight = (0.65 + affinity.clamp(-0.5, 1.3)).clamp(0.15, 2.2).toDouble();
+        weights.add(weight);
+        total += weight;
+      }
+      var roll = rng.nextDouble() * total;
+      for (var j = 0; j < available.length; j++) {
+        roll -= weights[j];
+        if (roll <= 0) {
+          index = available[j];
+          break;
+        }
+      }
+    }
     state.mediaMemory.rememberTemplate('$prefix$index');
     return options[index];
   }

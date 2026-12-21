@@ -10,6 +10,8 @@ import '../models/news_models.dart';
 import '../news/news_engine.dart';
 import '../transfer/transfer_engine.dart';
 import 'board_engine.dart';
+import 'club_event_engine.dart';
+import 'club_strategy_engine.dart';
 import 'contract_engine.dart';
 import 'cup_engine.dart';
 import 'european_cup_engine.dart';
@@ -221,7 +223,14 @@ class CareerEngine {
     for (final ps in state.players.values) {
       if (ps.clubId == null) continue;
       ps.addFitness(3.0);
-      if (weekPassed && ps.injuryWeeks > 0) ps.injuryWeeks -= 1;
+      if (weekPassed && ps.injuryWeeks > 0) {
+        ps.injuryWeeks -= 1;
+        if (ps.injuryWeeks <= 0) {
+          if (ps.injuryTotalWeeks >= 2) {
+            ps.injuryReturnDate = isoDate(date);
+          }
+        }
+      }
     }
   }
 
@@ -292,6 +301,7 @@ class CareerEngine {
       ContractEngine.monthlyPlayerRenewalRequests(data, state, date);
       final midSeasonOffers = JobOfferEngine.maybeMidSeasonOffers(data, state, date);
       if (midSeasonOffers.isNotEmpty) state.jobOffers.addAll(midSeasonOffers);
+      ClubStrategyEngine.processMonthlyAI(data, state, date);
     }
 
     // Спонсорские контракты ИИ, возврат аренд и трансферное окно.
@@ -317,6 +327,9 @@ class CareerEngine {
       _checkPlayerUnhappiness(data, state, date);
       TransferEngine.processAIUnhappiness(data, state, date);
     }
+
+    // События клубной жизни и настроение болельщиков.
+    ClubEventEngine.processDaily(data, state, date);
 
     // Новости о закрытии/дедлайне трансферного окна.
     if (state.clubId.isNotEmpty &&
@@ -631,6 +644,7 @@ class CareerEngine {
     // игроков уже применены в PlayerStatsEngine.applyMatch. Здесь — только
     // специфика пользователя: совет директоров, обещания и новости.
     BoardEngine.onUserMatch(state, report);
+    ClubEventEngine.onUserMatch(data, state, report);
 
     // Обещания по игровому времени: три матча вне старта при доступности — мораль падает.
     for (final entry in state.players.entries) {

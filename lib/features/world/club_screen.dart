@@ -194,6 +194,7 @@ class _ClubScreenState extends State<ClubScreen> {
     final strength = dynamicSquadOverall(data, career, club.id);
     final roster = clubRoster(data, career, club.id);
     final clubState = career.clubState(club.id);
+    final managerLine = ClubStrategyEngine.managerLine(data, career, club.id);
     final primary = colorFromHex(club.colors.primary);
     final secondary = colorFromHex(club.colors.secondary);
     final pills = <Widget>[
@@ -284,7 +285,17 @@ class _ClubScreenState extends State<ClubScreen> {
                   ],
                 ),
               ],
-              SizedBox(height: phone ? (landscapePhone ? 3 : 4) : 6),
+              Padding(
+                padding: EdgeInsets.only(top: phone ? 2 : 4),
+                child: Text(
+                  managerLine,
+                  key: const ValueKey('club-manager-line'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.15),
+                ),
+              ),
+              SizedBox(height: phone ? (landscapePhone ? 2 : 4) : 6),
               WorldTabBar(
                 tabs: tabs.map((tab) => tab.label).toList(),
                 selected: selectedIndex < 0 ? 0 : selectedIndex,

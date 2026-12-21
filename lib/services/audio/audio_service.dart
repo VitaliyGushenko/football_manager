@@ -28,6 +28,8 @@ class AudioService extends ChangeNotifier {
   Timer? _saveTimer;
   Timer? _volumeTimer;
   double? _pendingMusicVolume;
+  Timer? _crowdTimer;
+  Timer? _crowdFadeTimer;
   bool _loaded = false;
 
   bool get musicEnabled => _musicEnabled;
@@ -38,6 +40,9 @@ class AudioService extends ChangeNotifier {
   String? get currentTrack => _currentTrack;
   String? get currentAmbience => _currentAmbience;
   double get ambienceVolume => _ambienceVolume;
+
+  /// Идёт ли сейчас кратковременное усиление трибун на опасном моменте.
+  bool get crowdPulseActive => _crowdTimer != null || _crowdFadeTimer != null;
 
   Future<void> load() async {
     if (_loaded) return;
@@ -154,6 +159,7 @@ class AudioService extends ChangeNotifier {
   Future<void> setAmbienceEnabled(bool value) async {
     if (_ambienceEnabled == value) return;
     _ambienceEnabled = value;
+    if (!value) _cancelCrowdPulse();
     notifyListeners();
     _scheduleSave();
     if (!value) {
@@ -168,6 +174,7 @@ class AudioService extends ChangeNotifier {
 
   /// Запускает фоновую атмосферу матча (например, шум трибун) поверх музыки.
   Future<void> playAmbience(String name) async {
+    _cancelCrowdPulse();
     _currentAmbience = name;
     if (!_ambienceEnabled || _ambienceVolume <= 0.001) return;
     await _invoke('playAmbience', {
@@ -176,9 +183,60 @@ class AudioService extends ChangeNotifier {
     });
   }
 
+  /// Кратковременно поднимает громкость трибун на опасном моменте и плавно
+  /// возвращает её к пользовательскому уровню. Настройка [ambienceVolume]
+  /// не изменяется и не сохраняется.
+  void pulseCrowd({
+    double boost = 0.22,
+    int holdMs = 900,
+    int fadeSteps = 4,
+    int fadeStepMs = 110,
+  }) {
+    if (!_ambienceEnabled || _currentAmbience == null || _ambienceVolume <= 0.001) {
+      return;
+    }
+    _crowdTimer?.cancel();
+    _crowdFadeTimer?.cancel();
+    final base = _ambienceVolume;
+    final peak = (base + boost).clamp(0.0, 1.0).toDouble();
+    if (peak <= base + 0.001) return;
+    unawaited(_invoke('setAmbienceVolume', {'volume': peak}));
+    _crowdTimer = Timer(Duration(milliseconds: holdMs), () {
+      _crowdTimer = null;
+      final steps = fadeSteps < 1 ? 1 : fadeSteps;
+      final stepMs = fadeStepMs < 1 ? 1 : fadeStepMs;
+      var step = 0;
+      void fade() {
+        if (!_ambienceEnabled || _currentAmbience == null) {
+          _cancelCrowdPulse();
+          return;
+        }
+        step++;
+        final t = (step / steps).clamp(0.0, 1.0);
+        final volume = peak + (base - peak) * t;
+        unawaited(_invoke('setAmbienceVolume', {'volume': volume}));
+        if (step >= steps) {
+          _crowdFadeTimer = null;
+        } else {
+          _crowdFadeTimer = Timer(Duration(milliseconds: stepMs), fade);
+        }
+      }
+
+      fade();
+    });
+  }
+
+  void _cancelCrowdPulse() {
+    _crowdTimer?.cancel();
+    _crowdTimer = null;
+    _crowdFadeTimer?.cancel();
+    _crowdFadeTimer = null;
+  }
+
   void setAmbienceVolume(double value) {
     final next = value.clamp(0.0, 1.0).toDouble();
     if ((_ambienceVolume - next).abs() < 0.001) return;
+    _cancelCrowdPulse();
     _ambienceVolume = next;
     notifyListeners();
     _scheduleSave();
@@ -193,6 +251,7 @@ class AudioService extends ChangeNotifier {
   }
 
   Future<void> stopAmbience() async {
+    _cancelCrowdPulse();
     _currentAmbience = null;
     await _invoke('stopAmbience');
   }

@@ -225,6 +225,8 @@ void main() {
     // Часть свободных агентов могла быть подписана ИИ за прошедшие дни,
     // поэтому выбираем первого реально доступного свободного агента в списке.
     expect(find.text('Свободный'), findsWidgets);
+    await tester.ensureVisible(find.text('Свободный').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Свободный').first);
     await tester.pumpAndSettle();
     expect(find.text('Подписать'), findsOneWidget);
@@ -257,6 +259,9 @@ void main() {
     expect(find.text('Арсенал'), findsNothing);
     expect(tester.takeException(), isNull);
 
+    // Даём снекбару о подписании закрыться, чтобы он не перекрывал список.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Мои игроки'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rodri').first);
@@ -597,6 +602,9 @@ void main() {
     expect(preTalkOption, findsWidgets);
     await tester.tap(preTalkOption.first);
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('team-talk-reaction-0')), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('team-talk-continue')));
+    await tester.pumpAndSettle();
 
     expect(find.textContaining('Подготовка к матчу'), findsOneWidget);
     expect(find.text('ПРОГНОЗ НА МАТЧ'), findsOneWidget);
@@ -641,6 +649,8 @@ void main() {
     );
     expect(postTalkOption, findsWidgets);
     await tester.tap(postTalkOption.first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('team-talk-continue')));
     await tester.pumpAndSettle();
 
     // После матча пресс-конференция не открывается сама — только по кнопке.
@@ -705,6 +715,8 @@ void main() {
       (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('team-talk-'),
     );
     await tester.tap(preTalkOption.first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('team-talk-continue')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Подготовка к матчу'), findsOneWidget);
 

@@ -1,137 +1,53 @@
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme.dart';
-import '../common/widgets.dart';
+import '../common/choice_reaction_dialog.dart';
 
 import '../../l10n/arb_consts.dart';
-Future<String?> showTeamTalkDialog(BuildContext context, {required TeamTalk talk}) {
-  return showDialog<String>(
-    context: context,
-    barrierDismissible: false,
-    builder: (context) => _TeamTalkDialog(talk: talk),
-  );
-}
 
-class _TeamTalkDialog extends StatelessWidget {
-  const _TeamTalkDialog({required this.talk});
-
-  final TeamTalk talk;
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      insetPadding: const EdgeInsets.all(12),
-      backgroundColor: Colors.transparent,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 620, maxHeight: 430),
-        child: Panel(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          color: AppColors.surface,
-          radius: 18,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: AppColors.accent.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(11),
-                      border: Border.all(color: AppColors.accent.withValues(alpha: 0.4)),
-                    ),
-                    child: Icon(Icons.campaign_outlined, size: 20, color: AppColors.accent),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          talk.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.05),
-                        ),
-                        Text(
-                          talk.subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              const SectionTitle(ArbStrings.ui_400, icon: Icons.record_voice_over_outlined),
-              const SizedBox(height: 5),
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  padding: EdgeInsets.zero,
-                  itemCount: talk.options.length,
-                  itemBuilder: (context, index) {
-                    final option = talk.options[index];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 5),
-                      child: Material(
-                        color: AppColors.surfaceHigh,
-                        borderRadius: BorderRadius.circular(11),
-                        child: InkWell(
-                          key: ValueKey('team-talk-${option.id}'),
-                          borderRadius: BorderRadius.circular(11),
-                          onTap: () => Navigator.of(context).pop(option.id),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(11),
-                              border: Border.all(color: AppColors.border),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        option.label,
-                                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
-                                      ),
-                                      const SizedBox(height: 1),
-                                      Text(
-                                        option.description,
-                                        style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.25),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.textMuted),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                ArbStrings.ui_401,
-                style: TextStyle(fontSize: 9.5, color: AppColors.textDim),
-              ),
-            ],
-          ),
+/// Диалог командной установки: выбор варианта → экран реакции команды.
+/// Использует общий диалог «ситуация → выбор → реакция».
+Future<String?> showTeamTalkDialog(
+  BuildContext context, {
+  required TeamTalk talk,
+  TeamTalkOutcome Function(String optionId)? onOptionSelected,
+}) {
+  return showChoiceReactionDialog(
+    context,
+    title: talk.title,
+    subtitle: talk.subtitle,
+    contextLines: talk.contextLines,
+    options: [
+      for (final option in talk.options)
+        ChoiceReactionOption(
+          id: option.id,
+          label: option.label,
+          description: option.description,
         ),
-      ),
-    );
-  }
+    ],
+    sectionTitle: ArbStrings.ui_400,
+    footer: ArbStrings.ui_401,
+    keyPrefix: 'team-talk',
+    icon: Icons.campaign_outlined,
+    reactionsTitle: ArbStrings.teamTalkReactionsTitle,
+    effectsTitle: ArbStrings.teamTalkEffectsTitle,
+    continueLabel: ArbStrings.continueGame,
+    onOptionSelected: onOptionSelected == null
+        ? null
+        : (optionId) {
+            final outcome = onOptionSelected(optionId);
+            return ChoiceReactionResult(
+              message: outcome.message,
+              lines: [
+                for (final reaction in outcome.reactions)
+                  ChoiceReactionLine(
+                    title: reaction.playerName,
+                    text: reaction.text,
+                    sentiment: reaction.sentiment,
+                  ),
+              ],
+              effects: outcome.effects,
+            );
+          },
+  );
 }

@@ -227,6 +227,38 @@ class PlayerStatsEngine {
           if (started.contains(playerId)) compLine.starts += 1;
           compLine.minutes += mins;
         }
+        if (ps.appearances == 1 && isUserClub) {
+          final effectiveDate = date ?? state.date;
+          final storyId = 'story:debut:$playerId:${report.fixtureId}';
+          final transferredIn = state.transferHistory.any(
+            (record) =>
+                record.playerId == playerId &&
+                record.toClubId == clubId &&
+                record.date.compareTo(isoDate(effectiveDate)) <= 0,
+          );
+          if (transferredIn &&
+              !state.newsFeed.any((article) => article.storyId == storyId) &&
+              !state.mediaMemory.hasRecentStory(storyId)) {
+            final player = data.playerById(playerId);
+            final clubName = data.clubById(clubId)?.name ?? 'клуб';
+            final name = player?.shortName ?? 'Игрок';
+            state.mediaMemory.rememberStory(storyId);
+            state.addArticle(
+              category: 'club',
+              headline: 'Дебют: $name впервые сыграл за $clubName',
+              lead: '$name провёл первый матч за $clubName после перехода.',
+              body: '$name впервые вышел на поле в составе $clubName. '
+                  'Болельщики и тренерский штаб получили возможность оценить новичка в официальной игре.',
+              outletId: 'club',
+              storyId: storyId,
+              threadId: 'thread:transfer:$playerId',
+              relatedClubIds: [clubId],
+              relatedPlayerIds: [playerId],
+              fixtureId: report.fixtureId,
+              date: effectiveDate,
+            );
+          }
+        }
         // Усталость: тем больше, чем больше минут сыграно.
         final drain = 2.0 + mins * (0.14 + rng.nextDouble() * 0.06);
         ps.addFitness(-drain);
@@ -300,7 +332,10 @@ class PlayerStatsEngine {
               final weeks = baseWeeks <= 1
                   ? 1
                   : max(1, (baseWeeks * (1.0 - 0.07 * (medicalLevel - 1))).round());
+              final wasInjured = ps.injuryWeeks > 0;
               ps.injuryWeeks = max(ps.injuryWeeks, weeks);
+              ps.injuryTotalWeeks = wasInjured ? max(ps.injuryTotalWeeks, weeks) : weeks;
+              ps.injuryReturnDate = null;
               ps.addMorale(-4);
               if (isUserClub && inbox != null) {
                 inbox.add(state.addInboxMessage(

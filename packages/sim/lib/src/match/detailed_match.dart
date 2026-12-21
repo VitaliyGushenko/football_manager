@@ -5,6 +5,7 @@ import '../analysis/match_review.dart';
 import '../analysis/pre_match_analysis.dart';
 import '../engine/cohesion_engine.dart';
 import '../engine/matchday_engine.dart';
+import '../engine/team_talk_engine.dart';
 import '../models/career_state.dart';
 import '../models/club.dart';
 import '../models/fixture.dart';
@@ -20,6 +21,7 @@ import '../tactics/tactical_model.dart';
 import '../tactics/tactical_plan.dart';
 import '../tactics/tactical_resolver.dart';
 import 'match_beat.dart';
+import 'match_commentary.dart';
 import 'match_engine.dart';
 import 'session_port.dart';
 
@@ -124,6 +126,8 @@ class MatchSession implements MatchSessionPort {
   MatchPhase _phase = MatchPhase.firstHalf;
   int _clock = 0;
   int _beatIndex = 0;
+  int _commentarySeq = 0;
+  bool _introEmitted = false;
   int _nextOpponentAdaptMinute = 15;
   bool _nextPossessionHome = true;
   bool _forceKickoff = true;
@@ -385,7 +389,13 @@ class MatchSession implements MatchSessionPort {
         ));
       }
       for (final sub in result.substitutions) {
-        final text = 'Замена: ${sub.outPlayer.shortName} → ${sub.inPlayer.shortName} (${_userTeam.club.shortName})';
+        final text = MatchCommentaryBank.substitution(_commentaryCtx(
+          playerName: sub.outPlayer.shortName,
+          playerInName: sub.inPlayer.shortName,
+          clubName: _userTeam.club.shortName,
+          playerId: sub.outPlayer.id,
+          isHomeTeam: _isHomeTeamState(_userTeam),
+        ));
         _startupEvents.add(BeatEvent(
           offset: 0,
           type: BeatEventType.substitution,
@@ -510,7 +520,13 @@ class MatchSession implements MatchSessionPort {
             final sub = result.substitutions[i];
             final publicSwap = sub.publicSwap;
             appliedSubs.add(publicSwap);
-            final text = 'Замена (${opp.club.shortName}): ${sub.outPlayer.shortName} → ${sub.inPlayer.shortName}';
+            final text = MatchCommentaryBank.substitution(_commentaryCtx(
+              playerName: sub.outPlayer.shortName,
+              playerInName: sub.inPlayer.shortName,
+              clubName: opp.club.shortName,
+              playerId: sub.outPlayer.id,
+              isHomeTeam: _isHomeTeamState(opp),
+            ));
             subEvents.add(BeatEvent(
               offset: 0,
               type: BeatEventType.substitution,
@@ -576,7 +592,7 @@ class MatchSession implements MatchSessionPort {
   MatchBeat _finishHalfBeat() {
     _phase = MatchPhase.halfTime;
     _beatIndex++;
-    final text = 'Перерыв: ${homeClub.name} ${_home.goals}–${_away.goals} ${awayClub.name}';
+    final text = MatchCommentaryBank.halftime(_commentaryCtx(minute: 45));
     final minute = 45;
     _reportEvents.add(MatchEvent(minute: minute, type: MatchEventType.halftime, text: "45' $text"));
     final ctx = _buildAssistantContext().copyWith(minute: minute);
@@ -592,7 +608,7 @@ class MatchSession implements MatchSessionPort {
   MatchBeat _finishMatchBeat() {
     _phase = MatchPhase.finished;
     _beatIndex++;
-    final text = 'Финальный свисток! ${homeClub.name} ${_home.goals}–${_away.goals} ${awayClub.name}';
+    final text = MatchCommentaryBank.fulltime(_commentaryCtx(minute: 90));
     _reportEvents.add(MatchEvent(minute: 90, type: MatchEventType.fulltime, text: "90' $text"));
     final beat = _staticBeat(
       kind: BeatKind.fulltime,
@@ -671,16 +687,25 @@ class MatchSession implements MatchSessionPort {
     // Сохраняем поток случайности прежнего выбора пасующего.
     _pickPlayer(attackTeam, zoneForPoint(startPoint), _ActionRole.carrier);
 
-    final events = <BeatEvent>[..._startupEvents];
+    final events = <BeatEvent>[
+      if (!_introEmitted)
+        BeatEvent(
+          offset: 0,
+          type: BeatEventType.commentary,
+          text: MatchCommentaryBank.intro(data: data, state: state, fixture: fixture),
+        ),
+      ..._startupEvents,
+    ];
+    _introEmitted = true;
     _startupEvents.clear();
     final wasKickoff = _forceKickoff || fromHalfTime;
     if (wasKickoff) {
       events.add(BeatEvent(
         offset: 0.01,
         type: BeatEventType.kickoff,
-        text: fromHalfTime
-            ? 'Второй тайм начался!'
-            : (_beatIndex == 0 ? 'Свисток! Матч начался.' : 'Мяч с центра поля — игра продолжается.'),
+        text: MatchCommentaryBank.kickoff(_commentaryCtx(
+          extra: fromHalfTime ? 'second' : (_beatIndex == 0 ? 'first' : 'after_goal'),
+        )),
         important: true,
       ));
     }
@@ -1893,7 +1918,14 @@ class MatchSession implements MatchSessionPort {
         eventsExtra.add(BeatEvent(
           offset: 0.86,
           type: BeatEventType.block,
-          text: '${shooter.player.shortName} бьёт ${_zonePhrase(shotZone)} — ${blocker.player.shortName} успевает накрыть удар!',
+          text: MatchCommentaryBank.block(_commentaryCtx(
+            playerName: shooter.player.shortName,
+            clubName: attackTeam.club.shortName,
+            blockerName: blocker.player.shortName,
+            playerId: shooter.player.id,
+            isHomeTeam: homePossesses,
+            playerGoals: shooter.goals,
+          )),
           clubId: attackTeam.club.id,
           playerId: shooter.player.id,
           playerName: shooter.player.shortName,
@@ -1904,7 +1936,10 @@ class MatchSession implements MatchSessionPort {
         eventsExtra.add(BeatEvent(
           offset: 0.93,
           type: BeatEventType.info,
-          text: 'Мяч уходит на угловой к воротам ${defendTeam.club.shortName}.',
+          text: MatchCommentaryBank.corner(_commentaryCtx(
+            clubName: attackTeam.club.shortName,
+            isHomeTeam: homePossesses,
+          )),
           clubId: attackTeam.club.id,
         ));
       } else if (goalRoll < pGoal) {
@@ -1918,9 +1953,16 @@ class MatchSession implements MatchSessionPort {
         eventsExtra.add(BeatEvent(
           offset: 0.86,
           type: BeatEventType.goal,
-          text: hasAssist
-              ? 'ГОЛ! ${shooter.player.shortName} (${attackTeam.club.shortName}) — мяч в сетке! Ассист — ${assist.player.shortName}. Счёт ${_home.goals}:${_away.goals}.'
-              : 'ГОЛ! ${shooter.player.shortName} (${attackTeam.club.shortName}) — мяч в сетке! Счёт ${_home.goals}:${_away.goals}.',
+          text: MatchCommentaryBank.goal(_commentaryCtx(
+            playerName: shooter.player.shortName,
+            clubName: attackTeam.club.shortName,
+            assistName: hasAssist ? assist.player.shortName : '',
+            playerId: shooter.player.id,
+            isHomeTeam: homePossesses,
+            homeScore: _home.goals,
+            awayScore: _away.goals,
+            playerGoals: shooter.goals,
+          )),
           clubId: attackTeam.club.id,
           playerId: shooter.player.id,
           playerName: shooter.player.shortName,
@@ -1948,7 +1990,14 @@ class MatchSession implements MatchSessionPort {
         eventsExtra.add(BeatEvent(
           offset: 0.86,
           type: BeatEventType.save,
-          text: '${shooter.player.shortName} бьёт ${_zonePhrase(shotZone)} — ${keeper.player.shortName} спасает!',
+          text: MatchCommentaryBank.save(_commentaryCtx(
+            playerName: shooter.player.shortName,
+            clubName: attackTeam.club.shortName,
+            keeperName: keeper.player.shortName,
+            playerId: shooter.player.id,
+            isHomeTeam: homePossesses,
+            playerGoals: shooter.goals,
+          )),
           clubId: attackTeam.club.id,
           playerId: shooter.player.id,
           playerName: shooter.player.shortName,
@@ -1960,7 +2009,10 @@ class MatchSession implements MatchSessionPort {
           eventsExtra.add(BeatEvent(
             offset: 0.93,
             type: BeatEventType.info,
-            text: 'Угловой у ворот ${defendTeam.club.shortName}.',
+            text: MatchCommentaryBank.corner(_commentaryCtx(
+              clubName: attackTeam.club.shortName,
+              isHomeTeam: homePossesses,
+            )),
             clubId: attackTeam.club.id,
           ));
         }
@@ -1973,9 +2025,14 @@ class MatchSession implements MatchSessionPort {
         eventsExtra.add(BeatEvent(
           offset: 0.86,
           type: BeatEventType.miss,
-          text: frame
-              ? '${shooter.player.shortName} бьёт ${_zonePhrase(shotZone)} — мяч попадает в перекладину!'
-              : '${shooter.player.shortName} бьёт ${_zonePhrase(shotZone)} — мяч попадает в штангу!',
+          text: MatchCommentaryBank.woodwork(_commentaryCtx(
+            playerName: shooter.player.shortName,
+            clubName: attackTeam.club.shortName,
+            playerId: shooter.player.id,
+            isHomeTeam: homePossesses,
+            frame: frame ? 'bar' : 'post',
+            playerGoals: shooter.goals,
+          )),
           clubId: attackTeam.club.id,
           playerId: shooter.player.id,
           playerName: shooter.player.shortName,
@@ -3081,6 +3138,7 @@ class MatchSession implements MatchSessionPort {
       userBench: [for (final b in userTeam.bench) if (!b.used) b.player],
       userSubsRemaining: max(0, 5 - userTeam.subsMade),
       opponentPlanSignature: _planSignature(oppTeam),
+      talkNote: TeamTalkEngine.preMatchTalkSummary(state, fixture.id),
     );
   }
 
@@ -3116,6 +3174,49 @@ class MatchSession implements MatchSessionPort {
       ),
       homeCohesion: homeCohesion,
       awayCohesion: awayCohesion,
+    );
+  }
+
+  bool _isHomeTeamState(_TeamState team) => identical(team, _home);
+
+  MatchCommentaryContext _commentaryCtx({
+    String playerName = '',
+    String clubName = '',
+    String assistName = '',
+    String keeperName = '',
+    String blockerName = '',
+    String playerInName = '',
+    String playerId = '',
+    bool isHomeTeam = true,
+    int? minute,
+    int? homeScore,
+    int? awayScore,
+    int playerGoals = 0,
+    int weeks = 0,
+    String frame = 'post',
+    String extra = '',
+  }) {
+    return MatchCommentaryBank.contextForMatch(
+      data: data,
+      state: state,
+      fixture: fixture,
+      minute: minute ?? _currentMinute,
+      homeScore: homeScore ?? _home.goals,
+      awayScore: awayScore ?? _away.goals,
+      isHomeTeam: isHomeTeam,
+      isSecondHalf: _phase == MatchPhase.secondHalf || _phase == MatchPhase.finished,
+      playerName: playerName,
+      clubName: clubName,
+      assistName: assistName,
+      keeperName: keeperName,
+      blockerName: blockerName,
+      playerInName: playerInName,
+      playerGoals: playerGoals,
+      playerSeasonGoals: playerId.isEmpty ? 0 : (state.players[playerId]?.goals ?? 0),
+      weeks: weeks,
+      frame: frame,
+      extra: extra,
+      seed: 'detailed|${fixture.id}|$_beatIndex|${_commentarySeq++}|$playerId|$playerName',
     );
   }
 
@@ -3208,7 +3309,12 @@ class MatchSession implements MatchSessionPort {
     events.add(BeatEvent(
       offset: 0.70,
       type: BeatEventType.foul,
-      text: 'Фол: ${tackler.player.shortName} (${defendTeam.club.shortName}) останавливает ${carrier.player.shortName} (${attackTeam.club.shortName}) ${_channelPrepositional(zone.channel)}.',
+      text: MatchCommentaryBank.foul(_commentaryCtx(
+        playerName: tackler.player.shortName,
+        clubName: defendTeam.club.shortName,
+        playerId: tackler.player.id,
+        isHomeTeam: !beatHomePossession,
+      )),
       clubId: defendTeam.club.id,
       playerId: tackler.player.id,
       playerName: tackler.player.shortName,
@@ -3223,7 +3329,12 @@ class MatchSession implements MatchSessionPort {
       tackler.sentOff = true;
       tackler.onPitch = false;
       defendingStats.red++;
-      final text = 'Красная карточка! ${tackler.player.shortName} (${defendTeam.club.shortName}) удалён за грубый фол.';
+      final text = MatchCommentaryBank.redCard(_commentaryCtx(
+        playerName: tackler.player.shortName,
+        clubName: defendTeam.club.shortName,
+        playerId: tackler.player.id,
+        isHomeTeam: !beatHomePossession,
+      ));
       events.add(BeatEvent(
         offset: 0.82,
         type: BeatEventType.redCard,
@@ -3248,9 +3359,13 @@ class MatchSession implements MatchSessionPort {
       events.add(BeatEvent(
         offset: 0.80,
         type: BeatEventType.yellowCard,
-        text: isSecond
-            ? 'Вторая жёлтая карточка: ${tackler.player.shortName} (${defendTeam.club.shortName})!'
-            : 'Жёлтая карточка: ${tackler.player.shortName} (${defendTeam.club.shortName}).',
+        text: MatchCommentaryBank.yellowCard(_commentaryCtx(
+          playerName: tackler.player.shortName,
+          clubName: defendTeam.club.shortName,
+          playerId: tackler.player.id,
+          isHomeTeam: !beatHomePossession,
+          extra: isSecond ? 'second' : '',
+        )),
         clubId: defendTeam.club.id,
         playerId: tackler.player.id,
         playerName: tackler.player.shortName,
@@ -3269,7 +3384,13 @@ class MatchSession implements MatchSessionPort {
         tackler.sentOff = true;
         tackler.onPitch = false;
         defendingStats.red++;
-        final redText = 'Красная карточка: ${tackler.player.shortName} (${defendTeam.club.shortName}) покидает поле за две жёлтые.';
+        final redText = MatchCommentaryBank.redCard(_commentaryCtx(
+          playerName: tackler.player.shortName,
+          clubName: defendTeam.club.shortName,
+          playerId: tackler.player.id,
+          isHomeTeam: !beatHomePossession,
+          extra: 'second',
+        ));
         events.add(BeatEvent(
           offset: 0.88,
           type: BeatEventType.redCard,
@@ -3306,7 +3427,12 @@ class MatchSession implements MatchSessionPort {
     events.add(BeatEvent(
       offset: 0.86,
       type: BeatEventType.injury,
-      text: 'Травма: ${victim.player.shortName} (${team.club.shortName}) не может продолжать матч.',
+      text: MatchCommentaryBank.injury(_commentaryCtx(
+        playerName: victim.player.shortName,
+        clubName: team.club.shortName,
+        playerId: victim.player.id,
+        isHomeTeam: _isHomeTeamState(team),
+      )),
       clubId: team.club.id,
       playerId: victim.player.id,
       playerName: victim.player.shortName,
@@ -3330,7 +3456,14 @@ class MatchSession implements MatchSessionPort {
       sub = team.substitute(victim, incoming);
     }
     if (sub != null) {
-      final text = 'Замена: ${victim.player.shortName} → ${sub.player.shortName} (${team.club.shortName})';
+      final text = MatchCommentaryBank.substitution(_commentaryCtx(
+        playerName: victim.player.shortName,
+        playerInName: sub.player.shortName,
+        clubName: team.club.shortName,
+        playerId: victim.player.id,
+        isHomeTeam: _isHomeTeamState(team),
+        extra: 'forced',
+      ));
       events.add(BeatEvent(
         offset: 0.93,
         type: BeatEventType.substitution,
@@ -4668,20 +4801,5 @@ String _channelPrepositional(PitchChannel channel) => switch (channel) {
       PitchChannel.rightHalfSpace => 'в правом полуфланге',
       PitchChannel.rightFlank => 'на правом фланге',
     };
-
-String _zonePhrase(PitchZone zone) {
-  switch (zone.third) {
-    case PitchThird.defensive:
-      return 'из глубины';
-    case PitchThird.middle:
-      return 'из средней трети';
-    case PitchThird.finalThird:
-      return switch (zone.channel) {
-        PitchChannel.center => 'из центральной зоны перед штрафной',
-        PitchChannel.leftHalfSpace || PitchChannel.rightHalfSpace => 'из полуфланга',
-        PitchChannel.leftFlank || PitchChannel.rightFlank => 'с фланга',
-      };
-  }
-}
 
 double _clamp(double value, double low, double high) => value < low ? low : (value > high ? high : value);

@@ -660,6 +660,8 @@ class SeasonEngine {
       ps.starts = 0;
       ps.yellowCards = 0;
       ps.injuryWeeks = 0;
+      ps.injuryTotalWeeks = 0;
+      ps.injuryReturnDate = null;
       ps.suspensionMatches = 0;
       ps.fitness = 100;
       ps.form = 0;

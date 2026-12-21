@@ -9,19 +9,21 @@ Future<void> showPressConferenceDialog(
   BuildContext context, {
   required CareerState career,
   required PressConference conference,
+  GameData? data,
 }) {
   return showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => _PressDialog(career: career, conference: conference),
+    builder: (_) => _PressDialog(career: career, conference: conference, data: data),
   );
 }
 
 class _PressDialog extends StatefulWidget {
-  const _PressDialog({required this.career, required this.conference});
+  const _PressDialog({required this.career, required this.conference, this.data});
 
   final CareerState career;
   final PressConference conference;
+  final GameData? data;
 
   @override
   State<_PressDialog> createState() => _PressDialogState();
@@ -35,9 +37,32 @@ class _PressDialogState extends State<_PressDialog> {
   bool _showSummary = false;
   bool _skipped = false;
   PressQuestion? _activeFollowUp;
+  PressQuestion? _pendingFollowUp;
   PressAnswer? _answer;
+  PressOutcome? _outcome;
   String? _reaction;
   final List<PressResponseRecord> _responses = [];
+
+  Fixture? _fixtureFor(String fixtureId) {
+    if (fixtureId.isEmpty) return null;
+    final data = widget.data;
+    final state = widget.career;
+    if (data != null) {
+      for (final fixture in data.fixturesOfClub(state.clubId)) {
+        if (fixture.id == fixtureId) return fixture;
+      }
+    }
+    for (final fixture in state.fixtures) {
+      if (fixture.id == fixtureId) return fixture;
+    }
+    return null;
+  }
+
+  MatchReport? _reportFor(String fixtureId) {
+    final report = widget.career.lastMatchReport;
+    if (report != null && report.fixtureId == fixtureId) return report;
+    return null;
+  }
 
   PressQuestion? get _currentQuestion {
     if (_isFollowUp) return _activeFollowUp;
@@ -51,30 +76,46 @@ class _PressDialogState extends State<_PressDialog> {
 
   void _answerQuestion(PressQuestion question, PressAnswer answer) {
     if (_answer != null) return;
-    final reaction = PressConference.apply(widget.career, question, answer);
+    final fixtureId = widget.conference.fixtureId;
+    final outcome = PressConference.applyOutcome(
+      widget.career,
+      question,
+      answer,
+      data: widget.data,
+      fixture: _fixtureFor(fixtureId),
+      report: widget.conference.preMatch ? null : _reportFor(fixtureId),
+      preMatch: widget.conference.preMatch,
+      eligiblePlayerIds: widget.conference.eligiblePlayerIds,
+    );
     _responses.add(PressResponseRecord.fromAnswer(
       question,
       answer,
       followUp: _isFollowUp,
     ));
-    final followUp = question.followUp;
+    final followUp = question.followUpFor(answer);
+    final pending = !_isFollowUp && answer.provokesFollowUp && followUp != null
+        ? followUp
+        : null;
     setState(() {
       _answer = answer;
-      _reaction = reaction;
-      _nextIsFollowUp =
-          !_isFollowUp && answer.provokesFollowUp && followUp != null;
+      _reaction = outcome.reaction;
+      _outcome = outcome;
+      _pendingFollowUp = pending;
+      _nextIsFollowUp = pending != null;
     });
   }
 
   void _next() {
     if (_nextIsFollowUp) {
-      final followUp = _currentQuestion?.followUp;
+      final followUp = _pendingFollowUp;
       setState(() {
         _activeFollowUp = followUp;
         _isFollowUp = true;
         _nextIsFollowUp = false;
+        _pendingFollowUp = null;
         _answer = null;
         _reaction = null;
+        _outcome = null;
       });
       return;
     }
@@ -89,6 +130,8 @@ class _PressDialogState extends State<_PressDialog> {
         _activeFollowUp = null;
         _answer = null;
         _reaction = null;
+        _outcome = null;
+        _pendingFollowUp = null;
         _nextIsFollowUp = false;
       });
       return;
@@ -103,6 +146,8 @@ class _PressDialogState extends State<_PressDialog> {
       _activeFollowUp = null;
       _answer = null;
       _reaction = null;
+      _outcome = null;
+      _pendingFollowUp = null;
       _nextIsFollowUp = false;
     });
   }
@@ -175,7 +220,7 @@ class _PressDialogState extends State<_PressDialog> {
                   ),
                   const SizedBox(height: 1),
                   Text(
-                    '$journalist · $outletName',
+                    '$journalist · ${question.outletProfile.isNotEmpty ? question.outletProfile : outletName}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
@@ -228,6 +273,23 @@ class _PressDialogState extends State<_PressDialog> {
             ],
           ],
         ),
+        if (question.reason.isNotEmpty) ...[
+          const SizedBox(height: 3),
+          Row(
+            children: [
+              Icon(Icons.info_outline_rounded, size: 12, color: AppColors.textDim),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  question.reason,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 9.5, color: AppColors.textDim),
+                ),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 8),
         Flexible(
           child: SingleChildScrollView(
@@ -246,6 +308,11 @@ class _PressDialogState extends State<_PressDialog> {
                       child: _AnswerButton(
                         key: ValueKey('press-answer-$i'),
                         text: question.answers[i].text,
+                        toneLine: ArbStrings.ui_1020(
+                          question.answers[i].toneLabel,
+                          question.answers[i].effectiveImpression,
+                        ),
+                        riskHint: question.answers[i].riskHint,
                         onTap: () => _answerQuestion(question, question.answers[i]),
                       ),
                     )
@@ -301,6 +368,24 @@ class _PressDialogState extends State<_PressDialog> {
                       ],
                     ),
                   ),
+                  if (_outcome != null) ...[
+                    const SizedBox(height: 7),
+                    const SectionTitle(
+                      ArbStrings.pressConsequencesTitle,
+                      icon: Icons.trending_up_rounded,
+                    ),
+                    const SizedBox(height: 3),
+                    for (final line in _outcome!.effectLines.isEmpty
+                        ? [_outcome!.effectSummary]
+                        : _outcome!.effectLines)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Text(
+                          '• $line',
+                          style: const TextStyle(fontSize: 10.5, height: 1.25),
+                        ),
+                      ),
+                  ],
                 ],
               ],
             ),
@@ -393,6 +478,46 @@ class _PressDialogState extends State<_PressDialog> {
                       ),
                     ),
                 ],
+                if (PressConference.probableHeadlines(
+                  widget.career,
+                  conference,
+                  _responses,
+                ).isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  const SectionTitle(
+                    ArbStrings.pressHeadlinesTitle,
+                    icon: Icons.newspaper_rounded,
+                  ),
+                  const SizedBox(height: 3),
+                  for (final headline in PressConference.probableHeadlines(
+                    widget.career,
+                    conference,
+                    _responses,
+                  ))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text(
+                        '• $headline',
+                        style: const TextStyle(fontSize: 10.5, height: 1.25),
+                      ),
+                    ),
+                ],
+                if (PressConference.activePromiseLines(widget.career).isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  const SectionTitle(
+                    ArbStrings.pressPromisesTitle,
+                    icon: Icons.handshake_outlined,
+                  ),
+                  const SizedBox(height: 3),
+                  for (final promise in PressConference.activePromiseLines(widget.career))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text(
+                        '• $promise',
+                        style: const TextStyle(fontSize: 10.5, height: 1.25),
+                      ),
+                    ),
+                ],
               ],
             ),
           ),
@@ -412,10 +537,18 @@ class _PressDialogState extends State<_PressDialog> {
 }
 
 class _AnswerButton extends StatelessWidget {
-  const _AnswerButton({super.key, required this.text, required this.onTap});
+  const _AnswerButton({
+    super.key,
+    required this.text,
+    required this.onTap,
+    this.toneLine = '',
+    this.riskHint = '',
+  });
 
   final String text;
   final VoidCallback onTap;
+  final String toneLine;
+  final String riskHint;
 
   @override
   Widget build(BuildContext context) {
@@ -434,9 +567,29 @@ class _AnswerButton extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: Text(
-                  text,
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, height: 1.2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      text,
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, height: 1.2),
+                    ),
+                    if (toneLine.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        toneLine,
+                        style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
+                      ),
+                    ],
+                    if (riskHint.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        riskHint,
+                        style: TextStyle(fontSize: 9.5, color: AppColors.warning, height: 1.2),
+                      ),
+                    ],
+                  ],
                 ),
               ),
               const SizedBox(width: 6),

@@ -10,6 +10,7 @@ class ClubStrategy {
     required this.style,
     required this.formation,
     this.seasonsAtClub = 0,
+    this.appointedDate,
   });
 
   String managerName;
@@ -18,12 +19,16 @@ class ClubStrategy {
   String formation;
   int seasonsAtClub;
 
+  /// ISO-дата последнего назначения (для новостей и вопросов прессы).
+  String? appointedDate;
+
   ClubStrategy copy() => ClubStrategy(
         managerName: managerName,
         managerQuality: managerQuality,
         style: style,
         formation: formation,
         seasonsAtClub: seasonsAtClub,
+        appointedDate: appointedDate,
       );
 
   factory ClubStrategy.fromJson(Map<String, dynamic> json) => ClubStrategy(
@@ -32,6 +37,7 @@ class ClubStrategy {
         style: _validStyle(json['style'] as String?),
         formation: formationSlots.containsKey(json['formation']) ? json['formation'] as String : '4-3-3',
         seasonsAtClub: maxInt(0, (json['seasonsAtClub'] as num?)?.toInt() ?? 0),
+        appointedDate: json['appointedDate'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -40,6 +46,7 @@ class ClubStrategy {
         'style': style,
         'formation': formation,
         if (seasonsAtClub != 0) 'seasonsAtClub': seasonsAtClub,
+        if (appointedDate != null && appointedDate!.isNotEmpty) 'appointedDate': appointedDate,
       };
 
   static String _validStyle(String? value) =>

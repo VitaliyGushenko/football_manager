@@ -1488,4 +1488,32 @@ class ArbStrings {
   static const String ui_1321 = 'Нельзя начать матч: исправьте состав.';
   static const String ui_1322 = 'Исправить состав';
   static const String ui_1323 = 'Травма: игрок не может продолжать — сделайте замену вручную.';
+  static const String teamTalkReactionsTitle = 'РЕАКЦИЯ КОМАНДЫ';
+  static const String teamTalkEffectsTitle = 'ЧТО ИЗМЕНИЛОСЬ';
+  static const String teamTalkPreparationTitle = 'НАСТРОЙ КОМАНДЫ';
+  static const String pressConsequencesTitle = 'ПОСЛЕДСТВИЯ';
+  static const String pressHeadlinesTitle = 'ВЕРОЯТНЫЕ ЗАГОЛОВКИ';
+  static const String pressPromisesTitle = 'АКТИВНЫЕ ОБЕЩАНИЯ';
+  static const String clubEventChoiceTitle = 'ВАШЕ РЕШЕНИЕ';
+  static const String inboxCategoryBoard = 'Совет';
+  static const String inboxCategoryTransfer = 'Трансферы';
+  static const String inboxCategoryMedia = 'Пресса';
+  static const String newsThreadTitle = 'ПРОДОЛЖЕНИЕ СЮЖЕТА';
+  static const String hubPressPreButton = 'Пресса до';
+  static const String hubPressPostButton = 'Пресса после';
+  static const String hubSimulateHint = 'Быстрая симуляция пропустит установку и прессу.';
+  static const String hubPostPressPending = 'Пресса после прошлого матча ожидает ответа';
+  static String financeForecastBreakdown(
+    Object? p0,
+    Object? p1,
+    Object? p2,
+    Object? p3,
+    Object? p4,
+    Object? p5,
+    Object? p6,
+  ) =>
+      'Доходы в месяц: ТВ $p0, коммерция $p1, матчдэй $p2, спонсор $p3. Зарплаты: $p4. Итог: $p5$p6/мес.';
+  static String financeForecastBalance(Object? p0, Object? p1) =>
+      'Баланс сейчас: $p0 → прогноз через 3 месяца: $p1.';
+  static String financeForecastWarning(Object? p0) => 'Совет: $p0';
 }

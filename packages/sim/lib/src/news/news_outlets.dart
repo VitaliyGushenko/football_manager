@@ -207,3 +207,75 @@ class NewsOutlets {
 
   static NewsOutlet resolve(String id) => _byId[id] ?? clubPress;
 }
+
+/// Профиль издания для выбора формулировок и угла подачи.
+class NewsOutletStyle {
+  const NewsOutletStyle._();
+
+  static String lensLabel(NewsOutlet outlet) {
+    if (outlet.analytics >= 0.75) return 'аналитический разбор';
+    if (outlet.drama >= 0.8) return 'эмоциональная подача';
+    if (outlet.drama >= 0.65) return 'драматичная подача';
+    if (outlet.optimism >= 0.6) return 'оптимистичный взгляд';
+    if (outlet.optimism <= 0.45) return 'критический взгляд';
+    if (outlet.kind == NewsOutletKind.regional) return 'взгляд с мест';
+    if (outlet.kind == NewsOutletKind.fan) return 'голос трибуны';
+    return outlet.kindLabel;
+  }
+
+  static int _hits(String text, List<String> words) {
+    var count = 0;
+    for (final word in words) {
+      if (text.contains(word)) count++;
+    }
+    return count;
+  }
+
+  /// Насколько шаблон подходит характеру издания (чем больше, тем лучше).
+  static double templateAffinity(NewsOutlet outlet, String template) {
+    final text = template.toLowerCase();
+    var score = 0.0;
+    final analytics = _hits(text, [
+      'xg', '%', 'очк', 'статистик', 'цифр', 'тактик', 'баланс', 'структур',
+      'вероятн', 'шанс', 'прессинг', 'схем', 'форма', 'матч', 'игр',
+    ]);
+    if (analytics > 0) {
+      score += outlet.analytics * 0.55;
+    } else {
+      score -= outlet.analytics * 0.12;
+    }
+    final drama = _hits(text, [
+      '!', 'шок', 'сенсац', 'разгром', 'катастроф', 'кризис', 'скандал',
+      'взрыв', 'ярость', 'боль', 'провал', 'громк', 'уничтож', 'дерби',
+      'борьб', 'сердц', 'характер', 'эмоц',
+    ]);
+    if (drama > 0) {
+      score += outlet.drama * 0.55;
+    } else {
+      score -= outlet.drama * 0.10;
+    }
+    final positive = _hits(text, [
+      'побед', 'уверен', 'молодц', 'блестящ', 'отличн', 'сильн', 'прогресс',
+      'надёжн', 'вера', 'триумф', 'хорош', 'воодушев',
+    ]);
+    final negative = _hits(text, [
+      'критик', 'провал', 'ошиб', 'слаб', 'кризис', 'поражен', 'давлен',
+      'риск', 'скандал', 'неуд', 'тревог', 'проблем', 'провал',
+    ]);
+    if (positive > negative) {
+      score += (outlet.optimism - 0.5) * 0.9;
+    } else if (negative > positive) {
+      score += (0.5 - outlet.optimism) * 0.9;
+    }
+    if (outlet.kind == NewsOutletKind.regional || outlet.kind == NewsOutletKind.fan) {
+      if (text.contains('болельщик') ||
+          text.contains('трибун') ||
+          text.contains('город') ||
+          text.contains('фанат') ||
+          text.contains('домашн')) {
+        score += 0.5;
+      }
+    }
+    return score.clamp(-0.6, 1.3).toDouble();
+  }
+}

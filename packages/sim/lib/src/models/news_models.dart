@@ -218,6 +218,10 @@ class NewsArticle {
     this.transferFeeEur,
     this.competitionId,
     this.fixtureId,
+    this.threadId = '',
+    this.sourceConferenceId,
+    this.sourceQuestionId,
+    this.sourceAnswerId,
     this.isRead = false,
   })  : relatedClubIds = relatedClubIds ?? <String>[],
         relatedPlayerIds = relatedPlayerIds ?? <String>[],
@@ -234,6 +238,15 @@ class NewsArticle {
 
   /// Сюжет: статьи с одинаковым [storyId] освещают одно событие.
   final String storyId;
+
+  /// Цепочка сюжета: «слух → переход → дебют», «травма → возвращение»,
+  /// «обещание → вопрос → исполнение/провал» и т. п.
+  final String threadId;
+
+  /// Ссылка материала прессы на исходную конференцию и ответ тренера.
+  final String? sourceConferenceId;
+  final String? sourceQuestionId;
+  final String? sourceAnswerId;
   final String headline;
   final String lead;
   final String body;
@@ -289,6 +302,10 @@ class NewsArticle {
         transferFeeEur: (json['transferFeeEur'] as num?)?.toInt(),
         competitionId: json['competitionId'] as String?,
         fixtureId: json['fixtureId'] as String?,
+        threadId: json['threadId'] as String? ?? '',
+        sourceConferenceId: json['sourceConferenceId'] as String?,
+        sourceQuestionId: json['sourceQuestionId'] as String?,
+        sourceAnswerId: json['sourceAnswerId'] as String?,
         isRead: json['isRead'] as bool? ?? false,
       );
 
@@ -313,7 +330,45 @@ class NewsArticle {
         if (transferFeeEur != null) 'transferFeeEur': transferFeeEur,
         if (competitionId != null) 'competitionId': competitionId,
         if (fixtureId != null) 'fixtureId': fixtureId,
+        if (threadId.isNotEmpty) 'threadId': threadId,
+        if (sourceConferenceId != null) 'sourceConferenceId': sourceConferenceId,
+        if (sourceQuestionId != null) 'sourceQuestionId': sourceQuestionId,
+        if (sourceAnswerId != null) 'sourceAnswerId': sourceAnswerId,
         'isRead': isRead,
+      };
+}
+
+/// Краткая ссылка на материал сюжета в памяти медиамира (сохраняется даже
+/// после вытеснения статьи из ленты на 400 записей).
+class MediaThreadRef {
+  const MediaThreadRef({
+    required this.articleId,
+    required this.headline,
+    required this.date,
+    required this.outletId,
+    required this.category,
+  });
+
+  final String articleId;
+  final String headline;
+  final String date;
+  final String outletId;
+  final String category;
+
+  factory MediaThreadRef.fromJson(Map<String, dynamic> json) => MediaThreadRef(
+        articleId: json['articleId'] as String? ?? '',
+        headline: json['headline'] as String? ?? '',
+        date: json['date'] as String? ?? '',
+        outletId: json['outletId'] as String? ?? 'club',
+        category: json['category'] as String? ?? 'news',
+      );
+
+  Map<String, dynamic> toJson() => {
+        'articleId': articleId,
+        if (headline.isNotEmpty) 'headline': headline,
+        if (date.isNotEmpty) 'date': date,
+        if (outletId.isNotEmpty) 'outletId': outletId,
+        if (category.isNotEmpty) 'category': category,
       };
 }
 
@@ -326,15 +381,19 @@ class MediaMemory {
     List<String>? recentQuestionIds,
     List<String>? recentStoryIds,
     Map<String, String>? topicCooldowns,
+    Map<String, List<MediaThreadRef>>? threads,
     this.pressure = 0,
   })  : recentTemplateIds = recentTemplateIds ?? <String>[],
         recentQuestionIds = recentQuestionIds ?? <String>[],
         recentStoryIds = recentStoryIds ?? <String>[],
-        topicCooldowns = topicCooldowns ?? <String, String>{};
+        topicCooldowns = topicCooldowns ?? <String, String>{},
+        threads = threads ?? <String, List<MediaThreadRef>>{};
 
   static const int maxTemplateHistory = 400;
   static const int maxQuestionHistory = 200;
   static const int maxStoryHistory = 600;
+  static const int maxThreads = 80;
+  static const int maxThreadRefs = 6;
 
   /// Недавно использованные шаблоны (новые в начале списка).
   final List<String> recentTemplateIds;
@@ -343,6 +402,9 @@ class MediaMemory {
 
   /// Тема → ISO-дата, до которой тема находится на кулдауне.
   final Map<String, String> topicCooldowns;
+
+  /// Сюжетные цепочки: threadId → последние материалы (новые в начале).
+  final Map<String, List<MediaThreadRef>> threads;
 
   /// Медийное давление на тренера (0–100).
   int pressure;
@@ -360,6 +422,48 @@ class MediaMemory {
   }
 
   void rememberStory(String id) => _remember(recentStoryIds, id, maxStoryHistory);
+
+  /// Добавляет материал в сохраняемую сюжетную цепочку.
+  void rememberThreadArticle({
+    required String threadId,
+    required String articleId,
+    required String headline,
+    required String date,
+    required String outletId,
+    required String category,
+  }) {
+    if (threadId.isEmpty || articleId.isEmpty) return;
+    final list = threads.putIfAbsent(threadId, () => <MediaThreadRef>[]);
+    list.removeWhere((item) => item.articleId == articleId);
+    list.insert(
+      0,
+      MediaThreadRef(
+        articleId: articleId,
+        headline: headline,
+        date: date,
+        outletId: outletId,
+        category: category,
+      ),
+    );
+    if (list.length > maxThreadRefs) {
+      list.removeRange(maxThreadRefs, list.length);
+    }
+    if (threads.length > maxThreads) {
+      final oldestKey = threads.keys.first;
+      threads.remove(oldestKey);
+    }
+  }
+
+  /// Ссылки на другие материалы сюжета (новые в начале).
+  List<MediaThreadRef> threadRefs(String threadId, {String? excludeArticleId}) {
+    if (threadId.isEmpty) return const [];
+    final list = threads[threadId];
+    if (list == null) return const [];
+    return [
+      for (final item in list)
+        if (item.articleId != excludeArticleId) item,
+    ];
+  }
 
   static void _remember(List<String> list, String value, int limit) {
     if (value.isEmpty) return;
@@ -388,6 +492,14 @@ class MediaMemory {
       recentQuestionIds: strings(json['recentQuestionIds'], maxQuestionHistory),
       recentStoryIds: strings(json['recentStoryIds'], maxStoryHistory),
       topicCooldowns: cooldowns,
+      threads: {
+        for (final entry in ((json['threads'] as Map?) ?? const {}).entries)
+          if (entry.value is List)
+            entry.key.toString(): [
+              for (final raw in entry.value as List)
+                if (raw is Map) MediaThreadRef.fromJson(raw.cast<String, dynamic>()),
+            ].take(maxThreadRefs).toList(),
+      },
       pressure: ((json['pressure'] as num?)?.toInt() ?? 0).clamp(0, 100),
     );
   }
@@ -397,6 +509,11 @@ class MediaMemory {
         'recentQuestionIds': recentQuestionIds,
         'recentStoryIds': recentStoryIds,
         'topicCooldowns': topicCooldowns,
+        if (threads.isNotEmpty)
+          'threads': {
+            for (final entry in threads.entries)
+              entry.key: entry.value.map((item) => item.toJson()).toList(growable: false),
+          },
         'pressure': pressure,
       };
 }

@@ -193,7 +193,7 @@ void main() {
     json['nextNewsId'] = 5;
 
     final migrated = SaveCodec.decodeMap(json);
-    expect(CareerState.schemaVersion, 20);
+    expect(CareerState.schemaVersion, 21);
     expect(migrated.inbox, hasLength(2));
     expect(migrated.inbox.map((m) => m.category), ['board', 'contract']);
     expect(migrated.inbox.first.title, 'Совет директоров: цель на сезон');

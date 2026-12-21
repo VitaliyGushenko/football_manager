@@ -218,6 +218,74 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('пресса 2.0: причина, характер издания, последствия и итоговые заголовки', (tester) async {
+    final data = _loadDatasetFromFiles().cloneForCareer();
+    final state = _career(data);
+    final fixture = CareerEngine.nextUserFixture(data, state)!;
+    final conference = PressConference.beforeMatch(data, state, fixture);
+    await _openDialog(tester, state, conference, size: const Size(720, 1280));
+
+    final first = conference.questions.first;
+    expect(find.textContaining(first.reason), findsWidgets);
+    expect(find.textContaining(first.outletProfile), findsWidgets);
+    expect(find.textContaining('Тон:'), findsWidgets);
+    expect(find.byKey(const ValueKey('press-answer-0')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('press-answer-0')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Тон:'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('press-next')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const ValueKey('press-skip')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('press-close')));
+    await tester.pumpAndSettle();
+
+    // Обещание в ответе отражается в последствиях и активных обещаниях.
+    final promiseQuestion = PressQuestion(
+      id: 'pre:promise#ui',
+      topic: 'style_of_play',
+      topicLabel: 'Стиль игры',
+      text: 'Какой футбол увидим?',
+      journalistName: 'Артём Ковалёв',
+      outletId: 'tactical_board',
+      outletProfile: 'Тактическая доска · аналитическое издание',
+      reason: 'Тактический разбор',
+      answers: const [
+        PressAnswer(
+          id: 'p',
+          text: 'Будем играть в атакующий футбол.',
+          reaction: 'Игроки воодушевлены.',
+          tone: PressTones.confident,
+          teamMoraleDelta: 2.0,
+          promise: PressPromises.attackingFootball,
+        ),
+      ],
+    );
+    final promiseConference = PressConference(
+      title: 'Пресс-конференция',
+      preMatch: true,
+      fixtureId: fixture.id,
+      date: fixture.date,
+      questions: [promiseQuestion],
+    );
+    await _openDialog(tester, state, promiseConference, size: const Size(720, 1280));
+    expect(find.textContaining('Тактическая доска · аналитическое издание'), findsWidgets);
+    expect(find.textContaining('Тактический разбор'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('press-answer-0')));
+    await tester.pumpAndSettle();
+    expect(find.text('ПОСЛЕДСТВИЯ'), findsOneWidget);
+    expect(find.textContaining('Обещание: атакующий футбол'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('press-next')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('press-close')), findsOneWidget);
+    expect(find.text('ВЕРОЯТНЫЕ ЗАГОЛОВКИ'), findsOneWidget);
+    expect(find.text('АКТИВНЫЕ ОБЕЩАНИЯ'), findsOneWidget);
+    expect(find.textContaining('атакующий футбол'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('пропуск конференции фиксируется в истории', (tester) async {
     final data = _loadDatasetFromFiles().cloneForCareer();
     final state = _career(data);

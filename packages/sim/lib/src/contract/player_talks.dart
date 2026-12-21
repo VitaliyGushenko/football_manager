@@ -386,6 +386,8 @@ class PlayerTalks {
     ps.morale = 60;
     ps.form = 0;
     ps.injuryWeeks = 0;
+    ps.injuryTotalWeeks = 0;
+    ps.injuryReturnDate = null;
     ps.suspensionMatches = 0;
     ps.promisedRole = null;
     ps.unfulfilledPromiseMatches = 0;

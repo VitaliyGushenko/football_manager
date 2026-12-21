@@ -56,8 +56,10 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     this.autoPauseOnImportant = false,
     this.forceContinuous,
   }) {
-    final useContinuous = forceContinuous ??
-        (kReleaseMode || const bool.fromEnvironment('CONTINUOUS_MATCH'));
+    // Continuous — единый движок по умолчанию во всех сборках. Legacy
+    // запускается только явным forceContinuous: false или флагом LEGACY_MATCH.
+    const legacyFromEnvironment = bool.fromEnvironment('LEGACY_MATCH');
+    final useContinuous = forceContinuous ?? !legacyFromEnvironment;
     if (useContinuous) {
       final continuous = ContinuousMatchSession(
         data: data,
@@ -527,13 +529,19 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     switch (type) {
       case BeatEventType.goal:
         AudioService.instance.playSfx('goal');
+        AudioService.instance.pulseCrowd(boost: 0.28, holdMs: 1100);
         unawaited(HapticFeedback.mediumImpact());
         break;
       case BeatEventType.miss:
         AudioService.instance.playSfx('miss');
+        AudioService.instance.pulseCrowd(boost: 0.16, holdMs: 700);
+        break;
+      case BeatEventType.block:
+        AudioService.instance.pulseCrowd(boost: 0.12, holdMs: 550);
         break;
       case BeatEventType.save:
         AudioService.instance.playSfx('save');
+        AudioService.instance.pulseCrowd(boost: 0.18, holdMs: 750);
         unawaited(HapticFeedback.selectionClick());
         break;
       case BeatEventType.kickoff:
@@ -547,6 +555,7 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
         break;
       case BeatEventType.redCard:
         AudioService.instance.playSfx('card');
+        AudioService.instance.pulseCrowd(boost: 0.20, holdMs: 800);
         unawaited(HapticFeedback.heavyImpact());
         break;
       default:

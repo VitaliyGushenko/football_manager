@@ -181,6 +181,37 @@ class FinanceScreen extends StatelessWidget {
               ArbStrings.ui_957((forecast.expectedAttendance), (forecast.stadiumCapacity), (formatEuro(forecast.matchdayRevenueEur)), (forecast.monthlyNetEur >= 0 ? '+' : ''), (formatEuro(forecast.monthlyNetEur))),
               style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.3),
             ),
+            const SizedBox(height: 3),
+            Text(
+              ArbStrings.financeForecastBreakdown(
+                (formatEuro(forecast.tvRevenueEur)),
+                (formatEuro(forecast.commercialRevenueEur)),
+                (formatEuro(forecast.matchdayRevenueEur)),
+                (formatEuro(forecast.sponsorMonthlyEur)),
+                (formatEuro(forecast.monthlyWagesEur)),
+                (forecast.monthlyNetEur >= 0 ? '+' : ''),
+                (formatEuro(forecast.monthlyNetEur)),
+              ),
+              key: const ValueKey('finance-forecast-breakdown'),
+              style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.3),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              ArbStrings.financeForecastBalance(
+                (formatEuro(forecast.balanceNowEur)),
+                (formatEuro(forecast.balanceAfter3MonthsEur)),
+              ),
+              key: const ValueKey('finance-forecast-balance'),
+              style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.3),
+            ),
+            if (forecast.warnings.isNotEmpty) ...[
+              const SizedBox(height: 3),
+              Text(
+                ArbStrings.financeForecastWarning((forecast.warnings.first)),
+                key: const ValueKey('finance-forecast-warning'),
+                style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.3),
+              ),
+            ],
             if (career.transferInstallments.any(
               (item) => item.buyerClubId == career.clubId || item.sellerClubId == career.clubId,
             )) ...[
@@ -438,11 +469,24 @@ class FinanceScreen extends StatelessWidget {
                             ),
                           ),
                           Expanded(
-                            child: Text(
-                              entry.description,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  entry.description,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                                ),
+                                if (entry.source.isNotEmpty)
+                                  Text(
+                                    entry.source,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 9.5, color: AppColors.textDim, height: 1.15),
+                                  ),
+                              ],
                             ),
                           ),
                           const SizedBox(width: 6),

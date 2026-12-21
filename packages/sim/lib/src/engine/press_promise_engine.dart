@@ -42,6 +42,11 @@ class PressPromiseEngine {
           date: date,
           outletId: 'football_herald',
           tone: 'positive',
+          threadId: 'thread:promise:${promise.key}',
+          sourceConferenceId:
+              promise.conferenceId.isEmpty ? null : promise.conferenceId,
+          sourceQuestionId: promise.questionId.isEmpty ? null : promise.questionId,
+          sourceAnswerId: promise.answerId.isEmpty ? null : promise.answerId,
           relatedClubIds: [state.clubId],
         );
       } else {
@@ -64,6 +69,11 @@ class PressPromiseEngine {
           outletId: 'sport_arbiter',
           tone: 'negative',
           importance: 2,
+          threadId: 'thread:promise:${promise.key}',
+          sourceConferenceId:
+              promise.conferenceId.isEmpty ? null : promise.conferenceId,
+          sourceQuestionId: promise.questionId.isEmpty ? null : promise.questionId,
+          sourceAnswerId: promise.answerId.isEmpty ? null : promise.answerId,
           relatedClubIds: [state.clubId],
         );
         state.addInboxMessage(

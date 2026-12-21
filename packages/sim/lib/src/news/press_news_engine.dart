@@ -45,6 +45,23 @@ class PressNewsEngine {
   ) {
     final facts = _CoverageFacts(data: data, state: state, record: record);
     final storyId = 'story:${record.id}';
+    final promiseKey = _promiseKeyOf(record);
+    final threadId = promiseKey != null
+        ? 'thread:promise:$promiseKey'
+        : (record.fixtureId.isNotEmpty
+            ? 'thread:press:${record.fixtureId}'
+            : 'thread:press:${record.date}');
+    PressResponseRecord? promiseResponse;
+    if (promiseKey != null) {
+      for (final response in record.responses) {
+        if (response.promise == promiseKey) {
+          promiseResponse = response;
+          break;
+        }
+      }
+    }
+    final sourceResponse =
+        promiseResponse ?? (record.responses.isEmpty ? null : record.responses.first);
     final usedOutlets = <String>{};
     final specs = <_ArticleSpec>[];
 
@@ -56,6 +73,8 @@ class PressNewsEngine {
       record: record,
       facts: facts,
       storyId: storyId,
+      threadId: threadId,
+      sourceResponse: sourceResponse,
       outlet: reportOutlet,
       date: date,
     ));
@@ -74,6 +93,8 @@ class PressNewsEngine {
         record: record,
         facts: facts,
         storyId: storyId,
+        threadId: threadId,
+        sourceResponse: sourceResponse,
         outlet: outlet,
         angle: angle,
         date: date,
@@ -89,6 +110,8 @@ class PressNewsEngine {
         record: record,
         facts: facts,
         storyId: storyId,
+        threadId: threadId,
+        sourceResponse: sourceResponse,
         outlet: reactionOutlet,
         date: date,
       ));
@@ -105,6 +128,8 @@ class PressNewsEngine {
         record: record,
         facts: facts,
         storyId: storyId,
+        threadId: threadId,
+        sourceResponse: sourceResponse,
         outlet: outlet,
         angle: angle,
         date: date,
@@ -120,6 +145,8 @@ class PressNewsEngine {
         record: record,
         facts: facts,
         storyId: storyId,
+        threadId: threadId,
+        sourceResponse: sourceResponse,
         outlet: criticalOutlet,
         angle: _ColumnAngle.critical,
         date: date,
@@ -134,6 +161,8 @@ class PressNewsEngine {
         record: record,
         facts: facts,
         storyId: storyId,
+        threadId: threadId,
+        sourceResponse: sourceResponse,
         outlet: defenseOutlet,
         angle: _ColumnAngle.defense,
         date: date,
@@ -149,6 +178,8 @@ class PressNewsEngine {
         record: record,
         facts: facts,
         storyId: storyId,
+        threadId: threadId,
+        sourceResponse: sourceResponse,
         outlet: supportiveOutlet,
         angle: _ColumnAngle.supportive,
         date: date,
@@ -163,6 +194,8 @@ class PressNewsEngine {
         record: record,
         facts: facts,
         storyId: storyId,
+        threadId: threadId,
+        sourceResponse: sourceResponse,
         outlet: counterOutlet,
         angle: _ColumnAngle.counter,
         date: date,
@@ -181,6 +214,8 @@ class PressNewsEngine {
         record: record,
         facts: facts,
         storyId: storyId,
+        threadId: threadId,
+        sourceResponse: sourceResponse,
         outlet: outlet,
         angle: angle,
         date: date,
@@ -202,6 +237,8 @@ class PressNewsEngine {
     required PressConferenceRecord record,
     required _CoverageFacts facts,
     required String storyId,
+    required String threadId,
+    required PressResponseRecord? sourceResponse,
     required NewsOutlet outlet,
     required DateTime date,
   }) {
@@ -258,15 +295,20 @@ class PressNewsEngine {
     return _ArticleSpec(
       outlet: outlet,
       storyId: storyId,
+      threadId: threadId,
       headline: headline,
       lead: lead,
       body: paragraphs.where((p) => p.trim().isNotEmpty).join('\n\n'),
       tone: bank.tone,
       importance: important ? 3 : 2,
       relatedClubIds: facts.relatedClubIds,
+      relatedPlayerIds: facts.relatedPlayerIds,
       competitionId: facts.fixture?.leagueId,
       fixtureId: record.fixtureId.isEmpty ? null : record.fixtureId,
       date: date,
+      sourceConferenceId: record.id,
+      sourceQuestionId: sourceResponse?.questionId,
+      sourceAnswerId: sourceResponse?.answerId,
     );
   }
 
@@ -275,6 +317,8 @@ class PressNewsEngine {
     required PressConferenceRecord record,
     required _CoverageFacts facts,
     required String storyId,
+    required String threadId,
+    required PressResponseRecord? sourceResponse,
     required NewsOutlet outlet,
     required _ColumnAngle angle,
     required DateTime date,
@@ -327,15 +371,20 @@ class PressNewsEngine {
     return _ArticleSpec(
       outlet: outlet,
       storyId: storyId,
+      threadId: threadId,
       headline: headline,
       lead: lead,
       body: paragraphs.where((p) => p.trim().isNotEmpty).join('\n\n'),
       tone: bank.tone,
       importance: important ? 3 : 2,
       relatedClubIds: facts.relatedClubIds,
+      relatedPlayerIds: facts.relatedPlayerIds,
       competitionId: facts.fixture?.leagueId,
       fixtureId: record.fixtureId.isEmpty ? null : record.fixtureId,
       date: date,
+      sourceConferenceId: record.id,
+      sourceQuestionId: sourceResponse?.questionId,
+      sourceAnswerId: sourceResponse?.answerId,
     );
   }
 
@@ -344,6 +393,8 @@ class PressNewsEngine {
     required PressConferenceRecord record,
     required _CoverageFacts facts,
     required String storyId,
+    required String threadId,
+    required PressResponseRecord? sourceResponse,
     required NewsOutlet outlet,
     required DateTime date,
   }) {
@@ -386,15 +437,20 @@ class PressNewsEngine {
     return _ArticleSpec(
       outlet: outlet,
       storyId: storyId,
+      threadId: threadId,
       headline: headline,
       lead: lead,
       body: paragraphs.where((p) => p.trim().isNotEmpty).join('\n\n'),
       tone: 'negative',
       importance: 3,
       relatedClubIds: facts.relatedClubIds,
+      relatedPlayerIds: facts.relatedPlayerIds,
       competitionId: facts.fixture?.leagueId,
       fixtureId: record.fixtureId.isEmpty ? null : record.fixtureId,
       date: date,
+      sourceConferenceId: record.id,
+      sourceQuestionId: sourceResponse?.questionId,
+      sourceAnswerId: sourceResponse?.answerId,
     );
   }
 
@@ -414,9 +470,14 @@ class PressNewsEngine {
       outletId: outlet.id,
       authorName: author,
       storyId: spec.storyId,
+      threadId: spec.threadId,
+      sourceConferenceId: spec.sourceConferenceId,
+      sourceQuestionId: spec.sourceQuestionId,
+      sourceAnswerId: spec.sourceAnswerId,
       tone: spec.tone,
       importance: spec.importance,
       relatedClubIds: spec.relatedClubIds,
+      relatedPlayerIds: spec.relatedPlayerIds,
       competitionId: spec.competitionId,
       fixtureId: spec.fixtureId,
       date: spec.date,
@@ -472,6 +533,14 @@ class PressNewsEngine {
     final id = pool[rng.nextInt(pool.length)];
     used.add(id);
     return NewsOutlets.resolve(id);
+  }
+
+  static String? _promiseKeyOf(PressConferenceRecord record) {
+    for (final response in record.responses) {
+      final promise = response.promise;
+      if (promise != null && promise.isNotEmpty) return promise;
+    }
+    return null;
   }
 
   static _ToneBank _reportBank(String mood) {
@@ -614,6 +683,14 @@ class PressNewsEngine {
     String key,
     List<String> options,
   ) {
+    NewsOutlet? outlet;
+    for (final candidate in NewsOutlets.all) {
+      if (candidate.id == 'club' || candidate.id == 'archive') continue;
+      if (key.contains(':${candidate.id}') || key.endsWith(candidate.id)) {
+        outlet = candidate;
+        break;
+      }
+    }
     if (options.length == 1) {
       state.mediaMemory.rememberTemplate('$key#0');
       return options.first;
@@ -633,7 +710,25 @@ class PressNewsEngine {
       state.mediaMemory.recentTemplateIds.removeWhere((id) => id.startsWith(prefix));
       available = [for (var i = 0; i < options.length; i++) i];
     }
-    final index = available[rng.nextInt(available.length)];
+    var index = available[rng.nextInt(available.length)];
+    if (outlet != null && available.length > 1) {
+      final weights = <double>[];
+      var total = 0.0;
+      for (final i in available) {
+        final affinity = NewsOutletStyle.templateAffinity(outlet, options[i]);
+        final weight = (0.65 + affinity.clamp(-0.5, 1.3)).clamp(0.15, 2.2).toDouble();
+        weights.add(weight);
+        total += weight;
+      }
+      var roll = rng.nextDouble() * total;
+      for (var j = 0; j < available.length; j++) {
+        roll -= weights[j];
+        if (roll <= 0) {
+          index = available[j];
+          break;
+        }
+      }
+    }
     state.mediaMemory.rememberTemplate('$prefix$index');
     return options[index];
   }
@@ -684,25 +779,35 @@ class _ArticleSpec {
   const _ArticleSpec({
     required this.outlet,
     required this.storyId,
+    required this.threadId,
     required this.headline,
     required this.lead,
     required this.body,
     required this.tone,
     required this.importance,
     required this.relatedClubIds,
+    required this.relatedPlayerIds,
     required this.competitionId,
     required this.fixtureId,
     required this.date,
+    this.sourceConferenceId,
+    this.sourceQuestionId,
+    this.sourceAnswerId,
   });
 
   final NewsOutlet outlet;
   final String storyId;
+  final String threadId;
+  final String? sourceConferenceId;
+  final String? sourceQuestionId;
+  final String? sourceAnswerId;
   final String headline;
   final String lead;
   final String body;
   final String tone;
   final int importance;
   final List<String> relatedClubIds;
+  final List<String> relatedPlayerIds;
   final String? competitionId;
   final String? fixtureId;
   final DateTime date;
@@ -973,6 +1078,16 @@ class _CoverageFacts {
     if (fixture != null) {
       final other = fixture.homeClubId == state.clubId ? fixture.awayClubId : fixture.homeClubId;
       if (other.isNotEmpty && !ids.contains(other)) ids.add(other);
+    }
+    return ids;
+  }
+
+  List<String> get relatedPlayerIds {
+    final ids = <String>[];
+    for (final response in record.responses) {
+      final id = response.targetPlayerId;
+      if (id == null || id.isEmpty) continue;
+      if (!ids.contains(id)) ids.add(id);
     }
     return ids;
   }

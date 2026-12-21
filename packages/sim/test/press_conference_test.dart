@@ -84,6 +84,20 @@ final Set<String> _knownSlots = {
   'position',
   'venue',
   'lastAnswer',
+  'returnedPlayer',
+  'returnedWeeks',
+  'milestonePlayer',
+  'milestone',
+  'newSigning',
+  'exPlayer',
+  'pointsGap',
+  'userPosition',
+  'opponentPosition',
+  'opponentCoach',
+  'opponentStyle',
+  'opponentFormation',
+  'fanMood',
+  'talkMood',
 };
 
 Fixture _fixtureWithId(Fixture source, String id) => Fixture(
@@ -181,15 +195,21 @@ void main() {
     baseData = _loadData(root);
   });
 
-  test('банк прессы: 20 тем до и 20 тем после матча, варианты и ответы заполнены', () {
-    expect(PressQuestionBank.preMatch.map((t) => t.topic).toSet().length, 20);
-    expect(PressQuestionBank.preMatch.length, greaterThanOrEqualTo(20));
+  test('банк прессы: 27 тем до и 20 тем после матча, варианты и ответы заполнены', () {
+    expect(PressQuestionBank.preMatch.map((t) => t.topic).toSet().length, 27);
+    expect(PressQuestionBank.preMatch.length, greaterThanOrEqualTo(27));
     final postLabels = PressQuestionBank.postMatch.map((t) => t.label).toSet();
     expect(postLabels.length, greaterThanOrEqualTo(20));
     expect(PressQuestionBank.postMatch.length, greaterThanOrEqualTo(20));
 
     for (final topic in [...PressQuestionBank.preMatch, ...PressQuestionBank.postMatch]) {
       expect(topic.label.trim(), isNotEmpty);
+      expect(topic.preferredOutlets, isNotEmpty, reason: topic.topic);
+      expect(
+        topic.variantRequires.isEmpty || topic.variantRequires.length == topic.variants.length,
+        isTrue,
+        reason: 'variantRequires не совпадает с variants: ${topic.topic}',
+      );
       expect(topic.variants.length, inInclusiveRange(8, 15), reason: topic.topic);
       expect(topic.answers.length, inInclusiveRange(4, 5), reason: topic.topic);
       expect(topic.variants.toSet().length, topic.variants.length, reason: 'повтор формулировок: ${topic.topic}');
@@ -431,7 +451,7 @@ void main() {
 
     final encoded = SaveCodec.encode(state);
     final raw = (jsonDecode(encoded) as Map).cast<String, dynamic>();
-    expect(raw['schemaVersion'], 20);
+    expect(raw['schemaVersion'], 21);
     expect(raw['pressHistory'], isA<List>());
     expect(raw['pressMemory'], isA<Map>());
     final restored = SaveCodec.decode(encoded);

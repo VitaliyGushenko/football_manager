@@ -11,6 +11,7 @@ import '../tactics/tactical_plan.dart';
 import '../transfer/transfer_models.dart';
 import 'board_objective.dart';
 import 'club.dart';
+import 'club_event.dart';
 import 'club_strategy.dart';
 import 'cohesion.dart';
 import 'cup_competition.dart';
@@ -98,6 +99,8 @@ class PlayerState {
     this.loanParentClubId,
     this.loanWageSharePct = 50,
     this.loanEndDate,
+    this.injuryTotalWeeks = 0,
+    this.injuryReturnDate,
     this.trainingProgress = 0,
     this.trainingAttributeGains = 0,
     this.minutesPlayed = 0,
@@ -131,6 +134,11 @@ class PlayerState {
   String? loanParentClubId;
   int loanWageSharePct;
   String? loanEndDate;
+
+  /// Полная длительность текущей травмы в неделях и дата возвращения после
+  /// травмы длительностью 2+ недели (факт для прессы и событий).
+  int injuryTotalWeeks;
+  String? injuryReturnDate;
 
   /// Накопленный прогресс тренировок (0..10): при заполнении улучшается атрибут.
   double trainingProgress;
@@ -213,6 +221,8 @@ class PlayerState {
         loanParentClubId: json['loanParentClubId'] as String?,
         loanWageSharePct: (json['loanWageSharePct'] as num?)?.toInt() ?? 50,
         loanEndDate: json['loanEndDate'] as String?,
+        injuryTotalWeeks: (json['injuryTotalWeeks'] as num?)?.toInt() ?? 0,
+        injuryReturnDate: json['injuryReturnDate'] as String?,
         trainingProgress: (json['trainingProgress'] as num?)?.toDouble() ?? 0,
         trainingAttributeGains: (json['trainingAttributeGains'] as num?)?.toInt() ?? 0,
         minutesPlayed: (json['minutesPlayed'] as num?)?.toInt() ?? 0,
@@ -255,6 +265,8 @@ class PlayerState {
         'loanParentClubId': loanParentClubId,
         'loanWageSharePct': loanWageSharePct,
         'loanEndDate': loanEndDate,
+        if (injuryTotalWeeks != 0) 'injuryTotalWeeks': injuryTotalWeeks,
+        if (injuryReturnDate != null) 'injuryReturnDate': injuryReturnDate,
         'trainingProgress': trainingProgress,
         'trainingAttributeGains': trainingAttributeGains,
         'minutesPlayed': minutesPlayed,
@@ -268,6 +280,61 @@ class PlayerState {
           'competitionStats': {
             for (final entry in competitionStats.entries) entry.key: entry.value.toJson(),
           },
+      };
+}
+
+/// Запись о проведённой командной установке (последние хранятся в сейве).
+class TeamTalkRecord {
+  const TeamTalkRecord({
+    required this.date,
+    required this.fixtureId,
+    required this.preMatch,
+    required this.scenario,
+    required this.optionId,
+    required this.tone,
+    required this.result,
+    this.moraleDelta = 0,
+    this.formDelta = 0,
+    this.affected = 0,
+  });
+
+  final String date;
+  final String fixtureId;
+  final bool preMatch;
+  final String scenario;
+  final String optionId;
+  final String tone;
+
+  /// Исход матча для послематчевого разговора: win / draw / loss (пусто до матча).
+  final String result;
+  final double moraleDelta;
+  final double formDelta;
+  final int affected;
+
+  factory TeamTalkRecord.fromJson(Map<String, dynamic> json) => TeamTalkRecord(
+        date: json['date'] as String? ?? '',
+        fixtureId: json['fixtureId'] as String? ?? '',
+        preMatch: json['preMatch'] as bool? ?? false,
+        scenario: json['scenario'] as String? ?? 'neutral',
+        optionId: json['optionId'] as String? ?? '',
+        tone: json['tone'] as String? ?? 'neutral',
+        result: json['result'] as String? ?? '',
+        moraleDelta: (json['moraleDelta'] as num?)?.toDouble() ?? 0,
+        formDelta: (json['formDelta'] as num?)?.toDouble() ?? 0,
+        affected: (json['affected'] as num?)?.toInt() ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'date': date,
+        'fixtureId': fixtureId,
+        'preMatch': preMatch,
+        'scenario': scenario,
+        'optionId': optionId,
+        'tone': tone,
+        'result': result,
+        if (moraleDelta != 0) 'moraleDelta': moraleDelta,
+        if (formDelta != 0) 'formDelta': formDelta,
+        if (affected != 0) 'affected': affected,
       };
 }
 
@@ -350,6 +417,7 @@ class FinanceEntry {
     required this.category,
     required this.description,
     required this.amountEur,
+    this.source = '',
   });
 
   final String id;
@@ -358,12 +426,16 @@ class FinanceEntry {
   final String description;
   final int amountEur;
 
+  /// Источник события (например, название события клуба), если он известен.
+  final String source;
+
   factory FinanceEntry.fromJson(Map<String, dynamic> json) => FinanceEntry(
         id: json['id'] as String? ?? 'finance:0',
         date: json['date'] as String? ?? '',
         category: json['category'] as String? ?? 'other',
         description: json['description'] as String? ?? '',
         amountEur: (json['amountEur'] as num?)?.toInt() ?? 0,
+        source: json['source'] as String? ?? '',
       );
 
   Map<String, dynamic> toJson() => {
@@ -372,6 +444,7 @@ class FinanceEntry {
         'category': category,
         'description': description,
         'amountEur': amountEur,
+        if (source.isNotEmpty) 'source': source,
       };
 }
 
@@ -508,6 +581,7 @@ class CareerState {
     this.nextPlanId = 1,
     List<String>? watchlist,
     List<String>? talkHistory,
+    List<TeamTalkRecord>? talkMemory,
     List<ScoutingMission>? scoutingMissions,
     Map<String, double>? europeanCoefficients,
     this.nextScoutingMissionId = 1,
@@ -515,6 +589,8 @@ class CareerState {
     Map<String, int>? clubReputationChange,
     Map<String, ClubStrategy>? clubStrategies,
     List<Club>? newClubs,
+    ClubEventState? clubEvents,
+    this.fanMood = 60,
   })  : newsFeed = newsFeed ?? <NewsArticle>[],
         newsPreferences = newsPreferences ?? const NewsPreferences(),
         mediaMemory = mediaMemory ?? MediaMemory(),
@@ -549,19 +625,22 @@ class CareerState {
         savedPlans = savedPlans ?? <SavedTacticalPlan>[],
         watchlist = watchlist ?? <String>[],
         talkHistory = talkHistory ?? <String>[],
+        talkMemory = talkMemory ?? <TeamTalkRecord>[],
         scoutingMissions = scoutingMissions ?? <ScoutingMission>[],
         europeanCoefficients = europeanCoefficients ?? <String, double>{},
         clubReputation = clubReputation ?? <String, int>{},
         clubReputationChange = clubReputationChange ?? <String, int>{},
         clubStrategies = clubStrategies ?? <String, ClubStrategy>{},
-        newClubs = newClubs ?? <Club>[];
+        newClubs = newClubs ?? <Club>[],
+        clubEvents = clubEvents ?? ClubEventState();
 
-  static const int schemaVersion = 20;
+  static const int schemaVersion = 21;
   static const int maxPressHistory = 20;
   static const int maxSeasonHistory = 30;
   static const int maxBoardConfidenceLog = 50;
   static const int maxSavedPlans = 10;
   static const int maxTalkHistory = 120;
+  static const int maxTalkMemory = 5;
 
   /// Индивидуальный сид карьеры: от него зависят исходы матчей, жеребьёвки,
   /// трансферы и развитие игроков. Разные карьеры дают разные результаты.
@@ -736,6 +815,17 @@ class CareerState {
   /// Ключи уже проведённых командных установок (защита от повторного применения).
   final List<String> talkHistory;
 
+  /// Последние проведённые установки (новые в начале): сценарий, тон, эффект.
+  final List<TeamTalkRecord> talkMemory;
+
+  /// Запоминает установку, храня последние [maxTalkMemory] записей.
+  void recordTeamTalk(TeamTalkRecord record) {
+    talkMemory.insert(0, record);
+    if (talkMemory.length > maxTalkMemory) {
+      talkMemory.removeRange(maxTalkMemory, talkMemory.length);
+    }
+  }
+
   /// Скаутинговые миссии и их готовые отчёты.
   final List<ScoutingMission> scoutingMissions;
   int nextScoutingMissionId;
@@ -756,6 +846,16 @@ class CareerState {
 
   /// Клубы нижних дивизионов, появившиеся по ходу карьеры (нет в датасете).
   final List<Club> newClubs;
+
+  /// События клубной жизни: активное событие с выбором, история и кулдауны.
+  final ClubEventState clubEvents;
+
+  /// Настроение болельщиков пользовательского клуба (0–100, старт 60).
+  int fanMood;
+
+  void adjustFanMood(int delta) {
+    fanMood = (fanMood + delta).clamp(0, 100).toInt();
+  }
 
   int getReputation(String clubId) => clubReputation[clubId] ?? 50;
 
@@ -1061,6 +1161,7 @@ class CareerState {
     required String description,
     required int amountEur,
     DateTime? date,
+    String source = '',
   }) {
     final entry = FinanceEntry(
       id: 'finance:${nextFinanceId++}',
@@ -1068,6 +1169,7 @@ class CareerState {
       category: category,
       description: description,
       amountEur: amountEur,
+      source: source,
     );
     ledger.add(entry);
     if (ledger.length > 200) {
@@ -1195,8 +1297,24 @@ class CareerState {
     int? transferFeeEur,
     String? competitionId,
     String? fixtureId,
+    String threadId = '',
+    String? sourceConferenceId,
+    String? sourceQuestionId,
+    String? sourceAnswerId,
     DateTime? date,
   }) {
+    var resolvedThread = threadId;
+    if (resolvedThread.isEmpty && relatedPlayerIds.length == 1) {
+      final playerId = relatedPlayerIds.first;
+      if (category == 'transfer' ||
+          storyId.startsWith('story:rumor:') ||
+          storyId.startsWith('story:transfer:') ||
+          storyId.startsWith('story:debut:')) {
+        resolvedThread = 'thread:transfer:$playerId';
+      } else if (storyId.startsWith('story:injury:')) {
+        resolvedThread = 'thread:injury:$playerId';
+      }
+    }
     final item = NewsArticle(
       id: 'news:${nextNewsId++}',
       date: isoDate(date ?? this.date),
@@ -1217,10 +1335,24 @@ class CareerState {
       transferFeeEur: transferFeeEur,
       competitionId: competitionId,
       fixtureId: fixtureId,
+      threadId: resolvedThread,
+      sourceConferenceId: sourceConferenceId,
+      sourceQuestionId: sourceQuestionId,
+      sourceAnswerId: sourceAnswerId,
     );
     newsFeed.insert(0, item);
     if (newsFeed.length > 400) {
       newsFeed.removeRange(400, newsFeed.length);
+    }
+    if (resolvedThread.isNotEmpty) {
+      mediaMemory.rememberThreadArticle(
+        threadId: resolvedThread,
+        articleId: item.id,
+        headline: headline,
+        date: item.date,
+        outletId: outletId,
+        category: category,
+      );
     }
     return item;
   }
@@ -1462,6 +1594,10 @@ class CareerState {
       nextPlanId: (json['nextPlanId'] as num?)?.toInt() ?? 1,
       watchlist: ((json['watchlist'] as List?) ?? const []).map((e) => e.toString()).toList(),
       talkHistory: ((json['talkHistory'] as List?) ?? const []).map((e) => e.toString()).toList(),
+      talkMemory: [
+        for (final raw in (json['talkMemory'] as List?) ?? const [])
+          if (raw is Map) TeamTalkRecord.fromJson(raw.cast<String, dynamic>()),
+      ].take(CareerState.maxTalkMemory).toList(),
       scoutingMissions: [
         for (final raw in (json['scoutingMissions'] as List?) ?? const [])
           if (raw is Map) ScoutingMission.fromJson(raw.cast<String, dynamic>()),
@@ -1488,6 +1624,10 @@ class CareerState {
         for (final item in (json['newClubs'] as List?) ?? const [])
           if (item is Map) Club.fromJson(item.cast<String, dynamic>()),
       ],
+      clubEvents: json['clubEvents'] is Map
+          ? ClubEventState.fromJson((json['clubEvents'] as Map).cast<String, dynamic>())
+          : ClubEventState(),
+      fanMood: ((json['fanMood'] as num?)?.toInt() ?? 60).clamp(0, 100),
     );
   }
 
@@ -1601,6 +1741,8 @@ class CareerState {
         },
         if (watchlist.isNotEmpty) 'watchlist': watchlist,
         if (talkHistory.isNotEmpty) 'talkHistory': talkHistory,
+        if (talkMemory.isNotEmpty)
+          'talkMemory': talkMemory.map((item) => item.toJson()).toList(growable: false),
         if (scoutingMissions.isNotEmpty)
           'scoutingMissions': scoutingMissions.map((m) => m.toJson()).toList(growable: false),
         if (scoutingMissions.isNotEmpty || nextScoutingMissionId != 1)
@@ -1614,6 +1756,8 @@ class CareerState {
           },
         if (newClubs.isNotEmpty)
           'newClubs': newClubs.map((club) => club.toJson()).toList(growable: false),
+        if (fanMood != 60) 'fanMood': fanMood,
+        if (clubEvents.isNotEmpty) 'clubEvents': clubEvents.toJson(),
       };
 }
 

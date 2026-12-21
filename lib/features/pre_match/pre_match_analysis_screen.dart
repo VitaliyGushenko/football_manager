@@ -493,12 +493,34 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
         children: [
           _buildExpectedCard(analysis),
           const SizedBox(height: 5),
+          KeyedSubtree(
+            key: const ValueKey('prematch-motivation'),
+            child: _buildMotivationCard(),
+          ),
+          const SizedBox(height: 5),
           _buildOwnTacticsCard(analysis),
           _buildWarningsCard(analysis, check),
           if (widget.career.matchLessons.isNotEmpty) ...[
             const SizedBox(height: 5),
             _buildLessonsCard(),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMotivationCard() {
+    final line = TeamTalkEngine.motivationLine(widget.data, widget.career, widget.fixture);
+    return _card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _cardTitle(ArbStrings.teamTalkPreparationTitle),
+          const SizedBox(height: 3),
+          Text(
+            line,
+            style: TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.25),
+          ),
         ],
       ),
     );
@@ -595,6 +617,15 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _cardTitle(ArbStrings.ui_454),
+          if (analysis.opponentManagerLine.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              analysis.opponentManagerLine,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.2),
+            ),
+          ],
           const SizedBox(height: 4),
           Row(
             children: [

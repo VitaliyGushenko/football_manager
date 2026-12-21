@@ -68,6 +68,7 @@ class ClubStrategyEngine {
     CareerState state,
     String clubId, {
     String tag = '',
+    DateTime? date,
   }) {
     final club = data.clubById(clubId);
     if (club == null) return;
@@ -78,9 +79,121 @@ class ClubStrategyEngine {
       ..managerQuality = (club.reputation + rng.nextInt(13) - 6).clamp(38, 93)
       ..style = _styles[rng.nextInt(_styles.length)]
       ..formation = formationNames[rng.nextInt(formationNames.length)]
-      ..seasonsAtClub = 0;
+      ..seasonsAtClub = 0
+      ..appointedDate = isoDate(date ?? state.date);
     club.preferredStyle = strategy.style;
     club.preferredFormation = strategy.formation;
+  }
+
+  /// Человекочитаемая строка о тренере клуба для UI (без скрытого рейтинга).
+  static String managerLine(GameData data, CareerState state, String clubId) {
+    if (clubId == state.clubId) {
+      return 'Тренер: ${state.coachName} · ${state.formation} · ваш клуб';
+    }
+    final strategy = strategyOf(data, state, clubId);
+    final seasons = strategy.seasonsAtClub;
+    final seasonsLabel = seasons <= 0
+        ? 'новый тренер'
+        : '$seasons ${seasons % 10 == 1 && seasons % 100 != 11 ? 'сезон' : (seasons % 10 >= 2 && seasons % 10 <= 4 && (seasons % 100 < 12 || seasons % 100 > 14) ? 'сезона' : 'сезонов')} в клубе';
+    return 'Тренер: ${strategy.managerName} · ${styleLabel(strategy.style)} · ${strategy.formation} · $seasonsLabel';
+  }
+
+  /// Внутрисезонные отставки тренеров ИИ: раз в месяц клубы, провалившие
+  /// ожидания или потерявшие серию, меняют тренера (не более 1–2 на лигу).
+  static List<String> processMonthlyAI(GameData data, CareerState state, DateTime date) {
+    ensure(data, state);
+    if (state.clubId.isEmpty || data.leagues.isEmpty) return const [];
+    final changed = <String>[];
+    final monthKey = '${date.year}-${date.month.toString().padLeft(2, '0')}';
+    for (final league in data.leagues) {
+      final table = LeagueTable.compute(data, state, league.id);
+      if (table.isEmpty) continue;
+      var maxPlayed = 0;
+      for (final row in table) {
+        if (row.played > maxPlayed) maxPlayed = row.played;
+      }
+      if (maxPlayed < 10) continue;
+      final n = table.length;
+      final capKey = 'ai_dismissals:${league.id}:$monthKey';
+      final alreadySacked = state.clubEvents.counters[capKey] ?? 0;
+      final remaining = 2 - alreadySacked;
+      if (remaining <= 0) continue;
+      final candidates = <(int, double)>[];
+      for (var i = 0; i < table.length; i++) {
+        final row = table[i];
+        final club = data.clubById(row.clubId);
+        if (club == null || club.id == state.clubId) continue;
+        final strategy = state.clubStrategies[club.id];
+        if (strategy == null) continue;
+        final appointed = strategy.appointedDate;
+        if (appointed != null && appointed.isNotEmpty) {
+          final parsed = DateTime.tryParse(appointed);
+          if (parsed != null && date.difference(parsed).inDays < 90) continue;
+        }
+        final actual = i + 1;
+        final expected = expectedRank(data, league.id, club.id);
+        var poor = actual - expected >= 5 ||
+            (expected <= 4 && actual >= max(8, n ~/ 2)) ||
+            (actual >= n - 2 && expected <= n ~/ 2);
+        var winless = 0;
+        var lossStreak = 0;
+        for (var j = row.form.length - 1; j >= 0; j--) {
+          final item = row.form[j];
+          if (item == 'W') break;
+          winless++;
+          if (item == 'L') {
+            lossStreak++;
+          } else {
+            break;
+          }
+        }
+        if (winless >= 6 || lossStreak >= 4) poor = true;
+        if (!poor) continue;
+        final rng = Random(stableHash('ai_manager_form|${club.id}|$monthKey|${state.careerSeed}'));
+        final severity = (actual - expected) + lossStreak;
+        final chance = (0.35 + severity * 0.05).clamp(0.35, 0.85);
+        if (rng.nextDouble() > chance) continue;
+        candidates.add((i, chance + rng.nextDouble()));
+      }
+      if (candidates.isEmpty) continue;
+      candidates.sort((a, b) => b.$2.compareTo(a.$2));
+      final sackLimit = min(remaining, candidates.length);
+      var sacked = 0;
+      for (var k = 0; k < candidates.length && sacked < sackLimit; k++) {
+        final row = table[candidates[k].$1];
+        final club = data.clubById(row.clubId);
+        if (club == null) continue;
+        final strategy = state.clubStrategies[club.id]!;
+        final oldName = strategy.managerName;
+        final actual = candidates[k].$1 + 1;
+        final expected = expectedRank(data, league.id, club.id);
+        replaceManager(
+          data,
+          state,
+          club.id,
+          tag: 'inseason_$monthKey',
+          date: date,
+        );
+        changed.add(club.id);
+        sacked++;
+        state.addArticle(
+          category: 'club',
+          headline: '${club.name}: новый главный тренер — ${strategy.managerName}',
+          body: '${club.name} сменил тренера по ходу сезона: $oldName покинул пост после '
+              '$actual-го места при ожиданиях не ниже ${min(n, expected + 2)}-го. '
+              'Новым главным тренером назначен ${strategy.managerName}. '
+              'Клуб переходит на схему ${strategy.formation} и стиль ${styleLabel(strategy.style)}.',
+          date: date,
+          outletId: 'football_herald',
+          relatedClubIds: [club.id],
+          importance: 2,
+        );
+      }
+      if (sacked > 0) {
+        state.clubEvents.counters[capKey] = alreadySacked + sacked;
+      }
+    }
+    return changed;
   }
 
   /// Применяет сохранённые тренерские стили и схемы к клубам датасета.
@@ -149,7 +262,8 @@ class ClubStrategyEngine {
             ..managerQuality = (club.reputation + rng.nextInt(13) - 6).clamp(38, 93)
             ..style = _styles[rng.nextInt(_styles.length)]
             ..formation = formationNames[rng.nextInt(formationNames.length)]
-            ..seasonsAtClub = 0;
+            ..seasonsAtClub = 0
+            ..appointedDate = isoDate(date);
           // Новый тренер может сменить и предпочтительную схему клуба.
           club.preferredStyle = strategy.style;
           club.preferredFormation = strategy.formation;
@@ -222,9 +336,11 @@ class ClubStrategyEngine {
     }
   }
 
-  static String _styleLabel(String style) => switch (style) {
+  static String styleLabel(String style) => switch (style) {
         'possession' => 'контроль мяча',
         'counter' => 'быстрые контратаки',
         _ => 'сбалансированная игра',
       };
+
+  static String _styleLabel(String style) => styleLabel(style);
 }

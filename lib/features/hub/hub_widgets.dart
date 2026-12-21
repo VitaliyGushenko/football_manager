@@ -83,6 +83,8 @@ class _NextMatchCard extends StatelessWidget {
     required this.club,
     required this.league,
     required this.fixture,
+    required this.steps,
+    this.postPressPending = false,
     this.compact = false,
   });
 
@@ -90,6 +92,8 @@ class _NextMatchCard extends StatelessWidget {
   final Club club;
   final League? league;
   final Fixture fixture;
+  final List<MatchDayStep> steps;
+  final bool postPressPending;
   final bool compact;
 
   @override
@@ -108,7 +112,10 @@ class _NextMatchCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.border),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
         children: [
           if (opponent != null)
             ClubBadge(
@@ -171,6 +178,62 @@ class _NextMatchCard extends StatelessWidget {
             ),
           ),
         ],
+          ),
+          if (steps.isNotEmpty) ...[
+            SizedBox(height: compact ? 2 : 4),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < steps.length; i++) ...[
+                    if (i > 0)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: Text(
+                          '·',
+                          style: TextStyle(fontSize: 9, color: AppColors.textDim),
+                        ),
+                      ),
+                    _stepChip(steps[i]),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          if (postPressPending) ...[
+            SizedBox(height: compact ? 1 : 2),
+            Text(
+              ArbStrings.hubPostPressPending,
+              key: const ValueKey('hub-post-press-pending'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: compact ? 8.5 : 9.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.warning,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _stepChip(MatchDayStep step) {
+    final color = step.isDone
+        ? AppColors.accent
+        : (step.isAvailable ? AppColors.teal : AppColors.textDim);
+    return Container(
+      key: ValueKey('match-step-${step.id}'),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        '${step.label}: ${step.statusLabel}',
+        style: TextStyle(fontSize: compact ? 8 : 8.5, fontWeight: FontWeight.w700, color: color, height: 1.1),
       ),
     );
   }
@@ -548,6 +611,12 @@ class _InboxDialog extends StatelessWidget {
         return ArbStrings.ui_271;
       case 'injury':
         return ArbStrings.ui_272;
+      case 'board':
+        return ArbStrings.inboxCategoryBoard;
+      case 'transfer':
+        return ArbStrings.inboxCategoryTransfer;
+      case 'media':
+        return ArbStrings.inboxCategoryMedia;
       default:
         return category.toUpperCase();
     }

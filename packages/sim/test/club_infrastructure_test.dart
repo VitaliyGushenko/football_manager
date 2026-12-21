@@ -122,109 +122,232 @@ void main() {
         careerSeed: seed,
       );
 
-  List<PlayerState> clubStates(CareerState state, String clubId) => [
-        for (final entry in state.players.entries)
-          if (entry.value.clubId == clubId) entry.value,
-      ];
-
-  test('командная установка до матча влияет на мораль и форму в зависимости от ситуации', () {
+  test('командная установка до матча: контекст, заявка, тональность и затухание', () {
     final data = baseData.cloneForCareer();
     final state = newCareer(data);
-    final clubPlayers = clubStates(state, arsenalId);
-    expect(clubPlayers.length, greaterThanOrEqualTo(20));
-    final talk = TeamTalkEngine.preMatch(data, state, _fixture(arsenalId, burnleyId));
+    final fixture = _fixture(arsenalId, burnleyId);
+    final squad = TeamTalkEngine.matchdaySquad(data, state, fixture);
+    expect(squad.length, greaterThanOrEqualTo(11));
+    final squadIds = {
+      for (final entry in state.players.entries)
+        if (entry.value.clubId == arsenalId &&
+            !entry.value.isYouth &&
+            entry.value.isAvailable &&
+            squad.any((ps) => identical(ps, entry.value)))
+          entry.key,
+    };
+    expect(squadIds, isNotEmpty);
+
+    // Арсенал против Бернли — фаворит: сценарий и опции из банка + «Без разговора».
+    final talk = TeamTalkEngine.preMatch(data, state, fixture);
     expect(talk.preMatch, isTrue);
-    expect(talk.options.map((option) => option.id), containsAll(['calm', 'confident', 'demanding', 'relaxed']));
+    expect(talk.scenario, 'favorite');
+    expect(talk.contextLines, isNotEmpty);
+    expect(talk.options.map((option) => option.id), containsAll(['confident', 'calm', 'none']));
+    expect(talk.options.map((option) => option.id).toSet().length, talk.options.length);
+    expect(talk.options.length, greaterThanOrEqualTo(4));
 
-    // «Спокойно» — небольшой подъём морали и формы у всех.
-    for (final ps in clubPlayers) {
+    // Недоступный (травмированный) игрок не получает эффект.
+    String? injuredId;
+    for (final entry in state.players.entries) {
+      if (entry.value.clubId != arsenalId) continue;
+      if (squadIds.contains(entry.key)) continue;
+      injuredId = entry.key;
+      entry.value.injuryWeeks = 3;
+      break;
+    }
+    expect(injuredId, isNotNull);
+    final injured = state.players[injuredId!]!;
+    final injuredMoraleBefore = injured.morale;
+    final injuredFormBefore = injured.form;
+
+    for (final ps in squad) {
       ps.morale = 70;
       ps.form = 0;
     }
-    TeamTalkEngine.applyPreMatch(data, state, _fixture(arsenalId, burnleyId, suffix: '1'), 'calm');
-    for (final ps in clubPlayers) {
-      expect(ps.morale, closeTo(71.0, 0.001));
-      expect(ps.form, closeTo(0.01, 0.001));
-    }
-
-    // «Уверенно: мы сильнее» против слабого соперника — заметный подъём.
-    for (final ps in clubPlayers) {
-      ps.morale = 70;
-      ps.form = 0;
-    }
-    TeamTalkEngine.applyPreMatch(data, state, _fixture(arsenalId, burnleyId, suffix: '2'), 'confident');
-    expect(clubPlayers.every((ps) => (ps.morale - 72.5).abs() < 0.001), isTrue);
-    expect(clubPlayers.every((ps) => (ps.form - 0.02).abs() < 0.001), isTrue);
-
-    // Повторная установка на тот же матч не даёт эффекта.
-    final beforeRepeat = clubPlayers.first.morale;
-    final repeated = TeamTalkEngine.applyPreMatch(
+    final calm = TeamTalkEngine.applyPreMatchDetailed(
       data,
       state,
-      _fixture(arsenalId, burnleyId, suffix: '2'),
-      'confident',
+      _fixture(arsenalId, burnleyId, suffix: '1'),
+      'calm',
     );
-    expect(repeated, contains('уже проводилась'));
-    expect(clubPlayers.first.morale, closeTo(beforeRepeat, 0.001));
+    expect(calm.applied, isTrue);
+    expect(calm.reactions.length, inInclusiveRange(2, 4));
+    expect(calm.reactions.every((r) => r.playerName.isNotEmpty), isTrue);
+    expect(calm.effects, isNotEmpty);
+    // Вся заявка получила положительный заряд, явно травмированный — нет.
+    for (final ps in squad) {
+      expect(ps.morale, greaterThan(70.0));
+      expect(ps.form, greaterThan(0.0));
+    }
+    expect(injured.morale, closeTo(injuredMoraleBefore, 0.001));
+    expect(injured.form, closeTo(injuredFormBefore, 0.001));
+
+    // Повторная установка на тот же матч не даёт эффекта.
+    final beforeRepeat = squad.first.morale;
+    final repeated = TeamTalkEngine.applyPreMatchDetailed(
+      data,
+      state,
+      _fixture(arsenalId, burnleyId, suffix: '1'),
+      'calm',
+    );
+    expect(repeated.applied, isFalse);
+    expect(repeated.message, contains('уже проводилась'));
+    expect(squad.first.morale, closeTo(beforeRepeat, 0.001));
+
+    // «Без разговора» ничего не меняет.
+    for (final ps in squad) {
+      ps.morale = 70;
+      ps.form = 0;
+    }
+    final skipped = TeamTalkEngine.applyPreMatchDetailed(
+      data,
+      state,
+      _fixture(arsenalId, burnleyId, suffix: 'skip'),
+      'none',
+    );
+    expect(skipped.applied, isTrue);
+    expect(skipped.skipped, isTrue);
+    expect(skipped.effects, isNotEmpty);
+    expect(squad.every((ps) => (ps.morale - 70).abs() < 0.001), isTrue);
+    expect(squad.every((ps) => ps.form.abs() < 0.001), isTrue);
 
     // Против явно более сильного соперника уверенность оборачивается нервозностью.
     final data2 = baseData.cloneForCareer();
     final state2 = newCareer(data2, clubId: osasunaId);
-    final osasunaPlayers = clubStates(state2, osasunaId);
-    for (final ps in osasunaPlayers) {
+    final strongFixture = _fixture(osasunaId, realMadridId);
+    final osasunaSquad = TeamTalkEngine.matchdaySquad(data2, state2, strongFixture);
+    for (final ps in osasunaSquad) {
       ps.morale = 70;
+      ps.form = 0;
     }
-    final strongTalk = TeamTalkEngine.preMatch(data2, state2, _fixture(osasunaId, realMadridId));
+    final strongTalk = TeamTalkEngine.preMatch(data2, state2, strongFixture);
     expect(strongTalk.subtitle, contains('Real Madrid'));
-    TeamTalkEngine.applyPreMatch(data2, state2, _fixture(osasunaId, realMadridId, suffix: '1'), 'confident');
-    expect(osasunaPlayers.every((ps) => (ps.morale - 68.5).abs() < 0.001), isTrue);
+    expect(strongTalk.scenario, 'underdog');
+    final strongOutcome = TeamTalkEngine.applyPreMatchDetailed(
+      data2,
+      state2,
+      _fixture(osasunaId, realMadridId, suffix: '1'),
+      'confident',
+    );
+    expect(strongOutcome.message, contains('занервничала'));
+    expect(osasunaSquad.every((ps) => ps.morale < 70.0), isTrue);
 
     // «Требую максимум»: моральные игроки получают заряд, остальные — давление.
     final data3 = baseData.cloneForCareer();
     final state3 = newCareer(data3);
-    final players3 = clubStates(state3, arsenalId);
+    final fixture3 = _fixture(arsenalId, burnleyId);
+    final players3 = TeamTalkEngine.matchdaySquad(data3, state3, fixture3);
     players3[0].morale = 80;
     players3[0].form = 0;
     players3[1].morale = 50;
     players3[1].form = 0;
-    TeamTalkEngine.applyPreMatch(data3, state3, _fixture(arsenalId, burnleyId, suffix: '1'), 'demanding');
-    expect(players3[0].morale, closeTo(82.0, 0.001));
-    expect(players3[0].form, closeTo(0.03, 0.001));
-    expect(players3[1].morale, closeTo(48.0, 0.001));
+    TeamTalkEngine.applyPreMatchDetailed(
+      data3,
+      state3,
+      _fixture(arsenalId, burnleyId, suffix: '1'),
+      'demanding',
+    );
+    expect(players3[0].morale, greaterThan(80.0));
+    expect(players3[0].form, greaterThan(0.0));
+    expect(players3[1].morale, lessThan(50.0));
+    expect(players3[1].form, lessThan(0.0));
 
     // «Никакого давления» поддерживает только тех, у кого низкая мораль.
+    for (final ps in players3) {
+      ps.morale = 70;
+      ps.form = 0;
+    }
     players3[0].morale = 80;
     players3[1].morale = 50;
-    TeamTalkEngine.applyPreMatch(data3, state3, _fixture(arsenalId, burnleyId, suffix: '2'), 'relaxed');
-    expect(players3[0].morale, closeTo(80.5, 0.001));
-    expect(players3[1].morale, closeTo(53.0, 0.001));
+    final relaxedBeforeLow = players3[1].morale;
+    final relaxedBeforeHigh = players3[0].morale;
+    TeamTalkEngine.applyPreMatchDetailed(
+      data3,
+      state3,
+      _fixture(arsenalId, burnleyId, suffix: '2'),
+      'relaxed',
+    );
+    expect(players3[1].morale - relaxedBeforeLow, greaterThan(players3[0].morale - relaxedBeforeHigh));
+
+    // Повтор одного тона 3 раза подряд даёт меньший эффект.
+    final data4 = baseData.cloneForCareer();
+    final state4 = newCareer(data4);
+    double averageMoraleGain(String suffix) {
+      final fixture = _fixture(arsenalId, burnleyId, suffix: suffix);
+      final squad = TeamTalkEngine.matchdaySquad(data4, state4, fixture);
+      for (final ps in squad) {
+        ps.morale = 70;
+        ps.form = 0;
+      }
+      TeamTalkEngine.applyPreMatchDetailed(
+        data4,
+        state4,
+        _fixture(arsenalId, burnleyId, suffix: suffix),
+        'calm',
+      );
+      return squad.map((ps) => ps.morale - 70).reduce((a, b) => a + b) / squad.length;
+    }
+
+    final gain1 = averageMoraleGain('repeat1');
+    averageMoraleGain('repeat2');
+    final gain3 = averageMoraleGain('repeat3');
+    final gain4 = averageMoraleGain('repeat4');
+    expect(gain1, greaterThan(0));
+    expect(gain3, lessThan(gain1));
+    expect(gain4, lessThanOrEqualTo(gain3));
+    expect(state4.talkMemory.length, lessThanOrEqualTo(CareerState.maxTalkMemory));
+
+    // Память установок сохраняется и загружается из сейва.
+    final decoded = CareerState.fromJson(state4.toJson());
+    expect(decoded.talkMemory.length, state4.talkMemory.length);
+    expect(decoded.talkMemory.first.optionId, 'calm');
+    expect(decoded.talkMemory.first.scenario, 'favorite');
 
     // Соперник не затронут.
-    final burnleyBefore = clubStates(state3, burnleyId).map((ps) => ps.morale).toList();
     final burnleyData = baseData.cloneForCareer();
     final burnleyState = newCareer(burnleyData, clubId: burnleyId);
-    expect(clubStates(burnleyState, burnleyId).map((ps) => ps.morale).toList(), burnleyBefore);
+    final burnleyPlayers = [
+      for (final entry in burnleyState.players.entries)
+        if (entry.value.clubId == burnleyId) entry.value,
+    ];
+    final burnleyBefore = burnleyPlayers.map((ps) => ps.morale).toList();
+    TeamTalkEngine.applyPreMatchDetailed(
+      data4,
+      state4,
+      _fixture(arsenalId, burnleyId, suffix: 'opponent_check'),
+      'relaxed',
+    );
+    expect(burnleyPlayers.map((ps) => ps.morale).toList(), burnleyBefore);
   });
 
-  test('разговор после матча: разные варианты для победы, ничьей и поражения', () {
+  test('разговор после матча: варианты по исходу, участники и память', () {
     final data = baseData.cloneForCareer();
     final state = newCareer(data);
-    final clubIds = [
-      for (final entry in state.players.entries)
-        if (entry.value.clubId == arsenalId) entry.key,
-    ];
-    final topId = clubIds[0];
-    final otherId = clubIds[1];
-    final top = state.players[topId]!;
-    final other = state.players[otherId]!;
+    final squad = TeamTalkEngine.matchdaySquad(data, state, _fixture(arsenalId, burnleyId));
+    String idOf(PlayerState target) => state.players.entries
+        .firstWhere((entry) => identical(entry.value, target))
+        .key;
+    final topId = idOf(squad[0]);
+    final otherId = idOf(squad[1]);
+    final nonParticipant = state.players.entries.firstWhere(
+      (e) => e.value.clubId == arsenalId && e.key != topId && e.key != otherId && e.value.isAvailable && !e.value.isYouth,
+    );
+    final top = squad[0];
+    final other = squad[1];
+    final nonParticipantBefore = nonParticipant.value.morale;
 
     // Победа.
-    final winTalk = TeamTalkEngine.postMatch(data, state, _report(homeId: arsenalId, awayId: burnleyId, homeScore: 2, awayScore: 0));
+    final winTalk = TeamTalkEngine.postMatch(
+      data,
+      state,
+      _report(homeId: arsenalId, awayId: burnleyId, homeScore: 2, awayScore: 0),
+    );
     expect(winTalk.preMatch, isFalse);
-    expect(winTalk.options.map((o) => o.id), containsAll(['praise', 'focused', 'critical_win']));
+    expect(winTalk.options.map((o) => o.id), containsAll(['praise', 'focused', 'critical_win', 'none']));
     expect(winTalk.subtitle, contains('победа'));
 
-    // Похвала: вся команда +2 к морали и +0.03 к форме, лучший игрок — ещё +3.
+    // Похвала: вся заявка растёт, лучший игрок матча — сильнее остальных.
     top.morale = 70;
     top.form = 0;
     other.morale = 70;
@@ -237,54 +360,117 @@ void main() {
       ratings: {topId: 8.8, otherId: 6.4},
       fixtureId: 'fixture:talk_praise',
     );
-    TeamTalkEngine.applyPostMatch(data, state, praiseReport, 'praise');
-    expect(top.morale, closeTo(75.0, 0.001));
-    expect(other.morale, closeTo(72.0, 0.001));
-    expect(other.form, closeTo(0.03, 0.001));
+    final praise = TeamTalkEngine.applyPostMatchDetailed(data, state, praiseReport, 'praise');
+    expect(praise.applied, isTrue);
+    expect(praise.reactions.length, inInclusiveRange(2, 4));
+    expect(praise.reactions.any((r) => r.playerId == topId), isTrue);
+    expect(top.morale - 70, greaterThan(other.morale - 70));
+    expect(other.morale, greaterThan(70.0));
+    expect(other.form, greaterThan(0.0));
+    expect(nonParticipant.value.morale, closeTo(nonParticipantBefore, 0.001));
 
     // Повторный разговор после того же матча не даёт эффекта.
-    final again = TeamTalkEngine.applyPostMatch(data, state, praiseReport, 'praise');
-    expect(again, contains('уже состоялся'));
-    expect(top.morale, closeTo(75.0, 0.001));
+    final topMoraleAfter = top.morale;
+    final again = TeamTalkEngine.applyPostMatchDetailed(data, state, praiseReport, 'praise');
+    expect(again.applied, isFalse);
+    expect(again.message, contains('уже состоялся'));
+    expect(top.morale, closeTo(topMoraleAfter, 0.001));
 
-    // Ничья.
-    final drawTalk = TeamTalkEngine.postMatch(data, state, _report(homeId: arsenalId, awayId: burnleyId, homeScore: 1, awayScore: 1));
+    // Ничья и поражение: отличаются наборы опций и сообщения.
+    final drawTalk = TeamTalkEngine.postMatch(
+      data,
+      state,
+      _report(homeId: arsenalId, awayId: burnleyId, homeScore: 1, awayScore: 1),
+    );
     expect(drawTalk.subtitle, contains('ничья'));
     expect(drawTalk.options.map((o) => o.id), containsAll(['support', 'analyze', 'demand']));
     other.morale = 60;
     other.form = 0;
-    TeamTalkEngine.applyPostMatch(
+    TeamTalkEngine.applyPostMatchDetailed(
       data,
       state,
-      _report(homeId: arsenalId, awayId: burnleyId, homeScore: 1, awayScore: 1, fixtureId: 'fixture:talk_draw'),
+      _report(
+        homeId: arsenalId,
+        awayId: burnleyId,
+        homeScore: 1,
+        awayScore: 1,
+        ratings: {topId: 7.0, otherId: 6.0},
+        fixtureId: 'fixture:talk_draw',
+      ),
       'analyze',
     );
-    expect(other.morale, closeTo(61.0, 0.001));
-    expect(other.form, closeTo(0.03, 0.001));
+    expect(other.morale, greaterThan(60.0));
+    expect(other.form, greaterThan(0.0));
 
-    // Поражение: поддержка сильнее действует на расстроенных игроков.
-    final lossTalk = TeamTalkEngine.postMatch(data, state, _report(homeId: arsenalId, awayId: burnleyId, homeScore: 0, awayScore: 2));
+    final lossTalk = TeamTalkEngine.postMatch(
+      data,
+      state,
+      _report(homeId: arsenalId, awayId: burnleyId, homeScore: 0, awayScore: 2),
+    );
     expect(lossTalk.subtitle, contains('поражение'));
     expect(lossTalk.options.map((o) => o.id), containsAll(['support', 'analyze', 'fury']));
     top.morale = 50;
     other.morale = 80;
-    TeamTalkEngine.applyPostMatch(
+    top.form = 0;
+    other.form = 0;
+    TeamTalkEngine.applyPostMatchDetailed(
       data,
       state,
-      _report(homeId: arsenalId, awayId: burnleyId, homeScore: 0, awayScore: 2, fixtureId: 'fixture:talk_loss1'),
+      _report(
+        homeId: arsenalId,
+        awayId: burnleyId,
+        homeScore: 0,
+        awayScore: 2,
+        ratings: {topId: 5.5, otherId: 6.5},
+        fixtureId: 'fixture:talk_loss1',
+      ),
       'support',
     );
-    expect(top.morale, closeTo(53.5, 0.001));
-    expect(other.morale, closeTo(81.5, 0.001));
+    expect(top.morale, greaterThan(50.0));
 
     other.morale = 70;
-    TeamTalkEngine.applyPostMatch(
+    other.form = 0;
+    TeamTalkEngine.applyPostMatchDetailed(
       data,
       state,
-      _report(homeId: arsenalId, awayId: burnleyId, homeScore: 0, awayScore: 1, fixtureId: 'fixture:talk_loss2'),
+      _report(
+        homeId: arsenalId,
+        awayId: burnleyId,
+        homeScore: 0,
+        awayScore: 1,
+        ratings: {topId: 5.5, otherId: 6.5},
+        fixtureId: 'fixture:talk_loss2',
+      ),
       'fury',
     );
-    expect(other.morale, closeTo(67.0, 0.001));
+    expect(other.morale, lessThan(70.0));
+
+    // Поражение по пенальти не считается ничьей и даёт вариант «достойно вышли».
+    final shootoutTalk = TeamTalkEngine.postMatch(
+      data,
+      state,
+      MatchReport(
+        fixtureId: 'fixture:talk_shootout',
+        homeClubId: arsenalId,
+        awayClubId: burnleyId,
+        homeClubName: arsenalId,
+        awayClubName: burnleyId,
+        homeScore: 1,
+        awayScore: 1,
+        events: const [],
+        stats: _stats,
+        ratings: {topId: 7.0, otherId: 6.0},
+        homeLineup: [topId, otherId],
+        awayLineup: const [],
+        motmPlayerId: null,
+        motmPlayerName: null,
+        detailed: false,
+        shootoutHome: 3,
+        shootoutAway: 4,
+      ),
+    );
+    expect(shootoutTalk.subtitle, contains('поражение по пенальти'));
+    expect(shootoutTalk.options.map((o) => o.id), contains('shootout_loss_brave'));
   });
 
   test('индивидуальная программа развивает выбранные атрибуты и сохраняется в сейве', () {

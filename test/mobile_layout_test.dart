@@ -607,9 +607,19 @@ void main() {
       (context) => showTeamTalkDialog(
         context,
         talk: TeamTalkEngine.preMatch(data, career, fixture),
+        onOptionSelected: (optionId) =>
+            TeamTalkEngine.applyPreMatchDetailed(data, career, fixture, optionId),
       ),
       'team talk dialog',
     );
+    final talkOption = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('team-talk-'),
+    );
+    if (talkOption.evaluate().isNotEmpty) {
+      await tester.tap(talkOption.first);
+      await tester.pumpAndSettle();
+      _expectNoOverflow(tester, 'team talk reaction');
+    }
 
     await open(
       tester,
@@ -859,9 +869,14 @@ void main() {
     final simRect = tester.getRect(simIcon);
     expect((primaryRect.center.dy - pressRect.center.dy).abs(), lessThan(4));
     expect((primaryRect.center.dy - simRect.center.dy).abs(), lessThan(4));
-    // Кнопки без текста — только иконки.
-    expect(find.text(ArbStrings.hubPressBefore), findsNothing);
+    // Кнопка прессы подписана, симуляция — иконка с поясняющей подсказкой.
+    expect(find.text(ArbStrings.hubPressPreButton), findsOneWidget);
     expect(find.text(ArbStrings.hubSimulateMatch), findsNothing);
+    expect(find.byTooltip(ArbStrings.hubSimulateHint), findsOneWidget);
+    // Строка шагов матчевого дня видна в карточке следующего матча.
+    for (final id in ['press', 'talk', 'prep', 'match', 'review', 'post_press']) {
+      expect(find.byKey(ValueKey('match-step-$id')), findsOneWidget);
+    }
 
     // Пресс-конференция перед матчем — только по иконке-кнопке.
     await tester.tap(pressIcon);
@@ -888,9 +903,12 @@ void main() {
     _expectNoOverflow(tester, 'hub after simulation');
     expect(find.textContaining('Послематчевая пресс-конференция'), findsNothing);
 
-    // После матча пресс-конференция тоже открывается иконкой-кнопкой.
+    // После матча пресс-конференция тоже открывается подписанной кнопкой,
+    // а ожидание прессы после матча показано отдельно от шагов следующего матча.
     expect(find.byKey(const ValueKey('hub-press-conference')), findsOneWidget);
     expect(find.byKey(const ValueKey('hub-simulate-match')), findsNothing);
+    expect(find.text(ArbStrings.hubPressPostButton), findsOneWidget);
+    expect(find.byKey(const ValueKey('hub-post-press-pending')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('hub-press-conference')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Послематчевая пресс-конференция'), findsOneWidget);

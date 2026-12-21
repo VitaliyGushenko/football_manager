@@ -45,6 +45,25 @@ class PressTones {
   static String label(String tone) => labels[tone] ?? labels[neutral]!;
   static String impression(String tone) => mediaImpressions[tone] ?? mediaImpressions[neutral]!;
 
+  /// Влияние тона ответа на давление СМИ (в пунктах 0–100).
+  static int pressureDelta(String tone) {
+    switch (tone) {
+      case PressTones.aggressive:
+      case PressTones.conflict:
+      case PressTones.blamePlayers:
+      case PressTones.blameRefs:
+        return 2;
+      case PressTones.evasive:
+        return 1;
+      case PressTones.humble:
+      case PressTones.cautious:
+      case PressTones.accountable:
+        return -1;
+      default:
+        return 0;
+    }
+  }
+
   /// Резкие или уклончивые ответы провоцируют уточняющий вопрос.
   static bool triggersFollowUp(String tone) =>
       tone == aggressive ||
@@ -92,6 +111,8 @@ class PressAnswer {
     List<String>? tags,
     this.promise,
     this.followUpTrigger = false,
+    this.mediaPressureDelta = 0,
+    this.cancelsPromise = false,
   }) : tags = tags ?? const [];
 
   final String id;
@@ -115,12 +136,109 @@ class PressAnswer {
   /// Явный триггер уточняющего вопроса (помимо тональных правил).
   final bool followUpTrigger;
 
+  /// Дополнительное изменение давления СМИ сверх тонального.
+  final int mediaPressureDelta;
+
+  /// Ответ означает снятие ранее данного обещания.
+  final bool cancelsPromise;
+
   bool get provokesFollowUp => followUpTrigger || PressTones.triggersFollowUp(tone);
 
   String get toneLabel => PressTones.label(tone);
 
   String get effectiveImpression =>
       mediaImpression.isNotEmpty ? mediaImpression : PressTones.impression(tone);
+
+  /// Компактное предупреждение о риске, показывается до выбора ответа.
+  String get riskHint {
+    final parts = <String>[];
+    if (promise != null) {
+      parts.add('Обещание: ${PressPromises.label(promise)}');
+    }
+    if (cancelsPromise) parts.add('Снятие обещания');
+    if (teamMoraleDelta < 0) parts.add('Риск: мораль команды снизится');
+    if (targetMoraleDelta < 0) parts.add('Риск: настроение игрока может упасть');
+    final pressure = PressTones.pressureDelta(tone) + mediaPressureDelta;
+    if (pressure > 0) {
+      parts.add('Давление СМИ вырастет');
+    } else if (pressure < 0) {
+      parts.add('Давление СМИ снизится');
+    }
+    if (provokesFollowUp) parts.add('Возможен уточняющий вопрос');
+    return parts.join(' · ');
+  }
+}
+
+/// Итог ответа на вопрос прессы: реакция, фактические изменения и обещание.
+class PressOutcome {
+  const PressOutcome({
+    required this.reaction,
+    this.teamMoraleDelta = 0,
+    this.targetMoraleDelta = 0,
+    this.targetPlayerId,
+    this.targetPlayerName = '',
+    this.mediaPressureDelta = 0,
+    this.promiseKey,
+    this.cancelsPromise = false,
+    this.tone = PressTones.neutral,
+    this.impression = '',
+    this.affectedTeamPlayers = 0,
+  });
+
+  final String reaction;
+
+  /// Среднее фактическое изменение морали доступных игроков команды.
+  final double teamMoraleDelta;
+
+  /// Фактическое изменение морали адресного игрока.
+  final double targetMoraleDelta;
+  final String? targetPlayerId;
+  final String targetPlayerName;
+
+  /// Фактическое изменение давления СМИ (с учётом ограничения 0–100).
+  final int mediaPressureDelta;
+
+  /// Созданное или подтверждённое обещание.
+  final String? promiseKey;
+  final bool cancelsPromise;
+  final String tone;
+  final String impression;
+  final int affectedTeamPlayers;
+
+  List<String> get effectLines {
+    final lines = <String>[];
+    if (teamMoraleDelta.abs() >= 0.05) {
+      lines.add('Команда: мораль ${_signedDouble(teamMoraleDelta)}');
+    }
+    if (targetPlayerId != null && targetMoraleDelta.abs() >= 0.05) {
+      final name = targetPlayerName.isEmpty ? 'Игрок' : targetPlayerName;
+      lines.add('$name: мораль ${_signedDouble(targetMoraleDelta)}');
+    }
+    if (mediaPressureDelta != 0) {
+      final value = mediaPressureDelta > 0 ? '+$mediaPressureDelta' : '$mediaPressureDelta';
+      lines.add('Давление СМИ: $value');
+    }
+    if (cancelsPromise) {
+      lines.add('Обещание снято');
+    } else if (promiseKey != null && promiseKey!.isNotEmpty) {
+      lines.add('Обещание: ${PressPromises.label(promiseKey)}');
+    }
+    return lines;
+  }
+
+  String get effectSummary =>
+      effectLines.isEmpty ? 'Без немедленных последствий' : effectLines.join(' · ');
+
+  String? get promiseStatus =>
+      cancelsPromise ? 'cancelled' : (promiseKey == null || promiseKey!.isEmpty ? null : 'created');
+
+  static String _signedDouble(double value) {
+    final rounded = double.parse(value.toStringAsFixed(1));
+    if (rounded == 0) return '0';
+    final text = rounded.abs().toStringAsFixed(1);
+    final trimmed = text.endsWith('.0') ? text.substring(0, text.length - 2) : text;
+    return rounded > 0 ? '+$trimmed' : '−$trimmed';
+  }
 }
 
 class PressQuestion {
@@ -135,6 +253,9 @@ class PressQuestion {
     this.intensity = 1,
     this.targetPlayerId,
     this.followUp,
+    this.outletProfile = '',
+    this.reason = '',
+    this.followUps = const {},
   });
 
   final String id;
@@ -152,9 +273,22 @@ class PressQuestion {
   /// Возможный уточняющий вопрос после резкого или уклончивого ответа.
   final PressQuestion? followUp;
 
+  /// Характер издания и его профиль (например, «аналитическое издание»).
+  final String outletProfile;
+
+  /// Короткая фактическая причина вопроса («3 поражения подряд», «дерби»).
+  final String reason;
+
+  /// Уточняющие вопросы, зависящие от конкретного ответа ([PressAnswer.id]).
+  final Map<String, PressQuestion> followUps;
+
+  /// Уточняющий вопрос под конкретный ответ (с откатом к общему followUp).
+  PressQuestion? followUpFor(PressAnswer answer) => followUps[answer.id] ?? followUp;
+
   PressQuestion copyWith({
     List<PressAnswer>? answers,
     PressQuestion? followUp,
+    Map<String, PressQuestion>? followUps,
   }) =>
       PressQuestion(
         id: id,
@@ -167,6 +301,9 @@ class PressQuestion {
         intensity: intensity,
         targetPlayerId: targetPlayerId,
         followUp: followUp ?? this.followUp,
+        outletProfile: outletProfile,
+        reason: reason,
+        followUps: followUps ?? this.followUps,
       );
 }
 
@@ -185,6 +322,8 @@ class PressResponseRecord {
     required this.reaction,
     this.promise,
     this.followUp = false,
+    this.cancelsPromise = false,
+    this.targetPlayerId,
   });
 
   final String questionId;
@@ -199,6 +338,10 @@ class PressResponseRecord {
   final String reaction;
   final String? promise;
   final bool followUp;
+  final bool cancelsPromise;
+
+  /// Игрок, к которому относился вопрос (для ссылок в материалах прессы).
+  final String? targetPlayerId;
 
   factory PressResponseRecord.fromAnswer(
     PressQuestion question,
@@ -218,6 +361,8 @@ class PressResponseRecord {
         reaction: answer.reaction,
         promise: answer.promise,
         followUp: followUp,
+        cancelsPromise: answer.cancelsPromise,
+        targetPlayerId: question.targetPlayerId,
       );
 
   factory PressResponseRecord.fromJson(Map<String, dynamic> json) => PressResponseRecord(
@@ -233,6 +378,8 @@ class PressResponseRecord {
         reaction: json['reaction'] as String? ?? '',
         promise: json['promise'] as String?,
         followUp: json['followUp'] as bool? ?? false,
+        cancelsPromise: json['cancelsPromise'] as bool? ?? false,
+        targetPlayerId: json['targetPlayerId'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -248,6 +395,8 @@ class PressResponseRecord {
         'reaction': reaction,
         if (promise != null) 'promise': promise,
         if (followUp) 'followUp': true,
+        if (cancelsPromise) 'cancelsPromise': true,
+        if (targetPlayerId != null && targetPlayerId!.isNotEmpty) 'targetPlayerId': targetPlayerId,
       };
 }
 
@@ -352,6 +501,9 @@ class PressPromise {
     required this.answerText,
     this.deadline = '',
     this.status = active,
+    this.conferenceId = '',
+    this.questionId = '',
+    this.answerId = '',
   });
 
   static const String active = 'active';
@@ -367,6 +519,11 @@ class PressPromise {
 
   /// `active` | `fulfilled` | `broken`.
   String status;
+
+  /// Ссылка на исходную конференцию и ответ, где было дано обещание.
+  final String conferenceId;
+  final String questionId;
+  final String answerId;
 
   String get label => PressPromises.label(key);
 
@@ -386,6 +543,9 @@ class PressPromise {
         answerText: json['answerText'] as String? ?? '',
         deadline: json['deadline'] as String? ?? '',
         status: json['status'] as String? ?? active,
+        conferenceId: json['conferenceId'] as String? ?? '',
+        questionId: json['questionId'] as String? ?? '',
+        answerId: json['answerId'] as String? ?? '',
       );
 
   Map<String, dynamic> toJson() => {
@@ -394,6 +554,115 @@ class PressPromise {
         'answerText': answerText,
         if (deadline.isNotEmpty) 'deadline': deadline,
         'status': status,
+        if (conferenceId.isNotEmpty) 'conferenceId': conferenceId,
+        if (questionId.isNotEmpty) 'questionId': questionId,
+        if (answerId.isNotEmpty) 'answerId': answerId,
+      };
+}
+
+/// Краткая память об издании и его журналисте: последние темы, тон и
+/// отношение («уважение» / «настороженность»).
+class PressOutletMemory {
+  PressOutletMemory({
+    required this.outletId,
+    this.journalistName = '',
+    this.lastTopic = '',
+    this.lastTone = '',
+    this.lastDate = '',
+    this.score = 50,
+    List<String>? recentTopics,
+  }) : recentTopics = recentTopics ?? <String>[];
+
+  final String outletId;
+  String journalistName;
+  String lastTopic;
+  String lastTone;
+  String lastDate;
+
+  /// 0 — настороженное отношение, 100 — уважительное.
+  int score;
+  final List<String> recentTopics;
+
+  bool get wary => score < 40;
+
+  bool get respected => score > 60;
+
+  String get stanceLabel => wary
+      ? 'настороженность'
+      : (respected ? 'уважение' : 'нейтралитет');
+
+  void remember({
+    required String date,
+    required String topic,
+    required String tone,
+    required String journalistName,
+  }) {
+    if (journalistName.isNotEmpty) this.journalistName = journalistName;
+    lastTopic = topic;
+    lastTone = tone;
+    lastDate = date;
+    if (topic.isNotEmpty) {
+      recentTopics.remove(topic);
+      recentTopics.insert(0, topic);
+      if (recentTopics.length > 5) {
+        recentTopics.removeRange(5, recentTopics.length);
+      }
+    }
+    var delta = 0;
+    switch (tone) {
+      case PressTones.accountable:
+        delta = 4;
+        break;
+      case PressTones.humble:
+        delta = 3;
+        break;
+      case PressTones.confident:
+      case PressTones.praisePlayer:
+        delta = 2;
+        break;
+      case PressTones.cautious:
+        delta = 1;
+        break;
+      case PressTones.evasive:
+        delta = -2;
+        break;
+      case PressTones.aggressive:
+        delta = -3;
+        break;
+      case PressTones.blamePlayers:
+      case PressTones.blameRefs:
+        delta = -4;
+        break;
+      case PressTones.conflict:
+        delta = -5;
+        break;
+      default:
+        delta = 0;
+    }
+    score = (score + delta).clamp(0, 100).toInt();
+  }
+
+  factory PressOutletMemory.fromJson(Map<String, dynamic> json) => PressOutletMemory(
+        outletId: json['outletId'] as String? ?? '',
+        journalistName: json['journalistName'] as String? ?? '',
+        lastTopic: json['lastTopic'] as String? ?? '',
+        lastTone: json['lastTone'] as String? ?? '',
+        lastDate: json['lastDate'] as String? ?? '',
+        score: ((json['score'] as num?)?.toInt() ?? 50).clamp(0, 100),
+        recentTopics: ((json['recentTopics'] as List?) ?? const [])
+            .map((e) => e.toString())
+            .take(5)
+            .toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'outletId': outletId,
+        if (journalistName.isNotEmpty) 'journalistName': journalistName,
+        if (lastTopic.isNotEmpty) 'lastTopic': lastTopic,
+        if (lastTone.isNotEmpty) 'lastTone': lastTone,
+        if (lastDate.isNotEmpty) 'lastDate': lastDate,
+        if (score != 50) 'score': score,
+        if (recentTopics.isNotEmpty) 'recentTopics': recentTopics,
       };
 }
 
@@ -404,14 +673,17 @@ class PressMemory {
     Map<String, String>? topicLastAsked,
     List<PressAnswerMemory>? recentAnswers,
     List<PressPromise>? promises,
+    Map<String, PressOutletMemory>? outletMemory,
   })  : recentQuestionIds = recentQuestionIds ?? <String>[],
         topicLastAsked = topicLastAsked ?? <String, String>{},
         recentAnswers = recentAnswers ?? <PressAnswerMemory>[],
-        promises = promises ?? <PressPromise>[];
+        promises = promises ?? <PressPromise>[],
+        outletMemory = outletMemory ?? <String, PressOutletMemory>{};
 
   static const int maxQuestionHistory = 36;
   static const int maxRecentAnswers = 30;
   static const int maxPromises = 10;
+  static const int maxOutletMemory = 12;
 
   /// ID заданных вопросов (новые в начале) — защита от повторов.
   final List<String> recentQuestionIds;
@@ -420,6 +692,42 @@ class PressMemory {
   final Map<String, String> topicLastAsked;
   final List<PressAnswerMemory> recentAnswers;
   final List<PressPromise> promises;
+
+  /// История изданий и журналистов (ключ — id издания).
+  final Map<String, PressOutletMemory> outletMemory;
+
+  List<PressPromise> get activePromises =>
+      promises.where((promise) => promise.isActive).toList(growable: false);
+
+  PressOutletMemory? outletFor(String outletId) => outletMemory[outletId];
+
+  void rememberOutlet({
+    required String outletId,
+    required String date,
+    required String topic,
+    required String tone,
+    required String journalistName,
+  }) {
+    if (outletId.isEmpty) return;
+    final memory = outletMemory.putIfAbsent(
+      outletId,
+      () => PressOutletMemory(outletId: outletId),
+    );
+    memory.remember(
+      date: date,
+      topic: topic,
+      tone: tone,
+      journalistName: journalistName,
+    );
+    if (outletMemory.length > maxOutletMemory) {
+      final oldest = outletMemory.values.toList()
+        ..sort((a, b) => a.lastDate.compareTo(b.lastDate));
+      while (outletMemory.length > maxOutletMemory && oldest.isNotEmpty) {
+        final victim = oldest.removeAt(0);
+        outletMemory.remove(victim.outletId);
+      }
+    }
+  }
 
   bool hasRecentQuestion(String id) => recentQuestionIds.contains(id);
 
@@ -494,6 +802,13 @@ class PressMemory {
         for (final raw in (json['promises'] as List?) ?? const [])
           if (raw is Map) PressPromise.fromJson(raw.cast<String, dynamic>()),
       ].take(maxPromises).toList(),
+      outletMemory: {
+        for (final entry in ((json['outletMemory'] as Map?) ?? const {}).entries)
+          if (entry.value is Map)
+            entry.key.toString(): PressOutletMemory.fromJson(
+              (entry.value as Map).cast<String, dynamic>(),
+            ),
+      },
     );
   }
 
@@ -502,6 +817,10 @@ class PressMemory {
         'topicLastAsked': topicLastAsked,
         'recentAnswers': recentAnswers.map((item) => item.toJson()).toList(growable: false),
         'promises': promises.map((item) => item.toJson()).toList(growable: false),
+        if (outletMemory.isNotEmpty)
+          'outletMemory': {
+            for (final entry in outletMemory.entries) entry.key: entry.value.toJson(),
+          },
       };
 
   static String _iso(DateTime date) {

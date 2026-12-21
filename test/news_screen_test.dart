@@ -256,4 +256,46 @@ void main() {
     expect(find.text('ПРЕССА'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('статья показывает продолжение сюжета, включая вытесненные из ленты материалы', (tester) async {
+    final h = _harnessWithUserMatch();
+    final first = h.state.addArticle(
+      category: 'transfer',
+      headline: 'Первая часть сюжета',
+      body: 'Тело первой части.',
+      outletId: 'football_herald',
+      storyId: 'story:thread:1',
+      threadId: 'thread:test',
+      date: h.state.date,
+    );
+    final second = h.state.addArticle(
+      category: 'transfer',
+      headline: 'Вторая часть сюжета',
+      body: 'Тело второй части.',
+      outletId: 'match_center',
+      storyId: 'story:thread:2',
+      threadId: 'thread:test',
+      date: h.state.date,
+    );
+    h.state.mediaMemory.rememberThreadArticle(
+      threadId: 'thread:test',
+      articleId: 'news:archived',
+      headline: 'Архивный материал сюжета',
+      date: '2025-07-01',
+      outletId: 'football_herald',
+      category: 'media',
+    );
+    await _pumpHub(tester, h);
+    await _tapVisible(tester, find.text('Все новости'));
+    await _tapVisible(tester, find.text(second.headline).first);
+    expect(find.text('ПРОДОЛЖЕНИЕ СЮЖЕТА'), findsOneWidget);
+    expect(find.byKey(ValueKey('news-thread-${first.id}')), findsOneWidget);
+    expect(find.byKey(const ValueKey('news-thread-news:archived')), findsOneWidget);
+    expect(find.text('Архивный материал сюжета'), findsOneWidget);
+
+    await _tapVisible(tester, find.byKey(ValueKey('news-thread-${first.id}')));
+    expect(find.text(first.headline), findsWidgets);
+    expect(find.byKey(ValueKey('news-thread-${second.id}')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -307,6 +307,10 @@ class _NewsScreenState extends State<NewsScreen> {
       for (final id in article.relatedPlayerIds.toSet())
         if (data.playerById(id) != null) data.playerById(id)!,
     ];
+    final threadRefs = state.mediaMemory
+        .threadRefs(article.threadId, excludeArticleId: article.id)
+        .take(3)
+        .toList(growable: false);
     return SingleChildScrollView(
       key: ValueKey(article.id),
       padding: EdgeInsets.zero,
@@ -493,6 +497,33 @@ class _NewsScreenState extends State<NewsScreen> {
               const SizedBox(height: 6),
             ],
           ],
+          if (threadRefs.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            const SectionTitle(
+              ArbStrings.newsThreadTitle,
+              icon: Icons.timeline_rounded,
+            ),
+            const SizedBox(height: 6),
+            for (final ref in threadRefs) ...[
+              Builder(
+                builder: (context) {
+                  NewsArticle? linked;
+                  for (final item in feed) {
+                    if (item.id == ref.articleId) {
+                      linked = item;
+                      break;
+                    }
+                  }
+                  return _ThreadRefCard(
+                    key: ValueKey('news-thread-${ref.articleId}'),
+                    ref: ref,
+                    onTap: linked == null ? null : () => _openArticle(linked!),
+                  );
+                },
+              ),
+              const SizedBox(height: 6),
+            ],
+          ],
         ],
       ),
     );
@@ -588,6 +619,69 @@ String categoryLabel(String category) {
       return ArbStrings.ui_428;
     default:
       return category.toUpperCase();
+  }
+}
+
+class _ThreadRefCard extends StatelessWidget {
+  const _ThreadRefCard({super.key, required this.ref, this.onTap});
+
+  final MediaThreadRef ref;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final outletName = NewsOutlets.resolve(ref.outletId).name;
+    return Semantics(
+      button: onTap != null,
+      label: '${ref.headline}, ${formatDateRu(ref.date)}, $outletName',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceHigh,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              onTap == null ? Icons.history_rounded : Icons.article_outlined,
+              size: 15,
+              color: onTap == null ? AppColors.textDim : AppColors.accent,
+            ),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    ref.headline,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, height: 1.2),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${formatDateRu(ref.date)} · $outletName',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            if (onTap != null) ...[
+              const SizedBox(width: 6),
+              Icon(Icons.chevron_right_rounded, size: 16, color: AppColors.accent),
+            ],
+          ],
+        ),
+      ),
+      ),
+    );
   }
 }
 

@@ -169,6 +169,8 @@ class TrainingEngine {
         if (injuryRng.nextDouble() < risk) {
           final weeks = 1 + injuryRng.nextInt(3);
           ps.injuryWeeks = weeks;
+          ps.injuryTotalWeeks = weeks;
+          ps.injuryReturnDate = null;
           ps.addMorale(-4);
           state.addInboxMessage(
             category: 'injury',

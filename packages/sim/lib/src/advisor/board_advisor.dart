@@ -19,6 +19,8 @@ class BoardBudgetForecast {
     this.expectedAttendance = 0,
     this.matchdayRevenueEur = 0,
     this.sponsorMonthlyEur = 0,
+    this.tvRevenueEur = 0,
+    this.commercialRevenueEur = 0,
   });
 
   final int monthlyRevenueEur;
@@ -33,6 +35,8 @@ class BoardBudgetForecast {
   final int expectedAttendance;
   final int matchdayRevenueEur;
   final int sponsorMonthlyEur;
+  final int tvRevenueEur;
+  final int commercialRevenueEur;
 }
 
 /// Помощник по финансам и совету директоров: считает прогноз бюджета по тем же
@@ -125,6 +129,8 @@ class BoardAdvisor {
       expectedAttendance: expectedAttendance,
       matchdayRevenueEur: matchday,
       sponsorMonthlyEur: sponsorMonthly,
+      tvRevenueEur: tv,
+      commercialRevenueEur: commercial,
     );
   }
 }
