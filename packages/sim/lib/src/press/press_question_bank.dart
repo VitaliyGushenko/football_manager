@@ -48,6 +48,7 @@ class PressTopicTemplate {
     this.requires = 'always',
     this.weight = 1.0,
     this.intensity = 1,
+    this.variantRequires = const [],
   });
 
   final String topic;
@@ -59,6 +60,9 @@ class PressTopicTemplate {
   final String requires;
   final double weight;
   final int intensity;
+
+  /// Необязательные условия для отдельных формулировок (параллельно [variants]).
+  final List<String> variantRequires;
 }
 
 PressAnswerTemplate _a(
@@ -92,6 +96,7 @@ PressTopicTemplate _t(
   String requires = 'always',
   double weight = 1.0,
   int intensity = 1,
+  List<String> variantRequires = const [],
 }) =>
     PressTopicTemplate(
       topic: topic,
@@ -101,6 +106,7 @@ PressTopicTemplate _t(
       requires: requires,
       weight: weight,
       intensity: intensity,
+      variantRequires: variantRequires,
     );
 
 String fillPressTemplate(String template, Map<String, String> slots) {
@@ -289,7 +295,7 @@ class PressQuestionBank {
         _a('confident', PressTones.confident, 'У нас есть конкуренция, и я доверяю всем. Ротация обещана тем, кто её заслужил.', 'Игроки услышали обещание тренера о доверии ротации.', team: 2.0, promise: PressPromises.rotationTrust),
         _a('cautious', PressTones.cautious, 'Состав назову по готовности. Сейчас важнее не раскрывать карты.', 'Команда привычно приняла закрытость тренера.', team: 0.0),
         _a('evasive', PressTones.evasive, 'Не буду обсуждать состав до матча.', 'Журналисты остались недовольны уклончивым ответом.', team: 0.0, followUp: true),
-        _a('praise_player', PressTones.praisePlayer, 'Молодые игроки работают отлично. {player} давно заслужил шанс.', 'Молодой игрок почувствовал поддержку тренера.', team: 1.5, target: 3.0, promise: PressPromises.youthChance),
+        _a('praise_player', PressTones.praisePlayer, 'Молодые игроки работают отлично и давно заслужили шанс.', 'Молодой игрок почувствовал поддержку тренера.', team: 1.5, target: 3.0, promise: PressPromises.youthChance),
       ],
     ),
     _t(
@@ -330,7 +336,7 @@ class PressQuestionBank {
       [
         _a('confident', PressTones.confident, 'У нас есть футболисты, готовые сыграть не хуже. Проблемы не вижу.', 'Запасные игроки получили дополнительный импульс.', team: 1.5),
         _a('cautious', PressTones.cautious, 'Мы учитываем потери, но не строим команду вокруг одного игрока.', 'Команда сосредоточилась на плане.', team: 0.5),
-        _a('praise_player', PressTones.praisePlayer, '{player} давно просился в состав и заслужил шанс воспользоваться ситуацией.', 'Молодой игрок воодушевлён доверием тренера.', team: 1.0, target: 3.0),
+        _a('praise_player', PressTones.praisePlayer, 'Игрок, который выйдет вместо дисквалифицированного, давно заслужил шанс воспользоваться ситуацией.', 'Молодой игрок воодушевлён доверием тренера.', team: 1.0, target: 3.0),
         _a('blame_refs', PressTones.blameRefs, 'Дисквалификации часто случаются из-за слишком строгих решений арбитров.', 'Критика судейства добавила напряжённости.', team: 0.0, followUp: true),
       ],
       requires: 'suspension',
@@ -625,6 +631,52 @@ class PressQuestionBank {
       weight: 1.6,
     ),
     _t(
+      'result_shootout_win',
+      'Победа по пенальти',
+      [
+        'Матч с {opponent} завершился со счётом {score}, а серию пенальти {club} выиграл — {shootout}. Насколько это заслуженная победа?',
+        'Серию пенальти {club} выиграл {shootout}. Что стало решающим в такой развязке?',
+        'Готовы ли вы признать, что победа над {opponent} по пенальти ({shootout}) — это везение?',
+        'Как оцените психологическую стойкость команды в серии пенальти против {opponent} ({shootout})?',
+        'Счёт {score} после основного и дополнительного времени, {shootout} по пенальти. Довольны ли вы игрой?',
+        'Кого из игроков выделите в серии пенальти против {opponent}?',
+        'Насколько важным для сезона стал этот проход через серию пенальти с {opponent}?',
+        'Что скажете болельщикам после победы над {opponent} по пенальти ({shootout})?',
+      ],
+      [
+        _a('confident', PressTones.confident, 'Мы выиграли серию пенальти {shootout} за счёт характера и хладнокровия. Победа заслуженная.', 'Команда воодушевлена победой в серии пенальти.', team: 2.5),
+        _a('humble', PressTones.humble, 'Пенальти — это лотерея, но в этот раз {club} оказался точнее. Счёт {score}, серия {shootout} — идём дальше.', 'Игроки сохранили скромность после тяжёлой развязки.', team: 2.0),
+        _a('praise_player', PressTones.praisePlayer, 'В серии пенальти нас вытащил {bestPlayer}. Он был лучшим на поле.', 'Игрок был польщён похвалой после серии пенальти.', team: 1.5, target: 4.0),
+        _a('cautious', PressTones.cautious, 'Рады победе по пенальти, но по игре нужно прибавлять. {shootout} — это только итог серии.', 'Команда сохранила концентрацию после победы.', team: 1.0),
+      ],
+      requires: 'shootout_win',
+      weight: 1.7,
+      intensity: 2,
+    ),
+    _t(
+      'result_shootout_loss',
+      'Поражение по пенальти',
+      [
+        'Матч с {opponent} завершился со счётом {score}, а серию пенальти {club} проиграл — {shootout}. Что пошло не так?',
+        'Поражение от {opponent} по пенальти ({shootout}) после счёта {score}. Насколько это горький итог?',
+        'Кто виноват в том, что серия пенальти против {opponent} завершилась со счётом {shootout} не в пользу {club}?',
+        'Как поддержать игроков после поражения в серии пенальти от {opponent}?',
+        'Счёт {score} и {shootout} по пенальти — насколько объективен такой исход?',
+        'Готовы ли вы взять ответственность за поражение в серии пенальти от {opponent}?',
+        'Что нужно изменить, чтобы в следующий раз серия пенальти завершилась в пользу {club}?',
+        'Какие выводы сделает команда после того, как уступила {opponent} по пенальти?',
+      ],
+      [
+        _a('accountable', PressTones.accountable, 'Беру ответственность на себя. В серии пенальти мы уступили {shootout}, и это больно.', 'Игроки оценили готовность тренера взять ответственность.', team: 1.5),
+        _a('humble', PressTones.humble, 'Пенальти — это лотерея. Мы уступили {opponent} со счётом {shootout}, но команда выложилась.', 'Игроки сохранили достоинство после поражения.', team: 1.0),
+        _a('blame_players', PressTones.blamePlayers, 'В серии пенальти не хватило хладнокровия. Это вопрос характера игроков.', 'Игроки болезненно восприняли критику после серии пенальти.', team: -2.5, followUp: true),
+        _a('cautious', PressTones.cautious, 'Разберём серию пенальти спокойно. Счёт {score} и {shootout} уже история, нужно двигаться дальше.', 'Команда сохранила рабочий настрой.', team: 0.5),
+      ],
+      requires: 'shootout_loss',
+      weight: 1.7,
+      intensity: 2,
+    ),
+    _t(
       'performance',
       'Качество игры',
       [
@@ -660,12 +712,22 @@ class PressQuestionBank {
       ],
       [
         _a('cautious', PressTones.cautious, 'Таких моментов было несколько. Каждый из них мог изменить игру.', 'Команда согласилась с детальным разбором.', team: 0.5),
-        _a('praise_player', PressTones.praisePlayer, 'Игру перевернул выход {player}: он добавил команде энергии.', 'Игрок почувствовал доверие тренера.', team: 1.5, target: 2.5),
+        _a('praise_player', PressTones.praisePlayer, 'Игру перевернул {keyPlayer}: он добавил команде энергии.', 'Игрок почувствовал доверие тренера.', team: 1.5, target: 2.5),
         _a('accountable', PressTones.accountable, 'Переломный момент создали мы сами — и ответственность за это на мне.', 'Игроки оценили готовность тренера взять ответственность.', team: 1.0),
         _a('evasive', PressTones.evasive, 'Не хочу искать один эпизод. Матч складывался из многих деталей.', 'Журналисты остались недовольны уклончивым ответом.', team: 0.0, followUp: true),
         _a('blame_refs', PressTones.blameRefs, 'Ход матча изменило спорное судейское решение в ключевой момент.', 'Критика арбитража стала главной темой послематчевой прессы.', team: 0.0, followUp: true),
       ],
       weight: 1.0,
+      variantRequires: const [
+        '',
+        '',
+        '',
+        '',
+        'goals',
+        '',
+        '',
+        '',
+      ],
     ),
     _t(
       'substitutions',
@@ -684,8 +746,9 @@ class PressQuestionBank {
         _a('confident', PressTones.confident, 'Считаю, что замены сработали: команда сохранила нужный ритм.', 'Выйдя на замену, футболисты почувствовали доверие тренера.', team: 1.5),
         _a('cautious', PressTones.cautious, 'Замены были продиктованы ходом игры. Оценивать их буду по результату.', 'Команда сохранила спокойствие.', team: 0.5),
         _a('accountable', PressTones.accountable, 'Если замены не помогли, это моя ошибка, а не вина вышедших игроков.', 'Скамейка оценила защиту тренера.', team: 1.5),
-        _a('praise_player', PressTones.praisePlayer, '{player} вышел и освежил игру. Он заслужил похвалу.', 'Игрок почувствовал поддержку тренера.', team: 1.0, target: 3.0),
+        _a('praise_player', PressTones.praisePlayer, '{subPlayer} вышел и освежил игру. Он заслужил похвалу.', 'Игрок почувствовал поддержку тренера.', team: 1.0, target: 3.0),
       ],
+      requires: 'user_subs',
       weight: 1.0,
     ),
     _t(
@@ -776,6 +839,16 @@ class PressQuestionBank {
       requires: 'referee',
       weight: 1.5,
       intensity: 2,
+      variantRequires: const [
+        '',
+        '',
+        '',
+        '',
+        '',
+        'red_card',
+        '',
+        'yellow_cards',
+      ],
     ),
     _t(
       'match_injury',
@@ -795,7 +868,7 @@ class PressQuestionBank {
         _a('cautious', PressTones.cautious, 'Дождёмся обследования. Не хочу делать выводы раньше времени.', 'Команда сохранила спокойствие.', team: 0.5),
         _a('blame_refs', PressTones.blameRefs, 'Арбитр должен был раньше остановить игру и защитить футболиста.', 'Критика судейства усилилась.', team: 0.0, followUp: true),
         _a('confident', PressTones.confident, 'У нас достаточно игроков. Тот, кто выйдет вместо травмированного, не подведёт.', 'Резервные игроки почувствовали доверие.', team: 1.5),
-        _a('praise_player', PressTones.praisePlayer, 'Травмированный игрок проявил характер и доиграл эпизод до конца.', 'Игрок был тронут поддержкой тренера.', team: 1.0, target: 2.0),
+        _a('praise_player', PressTones.praisePlayer, 'Травмированный игрок сделал всё, что мог, но его здоровье важнее. Команда его поддержит.', 'Игрок был тронут поддержкой тренера.', team: 1.0, target: 2.0),
       ],
       requires: 'match_injury',
       weight: 1.4,
@@ -883,6 +956,7 @@ class PressQuestionBank {
         _a('evasive', PressTones.evasive, 'Не буду реагировать на мнения извне.', 'Пресса расценила ответ как уход от темы.', team: 0.0, followUp: true),
         _a('confident', PressTones.confident, 'Давление не сломает ни меня, ни команду. Мы знаем, что делаем.', 'Команда услышала уверенность тренера.', team: 1.5),
       ],
+      requires: 'post_pressure',
       weight: 1.1,
       intensity: 2,
     ),
@@ -914,7 +988,7 @@ class PressQuestionBank {
         'Как оцените игру молодого игрока {club} в матче с {opponent}?',
         'Готовы ли вы дать больше игрового времени молодым футболистам после игры с {opponent}?',
         'Не рано ли молодому игроку выходить в таких матчах, как с {opponent}?',
-        'Что показал молодой состав {club} в игре с {opponent}?',
+        'Получил ли молодой игрок {club} полезный опыт в матче с {opponent}?',
         'Может ли молодёжь стать опорой {club} уже в этом сезоне?',
         'Как вы оцениваете адаптацию молодого игрока в основной команде?',
         'Помог ли молодой игрок {club} в матче с {opponent}?',
@@ -974,6 +1048,7 @@ class PressQuestionBank {
         _a('humble', PressTones.humble, 'Любой следующий соперник требует уважения. {nextOpponent} не исключение.', 'Игроки оценили серьёзное отношение тренера.', team: 1.0),
         _a('evasive', PressTones.evasive, 'Сейчас говорю только о матче с {opponent}.', 'Пресса не получила ответа о следующей игре.', team: 0.0, followUp: true),
       ],
+      requires: 'next_opponent',
       weight: 1.0,
     ),
     _t(
@@ -1038,6 +1113,16 @@ class PressQuestionBank {
         _a('aggressive', PressTones.aggressive, 'Болельщики имеют право критиковать. Мы ответим на поле, а не в интервью.', 'Резкий тон тренера понравился не всем.', team: 0.5, followUp: true),
       ],
       weight: 1.0,
+      variantRequires: const [
+        '',
+        '',
+        'fan_doubt',
+        'fan_doubt',
+        'fan_doubt',
+        'fan_doubt',
+        '',
+        'fan_doubt',
+      ],
     ),
   ];
 }

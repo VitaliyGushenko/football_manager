@@ -195,6 +195,9 @@ class PressConference {
         if (fixture.id == report.fixtureId) return fixture;
       }
     }
+    for (final fixture in state.fixtures) {
+      if (fixture.id == report.fixtureId) return fixture;
+    }
     return null;
   }
 }
@@ -227,11 +230,15 @@ class _PressConferenceEngine {
       'press|${state.careerSeed}|${state.season}|${isoDate(date)}|${fixture?.id ?? report?.fixtureId ?? ''}|${preMatch ? 'pre' : 'post'}',
     ));
     final topics = preMatch ? PressQuestionBank.preMatch : PressQuestionBank.postMatch;
+    final eligibleTopics = [
+      for (final topic in topics)
+        if (ctx.matches(topic.requires) && _hasEligibleVariant(topic, ctx)) topic,
+    ];
     final desired = preMatch
         ? _preQuestionCount
         : (ctx.notablePostMatch ? _postQuestionCountNotable : _postQuestionCount);
     final selected = _selectTopics(
-      topics: topics,
+      topics: eligibleTopics,
       ctx: ctx,
       memory: state.pressMemory,
       date: date,
@@ -246,18 +253,25 @@ class _PressConferenceEngine {
     final questions = <PressQuestion>[];
     for (var i = 0; i < selected.length; i++) {
       final topic = selected[i];
-      final variant = _pickVariant(preMatch, topic, rng, state.pressMemory);
+      final variant = _pickVariant(preMatch, topic, rng, state.pressMemory, ctx);
       final questionId = variant.id;
       final variantText = variant.text;
       final outlet = _pickOutlet(outlets, usedOutlets, rng);
       final journalist = outlet.authors[rng.nextInt(outlet.authors.length)];
       final answers = [for (final template in topic.answers) template.build(ctx.slots)];
-      String? targetId;
-      if (topic.topic == 'best_player' || topic.topic == 'key_player') {
-        targetId = ctx.bestPlayerId;
-      } else if (topic.topic == 'worst_player') {
-        targetId = ctx.worstPlayerId;
-      }
+      final String? targetId = switch (topic.topic) {
+        'best_player' => ctx.bestPlayerId,
+        'worst_player' => ctx.worstPlayerId,
+        'debutant' => ctx.youngsterId,
+        'match_injury' => ctx.injuredPlayerId,
+        'substitutions' => ctx.subPlayerId,
+        'turning_point' => ctx.keyPlayerId,
+        'rotation' => ctx.youngsterId,
+        'key_player' => ctx.bestPlayerId,
+        'result_win' || 'result_draw' || 'result_loss' || 'result_shootout_win' =>
+          ctx.bestPlayerId,
+        _ => null,
+      };
       final question = PressQuestion(
         id: questionId,
         topic: topic.topic,
@@ -351,20 +365,38 @@ class _PressConferenceEngine {
     return result;
   }
 
+  static bool _hasEligibleVariant(PressTopicTemplate topic, _PressContext ctx) {
+    for (var i = 0; i < topic.variants.length; i++) {
+      final requires = i < topic.variantRequires.length ? topic.variantRequires[i] : '';
+      if (requires.isEmpty || ctx.matches(requires)) return true;
+    }
+    return false;
+  }
+
   static ({String id, String text}) _pickVariant(
     bool preMatch,
     PressTopicTemplate topic,
     Random rng,
     PressMemory memory,
+    _PressContext ctx,
   ) {
     final prefix = '${preMatch ? 'pre' : 'post'}:${topic.topic}#';
-    final available = <int>[];
+    final allowed = <int>[];
     for (var i = 0; i < topic.variants.length; i++) {
-      if (!memory.hasRecentQuestion('$prefix$i')) available.add(i);
+      final requires = i < topic.variantRequires.length ? topic.variantRequires[i] : '';
+      if (requires.isNotEmpty && !ctx.matches(requires)) continue;
+      allowed.add(i);
     }
-    final index = available.isEmpty
-        ? rng.nextInt(topic.variants.length)
-        : available[rng.nextInt(available.length)];
+    if (allowed.isEmpty) {
+      final index = rng.nextInt(topic.variants.length);
+      return (id: '$prefix$index', text: topic.variants[index]);
+    }
+    final available = [
+      for (final i in allowed)
+        if (!memory.hasRecentQuestion('$prefix$i')) i,
+    ];
+    final pool = available.isNotEmpty ? available : allowed;
+    final index = pool[rng.nextInt(pool.length)];
     return (id: '$prefix$index', text: topic.variants[index]);
   }
 
@@ -486,6 +518,10 @@ class _PressContext {
   String? bestPlayerId;
   String? worstPlayerId;
   String? youngsterId;
+  String? injuredPlayerId;
+  String? sentOffPlayerId;
+  String? subPlayerId;
+  String? keyPlayerId;
   String? nextOpponentName;
   String? positionText;
   final Map<String, bool> _flags = {};
@@ -493,7 +529,9 @@ class _PressContext {
   bool matches(String condition) => _flags[condition] ?? condition == 'always';
 
   bool get notablePostMatch =>
-      (report != null && (matches('referee') || matches('swing'))) || matches('derby');
+      (report != null &&
+          (matches('referee') || matches('swing') || matches('shootout'))) ||
+      matches('derby');
 
   String _resolveOpponentName() {
     final fixture = this.fixture;
@@ -524,30 +562,7 @@ class _PressContext {
 
   void _resolvePlayers() {
     final report = this.report;
-    if (report != null) {
-      final lineup = report.homeClubId == state.clubId ? report.homeLineup : report.awayLineup;
-      String? best;
-      var bestRating = -1.0;
-      String? worst;
-      var worstRating = double.infinity;
-      String? young;
-      for (final id in lineup) {
-        final rating = report.ratings[id] ?? 0;
-        if (rating > bestRating) {
-          bestRating = rating;
-          best = id;
-        }
-        if (rating < worstRating) {
-          worstRating = rating;
-          worst = id;
-        }
-        final age = data.playerById(id)?.age ?? 30;
-        if (young == null && age <= 21) young = id;
-      }
-      bestPlayerId = best;
-      worstPlayerId = worst;
-      youngsterId = young;
-    } else {
+    if (report == null) {
       final candidates = [
         for (final entry in state.players.entries)
           if (entry.value.clubId == state.clubId && entry.value.isAvailable) entry.key,
@@ -570,7 +585,88 @@ class _PressContext {
       }
       bestPlayerId = best;
       youngsterId = young != null && youngestAge <= 21 ? young : null;
+      return;
     }
+
+    final isHome = report.homeClubId == state.clubId;
+    final lineup = isHome ? report.homeLineup : report.awayLineup;
+    final participants = <String>{...lineup};
+    final subIns = <String>[];
+    String? injured;
+    String? sentOff;
+    for (final event in report.events) {
+      if (event.clubId != state.clubId) continue;
+      if (event.type == MatchEventType.substitution && event.playerInId != null) {
+        subIns.add(event.playerInId!);
+        participants.add(event.playerInId!);
+      } else if (event.type == MatchEventType.injury &&
+          event.playerId != null &&
+          injured == null) {
+        injured = event.playerId;
+      } else if (event.type == MatchEventType.redCard &&
+          event.playerId != null &&
+          sentOff == null) {
+        sentOff = event.playerId;
+      }
+    }
+
+    final rated = <String, double>{};
+    for (final id in participants) {
+      final rating = report.ratings[id];
+      if (rating != null) rated[id] = rating;
+    }
+    String? best;
+    final motm = report.motmPlayerId;
+    if (motm != null && participants.contains(motm)) {
+      best = motm;
+    } else if (rated.isNotEmpty) {
+      best = rated.entries
+          .reduce((a, b) => b.value > a.value ? b : a)
+          .key;
+    }
+    String? worst;
+    if (rated.length > 1) {
+      final others = rated.entries.where((entry) => entry.key != best).toList();
+      if (others.isNotEmpty) {
+        worst = others.reduce((a, b) => b.value < a.value ? b : a).key;
+      }
+    }
+    String? young;
+    var youngestAge = 99;
+    for (final id in participants) {
+      final age = data.playerById(id)?.age ?? 30;
+      if (age <= 21 && age < youngestAge) {
+        youngestAge = age;
+        young = id;
+      }
+    }
+    String? subPlayer;
+    if (subIns.isNotEmpty) {
+      final ratedSubs = [for (final id in subIns) if (rated[id] != null) id];
+      if (ratedSubs.isNotEmpty) {
+        subPlayer = ratedSubs.reduce((a, b) => rated[b]! > rated[a]! ? b : a);
+      } else {
+        subPlayer = subIns.last;
+      }
+    }
+    String? keyPlayer;
+    for (final event in report.events) {
+      if (event.type == MatchEventType.goal &&
+          event.clubId == state.clubId &&
+          event.playerId != null &&
+          subIns.contains(event.playerId)) {
+        keyPlayer = event.playerId;
+      }
+    }
+    keyPlayer ??= subPlayer ?? best;
+
+    bestPlayerId = best;
+    worstPlayerId = worst;
+    youngsterId = young;
+    injuredPlayerId = injured;
+    sentOffPlayerId = sentOff;
+    subPlayerId = subPlayer;
+    keyPlayerId = keyPlayer;
   }
 
   void _resolveConditions() {
@@ -624,40 +720,114 @@ class _PressContext {
       final isHome = report.homeClubId == state.clubId;
       final userGoals = isHome ? report.homeScore : report.awayScore;
       final opponentGoals = isHome ? report.awayScore : report.homeScore;
+      final shootout = report.decidedOnPenalties && userGoals == opponentGoals;
+      final homeShootout = report.shootoutHome ?? 0;
+      final awayShootout = report.shootoutAway ?? 0;
+      final userShootout = isHome ? homeShootout : awayShootout;
+      final opponentShootout = isHome ? awayShootout : homeShootout;
+      final wonShootout = shootout && userShootout > opponentShootout;
+      final lostOrDrew = userGoals < opponentGoals ||
+          (shootout && !wonShootout) ||
+          (!shootout && userGoals == opponentGoals);
+      flag('shootout', shootout);
+      flag('shootout_win', wonShootout);
+      flag('shootout_loss', shootout && !wonShootout);
       flag('win', userGoals > opponentGoals);
-      flag('draw', userGoals == opponentGoals);
+      flag('draw', userGoals == opponentGoals && !shootout);
       flag('loss', userGoals < opponentGoals);
+      flag('fan_doubt', lostOrDrew);
+      flag('post_pressure', (_flags['pressure'] ?? false) || lostOrDrew);
+      flag('goals', userGoals + opponentGoals > 0);
 
       var redCard = false;
+      var yellowCard = false;
       var penalty = false;
       var matchInjury = false;
+      var userSubs = false;
+      final goals = <MatchEvent>[];
       for (final event in report.events) {
         if (event.type == MatchEventType.redCard) redCard = true;
+        if (event.type == MatchEventType.yellowCard) yellowCard = true;
         if (event.type == MatchEventType.injury && event.clubId == state.clubId) {
           matchInjury = true;
         }
+        if (event.type == MatchEventType.substitution &&
+            event.clubId == state.clubId &&
+            event.playerInId != null) {
+          userSubs = true;
+        }
+        if (event.type == MatchEventType.penaltyMissed) penalty = true;
+        if (event.type == MatchEventType.goal) goals.add(event);
         final text = event.text.toLowerCase();
         if (text.contains('пенальт') || text.contains('penalty')) penalty = true;
       }
+      yellowCard = yellowCard ||
+          report.stats.homeYellowCards + report.stats.awayYellowCards > 0;
+      flag('red_card', redCard);
+      flag('yellow_cards', yellowCard);
+      flag('penalty', penalty);
       flag('referee', redCard || penalty);
       flag('match_injury', matchInjury);
-      final margin = (report.homeScore - report.awayScore).abs();
-      final totalGoals = report.homeScore + report.awayScore;
-      flag('swing', redCard || margin >= 2 || totalGoals >= 4);
+      flag('user_subs', userSubs);
+
+      goals.sort((a, b) => a.minute.compareTo(b.minute));
+      var diff = 0;
+      var prevSign = 0;
+      var leadChanged = false;
+      var maxUserLead = 0;
+      var maxOppLead = 0;
+      for (final goal in goals) {
+        if (goal.clubId == state.clubId) {
+          diff++;
+        } else if (goal.clubId != null) {
+          diff--;
+        }
+        final sign = diff > 0 ? 1 : (diff < 0 ? -1 : 0);
+        if (prevSign != 0 && sign != 0 && sign != prevSign) leadChanged = true;
+        prevSign = sign;
+        if (diff > maxUserLead) maxUserLead = diff;
+        if (-diff > maxOppLead) maxOppLead = -diff;
+      }
+      final finalDiff = userGoals - opponentGoals;
+      final swing = leadChanged ||
+          (maxOppLead > 0 && finalDiff >= 0) ||
+          (maxUserLead > 0 && finalDiff <= 0);
+      flag('swing', swing);
     } else {
+      flag('shootout', false);
+      flag('shootout_win', false);
+      flag('shootout_loss', false);
       flag('win', false);
       flag('draw', false);
       flag('loss', false);
+      flag('fan_doubt', false);
+      flag('post_pressure', false);
+      flag('goals', false);
+      flag('red_card', false);
+      flag('yellow_cards', false);
+      flag('penalty', false);
       flag('referee', false);
       flag('match_injury', false);
+      flag('user_subs', false);
       flag('swing', false);
     }
 
     nextOpponentName = _resolveNextOpponent();
+    flag('next_opponent', nextOpponentName != null);
   }
 
-  String _resolveNextOpponent() {
-    final fixtures = [...data.fixturesOfClub(state.clubId)]..sort((a, b) {
+  String? _resolveNextOpponent() {
+    final byId = <String, Fixture>{};
+    for (final item in data.fixturesOfClub(state.clubId)) {
+      byId[item.id] = item;
+    }
+    for (final item in state.fixtures) {
+      if (item.homeClubId == state.clubId || item.awayClubId == state.clubId) {
+        byId[item.id] = item;
+      }
+    }
+    final fixtures = byId.values.toList()
+      ..sort((a, b) {
         final byDate = a.date.compareTo(b.date);
         if (byDate != 0) return byDate;
         return a.id.compareTo(b.id);
@@ -672,7 +842,7 @@ class _PressContext {
       final name = data.clubById(opponentId)?.name;
       if (name != null && name.isNotEmpty) return name;
     }
-    return 'следующий соперник';
+    return null;
   }
 
   Map<String, String> _buildSlots() {
@@ -680,35 +850,61 @@ class _PressContext {
     final bestName = _playerName(bestPlayerId, 'лидер команды');
     final worstName = _playerName(worstPlayerId, bestName);
     final youngsterName = _playerName(youngsterId, bestName);
+    final subName = _playerName(subPlayerId, bestName);
+    final keyName = _playerName(keyPlayerId, bestName);
+    final injuredName = _playerName(injuredPlayerId, 'травмированный игрок');
+    final sentOffName = _playerName(sentOffPlayerId, 'удалённый игрок');
     var score = '0:0';
+    var shootout = '';
     var result = 'результат';
     if (report != null) {
       final isHome = report.homeClubId == state.clubId;
       final userGoals = isHome ? report.homeScore : report.awayScore;
       final opponentGoals = isHome ? report.awayScore : report.homeScore;
       score = '$userGoals:$opponentGoals';
-      result = userGoals > opponentGoals
-          ? 'победа'
-          : userGoals == opponentGoals
-              ? 'ничья'
-              : 'поражение';
+      if (report.decidedOnPenalties && userGoals == opponentGoals) {
+        final homeShootout = report.shootoutHome ?? 0;
+        final awayShootout = report.shootoutAway ?? 0;
+        final userShootout = isHome ? homeShootout : awayShootout;
+        final opponentShootout = isHome ? awayShootout : homeShootout;
+        shootout = '$userShootout:$opponentShootout';
+        result = userShootout > opponentShootout ? 'победа по пенальти' : 'поражение по пенальти';
+      } else {
+        result = userGoals > opponentGoals
+            ? 'победа'
+            : userGoals == opponentGoals
+                ? 'ничья'
+                : 'поражение';
+      }
     }
+    final venue = fixture != null
+        ? (fixture!.awayClubId == state.clubId ? 'в гостях' : 'дома')
+        : (report != null
+            ? (report.awayClubId == state.clubId ? 'в гостях' : 'дома')
+            : '');
     final promise = state.pressMemory.latestPromise;
     return {
       'club': '«$userClubName»',
       'opponent': '«$opponentName»',
       'competition': competitionName,
       'score': score,
+      'shootout': shootout,
       'result': result,
       'bestPlayer': bestName,
       'worstPlayer': worstName,
       'player': youngsterName,
-      'nextOpponent': '«${nextOpponentName ?? 'следующий соперник'}»',
+      'subPlayer': subName,
+      'keyPlayer': keyName,
+      'injuredPlayer': injuredName,
+      'sentOffPlayer': sentOffName,
+      'nextOpponent': nextOpponentName == null
+          ? '«следующий соперник»'
+          : '«$nextOpponentName»',
       'promise': promise?.label ?? 'данное обещание',
       'lastAnswer': _shortText(state.pressMemory.latestAnswer?.answerText ?? 'прошлые слова', 90),
       'coach': state.coachName,
       'position': positionText ?? '—',
-      'venue': fixture != null && fixture?.awayClubId == state.clubId ? 'в гостях' : 'дома',
+      'venue': venue,
     };
   }
 

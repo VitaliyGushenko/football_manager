@@ -2150,6 +2150,16 @@ class ContinuousMatchSession implements MatchSessionPort {
         playerId: shooter.id,
         playerName: shooter.player.shortName,
       );
+      _reportEvents.add(
+        MatchEvent(
+          minute: _minute,
+          type: MatchEventType.penaltyMissed,
+          clubId: team.club.id,
+          playerId: shooter.id,
+          playerName: shooter.player.shortName,
+          text: "$_minute' Незабитый пенальти: ${shooter.player.shortName} (${team.club.name})",
+        ),
+      );
       if (gk != null) {
         _ownerId = gk.id;
         _ownerTeam = opp;

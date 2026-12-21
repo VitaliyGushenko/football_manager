@@ -612,6 +612,7 @@ class _EventRow extends StatelessWidget {
       MatchEventType.injury => AppColors.info,
       MatchEventType.substitution => AppColors.teal,
       MatchEventType.halftime || MatchEventType.fulltime => AppColors.textMuted,
+      MatchEventType.penaltyMissed => AppColors.warning,
     };
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -634,6 +635,7 @@ class _EventRow extends StatelessWidget {
                 MatchEventType.injury => Icons.medical_services_outlined,
                 MatchEventType.substitution => Icons.swap_horiz_rounded,
                 MatchEventType.halftime || MatchEventType.fulltime => Icons.flag_outlined,
+                MatchEventType.penaltyMissed => Icons.block_rounded,
               },
               size: 12,
               color: color,

@@ -15,7 +15,7 @@ import '../tactics/opponent_plan.dart';
 import '../tactics/tactical_model.dart';
 import '../tactics/tactical_resolver.dart';
 
-enum MatchEventType { goal, yellowCard, redCard, injury, substitution, halftime, fulltime }
+enum MatchEventType { goal, yellowCard, redCard, injury, substitution, halftime, fulltime, penaltyMissed }
 
 class MatchEvent {
   const MatchEvent({

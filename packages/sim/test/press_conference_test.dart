@@ -69,10 +69,15 @@ final Set<String> _knownSlots = {
   'opponent',
   'competition',
   'score',
+  'shootout',
   'result',
   'bestPlayer',
   'worstPlayer',
   'player',
+  'subPlayer',
+  'keyPlayer',
+  'injuredPlayer',
+  'sentOffPlayer',
   'nextOpponent',
   'promise',
   'coach',
@@ -80,6 +85,66 @@ final Set<String> _knownSlots = {
   'venue',
   'lastAnswer',
 };
+
+Fixture _fixtureWithId(Fixture source, String id) => Fixture(
+      id: id,
+      leagueId: source.leagueId,
+      season: source.season,
+      round: source.round,
+      roundLabel: source.roundLabel,
+      date: source.date,
+      time: source.time,
+      homeClubId: source.homeClubId,
+      awayClubId: source.awayClubId,
+      status: source.status,
+      homeScore: source.homeScore,
+      awayScore: source.awayScore,
+      stage: source.stage,
+      leg: source.leg,
+    );
+
+MatchReport _syntheticReport(
+  GameData data,
+  CareerState state,
+  Fixture fixture, {
+  required int userGoals,
+  required int opponentGoals,
+  List<MatchEvent> events = const [],
+  Map<String, double>? ratings,
+  String? motmPlayerId,
+  int? shootoutHome,
+  int? shootoutAway,
+}) {
+  final homeIsUser = fixture.homeClubId == state.clubId;
+  final opponentId = homeIsUser ? fixture.awayClubId : fixture.homeClubId;
+  final userLineup = data.playersOfClub(state.clubId).take(11).map((p) => p.id).toList();
+  final opponentLineup = data.playersOfClub(opponentId).take(11).map((p) => p.id).toList();
+  final homeLineup = homeIsUser ? userLineup : opponentLineup;
+  final awayLineup = homeIsUser ? opponentLineup : userLineup;
+  final effectiveRatings = ratings ??
+      {
+        for (final id in [...homeLineup, ...awayLineup]) id: 6.5,
+      };
+  return MatchReport(
+    fixtureId: fixture.id,
+    homeClubId: fixture.homeClubId,
+    awayClubId: fixture.awayClubId,
+    homeClubName: data.clubById(fixture.homeClubId)?.name ?? fixture.homeClubId,
+    awayClubName: data.clubById(fixture.awayClubId)?.name ?? fixture.awayClubId,
+    homeScore: homeIsUser ? userGoals : opponentGoals,
+    awayScore: homeIsUser ? opponentGoals : userGoals,
+    events: events,
+    stats: MatchStats.fromJson(const {}),
+    ratings: effectiveRatings,
+    homeLineup: homeLineup,
+    awayLineup: awayLineup,
+    motmPlayerId: motmPlayerId,
+    motmPlayerName: motmPlayerId == null ? null : data.playerById(motmPlayerId)?.shortName,
+    detailed: true,
+    shootoutHome: shootoutHome,
+    shootoutAway: shootoutAway,
+  );
+}
 
 void _expectCleanQuestion(PressQuestion question) {
   expect(question.id, isNotEmpty);
@@ -394,5 +459,262 @@ void main() {
     expect(restored.pressMemory.recentQuestionIds, isEmpty);
     expect(restored.pressMemory.latestPromise, isNull);
     expect(restored.nextPressId, 1);
+  });
+
+  test('банк прессы: темы, варианты и ответы привязаны к событиям матча', () {
+    PressTopicTemplate topic(String name) =>
+        PressQuestionBank.postMatch.firstWhere((t) => t.topic == name);
+    expect(topic('substitutions').requires, 'user_subs');
+    expect(topic('comeback_collapse').requires, 'swing');
+    expect(topic('next_opponent').requires, 'next_opponent');
+    expect(topic('result_shootout_win').requires, 'shootout_win');
+    expect(topic('result_shootout_loss').requires, 'shootout_loss');
+
+    final refereeing = topic('refereeing');
+    expect(refereeing.variantRequires.length, refereeing.variants.length);
+    final redIndex = refereeing.variants.indexWhere((v) => v.contains('удаление'));
+    final yellowIndex = refereeing.variants.indexWhere((v) => v.contains('жёлт'));
+    expect(redIndex, isNonNegative);
+    expect(refereeing.variantRequires[redIndex], 'red_card');
+    expect(yellowIndex, isNonNegative);
+    expect(refereeing.variantRequires[yellowIndex], 'yellow_cards');
+
+    for (final t in [...PressQuestionBank.preMatch, ...PressQuestionBank.postMatch]) {
+      for (final answer in t.answers) {
+        expect(answer.text.contains('{player}'), isFalse, reason: '${t.topic}: ${answer.text}');
+        expect(answer.reaction.contains('{player}'), isFalse, reason: '${t.topic}: ${answer.reaction}');
+      }
+    }
+  });
+
+  test('пресса после матча: победа 3:0 не даёт тем про камбэк, судейство и замены', () {
+    final data = baseData.cloneForCareer();
+    final state = _newCareer(data, seed: 7);
+    final baseFixture = CareerEngine.nextUserFixture(data, state)!;
+    final fixture = _fixtureWithId(baseFixture, 'test:press:win3');
+    data.appendFixtures(fixture.leagueId, [fixture]);
+    final userLineup = data.playersOfClub(state.clubId).take(11).map((p) => p.id).toList();
+    final teamName = data.clubById(state.clubId)?.name ?? '';
+    final events = <MatchEvent>[
+      for (var i = 0; i < 3; i++)
+        MatchEvent(
+          minute: 10 + i * 20,
+          type: MatchEventType.goal,
+          clubId: state.clubId,
+          playerId: userLineup[i],
+          playerName: data.playerById(userLineup[i])?.shortName ?? 'Игрок',
+          text: "${10 + i * 20}' ГОЛ! ${data.playerById(userLineup[i])?.shortName ?? 'Игрок'} ($teamName)",
+        ),
+    ];
+    final report = _syntheticReport(
+      data,
+      state,
+      fixture,
+      userGoals: 3,
+      opponentGoals: 0,
+      events: events,
+    );
+    final post = PressConference.afterMatch(data, state, report);
+    expect(post.questions.length, inInclusiveRange(3, 4));
+    const forbidden = {
+      'comeback_collapse',
+      'refereeing',
+      'substitutions',
+      'result_draw',
+      'result_loss',
+      'result_shootout_win',
+      'result_shootout_loss',
+    };
+    for (final question in post.questions) {
+      _expectCleanQuestion(question);
+      expect(forbidden.contains(question.topic), isFalse, reason: question.topic);
+      expect(question.text.toLowerCase().contains('удален'), isFalse);
+      expect(question.text.toLowerCase().contains('перепад'), isFalse);
+      if (question.topic == 'result_win') {
+        expect(question.text, contains('3:0'));
+      }
+    }
+  });
+
+  test('пресса после матча: победа и поражение по пенальти не превращаются в ничью', () {
+    final data = baseData.cloneForCareer();
+    final state = _newCareer(data, seed: 13);
+    final baseFixture = CareerEngine.nextUserFixture(data, state)!;
+    final teamName = data.clubById(state.clubId)?.name ?? '';
+    final userLineup = data.playersOfClub(state.clubId).take(11).map((p) => p.id).toList();
+    final opponentId =
+        baseFixture.homeClubId == state.clubId ? baseFixture.awayClubId : baseFixture.homeClubId;
+    final opponentLineup = data.playersOfClub(opponentId).take(11).map((p) => p.id).toList();
+    final homeIsUser = baseFixture.homeClubId == state.clubId;
+
+    final events = <MatchEvent>[
+      MatchEvent(
+        minute: 20,
+        type: MatchEventType.goal,
+        clubId: state.clubId,
+        playerId: userLineup[0],
+        playerName: data.playerById(userLineup[0])?.shortName ?? 'Игрок',
+        text: "20' ГОЛ! ${data.playerById(userLineup[0])?.shortName ?? 'Игрок'} ($teamName)",
+      ),
+      MatchEvent(
+        minute: 60,
+        type: MatchEventType.goal,
+        clubId: opponentId,
+        playerId: opponentLineup[0],
+        playerName: data.playerById(opponentLineup[0])?.shortName ?? 'Игрок',
+        text: "60' ГОЛ! ${data.playerById(opponentLineup[0])?.shortName ?? 'Игрок'}",
+      ),
+    ];
+
+    final winFixture = _fixtureWithId(baseFixture, 'test:press:pens-win');
+    data.appendFixtures(winFixture.leagueId, [winFixture]);
+    final winReport = _syntheticReport(
+      data,
+      state,
+      winFixture,
+      userGoals: 1,
+      opponentGoals: 1,
+      events: events,
+      shootoutHome: homeIsUser ? 4 : 3,
+      shootoutAway: homeIsUser ? 3 : 4,
+    );
+    final winPost = PressConference.afterMatch(data, state, winReport);
+    const forbiddenWin = {'result_draw', 'result_loss', 'result_win', 'result_shootout_loss'};
+    for (final question in winPost.questions) {
+      expect(forbiddenWin.contains(question.topic), isFalse, reason: question.topic);
+      _expectCleanQuestion(question);
+    }
+
+    final lossFixture = _fixtureWithId(baseFixture, 'test:press:pens-loss');
+    data.appendFixtures(lossFixture.leagueId, [lossFixture]);
+    final lossReport = _syntheticReport(
+      data,
+      state,
+      lossFixture,
+      userGoals: 1,
+      opponentGoals: 1,
+      events: events,
+      shootoutHome: homeIsUser ? 3 : 4,
+      shootoutAway: homeIsUser ? 4 : 3,
+    );
+    final lossPost = PressConference.afterMatch(data, state, lossReport);
+    const forbiddenLoss = {'result_draw', 'result_win', 'result_loss', 'result_shootout_win'};
+    for (final question in lossPost.questions) {
+      expect(forbiddenLoss.contains(question.topic), isFalse, reason: question.topic);
+      _expectCleanQuestion(question);
+    }
+  });
+
+  test('пресса после матча: пенальти без удаления и без жёлтых не даёт вопросов о них', () {
+    final data = baseData.cloneForCareer();
+    final state = _newCareer(data, seed: 19);
+    final baseFixture = CareerEngine.nextUserFixture(data, state)!;
+    final userLineup = data.playersOfClub(state.clubId).take(11).map((p) => p.id).toList();
+    final teamName = data.clubById(state.clubId)?.name ?? '';
+    var seenRefereeing = false;
+    for (var i = 0; i < 40; i++) {
+      final fixture = _fixtureWithId(baseFixture, 'test:press:pen:$i');
+      data.appendFixtures(fixture.leagueId, [fixture]);
+      final events = <MatchEvent>[
+        MatchEvent(
+          minute: 25,
+          type: MatchEventType.penaltyMissed,
+          clubId: state.clubId,
+          playerId: userLineup[0],
+          playerName: data.playerById(userLineup[0])?.shortName ?? 'Игрок',
+          text: "25' Незабитый пенальти: ${data.playerById(userLineup[0])?.shortName ?? 'Игрок'} ($teamName)",
+        ),
+      ];
+      final report = _syntheticReport(
+        data,
+        state,
+        fixture,
+        userGoals: 0,
+        opponentGoals: 0,
+        events: events,
+      );
+      final post = PressConference.afterMatch(data, state, report);
+      for (final question in post.questions) {
+        if (question.topic == 'refereeing') {
+          seenRefereeing = true;
+          expect(question.text.toLowerCase().contains('удален'), isFalse);
+          expect(question.text.toLowerCase().contains('жёлт'), isFalse);
+        }
+      }
+    }
+    expect(seenRefereeing, isTrue);
+  });
+
+  test('пресса после матча: замена и лучший игрок — реальный вышедший на замену', () {
+    final data = baseData.cloneForCareer();
+    final state = _newCareer(data, seed: 23);
+    final baseFixture = CareerEngine.nextUserFixture(data, state)!;
+    final squad = data.playersOfClub(state.clubId);
+    final userLineup = squad.take(11).map((p) => p.id).toList();
+    final outId = userLineup[0];
+    final subId = squad[11].id;
+    final subName = data.playerById(subId)?.shortName ?? 'Игрок';
+    final opponentId =
+        baseFixture.homeClubId == state.clubId ? baseFixture.awayClubId : baseFixture.homeClubId;
+    final opponentLineup = data.playersOfClub(opponentId).take(11).map((p) => p.id).toList();
+    final events = <MatchEvent>[
+      MatchEvent(
+        minute: 60,
+        type: MatchEventType.substitution,
+        clubId: state.clubId,
+        playerId: outId,
+        playerName: data.playerById(outId)?.shortName ?? 'Игрок',
+        playerInId: subId,
+        playerInName: subName,
+        text: "60' Замена: ${data.playerById(outId)?.shortName ?? 'Игрок'} → $subName",
+      ),
+      MatchEvent(
+        minute: 70,
+        type: MatchEventType.goal,
+        clubId: state.clubId,
+        playerId: subId,
+        playerName: subName,
+        text: "70' ГОЛ! $subName (${data.clubById(state.clubId)?.name ?? ''})",
+      ),
+    ];
+    final ratings = <String, double>{
+      for (final id in [...userLineup, ...opponentLineup]) id: 6.5,
+      subId: 9.0,
+    };
+    var seenSubstitutions = false;
+    var seenBest = false;
+    for (var i = 0; i < 40; i++) {
+      final fixture = _fixtureWithId(baseFixture, 'test:press:sub:$i');
+      data.appendFixtures(fixture.leagueId, [fixture]);
+      final report = _syntheticReport(
+        data,
+        state,
+        fixture,
+        userGoals: 1,
+        opponentGoals: 0,
+        events: events,
+        ratings: ratings,
+        motmPlayerId: subId,
+      );
+      final post = PressConference.afterMatch(data, state, report);
+      for (final question in post.questions) {
+        if (question.topic == 'substitutions') {
+          seenSubstitutions = true;
+          expect(question.targetPlayerId, subId);
+          expect(
+            question.answers.map((a) => a.text).join(' '),
+            contains(subName),
+          );
+        } else if (question.topic == 'best_player') {
+          seenBest = true;
+          expect(question.targetPlayerId, subId);
+          expect(question.text, contains(subName));
+        } else if (question.topic == 'turning_point') {
+          expect(question.targetPlayerId, subId);
+        }
+      }
+    }
+    expect(seenSubstitutions, isTrue);
+    expect(seenBest, isTrue);
   });
 }
