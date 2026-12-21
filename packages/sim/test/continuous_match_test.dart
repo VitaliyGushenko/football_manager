@@ -461,7 +461,7 @@ void main() {
       final highTempo = endEnergy(2);
       expect(
         lowTempo,
-        lessThan(80),
+        lessThan(85),
         reason: 'к концу матча не должно быть свежих',
       );
       expect(lowTempo, greaterThan(35));
@@ -686,5 +686,22 @@ void main() {
       reason: 'сильная команда должна точнее пасовать',
     );
     expect(draws + losses, lessThanOrEqualTo(4));
+  });
+
+  test('предматчевая свежесть снижает стартовый запас сил игрока', () {
+    final state = newCareer();
+    for (final entry in state.players.entries) {
+      if (entry.value.clubId == arsenalId) entry.value.fitness = 50;
+    }
+    final session = ContinuousMatchSession(
+      data: data,
+      state: state,
+      fixture: fixture(),
+    );
+    final snap = session.snapshot;
+    final userPlayers = session.userIsHome ? snap.homePlayers : snap.awayPlayers;
+    expect(userPlayers, isNotEmpty);
+    expect(userPlayers.every((p) => p.energy < 100), isTrue);
+    expect(userPlayers.every((p) => p.energy >= 75), isTrue);
   });
 }

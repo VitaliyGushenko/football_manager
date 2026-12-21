@@ -586,5 +586,24 @@ void main() {
       final two = gkPlan.withInstruction(gk.player.id, gk.slot, const PlayerInstruction.gkDistribution('short'));
       expect(two.instructionsFor(gk.player.id), hasLength(1));
     });
+
+    test('травмированный в явном составе не заменяется автоподбором', () {
+      final state = newCareer();
+      final auto = resolveUser(state, state.tacticalPlan).plan;
+      final starterId = auto.lineup.first;
+      state.players[starterId]!.injuryWeeks = 2;
+      final check = ResolvedTacticalPlan.validateUserLineup(
+        data: data,
+        state: state,
+        plan: auto,
+      );
+      expect(check.isValid, isFalse);
+      expect(check.hasUnavailable, isTrue);
+      expect(check.unavailableStarterIds, contains(starterId));
+      final resolved = resolveUser(state, auto);
+      expect(resolved.autoFilled, isFalse);
+      expect(resolved.hasUnavailablePlayers, isTrue);
+      expect(resolved.slots.first.player.id, starterId);
+    });
   });
 }

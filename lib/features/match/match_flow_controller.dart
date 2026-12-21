@@ -26,12 +26,13 @@ class FeedEntry {
 }
 
 /// Причина автоматической или ручной паузы матча.
-enum PauseReason { user, redCard, assistantUrgent, assistantImportant, menu, lifecycle, highlight }
+enum PauseReason { user, redCard, injury, assistantUrgent, assistantImportant, menu, lifecycle, highlight }
 
 extension PauseReasonLabel on PauseReason {
   String get label => switch (this) {
         PauseReason.user => ArbStrings.ui_356,
         PauseReason.redCard => ArbStrings.ui_357,
+        PauseReason.injury => ArbStrings.ui_1323,
         PauseReason.assistantUrgent => ArbStrings.ui_358,
         PauseReason.assistantImportant => ArbStrings.ui_359,
         PauseReason.menu => ArbStrings.ui_360,
@@ -330,6 +331,13 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
       _paused = true;
       _pauseReason = PauseReason.redCard;
     }
+    if (events.any(
+      (e) =>
+          e.type == BeatEventType.injury && e.clubId == session.userClub.id,
+    )) {
+      _paused = true;
+      _pauseReason = PauseReason.injury;
+    }
     final alert = session.activeAssistantAlert;
     if (alert != null && alert.id != _lastSeenAssistantAlertId) {
       _lastSeenAssistantAlertId = alert.id;
@@ -556,6 +564,13 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
     if (autoPauseOnRedCard && beat.events.any((e) => e.type == BeatEventType.redCard)) {
       _paused = true;
       _pauseReason = PauseReason.redCard;
+    }
+    if (beat.events.any(
+      (e) =>
+          e.type == BeatEventType.injury && e.clubId == session.userClub.id,
+    )) {
+      _paused = true;
+      _pauseReason = PauseReason.injury;
     }
     // Срочные сигналы помощника останавливают игру в конце такта, чтобы тренер
     // успел прочитать карточку и принять решение. Важные — по настройке.

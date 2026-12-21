@@ -240,6 +240,7 @@ class PreMatchAnalysis {
     required this.duels,
     required this.recommendations,
     required this.opponentSetupLabel,
+    this.fatigueWarnings = const [],
   });
 
   final String fixtureId;
@@ -253,6 +254,9 @@ class PreMatchAnalysis {
   final List<PlayerDuel> duels;
   final List<PlanRecommendation> recommendations;
   final String opponentSetupLabel;
+
+  /// Предупреждения об уставших игроках стартового состава (до матча).
+  final List<String> fatigueWarnings;
 
   ExpectedTeamMetrics get userExpected => userIsHome ? expected.home : expected.away;
   ExpectedTeamMetrics get opponentExpected => userIsHome ? expected.away : expected.home;
@@ -348,6 +352,16 @@ class PreMatchAnalyzer {
       opponentProfile: opponentProfile,
     );
 
+    final tired = <({ResolvedSlot slot, double fitness})>[
+      for (final slot in userResolved.slots)
+        if ((state.playerState(slot.player.id)?.fitness ?? 100) < 78)
+          (slot: slot, fitness: state.playerState(slot.player.id)!.fitness),
+    ]..sort((a, b) => a.fitness.compareTo(b.fitness));
+    final fatigueWarnings = [
+      for (final entry in tired.take(5))
+        '${entry.slot.player.shortName} (${entry.slot.slot}, ${entry.fitness.round()}%)',
+    ];
+
     return PreMatchAnalysis(
       fixtureId: fixture.id,
       userClubId: userClubId,
@@ -360,6 +374,7 @@ class PreMatchAnalyzer {
       duels: duels,
       recommendations: recommendations,
       opponentSetupLabel: _setupLabel(opponentResolved.plan),
+      fatigueWarnings: List.unmodifiable(fatigueWarnings),
     );
   }
 

@@ -159,6 +159,9 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
           career: widget.career,
           initialPlan: _currentPlan,
           editDraft: true,
+          onSaved: () async {
+            if (mounted) setState(() => _careerChanged = true);
+          },
         ),
       ),
     );
@@ -171,6 +174,60 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
         _careerChanged = true;
       }
       _message = ArbStrings.ui_447;
+    });
+  }
+
+  LineupValidationResult _checkLineup(TacticalPlan plan) =>
+      ResolvedTacticalPlan.validateUserLineup(
+        data: widget.data,
+        state: widget.career,
+        plan: plan,
+      );
+
+  bool get _canStart => _checkLineup(_currentPlan).isValid;
+
+  String _lineupProblemText(LineupValidationResult check) {
+    final names = <String>[];
+    for (final id in [
+      ...check.unavailableStarterIds,
+      ...check.unavailableBenchIds,
+      ...check.unknownPlayerIds,
+    ]) {
+      final name = widget.data.playerById(id)?.shortName;
+      if (name != null && !names.contains(name)) names.add(name);
+    }
+    if (names.isNotEmpty) return '${ArbStrings.ui_619} ${names.join(', ')}';
+    if (check.benchOverlapsStarters) return ArbStrings.ui_618;
+    return ArbStrings.ui_616;
+  }
+
+  Future<void> _savePreset() async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => _PrematchPresetDialog(
+        initialName: ArbStrings.ui_1073((widget.career.savedPlans.length + 1)),
+      ),
+    );
+    if (name == null || !mounted) return;
+    setState(() {
+      widget.career.addSavedPlan(name, _currentPlan);
+      _careerChanged = true;
+      _message = ArbStrings.ui_1318;
+    });
+  }
+
+  void _applySavedPreset(SavedTacticalPlan saved) {
+    final targetFormation = formationSlots.containsKey(saved.plan.formation)
+        ? saved.plan.formation
+        : _currentPlan.formation;
+    setState(() {
+      _currentPlan = saved.plan.copyWith(formation: targetFormation);
+      _rebuild();
+      if (_saveToCareer) {
+        widget.career.applyTacticalPlan(_currentPlan);
+        _careerChanged = true;
+      }
+      _message = ArbStrings.ui_1077((saved.name));
     });
   }
 
@@ -194,6 +251,16 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
   }
 
   void _finish({required bool startMatch}) {
+    if (startMatch) {
+      final check = _checkLineup(_currentPlan);
+      if (!check.isValid) {
+        setState(() {
+          _message = _lineupProblemText(check);
+          _tab = 0;
+        });
+        return;
+      }
+    }
     Navigator.of(context).pop(PreMatchAnalysisResult(
       matchPlan: _currentPlan,
       careerChanged: _careerChanged,
@@ -306,7 +373,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                             ),
                             FilledButton.icon(
                               key: const ValueKey('start-match-without-analysis'),
-                              onPressed: () => _finish(startMatch: true),
+                              onPressed: _canStart ? () => _finish(startMatch: true) : null,
                               icon: const Icon(Icons.play_arrow_rounded, size: 17),
                               label: const Text(ArbStrings.ui_453),
                             ),
@@ -418,6 +485,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
   // ---------------------------------------------------------------------------
 
   Widget _buildLeftColumn(PreMatchAnalysis analysis) {
+    final check = _checkLineup(_currentPlan);
     return SingleChildScrollView(
       padding: EdgeInsets.zero,
       child: Column(
@@ -426,11 +494,90 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
           _buildExpectedCard(analysis),
           const SizedBox(height: 5),
           _buildOwnTacticsCard(analysis),
+          _buildWarningsCard(analysis, check),
           if (widget.career.matchLessons.isNotEmpty) ...[
             const SizedBox(height: 5),
             _buildLessonsCard(),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildWarningsCard(PreMatchAnalysis analysis, LineupValidationResult check) {
+    final showLineup = !check.isValid;
+    final fatigue = analysis.fatigueWarnings;
+    if (!showLineup && fatigue.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 5),
+      child: _card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (showLineup) ...[
+              Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, size: 14, color: AppColors.danger),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      ArbStrings.ui_1321,
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.danger),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Text(
+                _lineupProblemText(check),
+                style: TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.22),
+              ),
+              const SizedBox(height: 4),
+              SizedBox(
+                height: 30,
+                child: OutlinedButton.icon(
+                  key: const ValueKey('prematch-fix-lineup'),
+                  onPressed: _editTactics,
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 30),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: const Icon(Icons.edit_rounded, size: 14),
+                  label: const Text(ArbStrings.ui_1322, style: TextStyle(fontSize: 10.5)),
+                ),
+              ),
+            ],
+            if (showLineup && fatigue.isNotEmpty) const SizedBox(height: 7),
+            if (fatigue.isNotEmpty) ...[
+              Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, size: 14, color: AppColors.warning),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      ArbStrings.ui_1319,
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.warning),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              for (final item in fatigue)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text(
+                    '• $item',
+                    style: TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.2),
+                  ),
+                ),
+              Text(
+                ArbStrings.ui_1320,
+                style: TextStyle(fontSize: 10, color: AppColors.textMuted, height: 1.2),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -615,6 +762,61 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                   onTap: _saveToCareerSelected,
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  ArbStrings.ui_1316,
+                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+                ),
+              ),
+              InkWell(
+                key: const ValueKey('prematch-save-preset'),
+                borderRadius: BorderRadius.circular(7),
+                onTap: _savePreset,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(color: AppColors.accent.withValues(alpha: 0.45)),
+                  ),
+                  child: Text(
+                    '+ ${ArbStrings.ui_1317}',
+                    style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.accent),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            children: [
+              for (final saved in widget.career.savedPlans)
+                InkWell(
+                  key: ValueKey('prematch-preset-${saved.id}'),
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => _applySavedPreset(saved),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceHigh,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Text(
+                      saved.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.accent),
+                    ),
+                  ),
+                ),
             ],
           ),
           if (analysis.userResolved.formation != widget.career.formation) ...[
@@ -1362,7 +1564,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                 height: 38,
                 child: FilledButton(
                   key: const ValueKey('start-match'),
-                  onPressed: () => _finish(startMatch: true),
+                  onPressed: _canStart ? () => _finish(startMatch: true) : null,
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     minimumSize: const Size(0, 38),
@@ -1454,7 +1656,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
             height: 34,
             child: FilledButton.icon(
               key: const ValueKey('start-match'),
-              onPressed: () => _finish(startMatch: true),
+              onPressed: _canStart ? () => _finish(startMatch: true) : null,
               style: FilledButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 minimumSize: const Size(0, 34),
@@ -1466,6 +1668,66 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _PrematchPresetDialog extends StatefulWidget {
+  const _PrematchPresetDialog({required this.initialName});
+
+  final String initialName;
+
+  @override
+  State<_PrematchPresetDialog> createState() => _PrematchPresetDialogState();
+}
+
+class _PrematchPresetDialogState extends State<_PrematchPresetDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _confirm() {
+    final name = _controller.text.trim();
+    Navigator.of(context).pop(name.isEmpty ? widget.initialName : name);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AppColors.surface,
+      title: const Text(
+        ArbStrings.ui_1317,
+        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+      ),
+      content: TextField(
+        key: const ValueKey('prematch-preset-name'),
+        controller: _controller,
+        autofocus: true,
+        style: const TextStyle(fontSize: 13),
+        decoration: const InputDecoration(hintText: ArbStrings.ui_1316),
+        onSubmitted: (_) => _confirm(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text(ArbStrings.cancel),
+        ),
+        FilledButton(
+          key: const ValueKey('prematch-preset-confirm'),
+          onPressed: _confirm,
+          child: const Text(ArbStrings.saveButton),
+        ),
+      ],
     );
   }
 }

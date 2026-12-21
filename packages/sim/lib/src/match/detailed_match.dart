@@ -270,6 +270,8 @@ class MatchSession implements MatchSessionPort {
         awayScore: _away.goals,
         homePlayers: _home.playerInfos(),
         awayPlayers: _away.playerInfos(),
+        homeInactive: _home.inactiveInfos(),
+        awayInactive: _away.inactiveInfos(),
         homeBench: _home.benchInfos(),
         awayBench: _away.benchInfos(),
         homeMetrics: _homeStats.toMetrics(homeClub.id, _home.goals),
@@ -3318,6 +3320,10 @@ class MatchSession implements MatchSessionPort {
       playerName: victim.player.shortName,
       text: 'Травма: ${victim.player.shortName} (${team.club.name})',
     );
+    if (team.isUser) {
+      // Пользователь заменяет травмированного игрока вручную.
+      return;
+    }
     final incoming = team.bestBenchForSlot(victim.slot);
     _TeamPlayer? sub;
     if (incoming != null && team.subsMade < 5) {
@@ -3521,7 +3527,7 @@ class MatchSession implements MatchSessionPort {
       final stamina = staminaRating(p.player);
       final staminaFactor = _clamp(0.55 + 0.45 * stamina / 75.0, 0.65, 1.25);
       final gkFactor = p.slot == 'GK' ? 0.45 : 1.0;
-      final rate = 0.78 * drainMultiplier * gkFactor / staminaFactor;
+      final rate = 0.60 * drainMultiplier * gkFactor / staminaFactor;
       p.energy = _clamp(p.energy - rate * durationSeconds / 60.0, 5.0, 100.0);
     }
   }
@@ -4335,7 +4341,7 @@ class _TeamState {
         instructions: List<PlayerInstruction>.of(slot.instructions),
         familiarity: slot.familiarity,
         conditionFactor: slot.conditionFactor,
-        energy: 100.0,
+        energy: _startEnergy(state, slot.player.id),
         started: true,
       ));
     }
@@ -4408,6 +4414,14 @@ class _TeamState {
     return incoming;
   }
 
+  _TeamPlayer? substitutionPlayerById(String id) {
+    for (final p in players) {
+      if (p.player.id != id) continue;
+      if (p.active || (p.injured && p.onPitch && !p.sentOff)) return p;
+    }
+    return null;
+  }
+
   _OrderResult applyOrders(CoachOrders orders) {
     final changes = <String>[];
     final appliedSubs = <_AppliedSub>[];
@@ -4452,7 +4466,7 @@ class _TeamState {
     // 3. Замены.
     for (final swap in orders.substitutions) {
       if (subsMade >= 5) break;
-      final out = playerById(swap.outPlayerId);
+      final out = substitutionPlayerById(swap.outPlayerId);
       if (out == null) continue;
       _BenchPlayer? inBench;
       for (final b in bench) {
@@ -4586,6 +4600,25 @@ class _TeamState {
           ),
       ];
 
+  List<MatchPlayerInfo> inactiveInfos() => [
+        for (final p in players)
+          if (p.injured && p.onPitch && !p.sentOff && !p.active)
+            MatchPlayerInfo(
+              playerId: p.player.id,
+              name: p.player.name,
+              shortName: p.player.shortName,
+              squadNumber: p.player.squadNumber,
+              positionGroup: p.player.positionGroup,
+              slot: p.slot,
+              slotIndex: p.slotIndex,
+              energy: p.energy,
+              yellowCards: p.yellowCards,
+              sentOff: p.sentOff,
+              injured: p.injured,
+              duty: p.duty,
+            ),
+      ];
+
   List<MatchBenchInfo> benchInfos() => [
         for (final b in bench)
           if (!b.used)
@@ -4617,6 +4650,13 @@ double _careerCondition(PlayerState? ps) {
   final morale = ((ps.morale - 65.0) / 35.0).clamp(-1.0, 1.0);
   final form = ps.form.clamp(-1.0, 1.0);
   return (0.88 + 0.12 * fitness + 0.035 * morale + 0.02 * form).clamp(0.80, 1.07).toDouble();
+}
+
+double _startEnergy(CareerState state, String playerId) {
+  final ps = state.players[playerId];
+  if (ps == null) return 100;
+  final fitness = ps.fitness.clamp(0.0, 100.0);
+  return (62.0 + 0.38 * fitness).clamp(62.0, 100.0).toDouble();
 }
 
 double _energyFactor(double energy) => (0.75 + 0.25 * (energy.clamp(0.0, 100.0) / 100.0)).toDouble();

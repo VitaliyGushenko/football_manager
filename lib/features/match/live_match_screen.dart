@@ -3013,7 +3013,9 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
   @override
   Widget build(BuildContext context) {
     final s = widget.initial;
-    final onPitch = widget.userIsHome ? s.homePlayers : s.awayPlayers;
+    final activeOnPitch = widget.userIsHome ? s.homePlayers : s.awayPlayers;
+    final injuredOnPitch = widget.userIsHome ? s.homeInactive : s.awayInactive;
+    final onPitch = [...activeOnPitch, ...injuredOnPitch];
     final bench = widget.userIsHome ? s.homeBench : s.awayBench;
     final remaining = s.userSubsRemaining;
     final out = _outId == null ? null : _firstOrNull(onPitch.where((p) => p.playerId == _outId));
@@ -3099,7 +3101,13 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
                                   return _playerRow(
                                     key: ValueKey('half-out-${p.playerId}'),
                                     title: p.shortName,
-                                    subtitle: ArbStrings.ui_1007((positionLabel(p.slot)), (p.energy.round()), (p.yellowCards > 0 ? ArbStrings.ui_1226 : '')),
+                                    subtitle: ArbStrings.ui_1007(
+                                      (positionLabel(p.slot)),
+                                      (p.energy.round()),
+                                      (p.injured
+                                          ? ArbStrings.ui_1255
+                                          : (p.yellowCards > 0 ? ArbStrings.ui_1226 : '')),
+                                    ),
                                     selected: selected,
                                     onTap: () => setState(() {
                                       _outId = selected ? null : p.playerId;

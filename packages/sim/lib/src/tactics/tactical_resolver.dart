@@ -62,6 +62,36 @@ class ResolvedSlot {
   }
 }
 
+/// Результат проверки пользовательского состава перед матчем.
+class LineupValidationResult {
+  const LineupValidationResult({
+    this.invalidStarters = false,
+    this.unknownPlayerIds = const [],
+    this.unavailableStarterIds = const [],
+    this.unavailableBenchIds = const [],
+    this.benchOverlapsStarters = false,
+  });
+
+  /// Старт не пустой, но в нём не 11 уникальных игроков.
+  final bool invalidStarters;
+  final List<String> unknownPlayerIds;
+  final List<String> unavailableStarterIds;
+  final List<String> unavailableBenchIds;
+  final bool benchOverlapsStarters;
+
+  bool get isValid =>
+      !invalidStarters &&
+      unknownPlayerIds.isEmpty &&
+      unavailableStarterIds.isEmpty &&
+      unavailableBenchIds.isEmpty &&
+      !benchOverlapsStarters;
+
+  bool get hasUnavailable =>
+      unavailableStarterIds.isNotEmpty || unavailableBenchIds.isNotEmpty;
+
+  bool get hasUnknown => unknownPlayerIds.isNotEmpty;
+}
+
 /// Полностью разрешённый план: кто именно и на каком слоте играет.
 class ResolvedTacticalPlan {
   ResolvedTacticalPlan({
@@ -70,6 +100,7 @@ class ResolvedTacticalPlan {
     required this.slots,
     required this.bench,
     this.autoFilled = false,
+    this.unavailablePlayerIds = const [],
   });
 
   final TacticalPlan plan;
@@ -79,6 +110,51 @@ class ResolvedTacticalPlan {
 
   /// true, если стартовый состав пришлось подбирать автоматически.
   final bool autoFilled;
+
+  /// Игроки из явного состава пользователя, недоступные на момент матча.
+  final List<String> unavailablePlayerIds;
+
+  bool get hasUnavailablePlayers => unavailablePlayerIds.isNotEmpty;
+
+  /// Проверяет пользовательский план перед стартом матча: травмированные,
+  /// дисквалифицированные, неизвестные игроки и неполный старт блокируют матч.
+  static LineupValidationResult validateUserLineup({
+    required GameData data,
+    required CareerState state,
+    required TacticalPlan plan,
+  }) {
+    if (plan.lineup.isEmpty) return const LineupValidationResult();
+    final unknown = <String>[];
+    final unavailableStarters = <String>[];
+    final unavailableBench = <String>[];
+    void check(String id, List<String>? unavailable) {
+      final player = data.playerById(id);
+      final ps = state.players[id];
+      if (player == null || ps == null || ps.clubId != state.clubId) {
+        if (!unknown.contains(id)) unknown.add(id);
+        return;
+      }
+      if (!ps.isAvailable) unavailable?.add(id);
+    }
+
+    for (final id in plan.lineup) {
+      check(id, unavailableStarters);
+    }
+    for (final id in plan.bench) {
+      check(id, unavailableBench);
+    }
+    final lineupSet = plan.lineup.toSet();
+    final invalidStarters =
+        plan.lineup.length != 11 || lineupSet.length != 11;
+    final benchOverlap = plan.bench.any(lineupSet.contains);
+    return LineupValidationResult(
+      invalidStarters: invalidStarters,
+      unknownPlayerIds: List.unmodifiable(unknown),
+      unavailableStarterIds: List.unmodifiable(unavailableStarters),
+      unavailableBenchIds: List.unmodifiable(unavailableBench),
+      benchOverlapsStarters: benchOverlap,
+    );
+  }
 
   String get formation => plan.formation;
 
@@ -135,18 +211,28 @@ class ResolvedTacticalPlan {
 
     final picked = <int, Player>{};
     var autoFilled = false;
+    final unavailableIds = <String>[];
+    if (useUserSelection) {
+      for (final id in [...plan.lineup, ...plan.bench]) {
+        if (rosterById.containsKey(id) &&
+            !(state.players[id]?.isAvailable ?? true) &&
+            !unavailableIds.contains(id)) {
+          unavailableIds.add(id);
+        }
+      }
+    }
 
-    bool lineupIsUsable(List<String> ids) {
+    bool lineupShapeUsable(List<String> ids) {
       if (ids.length != 11 || ids.toSet().length != 11) return false;
       for (final id in ids) {
-        final player = rosterById[id];
-        final ps = state.players[id];
-        if (player == null || ps == null || !ps.isAvailable) return false;
+        if (!rosterById.containsKey(id) || state.players[id] == null) return false;
       }
       return true;
     }
 
-    if (useUserSelection && lineupIsUsable(plan.lineup)) {
+    if (useUserSelection && lineupShapeUsable(plan.lineup)) {
+      // Явный состав пользователя сохраняем как есть, даже если кто-то
+      // травмирован или дисквалифицирован: замена выполняется вручную.
       for (var i = 0; i < 11; i++) {
         picked[i] = rosterById[plan.lineup[i]]!;
       }
@@ -233,6 +319,7 @@ class ResolvedTacticalPlan {
       slots: List<ResolvedSlot>.unmodifiable(resolvedSlots),
       bench: List<Player>.unmodifiable(bench),
       autoFilled: autoFilled,
+      unavailablePlayerIds: List<String>.unmodifiable(unavailableIds),
     );
   }
 

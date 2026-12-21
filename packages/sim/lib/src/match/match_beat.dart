@@ -392,6 +392,8 @@ class MatchSnapshot {
     required this.awayScore,
     required this.homePlayers,
     required this.awayPlayers,
+    this.homeInactive = const [],
+    this.awayInactive = const [],
     required this.homeBench,
     required this.awayBench,
     required this.homeMetrics,
@@ -419,6 +421,10 @@ class MatchSnapshot {
   /// Игроки на поле (без удалённых и травмированных, заменённых).
   final List<MatchPlayerInfo> homePlayers;
   final List<MatchPlayerInfo> awayPlayers;
+
+  /// Травмированные игроки, которые ещё не заменены вручную.
+  final List<MatchPlayerInfo> homeInactive;
+  final List<MatchPlayerInfo> awayInactive;
   final List<MatchBenchInfo> homeBench;
   final List<MatchBenchInfo> awayBench;
   final TeamLiveMetrics homeMetrics;

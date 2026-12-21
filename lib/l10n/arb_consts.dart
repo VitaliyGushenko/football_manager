@@ -1480,4 +1480,12 @@ class ArbStrings {
   static String newsTransferMinFrom(Object? p0) => 'от $p0';
   static String matchAttendance(Object? p0) => 'Посещаемость: ${p0}';
   static String sponsorBonus(Object? p0, Object? p1) => 'Бонус: ${p0} за место не ниже ${p1}-го';
+  static const String ui_1316 = 'Составы';
+  static const String ui_1317 = 'Сохранить состав';
+  static const String ui_1318 = 'Состав сохранён.';
+  static const String ui_1319 = 'Усталость перед матчем';
+  static const String ui_1320 = 'Совет: сделайте ротацию или планируйте ранние замены.';
+  static const String ui_1321 = 'Нельзя начать матч: исправьте состав.';
+  static const String ui_1322 = 'Исправить состав';
+  static const String ui_1323 = 'Травма: игрок не может продолжать — сделайте замену вручную.';
 }

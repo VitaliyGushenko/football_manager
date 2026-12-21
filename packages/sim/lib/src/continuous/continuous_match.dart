@@ -514,6 +514,12 @@ class ContinuousMatchSession implements MatchSessionPort {
     if (_phase != MatchPhase.halfTime) return;
     _phase = MatchPhase.secondHalf;
     _simTime = _firstHalfEndSim + 0.01;
+    // Восстановление сил в перерыве.
+    for (final team in [_home, _away]) {
+      for (final p in team.activePlayers) {
+        p.energy = (p.energy + 6.0).clamp(0.0, 100.0);
+      }
+    }
     _placeFormation(_home);
     _placeFormation(_away);
     // Второй тайм начинает команда, не начинавшая первый.
@@ -659,6 +665,14 @@ class ContinuousMatchSession implements MatchSessionPort {
         .toDouble();
   }
 
+  /// Стартовый запас сил зависит от свежести игрока до матча.
+  double _startEnergy(String playerId) {
+    final ps = state.players[playerId];
+    if (ps == null) return 100;
+    final fitness = ps.fitness.clamp(0.0, 100.0);
+    return (62.0 + 0.38 * fitness).clamp(62.0, 100.0).toDouble();
+  }
+
   _CTeam _buildTeam({
     required Club club,
     required bool isHome,
@@ -692,6 +706,7 @@ class ContinuousMatchSession implements MatchSessionPort {
         familiarity: slot.familiarity,
         conditionFactor: slot.conditionFactor,
       );
+      p.energy = _startEnergy(p.id);
       players.add(p);
     }
     return team;
@@ -1052,7 +1067,12 @@ class ContinuousMatchSession implements MatchSessionPort {
     _CBench incoming, {
     bool forced = false,
   }) {
-    if (team.subsMade >= 5 || incoming.used || !out.active) return false;
+    if (team.subsMade >= 5 ||
+        incoming.used ||
+        out.sentOff ||
+        !out.onPitch) {
+      return false;
+    }
     final incomingIsGk = incoming.player.primaryPosition == 'GK' ||
         incoming.player.positionGroup == 'GK';
     // Нельзя убрать вратаря с поля, если на замену выходит не вратарь.
@@ -1103,7 +1123,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     newPlayer.y = out.y;
     newPlayer.tx = out.tx;
     newPlayer.ty = out.ty;
-    newPlayer.energy = 100;
+    newPlayer.energy = _startEnergy(newPlayer.id);
     out.onPitch = false;
     team.players.add(newPlayer);
     _emit(
@@ -1207,7 +1227,11 @@ class ContinuousMatchSession implements MatchSessionPort {
         text: "$_minute' Травма: ${victim.player.shortName} (${team.club.name}) — $weeks нед.",
       ),
     );
-    _forceSubstitute(team, victim);
+    // Для команды пользователя травма не заменяется автоматически:
+    // матч встаёт на паузу, тренер делает замену вручную.
+    if (!team.isUser) {
+      _forceSubstitute(team, victim);
+    }
     if (_ownerId == victim.id) {
       _ownerId = null;
       _ownerTeam = null;
@@ -1396,7 +1420,8 @@ class ContinuousMatchSession implements MatchSessionPort {
         final instructionFactor = _hasInstr(p, IndividualInstruction.pressAggressive)
             ? 1.07
             : (_hasInstr(p, IndividualInstruction.easeOffTackle) ? 0.94 : 1.0);
-        final drain = (0.026 + speedFrac * 0.095) * intensity * instructionFactor * dt;
+        final drain =
+            (0.022 + speedFrac * 0.075) * intensity * instructionFactor * dt;
         p.energy = (p.energy - drain).clamp(8.0, 100.0);
       }
     }
@@ -3295,7 +3320,10 @@ class ContinuousMatchSession implements MatchSessionPort {
       for (final sub in order.substitutions) {
         if (team.subsMade >= 5) break;
         final out = team.players
-            .where((p) => p.id == sub.outPlayerId && p.active)
+            .where(
+              (p) =>
+                  p.id == sub.outPlayerId && p.onPitch && !p.sentOff,
+            )
             .firstOrNull;
         if (out == null) continue;
         final benchIndex = team.bench.indexWhere(
@@ -3547,6 +3575,24 @@ class ContinuousMatchSession implements MatchSessionPort {
           duty: p.duty,
         ),
     ];
+    List<MatchPlayerInfo> inactiveInfos(_CTeam team) => [
+      for (final p in team.players)
+        if (p.injured && !p.sentOff && p.onPitch && !p.active)
+          MatchPlayerInfo(
+            playerId: p.id,
+            name: p.player.name,
+            shortName: p.player.shortName,
+            squadNumber: p.player.squadNumber,
+            positionGroup: slotGroup(p.slot),
+            slot: p.slot,
+            slotIndex: p.slotIndex,
+            energy: p.energy,
+            yellowCards: p.yellowCards,
+            sentOff: p.sentOff,
+            injured: p.injured,
+            duty: p.duty,
+          ),
+    ];
     List<MatchBenchInfo> benches(_CTeam team) => [
       for (final b in team.bench)
         if (!b.used)
@@ -3567,6 +3613,8 @@ class ContinuousMatchSession implements MatchSessionPort {
       awayScore: _away.goals,
       homePlayers: infos(_home),
       awayPlayers: infos(_away),
+      homeInactive: inactiveInfos(_home),
+      awayInactive: inactiveInfos(_away),
       homeBench: benches(_home),
       awayBench: benches(_away),
       homeMetrics: _metricsOf(_home, _home.goals),

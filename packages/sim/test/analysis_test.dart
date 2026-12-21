@@ -375,4 +375,23 @@ void main() {
       expect(SaveCodec.decodeMap(raw).lastMatchReport, isNull);
     });
   });
+
+  test('предматчевый анализ предупреждает об уставших игроках старта', () {
+    final state = newCareer();
+    final fixture = nextFixture();
+    final initial = PreMatchAnalyzer.analyze(data: data, state: state, fixture: fixture);
+    final starterId = initial.userResolved.slots.first.player.id;
+    state.players[starterId]!.fitness = 60;
+    final analysis = PreMatchAnalyzer.analyze(
+      data: data,
+      state: state,
+      fixture: fixture,
+      userPlan: initial.userResolved.plan,
+    );
+    expect(analysis.fatigueWarnings, isNotEmpty);
+    expect(
+      analysis.fatigueWarnings.any((line) => line.contains(data.playerById(starterId)!.shortName)),
+      isTrue,
+    );
+  });
 }

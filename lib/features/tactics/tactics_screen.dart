@@ -168,20 +168,48 @@ class _TacticsScreenState extends State<TacticsScreen> {
     _defensiveLine = plan.defensiveLine.clamp(0, 2);
     _attackFocus = attackFocusKeys.contains(plan.attackFocus) ? plan.attackFocus : 'balanced';
 
-    final resolved = ResolvedTacticalPlan.resolve(
-      data: widget.data,
-      state: career,
-      clubId: career.clubId,
-      plan: plan.copyWith(formation: _formation),
-      useUserSelection: true,
-    );
     _lineup = List<String?>.filled(11, null);
-    for (final slot in resolved.slots) {
-      if (slot.index >= 0 && slot.index < 11) _lineup[slot.index] = slot.player.id;
-    }
     _bench = List<String?>.filled(7, null);
-    for (var i = 0; i < 7 && i < resolved.bench.length; i++) {
-      _bench[i] = resolved.bench[i].id;
+    final explicitLineup = plan.lineup.length == 11 &&
+        plan.lineup.toSet().length == 11 &&
+        plan.lineup.every((id) => _playerById(id) != null);
+    if (explicitLineup) {
+      // Загружаем состав пользователя как есть: недоступные игроки остаются
+      // в слотах и требуют ручной замены, а не автоподбора.
+      for (var i = 0; i < 11; i++) {
+        _lineup[i] = plan.lineup[i];
+      }
+      final explicitUsed = <String>{..._lineup.whereType<String>()};
+      for (var i = 0; i < 7 && i < plan.bench.length; i++) {
+        final id = plan.bench[i];
+        if (_playerById(id) == null || explicitUsed.contains(id)) continue;
+        _bench[i] = id;
+        explicitUsed.add(id);
+      }
+      final rest = _squad
+          .where((p) => _isAvailable(p) && !explicitUsed.contains(p.id))
+          .toList()
+        ..sort((a, b) => b.overall.compareTo(a.overall));
+      var restIndex = 0;
+      for (var i = 0; i < 7; i++) {
+        if (_bench[i] != null) continue;
+        if (restIndex >= rest.length) break;
+        _bench[i] = rest[restIndex++].id;
+      }
+    } else {
+      final resolved = ResolvedTacticalPlan.resolve(
+        data: widget.data,
+        state: career,
+        clubId: career.clubId,
+        plan: plan.copyWith(formation: _formation),
+        useUserSelection: true,
+      );
+      for (final slot in resolved.slots) {
+        if (slot.index >= 0 && slot.index < 11) _lineup[slot.index] = slot.player.id;
+      }
+      for (var i = 0; i < 7 && i < resolved.bench.length; i++) {
+        _bench[i] = resolved.bench[i].id;
+      }
     }
     final starterIds = _lineup.whereType<String>().toSet();
     for (var i = 0; i < 11; i++) {
@@ -214,6 +242,43 @@ class _TacticsScreenState extends State<TacticsScreen> {
   }
 
   bool _isAvailable(Player player) => _career.playerState(player.id)?.isAvailable ?? true;
+
+  List<Player> _unavailableIn(List<String?> ids) {
+    final result = <Player>[];
+    final seen = <String>{};
+    for (final id in ids.whereType<String>()) {
+      if (!seen.add(id)) continue;
+      final player = _playerById(id);
+      if (player != null && !_isAvailable(player)) result.add(player);
+    }
+    return result;
+  }
+
+  List<Player> get _unavailableLineupPlayers => _unavailableIn(_lineup);
+  List<Player> get _unavailableBenchPlayers => _unavailableIn(_bench);
+
+  bool get _lineupIncomplete =>
+      _lineup.length != 11 ||
+      _lineup.any((id) => id == null) ||
+      _lineup.whereType<String>().toSet().length != 11;
+
+  List<String> get _lineupProblemNames {
+    final names = <String>[];
+    for (final player in [
+      ..._unavailableLineupPlayers,
+      ..._unavailableBenchPlayers,
+    ]) {
+      if (!names.contains(player.shortName)) names.add(player.shortName);
+    }
+    return names;
+  }
+
+  String? get _lineupProblemText {
+    if (_lineupIncomplete) return ArbStrings.ui_616;
+    final names = _lineupProblemNames;
+    if (names.isNotEmpty) return '${ArbStrings.ui_619} ${names.join(', ')}';
+    return null;
+  }
 
   Player? _playerById(String? id) => id == null ? null : widget.data.playerById(id);
 
@@ -461,8 +526,12 @@ class _TacticsScreenState extends State<TacticsScreen> {
               bench[target.index] = playerId;
             }
           } else {
+            final displacedPlayer = _playerById(displaced);
             bench[target.index] = playerId;
-            lineup[oldLine] = displaced;
+            lineup[oldLine] =
+                displacedPlayer != null && _isAvailable(displacedPlayer)
+                    ? displaced
+                    : null;
           }
         } else if (oldBench >= 0) {
           bench[oldBench] = displaced;
@@ -482,14 +551,22 @@ class _TacticsScreenState extends State<TacticsScreen> {
           lineup[index] = playerId;
         } else if (oldBench >= 0) {
           lineup[index] = playerId;
-          bench[oldBench] = displaced;
+          final displacedPlayer = _playerById(displaced);
+          bench[oldBench] =
+              displacedPlayer != null && _isAvailable(displacedPlayer)
+                  ? displaced
+                  : null;
         } else {
           lineup[index] = playerId;
-          if (displaced != null) {
+          final displacedPlayer = _playerById(displaced);
+          if (displaced != null &&
+              displacedPlayer != null &&
+              _isAvailable(displacedPlayer)) {
             final freeBench = bench.indexOf(null);
             if (freeBench >= 0) bench[freeBench] = displaced;
-            // Если скамейка заполнена, вытесненный игрок просто уходит в резерв.
           }
+          // Если скамейка заполнена или вытесненный игрок недоступен,
+          // он просто уходит в резерв.
         }
       }
     }
@@ -578,7 +655,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
     if (newFormation == _formation || !formationSlots.containsKey(newFormation)) return;
     final newSlots = formationSlots[newFormation]!;
     final available = _squad.where(_isAvailable).toList();
-    final byId = {for (final p in available) p.id: p};
+    final byId = {for (final p in _squad) p.id: p};
 
     final candidates = _lineup.whereType<String>().where(byId.containsKey).toList();
     final used = <String>{};
@@ -973,6 +1050,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
 
   Widget _buildHeader() {
     final club = _club;
+    final status = _lineupProblemText ?? _message;
     if (_phone) {
       final label = widget.editDraft ? ArbStrings.ui_622 : ArbStrings.saveButton;
       return SizedBox(
@@ -1000,13 +1078,13 @@ class _TacticsScreenState extends State<TacticsScreen> {
                     style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900, height: 1.05),
                   ),
                   Text(
-                    _message ?? club?.name ?? '',
+                    status ?? club?.name ?? '',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 9.5,
-                      fontWeight: _message == null ? FontWeight.w400 : FontWeight.w700,
-                      color: _message == null ? AppColors.textMuted : AppColors.warning,
+                      fontWeight: status == null ? FontWeight.w400 : FontWeight.w700,
+                      color: status == null ? AppColors.textMuted : AppColors.warning,
                       height: 1.15,
                     ),
                   ),
@@ -1082,10 +1160,10 @@ class _TacticsScreenState extends State<TacticsScreen> {
             const SizedBox(width: 8),
           ],
           Expanded(
-            child: _message == null
+            child: status == null
                 ? const SizedBox.shrink()
                 : Text(
-                    _message!,
+                    status,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.right,
@@ -1198,9 +1276,32 @@ class _TacticsScreenState extends State<TacticsScreen> {
     final filtered = _filter == 'ALL'
         ? nonStarters
         : nonStarters.where((entry) => entry.player.positionGroup == _filter).toList();
+    final lineIssue = _lineupProblemText;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (lineIssue != null) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppColors.warning.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.warning.withValues(alpha: 0.45)),
+            ),
+            child: Text(
+              lineIssue,
+              maxLines: short ? 1 : 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: phone ? 9.5 : 8.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.warning,
+                height: 1.2,
+              ),
+            ),
+          ),
+          SizedBox(height: short ? 3 : 4),
+        ],
         Row(
           children: [
             Expanded(
@@ -1241,6 +1342,8 @@ class _TacticsScreenState extends State<TacticsScreen> {
           ),
         ),
         SizedBox(height: short ? 4 : (phone ? 7 : 4)),
+        _buildSavedLineupsBar(),
+        SizedBox(height: short ? 3 : (phone ? 5 : 3)),
         Expanded(
           child: filtered.isEmpty
               ? Center(
@@ -1362,6 +1465,85 @@ class _TacticsScreenState extends State<TacticsScreen> {
                     );
                   },
                 ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSavedLineupsBar() {
+    final phone = _phone;
+    final saved = _career.savedPlans;
+    return Row(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                Text(
+                  ArbStrings.ui_1316,
+                  style: TextStyle(
+                    fontSize: phone ? 10 : 8.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                for (final plan in saved)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 3),
+                    child: InkWell(
+                      key: ValueKey('squad-preset-${plan.id}'),
+                      borderRadius: BorderRadius.circular(7),
+                      onTap: () => _loadPlanIntoDraft(
+                        plan.plan,
+                        ArbStrings.ui_1077((plan.name)),
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceHigh,
+                          borderRadius: BorderRadius.circular(7),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Text(
+                          plan.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: phone ? 9.5 : 8.2,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.accent,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 4),
+        InkWell(
+          key: const ValueKey('save-squad-preset'),
+          borderRadius: BorderRadius.circular(7),
+          onTap: _saveVariantDialog,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: AppColors.accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(color: AppColors.accent.withValues(alpha: 0.45)),
+            ),
+            child: Text(
+              '+ ${ArbStrings.ui_1317}',
+              style: TextStyle(
+                fontSize: phone ? 9 : 8,
+                fontWeight: FontWeight.w800,
+                color: AppColors.accent,
+              ),
+            ),
+          ),
         ),
       ],
     );
@@ -1525,6 +1707,10 @@ class _TacticsScreenState extends State<TacticsScreen> {
   }
 
   void _handleBack() {
+    if (widget.editDraft) {
+      Navigator.of(context).pop();
+      return;
+    }
     if (_savedPlansDirty || _careerChanged) {
       Navigator.of(context).pop(true);
     } else {
@@ -1544,7 +1730,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
       _career.addSavedPlan(name, _draftPlan());
       _savedPlansDirty = true;
     });
-    if (widget.embedded) await widget.onSaved?.call();
+    if (widget.onSaved != null) await widget.onSaved!.call();
   }
 
   void _deleteSavedPlan(String id) {
@@ -1553,7 +1739,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
       if (_compareSavedId == id) _compareSavedId = null;
       _savedPlansDirty = true;
     });
-    if (widget.embedded) widget.onSaved?.call();
+    if (widget.onSaved != null) widget.onSaved!.call();
   }
 
   Widget _compareChip(String label, bool selected, VoidCallback onTap, {Key? key, bool accent = false}) {
@@ -1643,14 +1829,13 @@ class _TacticsScreenState extends State<TacticsScreen> {
                   _compareSavedId == saved.id,
                   () => setState(() => _compareSavedId = saved.id),
                 ),
-              if (!widget.editDraft)
-                _compareChip(
-                  ArbStrings.ui_641,
-                  false,
-                  _saveVariantDialog,
-                  key: const ValueKey('save-plan-variant'),
-                  accent: true,
-                ),
+              _compareChip(
+                ArbStrings.ui_641,
+                false,
+                _saveVariantDialog,
+                key: const ValueKey('save-plan-variant'),
+                accent: true,
+              ),
             ],
           ),
           if (_career.savedPlans.isNotEmpty) ...[
@@ -1692,15 +1877,13 @@ class _TacticsScreenState extends State<TacticsScreen> {
                       key: ValueKey('load-saved-plan-${saved.id}'),
                       onTap: () => _loadPlanIntoDraft(saved.plan, ArbStrings.ui_1077((saved.name))),
                     ),
-                    if (!widget.editDraft) ...[
-                      const SizedBox(width: 3),
-                      _savedPlanButton(
-                        ArbStrings.ui_642,
-                        key: ValueKey('delete-saved-plan-${saved.id}'),
-                        color: AppColors.danger,
-                        onTap: () => _deleteSavedPlan(saved.id),
-                      ),
-                    ],
+                    const SizedBox(width: 3),
+                    _savedPlanButton(
+                      ArbStrings.ui_642,
+                      key: ValueKey('delete-saved-plan-${saved.id}'),
+                      color: AppColors.danger,
+                      onTap: () => _deleteSavedPlan(saved.id),
+                    ),
                   ],
                 ),
               ),
