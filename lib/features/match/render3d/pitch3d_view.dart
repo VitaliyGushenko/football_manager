@@ -64,6 +64,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   Offset? _prevBall;
   final List<Vec3> _trail = <Vec3>[];
   final Map<String, _PlayerAnim> _anims = <String, _PlayerAnim>{};
+  final Map<String, _PlayerAnim> _officialAnims = <String, _PlayerAnim>{};
+  final Map<String, double> _celebrateBlend = <String, double>{};
   DateTime _lastFrameAt = DateTime.now();
   Pitch3DFrame? _lastFrame;
   Pitch3DCamera _lastCamera = const Pitch3DCamera(
@@ -500,7 +502,27 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       final trim = gk
           ? const Color(0xFF1C1C1C)
           : (rp.isHome ? palette.homeTrim : palette.awayTrim);
-      final poseSample = _poseFor(rp.playerId, rp.isHome);
+      final basePose = _poseFor(rp.playerId, rp.isHome);
+      final isReplay = widget.controller is MatchReplayController;
+      final celebratingIntent = rp.intent == 'celebrate' && !isReplay;
+      final celebrateBlend = _celebrateBlendFor(
+        rp.playerId,
+        celebratingIntent,
+        dt,
+      );
+      final poseSample = celebrateBlend > 0.001 &&
+              basePose.pose != Pitch3DPose.celebrate
+          ? (
+              pose: Pitch3DPose.celebrate,
+              phase:
+                  (_fxTime * 1.5 +
+                      (playerAppearanceSeed(rp.playerId) % 11) * 0.09) %
+                  1.0,
+              previousPose: basePose.pose,
+              previousPhase: basePose.phase,
+              blend: celebrateBlend,
+            )
+          : basePose;
 
       players.add(
         Pitch3DPlayer(
@@ -536,6 +558,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
 
     final alive = <String>{for (final p in players) p.id};
     _anims.removeWhere((id, _) => !alive.contains(id));
+    _celebrateBlend.removeWhere((id, _) => !alive.contains(id));
+    final officials = _buildOfficials(ballX, ballY, dt);
 
     final desired = Pitch3DCamera.desiredTargetX(
       ballX: ballX,
@@ -570,7 +594,106 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       time: _fxTime,
       ownerId: render.ownerId,
       passTargetId: render.ball.targetPlayerId,
+      referee: officials.$1,
+      linesman: officials.$2,
     );
+  }
+
+  double _celebrateBlendFor(String id, bool active, double dt) {
+    var value = _celebrateBlend[id] ?? 0.0;
+    if (active) {
+      value = dt > 0.001
+          ? value + (1.0 - value) * math.min(1.0, dt * 14.0)
+          : 1.0;
+      _celebrateBlend[id] = value;
+    } else if (value > 0.001) {
+      value = dt > 0.001 ? value * math.max(0.0, 1.0 - dt * 8.0) : 0.0;
+      if (value > 0.001) {
+        _celebrateBlend[id] = value;
+      } else {
+        _celebrateBlend.remove(id);
+        value = 0.0;
+      }
+    }
+    return value;
+  }
+
+  /// Animates the referee and assistant referee from their own displacement,
+  /// so they visibly jog/sprint with knees and arms like the players.
+  (Pitch3DPlayer, Pitch3DPlayer) _buildOfficials(
+    double ballX,
+    double ballY,
+    double dt,
+  ) {
+    Pitch3DPlayer animate({
+      required String id,
+      required double x,
+      required double y,
+      required double fallbackFacing,
+      required Color shirt,
+      required Color shorts,
+      required Color trim,
+    }) {
+      final prev = _officialAnims[id];
+      var vx = 0.0;
+      var vy = 0.0;
+      var stride = 0.0;
+      var facing = fallbackFacing;
+      if (prev != null && dt > 0.001) {
+        final dx = x - prev.x;
+        final dy = y - prev.y;
+        final dist = math.sqrt(dx * dx + dy * dy);
+        if (dist < 14.0) {
+          vx = dx / dt;
+          vy = dy / dt;
+          final speed = math.sqrt(vx * vx + vy * vy);
+          final sprint = math.min(1.0, speed / 8.0);
+          stride = prev.stride + dist * (3.4 + 2.4 * sprint);
+          if (speed > 0.5) facing = math.atan2(vy, vx).toDouble();
+        } else {
+          stride = prev.stride;
+        }
+      }
+      _officialAnims[id] = _PlayerAnim(x, y, stride, facing);
+      return Pitch3DPlayer(
+        id: id,
+        name: '',
+        slot: '',
+        isHome: true,
+        x: x,
+        y: y,
+        vx: vx,
+        vy: vy,
+        facing: facing,
+        stride: stride,
+        shirtColor: shirt,
+        shortsColor: shorts,
+        trimColor: trim,
+        appearanceSeed: 0,
+      );
+    }
+
+    final (refX, refY) = refereePositionForBall(ballX, ballY);
+    final referee = animate(
+      id: '__referee',
+      x: refX,
+      y: refY,
+      fallbackFacing: math.atan2(ballY - refY, ballX - refX).toDouble(),
+      shirt: const Color(0xFF23262B),
+      shorts: const Color(0xFF15171A),
+      trim: const Color(0xFFE6C84A),
+    );
+    final (linesX, linesY) = linesmanPositionForBall(ballX, ballY);
+    final linesman = animate(
+      id: '__linesman',
+      x: linesX,
+      y: linesY,
+      fallbackFacing: ballX >= linesX ? 0.0 : math.pi,
+      shirt: const Color(0xFFF2D13A),
+      shorts: const Color(0xFF17191C),
+      trim: const Color(0xFF1B1D20),
+    );
+    return (referee, linesman);
   }
 
   /// Builds the camera for the current viewport: wide panels get full-pitch
@@ -978,6 +1101,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
 
     final alive = <String>{for (final p in players) p.id};
     _anims.removeWhere((id, _) => !alive.contains(id));
+    _celebrateBlend.removeWhere((id, _) => !alive.contains(id));
+    final officials = _buildOfficials(ballX, ballY, dt);
 
     // Camera follow (smooth; snap on big jumps such as kickoff or skip).
     final desired = Pitch3DCamera.desiredTargetX(
@@ -1009,6 +1134,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       weather: _weather,
       time: _fxTime,
       ownerId: ownerId,
+      referee: officials.$1,
+      linesman: officials.$2,
     );
   }
 
@@ -1304,6 +1431,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       _tackleLatched.clear();
       _kickWindupLatched.clear();
       _particles.clear();
+      _celebrateBlend.clear();
+      _officialAnims.clear();
       _prevFlightKind = RenderBallFlight.none;
       _prevActorId = null;
     }
@@ -1380,9 +1509,13 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     final clubId = event.clubId;
     if (event.type == BeatEventType.goal) {
       if (clubId == null) return;
-      _celebrateIsHome = clubId == widget.homeClub.id;
-      _celebrateRemaining = 3.2;
-      _celebrateTotal = 3.2;
+      // Engine frames drive the celebration via the 'celebrate' intent, so the
+      // presentation timer is only needed by the legacy beat fallback.
+      if (render == null) {
+        _celebrateIsHome = clubId == widget.homeClub.id;
+        _celebrateRemaining = 3.2;
+        _celebrateTotal = 3.2;
+      }
       _goalZoom = 1.0;
       _goalShakeTotal = 0.65;
       _goalShakeRemaining = 0.65;

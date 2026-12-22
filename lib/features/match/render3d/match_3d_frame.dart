@@ -197,6 +197,23 @@ class Pitch3DTacticalData {
   final List<double> heat;
 }
 
+/// Deterministic referee position following the play diagonally.
+(double, double) refereePositionForBall(double ballX, double ballY) {
+  final x = (ballX - 6 + math.sin(ballY * 0.13) * 4.0)
+      .clamp(8.0, 97.0)
+      .toDouble();
+  final y = (ballY + 5 + math.cos(ballX * 0.11) * 4.0)
+      .clamp(8.0, 60.0)
+      .toDouble();
+  return (x, y);
+}
+
+/// Deterministic assistant referee position along the far touchline.
+(double, double) linesmanPositionForBall(double ballX, double ballY) {
+  final x = ballX.clamp(5.0, 100.0).toDouble();
+  return (x, 70.5);
+}
+
 /// Complete scene snapshot consumed by [Pitch3DPainter].
 class Pitch3DFrame {
   const Pitch3DFrame({
@@ -211,10 +228,16 @@ class Pitch3DFrame {
     this.time = 0.0,
     this.ownerId,
     this.passTargetId,
+    this.referee,
+    this.linesman,
   });
 
   final List<Pitch3DPlayer> players;
   final Pitch3DBall ball;
+
+  /// Animated officials supplied by the view (stride/velocity/facing).
+  final Pitch3DPlayer? referee;
+  final Pitch3DPlayer? linesman;
   final Color homeColor;
   final Color awayColor;
   final Color homeTrim;

@@ -159,6 +159,8 @@ const List<String> kRenderIntentNames = <String>[
   'cornerKick',
   'freeKick',
   'throwIn',
+  'celebrate',
+  'dejected',
 ];
 
 int renderIntentCode(String intent) {

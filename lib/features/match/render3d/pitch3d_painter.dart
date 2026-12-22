@@ -973,53 +973,20 @@ class Pitch3DPainter extends CustomPainter {
       _Actor(depth: proj.depthOf(Vec3(ball.x, ball.y, 0)), isBall: true),
     );
     // Referee follows the play diagonally; assistant referee runs the far line.
-    final refX = (ball.x - 6 + math.sin(ball.y * 0.13) * 4.0)
-        .clamp(8.0, 97.0)
-        .toDouble();
-    final refY = (ball.y + 5 + math.cos(ball.x * 0.11) * 4.0)
-        .clamp(8.0, 60.0)
-        .toDouble();
+    // The view supplies fully animated officials; fall back to ball-derived
+    // motion when the painter is used directly (tests/previews).
+    final referee = frame.referee ?? _fallbackReferee(ball);
     actors.add(
       _Actor(
-        depth: proj.depthOf(Vec3(refX, refY, 0)),
-        player: Pitch3DPlayer(
-          id: '__referee',
-          name: '',
-          slot: '',
-          isHome: true,
-          x: refX,
-          y: refY,
-          vx: 0,
-          vy: 0,
-          facing: math.atan2(ball.y - refY, ball.x - refX),
-          stride: ball.x * 0.22,
-          shirtColor: const Color(0xFF23262B),
-          shortsColor: const Color(0xFF15171A),
-          trimColor: const Color(0xFFE6C84A),
-          appearanceSeed: 0,
-        ),
+        depth: proj.depthOf(Vec3(referee.x, referee.y, 0)),
+        player: referee,
       ),
     );
-    final linesX = ball.x.clamp(5.0, 100.0).toDouble();
+    final linesman = frame.linesman ?? _fallbackLinesman(ball);
     actors.add(
       _Actor(
-        depth: proj.depthOf(const Vec3(52, 70.5, 0)),
-        player: Pitch3DPlayer(
-          id: '__linesman',
-          name: '',
-          slot: '',
-          isHome: true,
-          x: linesX,
-          y: 70.5,
-          vx: 0,
-          vy: 0,
-          facing: 0,
-          stride: ball.x * 0.22,
-          shirtColor: const Color(0xFFF2D13A),
-          shortsColor: const Color(0xFF17191C),
-          trimColor: const Color(0xFF1B1D20),
-          appearanceSeed: 0,
-        ),
+        depth: proj.depthOf(Vec3(linesman.x, linesman.y, 0)),
+        player: linesman,
       ),
     );
     // Coaching staff standing by the dugouts.
@@ -1062,6 +1029,54 @@ class Pitch3DPainter extends CustomPainter {
         }
       }
     }
+  }
+
+  Pitch3DPlayer _fallbackReferee(Pitch3DBall ball) {
+    final (refX, refY) = refereePositionForBall(ball.x, ball.y);
+    final speed = math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
+    final refSpeed = speed * 0.7;
+    return Pitch3DPlayer(
+      id: '__referee',
+      name: '',
+      slot: '',
+      isHome: true,
+      x: refX,
+      y: refY,
+      vx: refSpeed > 0.3 ? ball.vx * 0.7 : 0,
+      vy: refSpeed > 0.3 ? ball.vy * 0.7 : 0,
+      facing: speed > 0.5
+          ? math.atan2(ball.vy, ball.vx).toDouble()
+          : math.atan2(ball.y - refY, ball.x - refX).toDouble(),
+      stride: refSpeed > 0.3 ? frame.time * (3.2 + refSpeed * 0.45) : 0,
+      shirtColor: const Color(0xFF23262B),
+      shortsColor: const Color(0xFF15171A),
+      trimColor: const Color(0xFFE6C84A),
+      appearanceSeed: 0,
+    );
+  }
+
+  Pitch3DPlayer _fallbackLinesman(Pitch3DBall ball) {
+    final (linesX, linesY) = linesmanPositionForBall(ball.x, ball.y);
+    final speed = math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
+    final runSpeed = speed * 0.45;
+    return Pitch3DPlayer(
+      id: '__linesman',
+      name: '',
+      slot: '',
+      isHome: true,
+      x: linesX,
+      y: linesY,
+      vx: runSpeed > 0.3 ? ball.vx * 0.45 : 0,
+      vy: 0,
+      facing: speed > 0.5
+          ? (ball.vx >= 0 ? 0.0 : math.pi)
+          : (ball.x >= linesX ? 0.0 : math.pi),
+      stride: runSpeed > 0.3 ? frame.time * (3.0 + runSpeed * 0.45) : 0,
+      shirtColor: const Color(0xFFF2D13A),
+      shortsColor: const Color(0xFF17191C),
+      trimColor: const Color(0xFF1B1D20),
+      appearanceSeed: 0,
+    );
   }
 
   void _paintLinesmanFlag(
@@ -1368,8 +1383,23 @@ class Pitch3DPainter extends CustomPainter {
     final hipY = fy - 0.47 * h;
     final leftHip = Offset(fx - 0.06 * h * build, hipY);
     final rightHip = Offset(fx + 0.06 * h * build, hipY);
-    var leftFoot = Offset(fx - 0.07 * h * build - legSwing, fy - 0.02 * h);
-    var rightFoot = Offset(fx + 0.07 * h * build + legSwing, fy - 0.02 * h);
+    // Running foot lift: the leg swinging forward folds at the knee, while the
+    // trailing leg kicks its heel up behind.
+    final liftAmp = runIntensity * (1.0 - 0.35 * tired) * h;
+    double footLift(double phase) {
+      final swingForward = math.max(0.0, math.cos(phase));
+      final trailing = math.max(0.0, -math.sin(phase));
+      return (swingForward * 0.085 + trailing * 0.045) * liftAmp;
+    }
+
+    var leftFoot = Offset(
+      fx - 0.07 * h * build - legSwing,
+      fy - 0.02 * h - footLift(p.stride + math.pi),
+    );
+    var rightFoot = Offset(
+      fx + 0.07 * h * build + legSwing,
+      fy - 0.02 * h - footLift(p.stride),
+    );
     if (pose.kickForward > 0.001 || pose.kickBack > 0.001) {
       final targetX =
           faceDir * (pose.kickForward * 0.48 - pose.kickBack * 0.30) * h;
@@ -1386,6 +1416,31 @@ class Pitch3DPainter extends CustomPainter {
         );
       }
     }
+    // Two-bone leg IK: place the knee between hip and foot, bending forward
+    // in the facing direction so knees visibly flex during the run cycle.
+    Offset kneeFor(Offset hip, Offset foot) {
+      final dx = foot.dx - hip.dx;
+      final dy = foot.dy - hip.dy;
+      final distance = math.sqrt(dx * dx + dy * dy);
+      final thigh = 0.23 * h;
+      final shin = 0.23 * h;
+      if (distance < 1e-4) return Offset(hip.dx, hip.dy + thigh);
+      final d = distance.clamp((thigh - shin).abs() + 1e-3, thigh + shin - 1e-3);
+      final ux = dx / distance;
+      final uy = dy / distance;
+      final along = (thigh * thigh - shin * shin + d * d) / (2 * d);
+      final bend = math.sqrt(math.max(0.0, thigh * thigh - along * along));
+      final perpA = Offset(-uy, ux);
+      final perpB = Offset(uy, -ux);
+      final perp = (perpA.dx * faceDir >= perpB.dx * faceDir) ? perpA : perpB;
+      return Offset(
+        hip.dx + ux * along + perp.dx * bend,
+        hip.dy + uy * along + perp.dy * bend,
+      );
+    }
+
+    final leftKnee = kneeFor(leftHip, leftFoot);
+    final rightKnee = kneeFor(rightHip, rightFoot);
 
     // Body transform for dive/tackle/celebrate (shadow and rings stay on grass).
     canvas.save();
@@ -1406,14 +1461,16 @@ class Pitch3DPainter extends CustomPainter {
       ..strokeWidth = 0.086 * h
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
-    for (final pair in [
-      (leftHip, leftFoot),
-      (rightHip, rightFoot),
+    for (final leg in [
+      (leftHip, leftKnee, leftFoot),
+      (rightHip, rightKnee, rightFoot),
     ]) {
-      final hip = pair.$1;
-      final end = pair.$2;
-      canvas.drawLine(hip, end, skinPaint);
-      final sockStart = Offset.lerp(end, hip, 0.48)!;
+      final hip = leg.$1;
+      final knee = leg.$2;
+      final end = leg.$3;
+      canvas.drawLine(hip, knee, skinPaint);
+      canvas.drawLine(knee, end, skinPaint);
+      final sockStart = Offset.lerp(end, knee, 0.52)!;
       canvas.drawLine(sockStart, end, sockPaint);
     }
     final bootPaint = Paint()..color = boot;

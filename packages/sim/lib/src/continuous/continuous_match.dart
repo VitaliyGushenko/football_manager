@@ -326,8 +326,12 @@ class ContinuousMatchSession implements MatchSessionPort {
   AssistantAction? _pendingAssistantAction;
   String? _pendingAssistantProblemKey;
   int _lastAssistantMinute = 0;
+  double _goalCelebrationRemaining = 0;
+  _CTeam? _celebrationTeam;
+  _CTeam? _pendingKickoffTeam;
 
   static const double _dt = 0.05;
+  static const double _goalCelebrationDuration = 2.6;
   double _simTime = 0;
   double _acc = 0;
   MatchPhase _phase = MatchPhase.firstHalf;
@@ -533,6 +537,7 @@ class ContinuousMatchSession implements MatchSessionPort {
 
   void startSecondHalf() {
     if (_phase != MatchPhase.halfTime) return;
+    _clearGoalCelebration();
     _phase = MatchPhase.secondHalf;
     _simTime = _firstHalfEndSim + 0.01;
     // Восстановление сил в перерыве.
@@ -1098,6 +1103,80 @@ class ContinuousMatchSession implements MatchSessionPort {
     _snapshotDirty = true;
   }
 
+  /// Starts a short presentation pause after a goal: players run to celebrate
+  /// instead of instantly restarting from the centre circle.
+  void _beginGoalCelebration(_CTeam team, _CPlayer scorer) {
+    _goalCelebrationRemaining = _goalCelebrationDuration;
+    _celebrationTeam = team;
+    _pendingKickoffTeam = _opponentOf(team);
+    _ownerId = null;
+    _ownerTeam = team;
+    _flight = null;
+    _lastPasserId = null;
+    _lastPassTeamId = null;
+    _lastEntryTeam = null;
+    _ballX = _ballX.clamp(0.0, 105.0);
+    _ballY = _ballY.clamp(0.0, 68.0);
+    final goalX = team.goalX;
+    final targetX = goalX == 105.0 ? 86.0 : 19.0;
+    final targetY = (_ballY >= 34.0 ? 46.0 : 22.0).clamp(10.0, 58.0);
+    for (final p in team.activePlayers) {
+      if (p.id == scorer.id) {
+        p.tx = targetX;
+        p.ty = targetY;
+        p.intent = 'celebrate';
+      } else if (p.slot == 'GK') {
+        p.tx = p.x;
+        p.ty = p.y;
+        p.intent = 'shape';
+      } else {
+        final angle = p.slotIndex * 0.9 + scorer.slotIndex * 0.37;
+        final radius = 4.2 + (p.slotIndex % 3) * 1.1;
+        p.tx = (targetX + math.cos(angle) * radius).clamp(2.0, 103.0);
+        p.ty = (targetY + math.sin(angle) * radius).clamp(2.0, 66.0);
+        p.intent = 'celebrate';
+      }
+    }
+    for (final p in _opponentOf(team).activePlayers) {
+      p.tx = p.x;
+      p.ty = p.y;
+      p.intent = 'dejected';
+    }
+    _snapshotDirty = true;
+  }
+
+  void _clearGoalCelebration() {
+    _goalCelebrationRemaining = 0;
+    _celebrationTeam = null;
+    _pendingKickoffTeam = null;
+  }
+
+  void _stepGoalCelebration(double dt) {
+    _goalCelebrationRemaining -= dt;
+    final celebrating = _celebrationTeam;
+    for (final team in [_home, _away]) {
+      for (final p in team.activePlayers) {
+        if (team == celebrating) {
+          _movePlayer(p, dt);
+        } else {
+          // Losing side slows down and stands still.
+          final damp = math.max(0.0, 1.0 - dt * 6.0);
+          p.vx *= damp;
+          p.vy *= damp;
+          p.x = (p.x + p.vx * dt).clamp(0.8, 104.2);
+          p.y = (p.y + p.vy * dt).clamp(0.8, 67.2);
+        }
+      }
+    }
+    _snapshotDirty = true;
+    if (_goalCelebrationRemaining <= 0) {
+      final kickoffTeam = _pendingKickoffTeam ?? _home;
+      _clearGoalCelebration();
+      _setKickoff(kickoffTeam);
+    }
+    _captureReplayIfDue();
+  }
+
   // ---------------------------------------------------------------------------
   // Дополнительное время, серия пенальти, травмы и ИИ-замены
   // ---------------------------------------------------------------------------
@@ -1140,6 +1219,7 @@ class ContinuousMatchSession implements MatchSessionPort {
   }
 
   void _enterExtraTime() {
+    _clearGoalCelebration();
     _extraTime = true;
     final extraSim = 30 * 60 * secondsPerMatchMinute / 60.0;
     _extraTimeEndSim = _totalSimEnd + extraSim;
@@ -1204,6 +1284,7 @@ class ContinuousMatchSession implements MatchSessionPort {
   }
 
   void _finishMatch(int minute) {
+    _clearGoalCelebration();
     _phase = MatchPhase.finished;
     final shootoutNote = _shootoutHome == null
         ? ''
@@ -1610,9 +1691,18 @@ class ContinuousMatchSession implements MatchSessionPort {
       }
     }
 
+    if (_goalCelebrationRemaining > 0) {
+      _stepGoalCelebration(dt);
+      return;
+    }
+
     // Полёт мяча.
     if (_flight != null) {
       _updateFlight();
+    }
+    if (_goalCelebrationRemaining > 0) {
+      _captureReplayIfDue();
+      return;
     }
 
     // Решения игроков.
@@ -1627,6 +1717,11 @@ class ContinuousMatchSession implements MatchSessionPort {
             _stableNoise(p.id, _simTime) * 0.12;
         _decide(p, team, team == _home ? _away : _home);
       }
+      if (_goalCelebrationRemaining > 0) break;
+    }
+    if (_goalCelebrationRemaining > 0) {
+      _captureReplayIfDue();
+      return;
     }
 
     // Движение.
@@ -2392,7 +2487,7 @@ class ContinuousMatchSession implements MatchSessionPort {
           text: "$_minute' Гол с пенальти: ${shooter.player.shortName} (${team.club.name})",
         ),
       );
-      _setKickoff(team.isHome ? _away : _home);
+      _beginGoalCelebration(team, shooter);
     } else {
       _emit(
         BeatEventType.save,
@@ -3300,7 +3395,7 @@ class ContinuousMatchSession implements MatchSessionPort {
               "$_minute' ГОЛ! ${shooter.player.shortName} (${team.club.name})",
         ),
       );
-      _setKickoff(team.isHome ? _away : _home);
+      _beginGoalCelebration(team, shooter);
       return;
     }
     if (f.outcome == 'save') {
