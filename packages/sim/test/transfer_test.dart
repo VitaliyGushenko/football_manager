@@ -407,7 +407,10 @@ void main() {
     expect(state.transferHistory.last.fromClubId, arsenalId);
     expect(state.transferHistory.last.toClubId, buyerId);
     expect(state.newsFeed.first.category, 'transfer');
-    expect(state.inbox.any((message) => message.category == 'transfer'), isFalse);
+    final offerInbox = state.inbox.where((message) => message.targetId == offer.id).toList();
+    expect(offerInbox, isNotEmpty);
+    expect(offerInbox.every((message) => message.category == 'transfer'), isTrue);
+    expect(offerInbox.every((message) => message.isRead), isTrue);
     if (!offer.isLoan) {
       expect(
         state.ledger.any((e) => e.category == 'transfer' && e.amountEur == offer.feeEur && e.description.contains('Продажа')),

@@ -7,6 +7,7 @@ import '../models/club.dart';
 import '../models/formations.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
+import '../models/news_models.dart';
 import '../models/player.dart';
 import '../models/player_traits.dart';
 import 'transfer_calendar.dart';
@@ -302,6 +303,98 @@ class TransferEngine {
   static String _clubName(GameData data, String? clubId) {
     if (clubId == null) return 'Свободный агент';
     return data.clubById(clubId)?.name ?? 'клуб';
+  }
+
+  static String _formatOfferDate(String iso) {
+    final date = DateTime.tryParse(iso);
+    if (date == null) return iso;
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${two(date.day)}.${two(date.month)}.${date.year}';
+  }
+
+  static ({String title, String body}) _incomingOfferMessageContent(
+    GameData data,
+    CareerState state,
+    TransferOffer offer,
+  ) {
+    final player = data.playerById(offer.playerId);
+    final playerName = player?.shortName ?? 'Игрок';
+    final buyerName = _clubName(data, offer.fromClubId);
+    final expires = _formatOfferDate(offer.expiresDate);
+    if (offer.isSwap) {
+      final incoming = offer.incomingPlayerId == null ? null : data.playerById(offer.incomingPlayerId!);
+      final cashNote = offer.cashAdjustmentEur > 0
+          ? ' и доплату ${formatEuroShort(offer.cashAdjustmentEur)}'
+          : (offer.cashAdjustmentEur < 0
+              ? ' (с вашей доплатой ${formatEuroShort(-offer.cashAdjustmentEur)})'
+              : '');
+      return (
+        title: 'Предложение обмена: $playerName',
+        body: '$buyerName предлагает ${incoming?.shortName ?? 'игрока'} в обмен на $playerName$cashNote. '
+            'Предложение действует до $expires. Откройте раздел «Трансферы» → «Предложения», '
+            'чтобы принять, отклонить или обсудить условия.',
+      );
+    }
+    if (offer.isLoan) {
+      return (
+        title: 'Предложение аренды: $playerName',
+        body: '$buyerName хочет взять $playerName в аренду и платить ${offer.loanWageSharePct}% зарплаты. '
+            'Предложение действует до $expires. Откройте раздел «Трансферы» → «Предложения», '
+            'чтобы принять, отклонить или обсудить условия.',
+      );
+    }
+    return (
+      title: 'Предложение по игроку: $playerName',
+      body: '$buyerName предлагает ${formatEuroShort(offer.feeEur)} за $playerName '
+          '(зарплата ${formatEuroShort(offer.wageEur)}/нед, контракт на ${offer.years} сез.). '
+          'Предложение действует до $expires. Откройте раздел «Трансферы» → «Предложения», '
+          'чтобы принять, отклонить или обсудить условия.',
+    );
+  }
+
+  static void _addIncomingOfferInbox(
+    GameData data,
+    CareerState state,
+    TransferOffer offer,
+  ) {
+    final content = _incomingOfferMessageContent(data, state, offer);
+    state.addInboxMessage(
+      category: 'transfer',
+      title: content.title,
+      body: content.body,
+      requiresAction: true,
+      actionType: transferOfferInboxAction,
+      targetId: offer.id,
+      relatedIds: [offer.playerId, offer.fromClubId],
+    );
+  }
+
+  static void _updateIncomingOfferInbox(
+    GameData data,
+    CareerState state,
+    TransferOffer offer,
+  ) {
+    final content = _incomingOfferMessageContent(data, state, offer);
+    final index = state.inbox.indexWhere(
+      (message) => message.actionType == transferOfferInboxAction && message.targetId == offer.id,
+    );
+    if (index < 0) {
+      _addIncomingOfferInbox(data, state, offer);
+      return;
+    }
+    final current = state.inbox[index];
+    state.inbox[index] = InboxMessage(
+      id: current.id,
+      date: current.date,
+      category: current.category,
+      title: content.title,
+      body: content.body,
+      isRead: false,
+      requiresAction: true,
+      actionType: transferOfferInboxAction,
+      targetId: offer.id,
+      relatedIds: List<String>.of(current.relatedIds),
+    );
   }
 
   static List<Player> _rosterPlayers(GameData data, CareerState state, String clubId) {
@@ -1116,6 +1209,7 @@ class TransferEngine {
       state.loanListed.remove(playerId);
     }
     state.incomingOffers.removeWhere((offer) => offer.playerId == playerId);
+    state.syncTransferOfferInbox();
     CohesionEngine.forgetPlayer(state, playerId);
 
     final record = TransferRecord(
@@ -1401,6 +1495,7 @@ class TransferEngine {
           offer.incomingPlayerId == playerToBuyerId ||
           offer.incomingPlayerId == playerToSellerId,
     );
+    state.syncTransferOfferInbox();
     CohesionEngine.forgetPlayer(state, playerToBuyerId);
     CohesionEngine.forgetPlayer(state, playerToSellerId);
 
@@ -2221,13 +2316,17 @@ class TransferEngine {
       return const TransferActionResult(success: false, message: 'Предложение не найдено.');
     }
     final offer = state.incomingOffers[index];
+    void removeOffer() {
+      state.incomingOffers.removeAt(index);
+      state.resolveTransferOfferInbox(offer.id);
+    }
     final today = isoDate(state.date);
     if (offer.expiresDate.compareTo(today) < 0) {
-      state.incomingOffers.removeAt(index);
+      removeOffer();
       return const TransferActionResult(success: false, message: 'Предложение уже истекло.');
     }
     if (!accept) {
-      state.incomingOffers.removeAt(index);
+      removeOffer();
       return const TransferActionResult(success: true, message: 'Предложение отклонено.');
     }
     if (TransferCalendar.windowFor(state.date) == TransferWindow.closed) {
@@ -2236,15 +2335,15 @@ class TransferEngine {
     final player = data.playerById(offer.playerId);
     final ps = state.playerState(offer.playerId);
     if (player == null || ps == null || ps.clubId != state.clubId) {
-      state.incomingOffers.removeAt(index);
+      removeOffer();
       return const TransferActionResult(success: false, message: 'Игрок уже не в вашем клубе.');
     }
     if (ps.loanParentClubId != null) {
-      state.incomingOffers.removeAt(index);
+      removeOffer();
       return const TransferActionResult(success: false, message: 'Игрок находится в аренде.');
     }
     if (hasMovedThisWindow(state, offer.playerId)) {
-      state.incomingOffers.removeAt(index);
+      removeOffer();
       return const TransferActionResult(
         success: false,
         message: 'Игрок уже менял клуб в это трансферное окно — повторный переход невозможен.',
@@ -2259,7 +2358,7 @@ class TransferEngine {
           incomingPs.clubId != offer.fromClubId ||
           incomingPs.loanParentClubId != null ||
           hasMovedThisWindow(state, incoming.id)) {
-        state.incomingOffers.removeAt(index);
+        removeOffer();
         return const TransferActionResult(
           success: false,
           message: 'Предложение обмена устарело: игрок больше не принадлежит клубу-отправителю.',
@@ -2277,6 +2376,7 @@ class TransferEngine {
         return TransferActionResult(success: false, message: swapResult.message);
       }
       state.incomingOffers.removeWhere((item) => item.id == offer.id);
+      state.resolveTransferOfferInbox(offer.id);
       return TransferActionResult(
         success: true,
         message: swapResult.message,
@@ -2294,24 +2394,24 @@ class TransferEngine {
     }
     final buyerState = state.clubState(offer.fromClubId);
     if (buyerState == null || squadSize(state, offer.fromClubId) >= maxSquadSize) {
-      state.incomingOffers.removeAt(index);
+      removeOffer();
       return const TransferActionResult(success: false, message: 'Покупатель больше не может оформить сделку.');
     }
     if (!offer.isLoan) {
       final outstanding = outstandingInstallmentsEur(state, offer.fromClubId);
       if (buyerState.transferBudgetEur < offer.feeEur + outstanding) {
-        state.incomingOffers.removeAt(index);
+        removeOffer();
         return const TransferActionResult(success: false, message: 'У покупателя недостаточно трансферного бюджета.');
       }
       if (wageBill(state, offer.fromClubId) + offer.wageEur > buyerState.wageBudgetEurPerWeek) {
-        state.incomingOffers.removeAt(index);
+        removeOffer();
         return const TransferActionResult(success: false, message: 'Покупатель не укладывается в зарплатный бюджет.');
       }
     } else {
       final shareWage = (ps.weeklyWageEur * offer.loanWageSharePct / 100).round();
       if (wageBill(state, offer.fromClubId) + shareWage > buyerState.wageBudgetEurPerWeek ||
           loansThisWindow(state, offer.fromClubId) >= maxAILoansPerClubPerWindow) {
-        state.incomingOffers.removeAt(index);
+        removeOffer();
         return const TransferActionResult(success: false, message: 'Покупатель не укладывается в зарплатный бюджет по аренде.');
       }
     }
@@ -2361,15 +2461,383 @@ class TransferEngine {
     );
   }
 
+  /// Встречное предложение пользователя по входящему предложению клуба ИИ.
+  /// Для продажи меняется сумма трансфера, для аренды — доля зарплаты
+  /// покупателя, для обмена — доплата со стороны клуба ИИ.
+  static TransferNegotiationResult counterIncomingOffer({
+    required GameData data,
+    required CareerState state,
+    required String offerId,
+    int? feeEur,
+    int? loanWageSharePct,
+    int? cashAdjustmentEur,
+  }) {
+    final index = state.incomingOffers.indexWhere((offer) => offer.id == offerId);
+    if (index < 0) {
+      return const TransferNegotiationResult(accepted: false, message: 'Предложение не найдено.');
+    }
+    final offer = state.incomingOffers[index];
+    final today = isoDate(state.date);
+    void removeOffer() {
+      state.incomingOffers.removeAt(index);
+      state.resolveTransferOfferInbox(offer.id);
+    }
+
+    if (offer.expiresDate.compareTo(today) < 0) {
+      removeOffer();
+      return const TransferNegotiationResult(accepted: false, message: 'Предложение уже истекло.');
+    }
+    if (TransferCalendar.windowFor(state.date) == TransferWindow.closed) {
+      return const TransferNegotiationResult(
+        accepted: false,
+        message: 'Трансферное окно закрыто — сделка невозможна.',
+      );
+    }
+    final player = data.playerById(offer.playerId);
+    final ps = state.playerState(offer.playerId);
+    if (player == null || ps == null || ps.clubId != state.clubId) {
+      removeOffer();
+      return const TransferNegotiationResult(accepted: false, message: 'Игрок уже не в вашем клубе.');
+    }
+    if (ps.loanParentClubId != null) {
+      removeOffer();
+      return const TransferNegotiationResult(accepted: false, message: 'Игрок находится в аренде.');
+    }
+    if (hasMovedThisWindow(state, offer.playerId)) {
+      removeOffer();
+      return const TransferNegotiationResult(
+        accepted: false,
+        message: 'Игрок уже менял клуб в это трансферное окно — повторный переход невозможен.',
+      );
+    }
+    final buyerState = state.clubState(offer.fromClubId);
+    if (buyerState == null || squadSize(state, offer.fromClubId) >= maxSquadSize) {
+      removeOffer();
+      return const TransferNegotiationResult(
+        accepted: false,
+        message: 'Покупатель больше не может оформить сделку.',
+      );
+    }
+    final buyerName = _clubName(data, offer.fromClubId);
+
+    if (offer.isSwap) {
+      final incomingId = offer.incomingPlayerId;
+      final incoming = incomingId == null ? null : data.playerById(incomingId);
+      final incomingPs = incomingId == null ? null : state.playerState(incomingId);
+      if (incoming == null ||
+          incomingPs == null ||
+          incomingPs.clubId != offer.fromClubId ||
+          incomingPs.loanParentClubId != null ||
+          hasMovedThisWindow(state, incoming.id)) {
+        removeOffer();
+        return const TransferNegotiationResult(
+          accepted: false,
+          message: 'Предложение обмена устарело: игрок больше не принадлежит клубу-отправителю.',
+        );
+      }
+      final userState = state.clubState(state.clubId);
+      if (userState == null) {
+        return const TransferNegotiationResult(accepted: false, message: 'Ваш клуб не найден.');
+      }
+      final userValue = askingPrice(data, state, offer.playerId);
+      final incomingValue = askingPrice(data, state, incoming.id);
+      final currentCash = offer.cashAdjustmentEur;
+      final availableForBuyer = max(
+        0,
+        buyerState.transferBudgetEur - outstandingInstallmentsEur(state, offer.fromClubId),
+      );
+      if (currentCash > availableForBuyer) {
+        removeOffer();
+        return const TransferNegotiationResult(
+          accepted: false,
+          message: 'У покупателя недостаточно трансферного бюджета для доплаты.',
+        );
+      }
+      final int valueCeiling = (userValue * 1.15).round() - incomingValue;
+      final int maxWilling = max(currentCash, min(availableForBuyer, valueCeiling));
+      final int demand = cashAdjustmentEur ?? currentCash;
+      if (demand <= maxWilling) {
+        if (demand < 0 &&
+            -demand + outstandingInstallmentsEur(state, state.clubId) > userState.transferBudgetEur) {
+          return TransferNegotiationResult(
+            accepted: false,
+            message: 'Недостаточно трансферного бюджета для доплаты ${formatEuroShort(-demand)}.',
+          );
+        }
+        if (!_swapKeepsSquadValid(
+          data,
+          state,
+          clubId: state.clubId,
+          outPlayerId: offer.playerId,
+          inPlayer: incoming,
+        )) {
+          return const TransferNegotiationResult(
+            accepted: false,
+            message: 'После обмена в вашем клубе не хватит игроков на некоторых позициях.',
+          );
+        }
+        if (!_swapKeepsSquadValid(
+          data,
+          state,
+          clubId: offer.fromClubId,
+          outPlayerId: incoming.id,
+          inPlayer: player,
+        )) {
+          return TransferNegotiationResult(
+            accepted: false,
+            message: '$buyerName не может отпустить ${incoming.shortName}: '
+                'после обмена не хватит игроков на позиции.',
+          );
+        }
+        final incomingWage = wageDemand(data, state, incoming.id, state.clubId);
+        final outgoingWage = wageDemand(data, state, offer.playerId, offer.fromClubId);
+        final userWageAfter = wageBill(state, state.clubId) - ps.weeklyWageEur + incomingWage;
+        if (userWageAfter > userState.wageBudgetEurPerWeek) {
+          return const TransferNegotiationResult(
+            accepted: false,
+            message: 'Не укладываемся в зарплатный бюджет: после обмена ведомость превысит лимит.',
+          );
+        }
+        final aiWageAfter = wageBill(state, offer.fromClubId) - incomingPs.weeklyWageEur + outgoingWage;
+        if (aiWageAfter > buyerState.wageBudgetEurPerWeek) {
+          return TransferNegotiationResult(
+            accepted: false,
+            message: '$buyerName не укладывается в зарплатный бюджет после обмена.',
+          );
+        }
+        final incomingYears = PlayerTalks.preferredContractYears(data, incoming.id);
+        final outgoingYears = PlayerTalks.preferredContractYears(data, offer.playerId);
+        final record = _executeSwap(
+          data: data,
+          state: state,
+          buyerClubId: state.clubId,
+          sellerClubId: offer.fromClubId,
+          playerToBuyerId: incoming.id,
+          playerToSellerId: offer.playerId,
+          cashFromBuyerEur: -demand,
+          buyerWageEur: incomingWage,
+          sellerWageEur: outgoingWage,
+          buyerYears: incomingYears,
+          sellerYears: outgoingYears,
+          buyerRolePromise: offer.rolePromise,
+          sellerRolePromise: 'first_team',
+          dateIso: today,
+        );
+        final cashPhrase = demand > 0
+            ? ' $buyerName доплатил ${formatEuroShort(demand)}.'
+            : (demand < 0 ? ' Вы доплатили ${formatEuroShort(-demand)}.' : '');
+        return TransferNegotiationResult(
+          accepted: true,
+          message: 'Обмен согласован: ${incoming.shortName} → ${_clubName(data, state.clubId)}, '
+              '${player.shortName} → $buyerName.$cashPhrase',
+          record: record,
+        );
+      }
+      final int gap = maxWilling - currentCash;
+      if (gap <= 0) {
+        return TransferNegotiationResult(
+          accepted: false,
+          message: '$buyerName не готов обсуждать доплату больше ${formatEuroShort(currentCash)}.',
+        );
+      }
+      final int rawNext = currentCash +
+          max(10000, max((currentCash.abs() * 0.03).round(), (gap * 0.4).ceil()));
+      int nextCash = min(maxWilling, rawNext);
+      if (nextCash <= currentCash) nextCash = maxWilling;
+      final updated = offer.copyWith(cashAdjustmentEur: nextCash);
+      state.incomingOffers[index] = updated;
+      _updateIncomingOfferInbox(data, state, updated);
+      final direction = nextCash >= 0
+          ? 'доплату ${formatEuroShort(nextCash)}'
+          : 'вашу доплату ${formatEuroShort(-nextCash)}';
+      return TransferNegotiationResult(
+        accepted: false,
+        countered: true,
+        message: '$buyerName готов пересмотреть условия обмена: $direction.',
+        nextCashAdjustmentEur: nextCash,
+      );
+    }
+
+    final sellerRoster = _rosterPlayers(data, state, state.clubId);
+    final group = player.positionGroup;
+    if (sellerRoster.length <= minSquadSize ||
+        sellerRoster.where((p) => p.positionGroup == group).length <= (groupMin[group] ?? 0)) {
+      return const TransferNegotiationResult(
+        accepted: false,
+        message: 'Нельзя отпустить игрока: в составе останется слишком мало игроков на позиции.',
+      );
+    }
+
+    if (offer.isLoan) {
+      final requested = loanWageSharePct ?? offer.loanWageSharePct;
+      if (requested < 20 || requested > 100) {
+        return const TransferNegotiationResult(
+          accepted: false,
+          message: 'Доля зарплаты по аренде должна быть от 20% до 100%.',
+        );
+      }
+      if (loansThisWindow(state, offer.fromClubId) >= maxAILoansPerClubPerWindow) {
+        removeOffer();
+        return const TransferNegotiationResult(
+          accepted: false,
+          message: 'Покупатель уже исчерпал лимит аренд в это окно.',
+        );
+      }
+      final currentShare = offer.loanWageSharePct.clamp(20, 100);
+      final room = max(0, buyerState.wageBudgetEurPerWeek - wageBill(state, offer.fromClubId));
+      final affordable = ps.weeklyWageEur <= 0
+          ? 100
+          : ((room * 100) ~/ ps.weeklyWageEur).clamp(0, 100);
+      final ceiling = max(currentShare, affordable).clamp(0, 100);
+      if (requested <= ceiling) {
+        final shareWage = (ps.weeklyWageEur * requested / 100).round();
+        if (wageBill(state, offer.fromClubId) + shareWage > buyerState.wageBudgetEurPerWeek) {
+          removeOffer();
+          return const TransferNegotiationResult(
+            accepted: false,
+            message: 'Покупатель не укладывается в зарплатный бюджет по аренде.',
+          );
+        }
+        final record = _executeTransfer(
+          data: data,
+          state: state,
+          playerId: offer.playerId,
+          fromClubId: state.clubId,
+          toClubId: offer.fromClubId,
+          feeEur: 0,
+          wageEur: ps.weeklyWageEur,
+          years: 0,
+          isLoan: true,
+          loanWageSharePct: requested,
+          rolePromise: offer.rolePromise,
+          dateIso: today,
+        );
+        state.addArticle(
+          category: 'transfer',
+          headline: 'Игрок отдан в аренду: ${player.shortName} → $buyerName',
+          body: 'Аренда до конца сезона. Доля зарплаты покупателя: $requested%.',
+          relatedClubIds: [state.clubId, offer.fromClubId],
+          relatedPlayerIds: [offer.playerId],
+          transferFeeEur: 0,
+        );
+        return TransferNegotiationResult(
+          accepted: true,
+          message: '${player.shortName} отправлен в аренду в $buyerName. '
+              'Доля зарплаты покупателя — $requested%.',
+          record: record,
+        );
+      }
+      if (ceiling <= currentShare) {
+        return TransferNegotiationResult(
+          accepted: false,
+          message: '$buyerName не готов платить большую долю зарплаты по аренде.',
+        );
+      }
+      final gap = ceiling - currentShare;
+      final step = max(5, (gap * 0.5).ceil());
+      var nextShare = min(ceiling, ((currentShare + step + 4) ~/ 5) * 5);
+      if (nextShare <= currentShare) nextShare = ceiling;
+      final updated = offer.copyWith(loanWageSharePct: nextShare);
+      state.incomingOffers[index] = updated;
+      _updateIncomingOfferInbox(data, state, updated);
+      return TransferNegotiationResult(
+        accepted: false,
+        countered: true,
+        message: '$buyerName готов увеличить долю зарплаты до $nextShare%.',
+        nextLoanWageSharePct: nextShare,
+      );
+    }
+
+    final requestedFee = feeEur ?? offer.feeEur;
+    if (requestedFee < 0) {
+      return const TransferNegotiationResult(accepted: false, message: 'Сумма не может быть отрицательной.');
+    }
+    final outstanding = outstandingInstallmentsEur(state, offer.fromClubId);
+    if (buyerState.transferBudgetEur < offer.feeEur + outstanding) {
+      removeOffer();
+      return const TransferNegotiationResult(
+        accepted: false,
+        message: 'У покупателя недостаточно трансферного бюджета.',
+      );
+    }
+    if (wageBill(state, offer.fromClubId) + offer.wageEur > buyerState.wageBudgetEurPerWeek) {
+      removeOffer();
+      return const TransferNegotiationResult(
+        accepted: false,
+        message: 'Покупатель не укладывается в зарплатный бюджет.',
+      );
+    }
+    final asking = askingPrice(data, state, offer.playerId);
+    final availableBudget = max(0, buyerState.transferBudgetEur - outstanding);
+    final ceiling = max(offer.feeEur, min(availableBudget, max(offer.feeEur, (asking * 1.15).round())));
+    if (requestedFee <= ceiling) {
+      final record = _executeTransfer(
+        data: data,
+        state: state,
+        playerId: offer.playerId,
+        fromClubId: state.clubId,
+        toClubId: offer.fromClubId,
+        feeEur: requestedFee,
+        wageEur: offer.wageEur,
+        years: offer.years,
+        isLoan: false,
+        loanWageSharePct: 50,
+        rolePromise: offer.rolePromise,
+        dateIso: today,
+        installmentYears: offer.installmentYears,
+        sellOnPercent: offer.sellOnPercent,
+        signingBonusEur: offer.signingBonusEur,
+      );
+      state.addArticle(
+        category: 'transfer',
+        headline: 'Игрок продан: ${player.shortName} → $buyerName',
+        body: 'Сумма сделки — ${formatEuroShort(requestedFee)}. Средства зачислены в трансферный бюджет.',
+        relatedClubIds: [state.clubId, offer.fromClubId],
+        relatedPlayerIds: [offer.playerId],
+        transferFeeEur: requestedFee,
+      );
+      return TransferNegotiationResult(
+        accepted: true,
+        message: '${player.shortName} продан в $buyerName за ${formatEuroShort(requestedFee)}.',
+        askingPriceEur: asking,
+        record: record,
+      );
+    }
+    final gap = ceiling - offer.feeEur;
+    if (gap <= 0) {
+      return TransferNegotiationResult(
+        accepted: false,
+        message: '$buyerName не готов платить больше ${formatEuroShort(offer.feeEur)}.',
+      );
+    }
+    final int rawNext = offer.feeEur +
+        max(10000, max((offer.feeEur * 0.03).round(), (gap * 0.4).ceil()));
+    int nextFee = min(ceiling, _roundOfferFeeUp(rawNext));
+    if (nextFee <= offer.feeEur) nextFee = ceiling;
+    if (nextFee <= offer.feeEur) nextFee = ceiling;
+    final updated = offer.copyWith(feeEur: nextFee);
+    state.incomingOffers[index] = updated;
+    _updateIncomingOfferInbox(data, state, updated);
+    return TransferNegotiationResult(
+      accepted: false,
+      countered: true,
+      message: '$buyerName готов поднять предложение до ${formatEuroShort(nextFee)}.',
+      askingPriceEur: asking,
+      nextFeeEur: nextFee,
+    );
+  }
+
   /// Ежедневная активность ИИ: предложения по игрокам пользователя и трансферы клубов.
   static void processDailyAI(GameData data, CareerState state) {
     final todayIso = isoDate(state.date);
     final window = TransferCalendar.windowFor(state.date);
     if (window == TransferWindow.closed) {
       state.incomingOffers.clear();
+      state.syncTransferOfferInbox();
       return;
     }
     state.incomingOffers.removeWhere((offer) => offer.expiresDate.compareTo(todayIso) < 0);
+    state.syncTransferOfferInbox();
     final rng = Random(stableHash('transfers|${state.season}|$todayIso|${state.careerSeed}'));
     final windowStart = TransferCalendar.windowStart(state.date)!;
     final dayIndex = DateTime(state.date.year, state.date.month, state.date.day)
@@ -2776,6 +3244,7 @@ class TransferEngine {
             ],
             transferFeeEur: swapOffer.cashAdjustmentEur.abs(),
           );
+          _addIncomingOfferInbox(data, state, swapOffer);
           offersToday++;
           continue;
         }
@@ -2817,6 +3286,7 @@ class TransferEngine {
         relatedPlayerIds: [player.id],
         transferFeeEur: bestIsLoan ? 0 : best.feeEur,
       );
+      _addIncomingOfferInbox(data, state, offer);
       offersToday++;
     }
   }

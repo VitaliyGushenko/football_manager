@@ -1526,4 +1526,9 @@ class ArbStrings {
   static String financeForecastBalance(Object? p0, Object? p1) =>
       'Баланс сейчас: $p0 → прогноз через 3 месяца: $p1.';
   static String financeForecastWarning(Object? p0) => 'Совет: $p0';
+  static const String transferNegotiate = 'Торговаться';
+  static String transferCounterTitle(Object? p0) => 'Встречное предложение · $p0';
+  static const String transferCounterSubmit = 'Отправить встречное';
+  static const String transferCounterInvalidAmount = 'Введите корректную сумму.';
+  static const String transferCounterInvalidShare = 'Доля зарплаты должна быть от 20% до 100%.';
 }

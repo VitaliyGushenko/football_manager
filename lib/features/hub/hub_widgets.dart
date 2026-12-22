@@ -559,11 +559,14 @@ class _InboxDialog extends StatelessWidget {
                                         ),
                                       ),
                                       const SizedBox(width: 6),
-                                      Text(
-                                        formatDateRu(item.date),
-                                        style: TextStyle(fontSize: 10, color: AppColors.textDim),
+                                      Expanded(
+                                        child: Text(
+                                          formatDateRu(item.date),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(fontSize: 10, color: AppColors.textDim),
+                                        ),
                                       ),
-                                      const Spacer(),
                                       if (hasAction)
                                         TextButton(
                                           key: ValueKey('inbox-action-${item.id}'),

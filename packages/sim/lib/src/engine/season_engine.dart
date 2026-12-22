@@ -764,6 +764,7 @@ class SeasonEngine {
     CohesionEngine.prune(state);
     state.lastMatchReport = null;
     state.incomingOffers.clear();
+    state.syncTransferOfferInbox();
     state.transferOfferAttempts.clear();
     state.transferListed.clear();
     state.loanListed.clear();
@@ -1104,6 +1105,7 @@ class SeasonEngine {
     state.incomingOffers.removeWhere(
       (offer) => offer.playerId == playerId || offer.incomingPlayerId == playerId,
     );
+    state.syncTransferOfferInbox();
     data.removePlayer(playerId);
   }
 
@@ -1158,6 +1160,7 @@ class SeasonEngine {
     state.incomingOffers.removeWhere(
       (offer) => offer.playerId == playerId || offer.incomingPlayerId == playerId,
     );
+    state.syncTransferOfferInbox();
   }
 
   static void _enforceSquadLimit(GameData data, CareerState state, String clubId, DateTime date) {

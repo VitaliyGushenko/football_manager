@@ -417,6 +417,7 @@ class YouthEngine {
           (offer) =>
               offer.playerId == player.id || offer.incomingPlayerId == player.id,
         );
+        state.syncTransferOfferInbox();
         return true;
       }
     }

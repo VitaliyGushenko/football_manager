@@ -279,6 +279,22 @@ class _TransfersScreenState extends State<TransfersScreen> {
     if (result.success) _notify();
   }
 
+  Future<void> _negotiateOffer(TransferOffer offer) async {
+    final result = await showCounterOfferDialog(
+      context,
+      data: widget.data,
+      career: widget.career,
+      offer: offer,
+      onChanged: _notify,
+    );
+    if (!mounted) return;
+    setState(() {});
+    if (result != null) {
+      if (result.accepted) _snack(result.message);
+      await _notify();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final phone = usePhoneLayout(context);
@@ -1476,6 +1492,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                         career: widget.career,
                         onAccept: () => _respondOffer(offer, true),
                         onReject: () => _respondOffer(offer, false),
+                        onNegotiate: () => _negotiateOffer(offer),
                       );
                     },
                   ),

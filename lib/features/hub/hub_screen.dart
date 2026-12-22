@@ -22,6 +22,7 @@ import '../saves/save_slots_screen.dart';
 import '../world/club_screen.dart';
 import '../world/competition_screen.dart';
 import '../world/world_screen.dart';
+import '../transfers/transfers_screen.dart';
 
 import '../../l10n/arb_consts.dart';
 part 'hub_widgets.dart';
@@ -869,7 +870,18 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     _pauseAutoForInteraction();
     final type = message.actionType ?? '';
     final target = message.targetId ?? '';
-    if ((type == 'player' ||
+    if (type == transferOfferInboxAction) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => TransfersScreen(
+            data: _controller.data,
+            career: _controller.state,
+            initialTab: 2,
+            onChanged: _controller.commitExternalChange,
+          ),
+        ),
+      );
+    } else if ((type == 'player' ||
             type == 'squad' ||
             type == 'contract' ||
             type == 'injury' ||

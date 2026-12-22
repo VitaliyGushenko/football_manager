@@ -201,6 +201,7 @@ class _OfferCard extends StatelessWidget {
     required this.career,
     required this.onAccept,
     required this.onReject,
+    required this.onNegotiate,
   });
 
   final TransferOffer offer;
@@ -208,6 +209,7 @@ class _OfferCard extends StatelessWidget {
   final CareerState career;
   final VoidCallback onAccept;
   final VoidCallback onReject;
+  final VoidCallback onNegotiate;
 
   @override
   Widget build(BuildContext context) {
@@ -299,6 +301,20 @@ class _OfferCard extends StatelessWidget {
         child: const Text(ArbStrings.ui_256),
       ),
     );
+    final negotiateButton = SizedBox(
+      height: phone ? 36 : 30,
+      child: OutlinedButton(
+        key: ValueKey('offer-negotiate-${offer.id}'),
+        onPressed: onNegotiate,
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          minimumSize: Size(0, phone ? 36 : 30),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+        ),
+        child: const Text(ArbStrings.transferNegotiate),
+      ),
+    );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
@@ -322,7 +338,7 @@ class _OfferCard extends StatelessWidget {
                   alignment: WrapAlignment.end,
                   spacing: 6,
                   runSpacing: 5,
-                  children: [acceptButton, rejectButton],
+                  children: [acceptButton, negotiateButton, rejectButton],
                 ),
               ],
             )
@@ -332,6 +348,8 @@ class _OfferCard extends StatelessWidget {
                 Expanded(child: info),
                 const SizedBox(width: 8),
                 acceptButton,
+                const SizedBox(width: 5),
+                negotiateButton,
                 const SizedBox(width: 5),
                 rejectButton,
               ],

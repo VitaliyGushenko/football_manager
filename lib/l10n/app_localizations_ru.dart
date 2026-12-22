@@ -5249,4 +5249,22 @@ class AppLocalizationsRu extends AppLocalizations {
   String ui_1333(String p0) {
     return 'до $p0';
   }
+
+  @override
+  String get transferNegotiate => 'Торговаться';
+
+  @override
+  String transferCounterTitle(String p0) {
+    return 'Встречное предложение · $p0';
+  }
+
+  @override
+  String get transferCounterSubmit => 'Отправить встречное';
+
+  @override
+  String get transferCounterInvalidAmount => 'Введите корректную сумму.';
+
+  @override
+  String get transferCounterInvalidShare =>
+      'Доля зарплаты должна быть от 20% до 100%.';
 }

@@ -404,6 +404,7 @@ class PlayerTalks {
     state.incomingOffers.removeWhere(
       (offer) => offer.playerId == playerId || offer.incomingPlayerId == playerId,
     );
+    state.syncTransferOfferInbox();
     state.addInboxMessage(
       category: 'contract',
       title: 'Контракт расторгнут: ${player.shortName}',

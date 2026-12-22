@@ -1410,6 +1410,29 @@ class CareerState {
     return false;
   }
 
+  /// Помечает письмо о предложении [offerId] прочитанным.
+  void resolveTransferOfferInbox(String offerId) {
+    for (final message in inbox) {
+      if (message.actionType == transferOfferInboxAction &&
+          message.targetId == offerId &&
+          !message.isRead) {
+        message.isRead = true;
+      }
+    }
+  }
+
+  /// Закрывает письма о предложениях, которых больше нет в активных.
+  void syncTransferOfferInbox() {
+    final activeIds = incomingOffers.map((offer) => offer.id).toSet();
+    for (final message in inbox) {
+      if (message.actionType != transferOfferInboxAction || message.isRead) continue;
+      final target = message.targetId;
+      if (target == null || !activeIds.contains(target)) {
+        message.isRead = true;
+      }
+    }
+  }
+
   factory CareerState.fromJson(Map<String, dynamic> json) {
     final coach = (json['coach'] as Map?)?.cast<String, dynamic>() ?? const {};
     final results = <String, FixtureResult>{};

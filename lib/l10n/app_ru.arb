@@ -4798,5 +4798,17 @@
   "hubPostPressPending": "Пресса после прошлого матча ожидает ответа",
   "financeForecastBreakdown": "Доходы в месяц: ТВ {p0}, коммерция {p1}, матчдэй {p2}, спонсор {p3}. Зарплаты: {p4}. Итог: {p5}{p6}/мес.",
   "financeForecastBalance": "Баланс сейчас: {p0} → прогноз через 3 месяца: {p1}.",
-  "financeForecastWarning": "Совет: {p0}"
+  "financeForecastWarning": "Совет: {p0}",
+  "transferNegotiate": "Торговаться",
+  "transferCounterTitle": "Встречное предложение · {p0}",
+  "@transferCounterTitle": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "transferCounterSubmit": "Отправить встречное",
+  "transferCounterInvalidAmount": "Введите корректную сумму.",
+  "transferCounterInvalidShare": "Доля зарплаты должна быть от 20% до 100%."
 }

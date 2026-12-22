@@ -12,6 +12,7 @@ import '../../l10n/arb_consts.dart';
 part 'transfer_buy_dialog.dart';
 part 'transfer_swap_dialog.dart';
 part 'transfer_loan_dialog.dart';
+part 'transfer_counter_offer_dialog.dart';
 part 'transfer_dialog_widgets.dart';
 
 /// Ручной ввод денежной суммы: поддерживает пробелы, €, а также сокращения

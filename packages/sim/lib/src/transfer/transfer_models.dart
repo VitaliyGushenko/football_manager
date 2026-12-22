@@ -5,6 +5,9 @@ const Map<String, String> squadRoleLabelsRu = {
   'key_player': 'Ключевой игрок',
 };
 
+/// Тип действия письма во «Входящих» для предложения по игроку.
+const String transferOfferInboxAction = 'transferOffers';
+
 class TransferInterest {
   const TransferInterest({
     required this.score,
@@ -262,6 +265,31 @@ class TransferOffer {
 
   bool get isSwap => incomingPlayerId != null;
 
+  TransferOffer copyWith({
+    int? feeEur,
+    int? loanWageSharePct,
+    int? cashAdjustmentEur,
+  }) =>
+      TransferOffer(
+        id: id,
+        playerId: playerId,
+        fromClubId: fromClubId,
+        toClubId: toClubId,
+        feeEur: feeEur ?? this.feeEur,
+        wageEur: wageEur,
+        years: years,
+        rolePromise: rolePromise,
+        isLoan: isLoan,
+        loanWageSharePct: loanWageSharePct ?? this.loanWageSharePct,
+        createdDate: createdDate,
+        expiresDate: expiresDate,
+        incomingPlayerId: incomingPlayerId,
+        cashAdjustmentEur: cashAdjustmentEur ?? this.cashAdjustmentEur,
+        installmentYears: installmentYears,
+        sellOnPercent: sellOnPercent,
+        signingBonusEur: signingBonusEur,
+      );
+
   factory TransferOffer.fromJson(Map<String, dynamic> json) => TransferOffer(
         id: json['id'] as String? ?? 'offer:0',
         playerId: json['playerId'] as String? ?? '',
@@ -313,6 +341,7 @@ class TransferNegotiationResult {
     this.nextFeeEur,
     this.nextWageEur,
     this.nextCashAdjustmentEur,
+    this.nextLoanWageSharePct,
     this.record,
   });
 
@@ -324,6 +353,7 @@ class TransferNegotiationResult {
   final int? nextFeeEur;
   final int? nextWageEur;
   final int? nextCashAdjustmentEur;
+  final int? nextLoanWageSharePct;
   final TransferRecord? record;
 }
 

@@ -120,4 +120,80 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('трансферы: торговля по входящему предложению', (tester) async {
+    tester.view.physicalSize = const Size(1400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final data = base.cloneForCareer();
+    const clubId = 'club:eng_arsenal';
+    final career = CareerState.create(
+      data: data,
+      clubId: clubId,
+      coachName: 'Тренер',
+      coachNationality: 'Россия',
+      coachAge: 35,
+      careerSeed: 5,
+    );
+    final squad = data.playersOfClub(clubId).toList()..sort((a, b) => b.overall.compareTo(a.overall));
+    const groupMin = {'GK': 2, 'DEF': 7, 'MID': 7, 'FWD': 3};
+    final groupCounts = <String, int>{};
+    for (final player in squad) {
+      groupCounts[player.positionGroup] = (groupCounts[player.positionGroup] ?? 0) + 1;
+    }
+    final target = squad.skip(3).firstWhere(
+          (p) =>
+              p.overall >= 78 &&
+              p.age <= 28 &&
+              (groupCounts[p.positionGroup] ?? 0) > groupMin[p.positionGroup]!,
+        );
+    final buyerId = data.clubs
+        .map((club) => club.id)
+        .firstWhere((id) => id != clubId && TransferEngine.squadSize(career, id) < TransferEngine.maxSquadSize);
+    final buyerState = career.clubState(buyerId)!;
+    buyerState
+      ..transferBudgetEur = 500000000
+      ..balanceEur = 500000000
+      ..wageBudgetEurPerWeek = 50000000;
+    final fee = TransferEngine.askingPrice(data, career, target.id);
+    final offer = TransferOffer(
+      id: 'offer:ui-negotiate',
+      playerId: target.id,
+      fromClubId: buyerId,
+      toClubId: clubId,
+      feeEur: fee,
+      wageEur: TransferEngine.wageDemand(data, career, target.id, buyerId),
+      years: 3,
+      rolePromise: 'rotation',
+      isLoan: false,
+      loanWageSharePct: 50,
+      createdDate: isoDate(career.date),
+      expiresDate: isoDate(career.date.add(const Duration(days: 7))),
+    );
+    career.incomingOffers.add(offer);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: TransfersScreen(data: data, career: career, initialTab: 2, onChanged: () async {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final negotiate = find.byKey(ValueKey('offer-negotiate-${offer.id}'));
+    expect(negotiate, findsOneWidget);
+    await tester.ensureVisible(negotiate);
+    await tester.tap(negotiate);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('counter-offer-dialog')), findsOneWidget);
+    expect(find.byKey(const ValueKey('counter-fee-input')), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('counter-fee-input')), '999 000 000');
+    await tester.tap(find.byKey(const ValueKey('counter-offer-submit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('counter-offer-dialog')), findsOneWidget);
+    expect(find.textContaining('готов поднять предложение'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

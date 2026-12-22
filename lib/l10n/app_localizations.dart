@@ -8881,6 +8881,36 @@ abstract class AppLocalizations {
   String get ui_1331;
   String get ui_1332;
   String ui_1333(String p0);
+
+  /// No description provided for @transferNegotiate.
+  ///
+  /// In ru, this message translates to:
+  /// **'Торговаться'**
+  String get transferNegotiate;
+
+  /// No description provided for @transferCounterTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Встречное предложение · {p0}'**
+  String transferCounterTitle(String p0);
+
+  /// No description provided for @transferCounterSubmit.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отправить встречное'**
+  String get transferCounterSubmit;
+
+  /// No description provided for @transferCounterInvalidAmount.
+  ///
+  /// In ru, this message translates to:
+  /// **'Введите корректную сумму.'**
+  String get transferCounterInvalidAmount;
+
+  /// No description provided for @transferCounterInvalidShare.
+  ///
+  /// In ru, this message translates to:
+  /// **'Доля зарплаты должна быть от 20% до 100%.'**
+  String get transferCounterInvalidShare;
 }
 
 class _AppLocalizationsDelegate

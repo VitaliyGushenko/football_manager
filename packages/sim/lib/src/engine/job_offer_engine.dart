@@ -166,6 +166,7 @@ class JobOfferEngine {
     state.transferListed.clear();
     state.loanListed.clear();
     state.incomingOffers.clear();
+    state.syncTransferOfferInbox();
     state.transferOfferAttempts.clear();
     state.lastMatchReport = null;
     state.trainingFocus = 'balanced';
