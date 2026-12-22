@@ -132,7 +132,16 @@ void main() {
     await _tapVisible(tester, find.text('Играть'));
     await tester.pumpAndSettle();
     expect(isoDate(h.state.date), '2025-07-03');
-    await tester.pump(const Duration(milliseconds: 2100));
+    // На 3 июля приходит письмо-предложение, требующее действия: автопрогон
+    // останавливается до его прочтения. Отмечаем прочитанным и продолжаем.
+    final actionMail = h.state.inbox
+        .where((m) => !m.isRead && m.requiresAction)
+        .toList();
+    expect(actionMail, isNotEmpty);
+    for (final message in actionMail) {
+      message.isRead = true;
+    }
+    await _tapVisible(tester, find.text('Играть'));
     await tester.pumpAndSettle();
     expect(isoDate(h.state.date), '2025-07-04');
     await _tapVisible(tester, find.text('Остановить'));
