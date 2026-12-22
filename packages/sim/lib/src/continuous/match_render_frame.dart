@@ -116,6 +116,36 @@ class RenderBall {
   final bool isShot;
 }
 
+/// Presentation-only penalty sequence state (foul, referee, setup, run-up, kick).
+class RenderPenalty {
+  const RenderPenalty({
+    required this.phase,
+    required this.progress,
+    required this.spotX,
+    required this.spotY,
+    required this.goalX,
+    required this.goalY,
+    required this.attackDirection,
+    required this.takerId,
+    this.keeperId,
+    this.victimId,
+  });
+
+  /// foul | referee | setup | runUp | kick
+  final String phase;
+
+  /// Progress 0..1 inside the current phase.
+  final double progress;
+  final double spotX;
+  final double spotY;
+  final double goalX;
+  final double goalY;
+  final double attackDirection;
+  final String takerId;
+  final String? keeperId;
+  final String? victimId;
+}
+
 /// Complete render snapshot of the continuous simulation at the current step.
 ///
 /// Coordinates are meters (pitch 105 x 68, z up), ready for a 3D renderer.
@@ -138,6 +168,7 @@ class MatchRenderFrame {
     this.setPieceType = '',
     this.homeAttackDirection = 1.0,
     this.offsideFlag = false,
+    this.penalty,
   });
 
   /// Simulation clock, seconds.
@@ -176,6 +207,9 @@ class MatchRenderFrame {
 
   /// Assistant referee flag state (offside pass in flight).
   final bool offsideFlag;
+
+  /// Active penalty presentation sequence (null outside penalties).
+  final RenderPenalty? penalty;
 }
 
 /// Known player intents, encoded in compact replay tracks.
@@ -200,6 +234,11 @@ const List<String> kRenderIntentNames = <String>[
   'throwIn',
   'celebrate',
   'dejected',
+  'penaltyFoul',
+  'penaltyRunUp',
+  'penaltyKick',
+  'penaltyKeeper',
+  'penaltyWait',
 ];
 
 int renderIntentCode(String intent) {

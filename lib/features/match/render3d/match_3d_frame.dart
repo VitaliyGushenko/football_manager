@@ -17,6 +17,7 @@ enum Pitch3DPose {
   header,
   throwIn,
   foul,
+  fall,
   injured,
   card,
 }
@@ -235,6 +236,46 @@ double runStrideIncrement(double distance, double speed) {
 (double, double) linesmanPositionForBall(double ballX, double ballY) {
   final x = ballX.clamp(5.0, 100.0).toDouble();
   return (x, 70.5);
+}
+
+/// Speed-limited, accelerating movement for match officials. Keeps the
+/// referee and assistant referee from teleporting along with a fast ball.
+({double x, double y, double vx, double vy}) stepOfficialMotion({
+  required double x,
+  required double y,
+  required double vx,
+  required double vy,
+  required double targetX,
+  required double targetY,
+  required double dt,
+  required double maxSpeed,
+}) {
+  if (dt <= 0) return (x: x, y: y, vx: vx, vy: vy);
+  final dx = targetX - x;
+  final dy = targetY - y;
+  final dist = math.sqrt(dx * dx + dy * dy);
+  var desiredVx = 0.0;
+  var desiredVy = 0.0;
+  if (dist > 0.7) {
+    final speed = math.min(maxSpeed, dist * 1.5);
+    desiredVx = dx / dist * speed;
+    desiredVy = dy / dist * speed;
+  }
+  final k = 1.0 - math.exp(-4.5 * dt);
+  vx += (desiredVx - vx) * k;
+  vy += (desiredVy - vy) * k;
+  final speed = math.sqrt(vx * vx + vy * vy);
+  if (speed > maxSpeed) {
+    vx = vx / speed * maxSpeed;
+    vy = vy / speed * maxSpeed;
+  }
+  if (speed < 0.05) {
+    vx = 0.0;
+    vy = 0.0;
+  }
+  x = (x + vx * dt).clamp(0.5, 104.5);
+  y = (y + vy * dt).clamp(0.5, 67.5);
+  return (x: x, y: y, vx: vx, vy: vy);
 }
 
 /// Complete scene snapshot consumed by [Pitch3DPainter].

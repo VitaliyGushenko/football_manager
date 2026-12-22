@@ -217,6 +217,55 @@ class _CFlight {
   final bool offside;
 }
 
+/// Presentation-only penalty sequence state (foul -> referee -> setup ->
+/// run-up -> kick). The outcome is precomputed at award time so RNG and rules
+/// stay identical to the old instant penalty resolution.
+class _PendingPenalty {
+  _PendingPenalty({
+    required this.team,
+    required this.opp,
+    required this.shooter,
+    required this.keeper,
+    required this.victim,
+    required this.spotX,
+    required this.spotY,
+    required this.goalX,
+    required this.goalY,
+    required this.attackDirection,
+    required this.scored,
+    required this.ballFromX,
+    required this.ballFromY,
+    required this.awardMinute,
+    required this.startSim,
+  });
+
+  final _CTeam team;
+  final _CTeam opp;
+  final _CPlayer shooter;
+  final _CPlayer? keeper;
+  final _CPlayer? victim;
+  final double spotX;
+  final double spotY;
+  final double goalX;
+  final double goalY;
+  final double attackDirection;
+  final bool scored;
+  final double ballFromX;
+  final double ballFromY;
+  final int awardMinute;
+  final double startSim;
+  final Map<String, ({double x, double y})> waitTargets =
+      <String, ({double x, double y})>{};
+  bool setupPrepared = false;
+  bool runUpPrepared = false;
+  bool kickStarted = false;
+  double runUpFromX = 0;
+  double runUpFromY = 0;
+  double kickStartSim = 0;
+  double kickEndX = 0;
+  double kickEndY = 0;
+}
+
 /// Полная непрерывная симуляция матча.
 ///
 /// Мир живёт в реальных секундах симуляции (`dt = 0.05` с), а игровые часы
@@ -342,6 +391,18 @@ class ContinuousMatchSession implements MatchSessionPort {
 
   static const double _dt = 0.05;
   static const double _goalCelebrationDuration = 2.6;
+  static const double _penaltyFoulDuration = 0.7;
+  static const double _penaltyRefereeDuration = 1.4;
+  static const double _penaltySetupDuration = 1.7;
+  static const double _penaltyRunUpDuration = 0.65;
+  static const double _penaltyKickDuration = 0.55;
+  static const double _penaltyTotalDuration =
+      _penaltyFoulDuration +
+      _penaltyRefereeDuration +
+      _penaltySetupDuration +
+      _penaltyRunUpDuration +
+      _penaltyKickDuration;
+  _PendingPenalty? _pendingPenalty;
   double _simTime = 0;
   double _acc = 0;
   MatchRenderFrame? _prevRenderFrame;
@@ -767,7 +828,15 @@ class ContinuousMatchSession implements MatchSessionPort {
       danger = 0.0;
     }
     var setPiece = '';
-    if (_goalCelebrationRemaining <= 0) {
+    var inPlay =
+        _goalCelebrationRemaining <= 0 &&
+        (_phase == MatchPhase.firstHalf || _phase == MatchPhase.secondHalf);
+    final penaltyInfo = _renderPenalty();
+    if (penaltyInfo != null) {
+      setPiece = 'penalty';
+      inPlay = false;
+      danger = penaltyInfo.phase == 'kick' ? 1.0 : 0.72;
+    } else if (_goalCelebrationRemaining <= 0) {
       final owner = _ownerId == null ? null : _findPlayer(_ownerId!);
       switch (owner?.intent ?? '') {
         case 'kickoff':
@@ -782,9 +851,6 @@ class ContinuousMatchSession implements MatchSessionPort {
           setPiece = 'goalKick';
       }
     }
-    final inPlay =
-        _goalCelebrationRemaining <= 0 &&
-        (_phase == MatchPhase.firstHalf || _phase == MatchPhase.secondHalf);
 
     return MatchRenderFrame(
       simTime: _simTime,
@@ -816,6 +882,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       setPieceType: setPiece,
       homeAttackDirection: _home.isUser ? 1.0 : -1.0,
       offsideFlag: flight?.offside ?? false,
+      penalty: penaltyInfo,
     );
   }
 
@@ -912,6 +979,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       setPieceType: current.setPieceType,
       homeAttackDirection: current.homeAttackDirection,
       offsideFlag: current.offsideFlag,
+      penalty: current.penalty,
     );
   }
 
@@ -1808,6 +1876,11 @@ class ContinuousMatchSession implements MatchSessionPort {
       _snapshotTimer = 0;
       _snapshotDirty = true;
     }
+    if (_pendingPenalty != null) {
+      _stepPenaltySequence(dt);
+      _captureReplayIfDue();
+      return;
+    }
     if (_pendingOrders.isNotEmpty) _applyOrders();
 
     if (_phase == MatchPhase.firstHalf && _simTime >= _firstHalfEndSim) {
@@ -1898,10 +1971,11 @@ class ContinuousMatchSession implements MatchSessionPort {
             (1.0 - p.attr('anticipation').clamp(0.4, 1.0)) * 0.42 +
             _stableNoise(p.id, _simTime) * 0.12;
         _decide(p, team, team == _home ? _away : _home);
+        if (_pendingPenalty != null) break;
       }
-      if (_goalCelebrationRemaining > 0) break;
+      if (_goalCelebrationRemaining > 0 || _pendingPenalty != null) break;
     }
-    if (_goalCelebrationRemaining > 0) {
+    if (_goalCelebrationRemaining > 0 || _pendingPenalty != null) {
       _captureReplayIfDue();
       return;
     }
@@ -2444,7 +2518,7 @@ class ContinuousMatchSession implements MatchSessionPort {
         final inBox = (carrier.x - foulGoalX).abs() <= 16.5 &&
             (carrier.y - 34.0).abs() <= 20.0;
         if (inBox) {
-          _awardPenalty(carrier.team, team);
+          _awardPenalty(carrier.team, team, victim: carrier, fouler: p);
         } else {
           _lastPossessionTeam = null;
           _awardFreeKick(carrier.team, carrier.x, carrier.y);
@@ -2577,7 +2651,12 @@ class ContinuousMatchSession implements MatchSessionPort {
     }
   }
 
-  void _awardPenalty(_CTeam team, _CTeam opp) {
+  void _awardPenalty(
+    _CTeam team,
+    _CTeam opp, {
+    _CPlayer? victim,
+    _CPlayer? fouler,
+  }) {
     final goalX = team.goalX;
     final spotX = goalX == 105.0 ? 93.7 : 11.3;
     const spotY = 34.0;
@@ -2594,22 +2673,15 @@ class ContinuousMatchSession implements MatchSessionPort {
     if (shooter == null) return;
     final gk = opp.activePlayers.where((p) => p.slot == 'GK').firstOrNull ??
         opp.activePlayers.firstOrNull;
+    final dir = goalX == 105.0 ? 1.0 : -1.0;
+    final ballFromX = _ballX;
+    final ballFromY = _ballY;
     _flight = null;
-    shooter.x = spotX;
-    shooter.y = spotY;
-    shooter.tx = spotX;
-    shooter.ty = spotY;
-    shooter.vx = 0;
-    shooter.vy = 0;
-    _startAction(shooter, 'penalty', 0.7);
-    _ballX = spotX;
-    _ballY = spotY;
-    _ownerId = shooter.id;
-    _ownerTeam = team;
-    _lastPossessionTeam = team;
+    _ownerId = null;
+    _ownerTeam = null;
     _lastPasserId = null;
-    team.possessions++;
     // Пенальти — это удар и момент: учитываем в ударах, ударах в створ и xG.
+    team.possessions++;
     team.shots++;
     team.shotsOnTarget++;
     team.xg += 0.76;
@@ -2632,86 +2704,408 @@ class ContinuousMatchSession implements MatchSessionPort {
       playerName: shooter.player.shortName,
       important: true,
     );
+    // The throwaway foul action was intended for the fouler, not the taker.
+    if (shooter.action == 'foul') {
+      shooter.action = '';
+      shooter.actionStart = -99;
+      shooter.actionEnd = -99;
+    }
     final keeperSkill = gk == null
         ? 0.5
         : (gk.attr('reflexes') * 0.55 + gk.attr('positioning') * 0.45);
     final chance = (0.76 + (shooter.attr('finishing') - keeperSkill) * 0.55)
         .clamp(0.55, 0.90)
         .toDouble();
-    if (_rng.nextDouble() < chance) {
-      team.goals++;
-      if (team.isHome) {
-        _home.goals = team.goals;
+    // Keep the single RNG draw at the same point as before the presentation
+    // sequence existed, so deterministic outcomes and balance are unchanged.
+    final scored = _rng.nextDouble() < chance;
+    final side = shooter.slotIndex % 2 == 0 ? 1.0 : -1.0;
+    final goalY = (34.0 + side * (1.5 + (shooter.slotIndex % 3) * 0.35))
+        .clamp(24.0, 44.0)
+        .toDouble();
+    final pp = _PendingPenalty(
+      team: team,
+      opp: opp,
+      shooter: shooter,
+      keeper: gk,
+      victim: victim,
+      spotX: spotX,
+      spotY: spotY,
+      goalX: goalX,
+      goalY: goalY,
+      attackDirection: dir,
+      scored: scored,
+      ballFromX: ballFromX,
+      ballFromY: ballFromY,
+      awardMinute: _minute,
+      startSim: _simTime,
+    );
+    _buildPenaltyTargets(pp);
+    _pendingPenalty = pp;
+    _lastPossessionTeam = team;
+    if (victim != null && victim.active) {
+      victim.intent = 'penaltyFoul';
+      victim.vx = 0;
+      victim.vy = 0;
+      victim.tx = victim.x;
+      victim.ty = victim.y;
+      _startAction(victim, 'penaltyFoul', _penaltyTotalDuration + 0.15);
+    }
+    shooter.intent = 'penaltyRunUp';
+    shooter.tx = spotX - dir * 4.2;
+    shooter.ty = spotY;
+    if (gk != null && gk.active) {
+      gk.intent = 'penaltyKeeper';
+    }
+    _snapshotDirty = true;
+  }
+
+  void _buildPenaltyTargets(_PendingPenalty pp) {
+    final dir = pp.attackDirection;
+    final outsideX = pp.goalX - dir * 18.0;
+    var attackIdx = 0;
+    var defendIdx = 0;
+    for (final team in [_home, _away]) {
+      final attacking = identical(team, pp.team);
+      for (final p in team.activePlayers) {
+        if (p == pp.shooter || p == pp.keeper || p == pp.victim) continue;
+        final idx = attacking ? attackIdx++ : defendIdx++;
+        final y = 14.0 + ((idx * 9 + p.slotIndex * 5 + (attacking ? 3 : 7)) % 40);
+        final x = outsideX -
+            dir * (0.4 + (idx % 3) * 1.3 + (attacking ? 0.8 : 0.0));
+        final tx = x.clamp(3.0, 102.0).toDouble();
+        final ty = y.clamp(6.0, 62.0).toDouble();
+        pp.waitTargets[p.id] = (x: tx, y: ty);
+        p.tx = tx;
+        p.ty = ty;
+        p.intent = 'penaltyWait';
+      }
+    }
+  }
+
+  ({String phase, double progress}) _penaltyPhaseFor(double elapsed) {
+    var t = elapsed;
+    if (t < _penaltyFoulDuration) {
+      return (
+        phase: 'foul',
+        progress: (t / _penaltyFoulDuration).clamp(0.0, 1.0).toDouble(),
+      );
+    }
+    t -= _penaltyFoulDuration;
+    if (t < _penaltyRefereeDuration) {
+      return (
+        phase: 'referee',
+        progress: (t / _penaltyRefereeDuration).clamp(0.0, 1.0).toDouble(),
+      );
+    }
+    t -= _penaltyRefereeDuration;
+    if (t < _penaltySetupDuration) {
+      return (
+        phase: 'setup',
+        progress: (t / _penaltySetupDuration).clamp(0.0, 1.0).toDouble(),
+      );
+    }
+    t -= _penaltySetupDuration;
+    if (t < _penaltyRunUpDuration) {
+      return (
+        phase: 'runUp',
+        progress: (t / _penaltyRunUpDuration).clamp(0.0, 1.0).toDouble(),
+      );
+    }
+    t -= _penaltyRunUpDuration;
+    return (
+      phase: 'kick',
+      progress: (t / _penaltyKickDuration).clamp(0.0, 1.0).toDouble(),
+    );
+  }
+
+  RenderPenalty? _renderPenalty() {
+    final pp = _pendingPenalty;
+    if (pp == null) return null;
+    final elapsed = (_simTime - pp.startSim).clamp(
+      0.0,
+      _penaltyTotalDuration - 0.0001,
+    );
+    final info = _penaltyPhaseFor(elapsed.toDouble());
+    return RenderPenalty(
+      phase: info.phase,
+      progress: info.progress,
+      spotX: pp.spotX,
+      spotY: pp.spotY,
+      goalX: pp.goalX,
+      goalY: pp.goalY,
+      attackDirection: pp.attackDirection,
+      takerId: pp.shooter.id,
+      keeperId: pp.keeper?.id,
+      victimId: pp.victim?.id,
+    );
+  }
+
+  void _movePenaltyActor(
+    _CPlayer p,
+    double tx,
+    double ty,
+    double speed,
+    double dt,
+  ) {
+    final dx = tx - p.x;
+    final dy = ty - p.y;
+    final dist = math.sqrt(dx * dx + dy * dy);
+    if (dist > 0.12 && dt > 0) {
+      final step = math.min(dist, speed * dt);
+      final ux = dx / dist;
+      final uy = dy / dist;
+      p.x = (p.x + ux * step).clamp(0.8, 104.2);
+      p.y = (p.y + uy * step).clamp(0.8, 67.2);
+      p.vx = ux * speed;
+      p.vy = uy * speed;
+    } else {
+      p.vx = 0;
+      p.vy = 0;
+    }
+  }
+
+  void _stepPenaltySequence(double dt) {
+    final pp = _pendingPenalty!;
+    final elapsed = _simTime - pp.startSim;
+    if (elapsed >= _penaltyTotalDuration) {
+      _finishPenalty(pp);
+      return;
+    }
+    final phaseInfo = _penaltyPhaseFor(elapsed);
+    final phase = phaseInfo.phase;
+    final dir = pp.attackDirection;
+    final runUpX = pp.spotX - dir * 4.2;
+    const runUpY = 34.0;
+    final gkX = pp.goalX - dir * 0.35;
+    const gkY = 34.0;
+    final setupStart = _penaltyFoulDuration + _penaltyRefereeDuration;
+    final runUpStart = setupStart + _penaltySetupDuration;
+    final kickStart = runUpStart + _penaltyRunUpDuration;
+
+    if (phase == 'setup' && !pp.setupPrepared) {
+      pp.setupPrepared = true;
+      final gk = pp.keeper;
+      if (gk != null && gk.active) {
+        gk.x = gkX;
+        gk.y = gkY;
+        gk.vx = 0;
+        gk.vy = 0;
+      }
+    }
+    if (phase == 'runUp' && !pp.runUpPrepared) {
+      pp.runUpPrepared = true;
+      if ((pp.shooter.x - runUpX).abs() + (pp.shooter.y - runUpY).abs() > 1.0) {
+        pp.shooter.x = runUpX;
+        pp.shooter.y = runUpY;
+      }
+      pp.runUpFromX = pp.shooter.x;
+      pp.runUpFromY = pp.shooter.y;
+    }
+    if (phase == 'kick' && !pp.kickStarted) {
+      pp.kickStarted = true;
+      pp.kickStartSim = pp.startSim + kickStart;
+      pp.kickEndX = pp.scored ? pp.goalX : gkX;
+      pp.kickEndY = pp.scored
+          ? pp.goalY
+          : 34.0 + (pp.goalY - 34.0) * 0.55;
+      _flight = _CFlight(
+        startX: pp.spotX,
+        startY: pp.spotY,
+        endX: pp.kickEndX,
+        endY: pp.kickEndY,
+        startTime: pp.kickStartSim,
+        endTime: pp.kickStartSim + _penaltyKickDuration,
+        kind: 'shot',
+        team: pp.team,
+        shooter: pp.shooter,
+        defender: pp.keeper,
+        outcome: pp.scored ? 'goal' : 'save',
+      );
+      pp.shooter.intent = 'penaltyKick';
+      _startAction(pp.shooter, 'penaltyKick', 0.65);
+      final gk = pp.keeper;
+      if (gk != null && gk.active) {
+        gk.intent = 'goalkeeperSave';
+        _startAction(gk, 'save', 0.65);
+      }
+    }
+
+    for (final team in [_home, _away]) {
+      for (final p in team.activePlayers) {
+        if (p == pp.shooter || p == pp.keeper) continue;
+        if (p == pp.victim) {
+          p.vx = 0;
+          p.vy = 0;
+          continue;
+        }
+        final target = pp.waitTargets[p.id];
+        if (target != null) {
+          _movePenaltyActor(p, target.x, target.y, 4.6, dt);
+        }
+      }
+    }
+
+    final gk = pp.keeper;
+    if (gk != null && gk.active) {
+      if (phase == 'foul' || phase == 'referee' || phase == 'setup') {
+        _movePenaltyActor(gk, gkX, gkY, 4.6, dt);
       } else {
-        _away.goals = team.goals;
+        gk.x = gkX;
+        gk.y = gkY;
+        gk.vx = 0;
+        gk.vy = 0;
+      }
+    }
+
+    final shooter = pp.shooter;
+    if (phase == 'foul' || phase == 'referee' || phase == 'setup') {
+      _movePenaltyActor(shooter, runUpX, runUpY, 4.8, dt);
+      shooter.intent = 'penaltyRunUp';
+    } else if (phase == 'runUp') {
+      final t = ((elapsed - runUpStart) / _penaltyRunUpDuration)
+          .clamp(0.0, 1.0)
+          .toDouble();
+      final targetX = pp.spotX - dir * 0.62;
+      final nextX = pp.runUpFromX + (targetX - pp.runUpFromX) * t;
+      final nextY = pp.runUpFromY + (pp.spotY - pp.runUpFromY) * t;
+      final invDt = dt > 1e-4 ? 1.0 / dt : 0.0;
+      shooter.vx = (nextX - shooter.x) * invDt;
+      shooter.vy = (nextY - shooter.y) * invDt;
+      shooter.x = nextX;
+      shooter.y = nextY;
+      shooter.intent = 'penaltyRunUp';
+    } else {
+      shooter.x = pp.spotX - dir * 0.62;
+      shooter.y = pp.spotY;
+      shooter.vx = 0;
+      shooter.vy = 0;
+      shooter.intent = 'penaltyKick';
+    }
+
+    if (phase == 'foul' || phase == 'referee') {
+      _ballX = pp.ballFromX;
+      _ballY = pp.ballFromY;
+    } else if (phase == 'setup') {
+      final t = ((elapsed - setupStart) / 0.45)
+          .clamp(0.0, 1.0)
+          .toDouble();
+      final smooth = t * t * (3.0 - 2.0 * t);
+      _ballX = pp.ballFromX + (pp.spotX - pp.ballFromX) * smooth;
+      _ballY = pp.ballFromY + (pp.spotY - pp.ballFromY) * smooth;
+    } else if (phase == 'runUp') {
+      _ballX = pp.spotX;
+      _ballY = pp.spotY;
+    } else {
+      final t = ((_simTime - pp.kickStartSim) / _penaltyKickDuration)
+          .clamp(0.0, 1.0)
+          .toDouble();
+      _ballX = pp.spotX + (pp.kickEndX - pp.spotX) * t;
+      _ballY = pp.spotY + (pp.kickEndY - pp.spotY) * t;
+    }
+    _ownerId = null;
+    _ownerTeam = null;
+    _snapshotDirty = true;
+  }
+
+  void _finishPenalty(_PendingPenalty pp) {
+    _pendingPenalty = null;
+    _flight = null;
+    final victim = pp.victim;
+    if (victim != null && victim.action == 'penaltyFoul') {
+      victim.action = '';
+      victim.actionStart = -99;
+      victim.actionEnd = -99;
+    }
+    for (final team in [_home, _away]) {
+      for (final p in team.activePlayers) {
+        p.intent = 'shape';
+        p.vx = 0;
+        p.vy = 0;
+        p.tx = p.x;
+        p.ty = p.y;
+      }
+    }
+    final shooter = pp.shooter;
+    final gk = pp.keeper;
+    if (pp.scored) {
+      pp.team.goals++;
+      if (pp.team.isHome) {
+        _home.goals = pp.team.goals;
+      } else {
+        _away.goals = pp.team.goals;
       }
       shooter.goals++;
       _emit(
         BeatEventType.goal,
         MatchCommentaryBank.penaltyGoal(_commentaryCtx(
           playerName: shooter.player.shortName,
-          clubName: team.club.shortName,
+          clubName: pp.team.club.shortName,
           playerId: shooter.id,
-          isHomeTeam: team.isHome,
+          isHomeTeam: pp.team.isHome,
           keeperName: gk?.player.shortName ?? '',
           homeScore: _home.goals,
           awayScore: _away.goals,
           playerGoals: shooter.goals,
         )),
-        clubId: team.club.id,
+        clubId: pp.team.club.id,
         playerId: shooter.id,
         playerName: shooter.player.shortName,
         important: true,
       );
       _reportEvents.add(
         MatchEvent(
-          minute: _minute,
+          minute: pp.awardMinute,
           type: MatchEventType.goal,
-          clubId: team.club.id,
+          clubId: pp.team.club.id,
           playerId: shooter.id,
           playerName: shooter.player.shortName,
-          text: "$_minute' Гол с пенальти: ${shooter.player.shortName} (${team.club.name})",
+          text:
+              "${pp.awardMinute}' Гол с пенальти: ${shooter.player.shortName} (${pp.team.club.name})",
         ),
       );
-      _beginGoalCelebration(team, shooter);
+      _snapshotDirty = true;
+      _beginGoalCelebration(pp.team, shooter);
     } else {
       _emit(
         BeatEventType.save,
         MatchCommentaryBank.penaltyMiss(_commentaryCtx(
           playerName: shooter.player.shortName,
-          clubName: team.club.shortName,
+          clubName: pp.team.club.shortName,
           playerId: shooter.id,
-          isHomeTeam: team.isHome,
+          isHomeTeam: pp.team.isHome,
           keeperName: gk?.player.shortName ?? '',
           playerGoals: shooter.goals,
         )),
-        clubId: team.club.id,
+        clubId: pp.team.club.id,
         playerId: shooter.id,
         playerName: shooter.player.shortName,
       );
       _reportEvents.add(
         MatchEvent(
-          minute: _minute,
+          minute: pp.awardMinute,
           type: MatchEventType.penaltyMissed,
-          clubId: team.club.id,
+          clubId: pp.team.club.id,
           playerId: shooter.id,
           playerName: shooter.player.shortName,
-          text: "$_minute' Незабитый пенальти: ${shooter.player.shortName} (${team.club.name})",
+          text:
+              "${pp.awardMinute}' Незабитый пенальти: ${shooter.player.shortName} (${pp.team.club.name})",
         ),
       );
-      if (gk != null) {
-        _startAction(gk, 'save', 0.55);
+      if (gk != null && gk.active) {
         _ownerId = gk.id;
-        _ownerTeam = opp;
-        _lastPossessionTeam = opp;
+        _ownerTeam = pp.opp;
+        _lastPossessionTeam = pp.opp;
         _ballX = gk.x;
         _ballY = gk.y;
       } else {
         _ownerId = null;
         _ownerTeam = null;
+        _ballX = pp.spotX;
+        _ballY = pp.spotY;
       }
+      _snapshotDirty = true;
     }
-    _snapshotDirty = true;
   }
 
   void _awardThrowIn(_CTeam team, double x, double y) {

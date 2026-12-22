@@ -23,6 +23,54 @@ void main() {
     });
   });
 
+  group('official motion', () {
+    test('referee speed is capped and cannot teleport with a fast ball', () {
+      var x = 10.0;
+      var y = 20.0;
+      var vx = 0.0;
+      var vy = 0.0;
+      // The target is 80 m away; the referee must cover it at maxSpeed only.
+      const dt = 1 / 60;
+      const maxSpeed = 4.6;
+      var maxSeen = 0.0;
+      for (var i = 0; i < 120; i++) {
+        final p = stepOfficialMotion(
+          x: x,
+          y: y,
+          vx: vx,
+          vy: vy,
+          targetX: 90,
+          targetY: 20,
+          dt: dt,
+          maxSpeed: maxSpeed,
+        );
+        final stepSpeed = math.sqrt((p.x - x) * (p.x - x) + (p.y - y) * (p.y - y)) / dt;
+        if (stepSpeed > maxSeen) maxSeen = stepSpeed;
+        x = p.x;
+        y = p.y;
+        vx = p.vx;
+        vy = p.vy;
+      }
+      expect(maxSeen, lessThanOrEqualTo(maxSpeed + 0.01));
+      // At ~4.6 m/s for two seconds he covers ~9 m, nowhere near 80 m.
+      expect(x, lessThan(24.0));
+      expect(x, greaterThan(12.0));
+      // A paused frame (dt = 0) freezes the official in place.
+      final frozen = stepOfficialMotion(
+        x: x,
+        y: y,
+        vx: vx,
+        vy: vy,
+        targetX: 90,
+        targetY: 20,
+        dt: 0,
+        maxSpeed: maxSpeed,
+      );
+      expect(frozen.x, x);
+      expect(frozen.y, y);
+    });
+  });
+
   group('Vec3', () {
     test('basic arithmetic', () {
       const a = Vec3(1, 2, 3);

@@ -1558,13 +1558,17 @@ class Pitch3DPainter extends CustomPainter {
         moveDir * (0.010 + 0.030 * runIntensity + 0.020 * tired) * h +
         faceDir * pose.lean * h +
         sway;
-    final bodyRotation =
-        faceDir * (pose.dive * 1.15 - pose.tackle * 0.5 - pose.slide * 1.05);
+    final bodyRotation = faceDir *
+        (pose.dive * 1.15 -
+            pose.tackle * 0.5 -
+            pose.slide * 1.05 +
+            pose.fall * 1.30);
     final bodyOffsetY = h *
         (-0.10 * pose.dive -
             0.18 * pose.header +
             0.10 * pose.tackle +
-            0.18 * pose.slide -
+            0.18 * pose.slide +
+            0.22 * pose.fall -
             0.10 * pose.bounce);
 
     final gait = ((speed - 0.1) / 1.1).clamp(0.0, 1.0).toDouble();
@@ -1838,7 +1842,9 @@ class Pitch3DPainter extends CustomPainter {
     paint.color = skin;
     canvas.drawCircle(leftHand, 0.036 * h, paint);
     canvas.drawCircle(rightHand, 0.036 * h, paint);
-    if (holdCard > 0.5) {
+    if (holdCard > 0.5 &&
+        (flashType == Pitch3DFlashType.yellowCard ||
+            flashType == Pitch3DFlashType.redCard)) {
       final cardColor = flashType == Pitch3DFlashType.redCard
           ? AppColors.danger
           : AppColors.gold;
@@ -2214,6 +2220,13 @@ class Pitch3DPainter extends CustomPainter {
           crouch: 0.12 * k,
           armsUp: 0.30 * k,
         );
+      case Pitch3DPose.fall:
+        final k = (p * 6.0).clamp(0.0, 1.0).toDouble();
+        return _PoseFactors(
+          fall: k,
+          crouch: 0.18 * k,
+          armsUp: 0.28 * k,
+        );
       case Pitch3DPose.injured:
         return const _PoseFactors(crouch: 0.65, lean: 0.18);
       case Pitch3DPose.card:
@@ -2539,6 +2552,7 @@ class _PoseFactors {
     this.dive = 0.0,
     this.tackle = 0.0,
     this.slide = 0.0,
+    this.fall = 0.0,
     this.celebrate = 0.0,
     this.bounce = 0.0,
     this.lean = 0.0,
@@ -2555,6 +2569,7 @@ class _PoseFactors {
   final double dive;
   final double tackle;
   final double slide;
+  final double fall;
   final double celebrate;
   final double bounce;
   final double lean;
@@ -2573,6 +2588,7 @@ class _PoseFactors {
       dive: mix(a.dive, b.dive),
       tackle: mix(a.tackle, b.tackle),
       slide: mix(a.slide, b.slide),
+      fall: mix(a.fall, b.fall),
       celebrate: mix(a.celebrate, b.celebrate),
       bounce: mix(a.bounce, b.bounce),
       lean: mix(a.lean, b.lean),

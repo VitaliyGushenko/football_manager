@@ -77,6 +77,17 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   final Map<String, _ActionPoseSample> _actionPoses =
       <String, _ActionPoseSample>{};
   final Map<String, _PlayerAnim> _officialAnims = <String, _PlayerAnim>{};
+  bool _officialsReady = false;
+  double _refX = 52.5;
+  double _refY = 34;
+  double _refVx = 0;
+  double _refVy = 0;
+  double _linesX = 52.5;
+  double _linesY = 70.5;
+  double _linesVx = 0;
+  double _linesVy = 0;
+  double _lastOfficialBallX = 52.5;
+  double _lastOfficialBallY = 34;
   final Map<String, double> _celebrateBlend = <String, double>{};
   Timer? _frameTimer;
   DateTime _lastTimerTick = DateTime.now();
@@ -196,6 +207,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       _actionPoses.clear();
       _celebrateBlend.clear();
       _poses.clear();
+      _officialsReady = false;
+      _officialAnims.clear();
       _sceneDirty = true;
       if (widget.controller is MatchFlowController) {
         _seenFeedCount =
@@ -780,6 +793,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         if (_lastSimTime >= 0) {
           _cameraReady = false;
           _cameraYReady = false;
+          _officialsReady = false;
         }
       }
       _lastSimTime = render.simTime;
@@ -972,7 +986,12 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     _anims.removeWhere((id, _) => !alive.contains(id));
     _celebrateBlend.removeWhere((id, _) => !alive.contains(id));
     _actionPoses.removeWhere((id, _) => !alive.contains(id));
-    final officials = _buildOfficials(ballX, ballY, simDt);
+    final officials = _buildOfficials(
+      ballX,
+      ballY,
+      simDt,
+      penalty: render.penalty,
+    );
 
     return Pitch3DFrame(
       players: players,
@@ -1016,6 +1035,33 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   _poseFromAction(RenderPlayer rp, double simDt) {
     final kind = rp.action;
     if (kind.isEmpty) {
+      if (rp.intent == 'penaltyFoul') {
+        return (
+          pose: Pitch3DPose.fall,
+          phase: 0.6,
+          previousPose: Pitch3DPose.run,
+          previousPhase: 0.0,
+          blend: 1.0,
+        );
+      }
+      if (rp.intent == 'penaltyKick') {
+        return (
+          pose: Pitch3DPose.kick,
+          phase: 0.45,
+          previousPose: Pitch3DPose.run,
+          previousPhase: 0.0,
+          blend: 0.8,
+        );
+      }
+      if (rp.intent == 'goalkeeperSave') {
+        return (
+          pose: Pitch3DPose.dive,
+          phase: 0.5,
+          previousPose: Pitch3DPose.run,
+          previousPhase: 0.0,
+          blend: 0.8,
+        );
+      }
       final prev = _actionPoses[rp.playerId];
       if (prev == null) return null;
       final blend = (prev.blend - (simDt > 0 ? simDt / 0.16 : 1.0))
@@ -1043,6 +1089,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       'throwIn' => Pitch3DPose.throwIn,
       'header' => Pitch3DPose.header,
       'foul' => Pitch3DPose.foul,
+      'penaltyFoul' => Pitch3DPose.fall,
+      'penaltyKick' => Pitch3DPose.kick,
       'card' => Pitch3DPose.card,
       'injury' => Pitch3DPose.injured,
       'celebrate' => Pitch3DPose.celebrate,
@@ -1106,40 +1154,116 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     return value;
   }
 
-  /// Animates the referee and assistant referee from their own displacement,
-  /// so they visibly jog/sprint with knees and arms like the players.
+  /// Stateful, speed-limited movement for the referee and assistant referee.
+  /// They jog towards their target instead of teleporting with the ball, so
+  /// long passes and set pieces look realistic instead of superhuman.
   (Pitch3DPlayer, Pitch3DPlayer) _buildOfficials(
     double ballX,
     double ballY,
-    double dt,
-  ) {
+    double dt, {
+    RenderPenalty? penalty,
+  }) {
+    final penaltyActive = penalty != null;
+    final rawRef = penaltyActive
+        ? (
+            penalty.spotX - penalty.attackDirection * 3.4,
+            penalty.spotY + 3.0,
+          )
+        : refereePositionForBall(ballX, ballY);
+    final refTargetX = rawRef.$1.clamp(3.0, 102.0).toDouble();
+    final refTargetY = rawRef.$2.clamp(4.0, 64.0).toDouble();
+    final rawLines = penaltyActive
+        ? (penalty.spotX.clamp(5.0, 100.0).toDouble(), 70.5)
+        : linesmanPositionForBall(ballX, ballY);
+    final linesTargetX = rawLines.$1.clamp(4.0, 101.0).toDouble();
+    final linesTargetY = rawLines.$2;
+
+    final ballJump = math.sqrt(
+      math.pow(ballX - _lastOfficialBallX, 2) +
+          math.pow(ballY - _lastOfficialBallY, 2),
+    );
+    final snap = !_officialsReady || ballJump > 15.0;
+    if (snap) {
+      _refX = refTargetX;
+      _refY = refTargetY;
+      _refVx = 0;
+      _refVy = 0;
+      _linesX = linesTargetX;
+      _linesY = linesTargetY;
+      _linesVx = 0;
+      _linesVy = 0;
+      _officialsReady = true;
+    } else if (dt > 0) {
+      final refDist = math.sqrt(
+        math.pow(refTargetX - _refX, 2) + math.pow(refTargetY - _refY, 2),
+      );
+      final refSpeed = penaltyActive ? 5.6 : (refDist > 8 ? 5.2 : 4.4);
+      final ref = stepOfficialMotion(
+        x: _refX,
+        y: _refY,
+        vx: _refVx,
+        vy: _refVy,
+        targetX: refTargetX,
+        targetY: refTargetY,
+        dt: dt,
+        maxSpeed: refSpeed,
+      );
+      _refX = ref.x;
+      _refY = ref.y;
+      _refVx = ref.vx;
+      _refVy = ref.vy;
+      final lineDist = math.sqrt(
+        math.pow(linesTargetX - _linesX, 2) +
+            math.pow(linesTargetY - _linesY, 2),
+      );
+      final lineSpeed = lineDist > 8 ? 5.8 : 4.8;
+      final lines = stepOfficialMotion(
+        x: _linesX,
+        y: _linesY,
+        vx: _linesVx,
+        vy: _linesVy,
+        targetX: linesTargetX,
+        targetY: linesTargetY,
+        dt: dt,
+        maxSpeed: lineSpeed,
+      );
+      _linesX = lines.x;
+      _linesY = lines.y;
+      _linesVx = lines.vx;
+      _linesVy = lines.vy;
+    }
+    _lastOfficialBallX = ballX;
+    _lastOfficialBallY = ballY;
+
     Pitch3DPlayer animate({
       required String id,
       required double x,
       required double y,
+      required double vx,
+      required double vy,
       required double fallbackFacing,
       required Color shirt,
       required Color shorts,
       required Color trim,
+      Pitch3DPose pose = Pitch3DPose.run,
     }) {
       final prev = _officialAnims[id];
-      var vx = 0.0;
-      var vy = 0.0;
-      var stride = 0.0;
-      var facing = fallbackFacing;
+      var stride = prev?.stride ?? 0.0;
       if (prev != null && dt > 0.001) {
         final dx = x - prev.x;
         final dy = y - prev.y;
         final dist = math.sqrt(dx * dx + dy * dy);
         if (dist < 14.0) {
-          vx = dx / dt;
-          vy = dy / dt;
-          final speed = math.sqrt(vx * vx + vy * vy);
-          stride = prev.stride + runStrideIncrement(dist, speed);
-          if (speed > 0.5) facing = math.atan2(vy, vx).toDouble();
-        } else {
-          stride = prev.stride;
+          final actualSpeed = dist / dt;
+          stride = prev.stride + runStrideIncrement(dist, actualSpeed);
         }
+      }
+      final speed = math.sqrt(vx * vx + vy * vy);
+      var facing = speed > 0.25
+          ? math.atan2(vy, vx).toDouble()
+          : fallbackFacing;
+      if (prev != null && speed <= 0.25) {
+        facing = prev.facing;
       }
       _officialAnims[id] = _PlayerAnim(x, y, stride, facing);
       return Pitch3DPlayer(
@@ -1157,25 +1281,44 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         shortsColor: shorts,
         trimColor: trim,
         appearanceSeed: 0,
+        pose: pose,
+        posePhase: 0.5,
+        previousPose: Pitch3DPose.run,
+        previousPosePhase: 0.0,
+        poseBlend: 0.65,
       );
     }
 
-    final (refX, refY) = refereePositionForBall(ballX, ballY);
+    final refDistToTarget = math.sqrt(
+      math.pow(refTargetX - _refX, 2) + math.pow(refTargetY - _refY, 2),
+    );
+    final refereeAwarding = penaltyActive &&
+        (refDistToTarget < 2.2 ||
+            penalty.phase == 'setup' ||
+            penalty.phase == 'runUp' ||
+            penalty.phase == 'kick');
+    final refereeFacing = penaltyActive
+        ? math.atan2(penalty.spotY - _refY, penalty.spotX - _refX).toDouble()
+        : math.atan2(ballY - _refY, ballX - _refX).toDouble();
     final referee = animate(
       id: '__referee',
-      x: refX,
-      y: refY,
-      fallbackFacing: math.atan2(ballY - refY, ballX - refX).toDouble(),
+      x: _refX,
+      y: _refY,
+      vx: _refVx,
+      vy: _refVy,
+      fallbackFacing: refereeFacing,
       shirt: const Color(0xFF23262B),
       shorts: const Color(0xFF15171A),
       trim: const Color(0xFFE6C84A),
+      pose: refereeAwarding ? Pitch3DPose.card : Pitch3DPose.run,
     );
-    final (linesX, linesY) = linesmanPositionForBall(ballX, ballY);
     final linesman = animate(
       id: '__linesman',
-      x: linesX,
-      y: linesY,
-      fallbackFacing: ballX >= linesX ? 0.0 : math.pi,
+      x: _linesX,
+      y: _linesY,
+      vx: _linesVx,
+      vy: _linesVy,
+      fallbackFacing: ballX >= _linesX ? 0.0 : math.pi,
       shirt: const Color(0xFFF2D13A),
       shorts: const Color(0xFF17191C),
       trim: const Color(0xFF1B1D20),
@@ -2006,6 +2149,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       _celebrateBlend.clear();
       _actionPoses.clear();
       _officialAnims.clear();
+      _officialsReady = false;
       _prevFlightKind = RenderBallFlight.none;
       _prevActorId = null;
     }
