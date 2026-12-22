@@ -55,8 +55,10 @@ class MatchReplayScreen extends StatefulWidget {
 class _MatchReplayScreenState extends State<MatchReplayScreen> {
   late final MatchReplayController _controller;
   bool _showZones = false;
+  bool _showTactical = true;
   bool _has3DTrack = false;
   bool _use3D = false;
+  bool _fullscreen = false;
 
   @override
   void initState() {
@@ -74,8 +76,39 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
 
   @override
   void dispose() {
+    if (_fullscreen) _restoreSystemUi();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _restoreSystemUi() {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setSystemUIOverlayStyle(buildSystemUiOverlayStyle());
+    SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+  }
+
+  void _enterFullscreen() {
+    if (_fullscreen) return;
+    final size = MediaQuery.sizeOf(context);
+    final portrait = size.height > size.width;
+    setState(() => _fullscreen = true);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    if (portrait) {
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    }
+  }
+
+  void _exitFullscreen() {
+    if (!_fullscreen) return;
+    setState(() => _fullscreen = false);
+    _restoreSystemUi();
   }
 
   String _speedLabel(double speed) =>
@@ -134,30 +167,80 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.space): () {
-          _controller.togglePlay();
-        },
-        const SingleActivator(LogicalKeyboardKey.arrowLeft): () {
-          _controller.stepFrame(-1);
-        },
-        const SingleActivator(LogicalKeyboardKey.arrowRight): () {
-          _controller.stepFrame(1);
-        },
+    return PopScope<Object?>(
+      canPop: !_fullscreen,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _fullscreen) _exitFullscreen();
       },
-      child: Focus(
-        autofocus: true,
-        child: Scaffold(
-          backgroundColor: AppColors.bg,
-          body: SafeArea(
-            child: AnimatedBuilder(
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.space): () {
+            _controller.togglePlay();
+          },
+          const SingleActivator(LogicalKeyboardKey.arrowLeft): () {
+            _controller.stepFrame(-1);
+          },
+          const SingleActivator(LogicalKeyboardKey.arrowRight): () {
+            _controller.stepFrame(1);
+          },
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            if (_fullscreen) _exitFullscreen();
+          },
+        },
+        child: Focus(
+          autofocus: true,
+          child: Scaffold(
+            backgroundColor: AppColors.bg,
+            body: AnimatedBuilder(
               animation: _controller,
-              builder: (context, _) => _buildBody(context),
+              builder: (context, _) => _fullscreen
+                  ? _buildFullscreen(context)
+                  : SafeArea(child: _buildBody(context)),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildFullscreen(BuildContext context) {
+    return Stack(
+      key: const ValueKey('replay-fullscreen'),
+      fit: StackFit.expand,
+      children: [
+        _buildPitchView(_controller, minimal: true),
+        Positioned(
+          left: 0,
+          top: 0,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Tooltip(
+                message: ArbStrings.matchFullscreenExit,
+                child: InkWell(
+                  key: const ValueKey('replay-fullscreen-exit'),
+                  onTap: _exitFullscreen,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: 40,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.white24),
+                    ),
+                    child: const Icon(
+                      Icons.fullscreen_exit_rounded,
+                      size: 22,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -245,6 +328,29 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
     );
   }
 
+  Widget _buildPitchView(MatchReplayController c, {required bool minimal}) {
+    final zones = minimal ? false : _showZones;
+    if (_use3D && c.renderFrame != null) {
+      return Pitch3DView(
+        controller: c,
+        homeClub: widget.homeClub,
+        awayClub: widget.awayClub,
+        showZones: zones,
+        cameraMode: MatchViewSettingsController.instance.cameraMode,
+        minimal: minimal,
+        sceneSeed: '${widget.homeClub.id}|${widget.awayClub.id}',
+        showTactical: !minimal && _showTactical,
+      );
+    }
+    return LivePitchView(
+      controller: c,
+      homeClub: widget.homeClub,
+      awayClub: widget.awayClub,
+      showZones: zones,
+      minimal: minimal,
+    );
+  }
+
   Widget _buildPitchPanel(MatchReplayController c) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 6, 3, 6),
@@ -258,21 +364,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (_use3D && c.renderFrame != null)
-              Pitch3DView(
-                controller: c,
-                homeClub: widget.homeClub,
-                awayClub: widget.awayClub,
-                showZones: _showZones,
-                cameraMode: MatchViewSettingsController.instance.cameraMode,
-              )
-            else
-              LivePitchView(
-                controller: c,
-                homeClub: widget.homeClub,
-                awayClub: widget.awayClub,
-                showZones: _showZones,
-              ),
+            _buildPitchView(c, minimal: false),
             Positioned(
               right: 6,
               top: 6,
@@ -325,6 +417,52 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
                           Icons.grid_on_rounded,
                           size: 15,
                           color: _showZones ? AppColors.onAccent : Colors.white70,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Tooltip(
+                    message: ArbStrings.matchTacticalToggle,
+                    child: InkWell(
+                      key: const ValueKey('replay-tactical-toggle'),
+                      onTap: () => setState(() => _showTactical = !_showTactical),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        width: 28,
+                        height: 26,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: _showTactical ? AppColors.accent : Colors.black.withValues(alpha: 0.36),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(
+                          Icons.insights_rounded,
+                          size: 15,
+                          color: _showTactical ? AppColors.onAccent : Colors.white70,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Tooltip(
+                    message: ArbStrings.matchFullscreenEnter,
+                    child: InkWell(
+                      key: const ValueKey('replay-fullscreen-button'),
+                      onTap: _enterFullscreen,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        width: 28,
+                        height: 26,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.36),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(
+                          Icons.fullscreen_rounded,
+                          size: 16,
+                          color: Colors.white70,
                         ),
                       ),
                     ),

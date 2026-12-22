@@ -1542,4 +1542,18 @@ class ArbStrings {
   static const String matchCameraHint = 'Авто — весь матч на широком экране и приближение на телефоне.';
   static const String matchViewSwitchTo3D = 'Включить 3D-вид';
   static const String matchViewSwitchTo2D = 'Включить 2D-вид';
+  static const String matchFullscreenEnter = 'Во весь экран';
+  static const String matchFullscreenExit = 'Выйти из полноэкранного режима';
+  static String matchAssistantIndicator(Object? p0) => 'Помощник: $p0';
+  static const String matchAssistantUnread = 'Есть сообщение помощника';
+  static const String matchCameraBehindGoal = 'За воротами';
+  static const String matchCameraTactical = 'Тактическая 2.5D';
+  static const String matchEffectsTitle = 'Эффекты';
+  static const String matchEffectsHint = 'Авто подстраивает частицы и толпу под FPS. Высокие — максимум деталей, низкие — для слабых устройств.';
+  static const String matchEffectsAuto = 'Авто';
+  static const String matchEffectsHigh = 'Высокие';
+  static const String matchEffectsLow = 'Низкие';
+  static const String matchMiniReplay = 'Повтор эпизода';
+  static const String matchMiniReplayClose = 'Закрыть повтор';
+  static const String matchTacticalToggle = 'Тактические подсказки';
 }

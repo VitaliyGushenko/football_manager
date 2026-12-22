@@ -9425,6 +9425,90 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Включить 2D-вид'**
   String get matchViewSwitchTo2D;
+
+  /// No description provided for @matchFullscreenEnter.
+  ///
+  /// In ru, this message translates to:
+  /// **'Во весь экран'**
+  String get matchFullscreenEnter;
+
+  /// No description provided for @matchFullscreenExit.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выйти из полноэкранного режима'**
+  String get matchFullscreenExit;
+
+  /// No description provided for @matchAssistantIndicator.
+  ///
+  /// In ru, this message translates to:
+  /// **'Помощник: {p0}'**
+  String matchAssistantIndicator(String p0);
+
+  /// No description provided for @matchAssistantUnread.
+  ///
+  /// In ru, this message translates to:
+  /// **'Есть сообщение помощника'**
+  String get matchAssistantUnread;
+
+  /// No description provided for @matchCameraBehindGoal.
+  ///
+  /// In ru, this message translates to:
+  /// **'За воротами'**
+  String get matchCameraBehindGoal;
+
+  /// No description provided for @matchCameraTactical.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тактическая 2.5D'**
+  String get matchCameraTactical;
+
+  /// No description provided for @matchEffectsTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Эффекты'**
+  String get matchEffectsTitle;
+
+  /// No description provided for @matchEffectsHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Авто подстраивает частицы и толпу под FPS. Высокие — максимум деталей, низкие — для слабых устройств.'**
+  String get matchEffectsHint;
+
+  /// No description provided for @matchEffectsAuto.
+  ///
+  /// In ru, this message translates to:
+  /// **'Авто'**
+  String get matchEffectsAuto;
+
+  /// No description provided for @matchEffectsHigh.
+  ///
+  /// In ru, this message translates to:
+  /// **'Высокие'**
+  String get matchEffectsHigh;
+
+  /// No description provided for @matchEffectsLow.
+  ///
+  /// In ru, this message translates to:
+  /// **'Низкие'**
+  String get matchEffectsLow;
+
+  /// No description provided for @matchMiniReplay.
+  ///
+  /// In ru, this message translates to:
+  /// **'Повтор эпизода'**
+  String get matchMiniReplay;
+
+  /// No description provided for @matchMiniReplayClose.
+  ///
+  /// In ru, this message translates to:
+  /// **'Закрыть повтор'**
+  String get matchMiniReplayClose;
+
+  /// No description provided for @matchTacticalToggle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тактические подсказки'**
+  String get matchTacticalToggle;
 }
 
 class _AppLocalizationsDelegate

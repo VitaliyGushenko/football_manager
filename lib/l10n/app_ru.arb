@@ -4821,5 +4821,26 @@
   "matchCameraWide": "Весь матч",
   "matchCameraHint": "Авто — весь матч на широком экране и приближение на телефоне.",
   "matchViewSwitchTo3D": "Включить 3D-вид",
-  "matchViewSwitchTo2D": "Включить 2D-вид"
+  "matchViewSwitchTo2D": "Включить 2D-вид",
+  "matchFullscreenEnter": "Во весь экран",
+  "matchFullscreenExit": "Выйти из полноэкранного режима",
+  "matchAssistantIndicator": "Помощник: {p0}",
+  "@matchAssistantIndicator": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "matchAssistantUnread": "Есть сообщение помощника",
+  "matchCameraBehindGoal": "За воротами",
+  "matchCameraTactical": "Тактическая 2.5D",
+  "matchEffectsTitle": "Эффекты",
+  "matchEffectsHint": "Авто подстраивает частицы и толпу под FPS. Высокие — максимум деталей, низкие — для слабых устройств.",
+  "matchEffectsAuto": "Авто",
+  "matchEffectsHigh": "Высокие",
+  "matchEffectsLow": "Низкие",
+  "matchMiniReplay": "Повтор эпизода",
+  "matchMiniReplayClose": "Закрыть повтор",
+  "matchTacticalToggle": "Тактические подсказки"
 }

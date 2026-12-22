@@ -6,8 +6,12 @@ import 'package:flutter/services.dart';
 
 import '../features/match/render3d/match_camera.dart';
 
-/// Persistent match presentation preferences: 2D/3D live match view and the
-/// 3D camera mode. Stored in `match_view.json` in the app files directory.
+/// 3D visual effect quality: automatic by FPS, always high or always low.
+enum MatchEffectQuality { auto, high, low }
+
+/// Persistent match presentation preferences: 2D/3D live match view, the
+/// 3D camera mode and effect quality. Stored in `match_view.json` in the app
+/// files directory.
 class MatchViewSettingsController extends ChangeNotifier {
   MatchViewSettingsController._();
 
@@ -20,6 +24,7 @@ class MatchViewSettingsController extends ChangeNotifier {
   // can be persisted as the user's choice in settings.
   bool _use3D = true;
   Pitch3DCameraMode _cameraMode = Pitch3DCameraMode.auto;
+  MatchEffectQuality _effectQuality = MatchEffectQuality.auto;
   bool _loaded = false;
 
   /// Whether the live match opens in the 3D view (2D stays the fallback).
@@ -27,6 +32,9 @@ class MatchViewSettingsController extends ChangeNotifier {
 
   /// Camera framing preference for the 3D view.
   Pitch3DCameraMode get cameraMode => _cameraMode;
+
+  /// Visual effects quality preference for the 3D view.
+  MatchEffectQuality get effectQuality => _effectQuality;
 
   Future<void> load() async {
     if (_loaded) return;
@@ -45,9 +53,19 @@ class MatchViewSettingsController extends ChangeNotifier {
         (mode) => mode.name == rawMode,
         orElse: () => Pitch3DCameraMode.auto,
       );
-      if (next3D == _use3D && nextMode == _cameraMode) return;
+      final rawEffects = map['effects']?.toString();
+      final nextEffects = MatchEffectQuality.values.firstWhere(
+        (quality) => quality.name == rawEffects,
+        orElse: () => MatchEffectQuality.auto,
+      );
+      if (next3D == _use3D &&
+          nextMode == _cameraMode &&
+          nextEffects == _effectQuality) {
+        return;
+      }
       _use3D = next3D;
       _cameraMode = nextMode;
+      _effectQuality = nextEffects;
       notifyListeners();
     } catch (_) {
       // Broken or missing file: keep defaults.
@@ -68,12 +86,23 @@ class MatchViewSettingsController extends ChangeNotifier {
     await _persist();
   }
 
+  Future<void> setEffectQuality(MatchEffectQuality quality) async {
+    if (_effectQuality == quality) return;
+    _effectQuality = quality;
+    notifyListeners();
+    await _persist();
+  }
+
   Future<void> _persist() async {
     try {
       final directory = await _baseDirectory();
       final file = File('$directory${Platform.pathSeparator}match_view.json');
       await file.writeAsString(
-        jsonEncode({'use3D': _use3D, 'cameraMode': _cameraMode.name}),
+        jsonEncode({
+          'use3D': _use3D,
+          'cameraMode': _cameraMode.name,
+          'effects': _effectQuality.name,
+        }),
         flush: true,
       );
     } catch (_) {

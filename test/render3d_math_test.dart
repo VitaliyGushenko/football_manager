@@ -237,6 +237,62 @@ void main() {
       expect(widePhone.distanceScale, 1.0);
     });
 
+    test('behind-goal and tactical presets alter camera geometry', () {
+      final behind = Pitch3DCamera.forViewport(
+        viewportWidth: 1100,
+        viewportHeight: 650,
+        targetX: 52.5,
+        targetY: 34,
+        mode: Pitch3DCameraMode.behindGoal,
+      );
+      expect(behind.viewMode, Pitch3DCameraMode.behindGoal);
+      expect(behind.position.x, lessThan(0));
+      expect(behind.position.z, lessThan(8));
+      expect(
+        Pitch3DCamera.followFactorForWidth(
+          1100,
+          mode: Pitch3DCameraMode.behindGoal,
+        ),
+        1.0,
+      );
+      final behindProj = behind.projection(1100, 650);
+      final behindCenter = behindProj.project(behind.target)!;
+      expect(behindCenter.x, closeTo(550, 1e-6));
+      expect(behindCenter.y, closeTo(325, 1e-6));
+
+      final tactical = Pitch3DCamera.forViewport(
+        viewportWidth: 1100,
+        viewportHeight: 650,
+        targetX: 52.5,
+        targetY: 34,
+        mode: Pitch3DCameraMode.tactical,
+      );
+      final broadcast = Pitch3DCamera.forViewport(
+        viewportWidth: 1100,
+        viewportHeight: 650,
+        targetX: 52.5,
+        targetY: 34,
+        mode: Pitch3DCameraMode.wide,
+      );
+      expect(tactical.viewMode, Pitch3DCameraMode.tactical);
+      expect(tactical.position.z, greaterThan(broadcast.position.z));
+      expect(
+        tactical.position.y.abs(),
+        lessThan(broadcast.position.y.abs()),
+      );
+      expect(
+        Pitch3DCamera.distanceScaleForWidth(
+          1100,
+          mode: Pitch3DCameraMode.tactical,
+        ),
+        lessThan(1.0),
+      );
+      final tacticalProj = tactical.projection(1100, 650);
+      final tacticalCenter = tacticalProj.project(tactical.target)!;
+      expect(tacticalCenter.x, closeTo(550, 1e-6));
+      expect(tacticalCenter.y, closeTo(325, 1e-6));
+    });
+
     test('zoomed camera stays outside the near touchline', () {
       final low = Pitch3DCamera.forViewport(
         viewportWidth: 380,

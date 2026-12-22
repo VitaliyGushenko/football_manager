@@ -10,6 +10,9 @@ Future<void> _resetDefaults() async {
   await MatchViewSettingsController.instance.setCameraMode(
     Pitch3DCameraMode.auto,
   );
+  await MatchViewSettingsController.instance.setEffectQuality(
+    MatchEffectQuality.auto,
+  );
 }
 
 void main() {
@@ -18,6 +21,7 @@ void main() {
     final controller = MatchViewSettingsController.instance;
     expect(controller.use3D, isTrue);
     expect(controller.cameraMode, Pitch3DCameraMode.auto);
+    expect(controller.effectQuality, MatchEffectQuality.auto);
 
     var notifications = 0;
     void listener() => notifications++;
@@ -44,9 +48,19 @@ void main() {
     expect(controller.cameraMode, Pitch3DCameraMode.wide);
     expect(notifications, 4);
 
+    await controller.setCameraMode(Pitch3DCameraMode.behindGoal);
+    expect(controller.cameraMode, Pitch3DCameraMode.behindGoal);
+    await controller.setCameraMode(Pitch3DCameraMode.tactical);
+    expect(controller.cameraMode, Pitch3DCameraMode.tactical);
+    await controller.setEffectQuality(MatchEffectQuality.low);
+    expect(controller.effectQuality, MatchEffectQuality.low);
+    await controller.setEffectQuality(MatchEffectQuality.high);
+    expect(controller.effectQuality, MatchEffectQuality.high);
+
     await _resetDefaults();
     expect(controller.use3D, isTrue);
     expect(controller.cameraMode, Pitch3DCameraMode.auto);
+    expect(controller.effectQuality, MatchEffectQuality.auto);
   });
 
   testWidgets('settings screen: 3D match toggle and camera mode chips', (
@@ -77,6 +91,26 @@ void main() {
     expect(autoChip, findsOneWidget);
     expect(followChip, findsOneWidget);
     expect(wideChip, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('settings-match-camera-behind')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-match-camera-tactical')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-match-effects-auto')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-match-effects-high')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-match-effects-low')),
+      findsOneWidget,
+    );
     expect(MatchViewSettingsController.instance.use3D, isTrue);
 
     await tester.ensureVisible(followChip);

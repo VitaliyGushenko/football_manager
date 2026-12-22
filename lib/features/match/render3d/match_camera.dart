@@ -12,6 +12,12 @@ enum Pitch3DCameraMode {
 
   /// Always show the full pitch (camera pans along x only).
   wide,
+
+  /// Low camera behind the goal, looking down the pitch.
+  behindGoal,
+
+  /// High, near-vertical tactical 2.5D view.
+  tactical,
 }
 
 /// Broadcast-style match camera: elevated telephoto view from the near
@@ -32,6 +38,9 @@ class Pitch3DCamera {
     required this.targetX,
     this.targetY = halfwayY,
     this.distanceScale = 1.0,
+    this.viewMode = Pitch3DCameraMode.auto,
+    this.shakeX = 0.0,
+    this.shakeY = 0.0,
   });
 
   static const double fieldLength = 105.0;
@@ -68,27 +77,58 @@ class Pitch3DCamera {
   /// 1.0 = full-pitch wide framing; [zoomMinScale] = zoomed follow framing.
   final double distanceScale;
 
+  /// Preset geometry (behind-goal / tactical alter the camera offset).
+  final Pitch3DCameraMode viewMode;
+
+  /// Screen-space shake offset in logical pixels (soft goal shake).
+  final double shakeX;
+  final double shakeY;
+
   factory Pitch3DCamera.forViewport({
     required double viewportWidth,
     required double viewportHeight,
     required double targetX,
     required double targetY,
     Pitch3DCameraMode mode = Pitch3DCameraMode.auto,
+    double distanceScaleOverride = 0.0,
+    double shakeX = 0.0,
+    double shakeY = 0.0,
   }) {
+    final baseScale = distanceScaleForWidth(viewportWidth, mode: mode);
     return Pitch3DCamera(
       targetX: targetX,
       targetY: targetY,
-      distanceScale: distanceScaleForWidth(viewportWidth, mode: mode),
+      distanceScale: distanceScaleOverride > 0
+          ? distanceScaleOverride
+          : baseScale,
+      viewMode: mode,
+      shakeX: shakeX,
+      shakeY: shakeY,
     );
   }
 
   Vec3 get target => Vec3(targetX, targetY, targetHeight);
 
-  Vec3 get position => Vec3(
-    targetX,
-    targetY + backOffset * distanceScale,
-    targetHeight + upOffset * distanceScale,
-  );
+  Vec3 get position {
+    switch (viewMode) {
+      case Pitch3DCameraMode.behindGoal:
+        return Vec3(-11.0, targetY, 4.4);
+      case Pitch3DCameraMode.tactical:
+        return Vec3(
+          targetX,
+          targetY + backOffset * 0.24 * distanceScale,
+          targetHeight + 86.0 * distanceScale,
+        );
+      case Pitch3DCameraMode.auto:
+      case Pitch3DCameraMode.follow:
+      case Pitch3DCameraMode.wide:
+        return Vec3(
+          targetX,
+          targetY + backOffset * distanceScale,
+          targetHeight + upOffset * distanceScale,
+        );
+    }
+  }
 
   CameraProjection projection(double viewportWidth, double viewportHeight) {
     return CameraProjection.lookAt(
@@ -113,6 +153,10 @@ class Pitch3DCamera {
     switch (mode) {
       case Pitch3DCameraMode.wide:
         return 1.0;
+      case Pitch3DCameraMode.behindGoal:
+        return 1.0;
+      case Pitch3DCameraMode.tactical:
+        return 0.92;
       case Pitch3DCameraMode.follow:
         return zoomMinScale;
       case Pitch3DCameraMode.auto:
@@ -130,6 +174,10 @@ class Pitch3DCamera {
     switch (mode) {
       case Pitch3DCameraMode.wide:
         return 0.0;
+      case Pitch3DCameraMode.behindGoal:
+        return 1.0;
+      case Pitch3DCameraMode.tactical:
+        return 1.0;
       case Pitch3DCameraMode.follow:
         return 1.0;
       case Pitch3DCameraMode.auto:

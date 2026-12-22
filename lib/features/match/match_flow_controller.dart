@@ -549,6 +549,9 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
       case BeatEventType.block:
         AudioService.instance.pulseCrowd(boost: 0.12, holdMs: 550);
         break;
+      case BeatEventType.entry:
+        AudioService.instance.pulseCrowd(boost: 0.10, holdMs: 550);
+        break;
       case BeatEventType.save:
         AudioService.instance.playSfx('save');
         AudioService.instance.pulseCrowd(boost: 0.18, holdMs: 750);

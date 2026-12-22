@@ -9,6 +9,46 @@ enum Pitch3DPose { run, kick, tackle, dive, celebrate }
 /// Event flash overlay drawn on top of the 3D scene.
 enum Pitch3DFlashType { none, goal, save, block, foul, yellowCard, redCard }
 
+/// Deterministic stadium conditions derived from the fixture/stadium.
+enum Pitch3DWeather { day, evening, rain }
+
+/// Deterministic appearance seed derived from a player id (no RNG).
+int playerAppearanceSeed(String id) {
+  var hash = 2166136261;
+  for (final unit in id.codeUnits) {
+    hash ^= unit;
+    hash = (hash * 16777619) & 0x7fffffff;
+  }
+  return hash & 0x7fffffff;
+}
+
+/// World-space cosmetic particle (dust, grass, spark) drawn by the painter.
+class Pitch3DParticle {
+  const Pitch3DParticle({
+    required this.x,
+    required this.y,
+    required this.z,
+    this.vx = 0.0,
+    this.vy = 0.0,
+    this.vz = 0.0,
+    this.age = 0.0,
+    this.life = 0.45,
+    this.size = 0.35,
+    this.color = const Color(0xFFD8D2B8),
+  });
+
+  final double x;
+  final double y;
+  final double z;
+  final double vx;
+  final double vy;
+  final double vz;
+  final double age;
+  final double life;
+  final double size;
+  final Color color;
+}
+
 /// One player in a 3D render frame. Positions are in pitch meters.
 class Pitch3DPlayer {
   const Pitch3DPlayer({
@@ -33,6 +73,11 @@ class Pitch3DPlayer {
     this.isOwner = false,
     this.selected = false,
     this.isGoalkeeper = false,
+    this.energy = 100.0,
+    this.appearanceSeed = 0,
+    this.previousPose = Pitch3DPose.run,
+    this.previousPosePhase = 0.0,
+    this.poseBlend = 1.0,
   });
 
   final String id;
@@ -69,6 +114,17 @@ class Pitch3DPlayer {
   final bool isOwner;
   final bool selected;
   final bool isGoalkeeper;
+
+  /// Remaining energy 0..100 (drives fatigue posture and chip indicator).
+  final double energy;
+
+  /// Deterministic appearance seed derived from the player id.
+  final int appearanceSeed;
+
+  /// Previous pose and blend factor for smooth pose transitions.
+  final Pitch3DPose previousPose;
+  final double previousPosePhase;
+  final double poseBlend;
 }
 
 /// Ball state in a 3D render frame. Coordinates are pitch meters, z is height.
@@ -81,6 +137,7 @@ class Pitch3DBall {
     this.vy = 0.0,
     this.vz = 0.0,
     this.trail = const <Vec3>[],
+    this.spin = 0.0,
   });
 
   final double x;
@@ -93,7 +150,51 @@ class Pitch3DBall {
   /// Recent ball positions (world meters, including z) for a motion trail.
   final List<Vec3> trail;
 
+  /// Accumulated spin angle in radians (roll/curve visual).
+  final double spin;
+
   double get speed => math.sqrt(vx * vx + vy * vy + vz * vz);
+}
+
+/// One suggested pass line with interception risk (0 safe .. 1 risky).
+class Pitch3DTacticalLine {
+  const Pitch3DTacticalLine({
+    required this.fromId,
+    required this.toId,
+    this.risk = 0.0,
+  });
+
+  final String fromId;
+  final String toId;
+  final double risk;
+}
+
+/// Presentation-only tactical hints drawn on pause/replay for the selected
+/// player: pass lines, offside line, pressing radius, intent arrow and heatmap.
+class Pitch3DTacticalData {
+  const Pitch3DTacticalData({
+    this.passLines = const <Pitch3DTacticalLine>[],
+    this.offsideX,
+    this.pressX,
+    this.pressY,
+    this.pressRadius = 3.5,
+    this.intentFromId,
+    this.intentX,
+    this.intentY,
+    this.heat = const <double>[],
+  });
+
+  final List<Pitch3DTacticalLine> passLines;
+  final double? offsideX;
+  final double? pressX;
+  final double? pressY;
+  final double pressRadius;
+  final String? intentFromId;
+  final double? intentX;
+  final double? intentY;
+
+  /// 8 x 6 row-major heat values 0..1.
+  final List<double> heat;
 }
 
 /// Complete scene snapshot consumed by [Pitch3DPainter].
@@ -105,6 +206,11 @@ class Pitch3DFrame {
     required this.awayColor,
     required this.homeTrim,
     required this.awayTrim,
+    this.particles = const <Pitch3DParticle>[],
+    this.weather = Pitch3DWeather.evening,
+    this.time = 0.0,
+    this.ownerId,
+    this.passTargetId,
   });
 
   final List<Pitch3DPlayer> players;
@@ -113,4 +219,15 @@ class Pitch3DFrame {
   final Color awayColor;
   final Color homeTrim;
   final Color awayTrim;
+
+  /// Short-lived world-space effects (dust, grass clippings, etc).
+  final List<Pitch3DParticle> particles;
+
+  /// Stadium weather/time-of-day preset and presentation clock (seconds).
+  final Pitch3DWeather weather;
+  final double time;
+
+  /// Current ball owner and pass receiver/shooter (for tactical hints).
+  final String? ownerId;
+  final String? passTargetId;
 }

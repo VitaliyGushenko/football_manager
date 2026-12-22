@@ -9,6 +9,7 @@ import '../../services/audio/audio_service.dart';
 import '../common/widgets.dart';
 import '../tactics/tactical_board.dart';
 import 'match_flow_controller.dart';
+import 'match_replay.dart';
 import 'match_replay_screen.dart';
 import 'match_report_dialog.dart';
 import 'pitch_view.dart';
@@ -62,6 +63,7 @@ class LiveMatchScreen extends StatefulWidget {
     required this.fixture,
     this.userPlan,
     this.expectation,
+    this.controller,
   });
 
   final GameData data;
@@ -74,18 +76,27 @@ class LiveMatchScreen extends StatefulWidget {
   /// Предматчевый прогноз для сравнения с фактом в разборе.
   final PreMatchExpectation? expectation;
 
+  /// Внешний контроллер (для тестов); по умолчанию создаётся экраном.
+  final MatchFlowController? controller;
+
   @override
   State<LiveMatchScreen> createState() => _LiveMatchScreenState();
 }
 
-class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingObserver {
+class _LiveMatchScreenState extends State<LiveMatchScreen>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late final MatchFlowController _controller;
+  late final AnimationController _assistantPulse;
   final ScrollController _feedScroll = ScrollController();
   int _lastFeedCount = 0;
   int _tab = 0; // 0 — матч, 1 — анализ, 2 — состав, 3 — помощник
   bool _showZones = false;
+  bool _showTactical = true;
   bool _saveTactics = false;
   bool _dialogOpen = false;
+  bool _fullscreen = false;
+  bool _landscapeForced = false;
+  MatchReplayController? _miniReplay;
   String? _lastAutoAlertId;
   EvaluationMetric? _analysisHighlight;
 
@@ -95,23 +106,34 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
     WidgetsBinding.instance.addObserver(this);
     AudioService.instance.playMusic('match');
     AudioService.instance.playAmbience('crowd');
-    _controller = MatchFlowController(
-      data: widget.data,
-      career: widget.career,
-      fixture: widget.fixture,
-      userPlan: widget.userPlan,
-      expectation: widget.expectation,
+    _assistantPulse = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 750),
     );
+    _controller = widget.controller ??
+        MatchFlowController(
+          data: widget.data,
+          career: widget.career,
+          fixture: widget.fixture,
+          userPlan: widget.userPlan,
+          expectation: widget.expectation,
+        );
     _controller.addListener(_onControllerChanged);
   }
 
+  bool get _ownsController => widget.controller == null;
+
   @override
   void dispose() {
+    _miniReplay?.dispose();
+    _miniReplay = null;
+    if (_fullscreen) _restoreSystemUi();
+    _assistantPulse.dispose();
     AudioService.instance.stopAmbience();
     AudioService.instance.playMusic('menu');
     WidgetsBinding.instance.removeObserver(this);
     _controller.removeListener(_onControllerChanged);
-    _controller.dispose();
+    if (_ownsController) _controller.dispose();
     _feedScroll.dispose();
     super.dispose();
   }
@@ -120,6 +142,71 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive || state == AppLifecycleState.hidden) {
       _controller.pauseFromLifecycle();
+      if (state == AppLifecycleState.paused && _fullscreen) {
+        _restoreSystemUi();
+      }
+    } else if (state == AppLifecycleState.resumed && _fullscreen) {
+      _applyFullscreenSystemUi();
+    }
+  }
+
+  void _applyFullscreenSystemUi() {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    if (!_landscapeForced || !mounted) return;
+    final size = MediaQuery.sizeOf(context);
+    if (size.height > size.width) {
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    }
+  }
+
+  void _restoreSystemUi() {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setSystemUIOverlayStyle(buildSystemUiOverlayStyle());
+    SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    _landscapeForced = false;
+  }
+
+  void _enterFullscreen() {
+    if (_fullscreen) return;
+    _closeMiniReplay();
+    final size = MediaQuery.sizeOf(context);
+    final portrait = size.height > size.width;
+    setState(() => _fullscreen = true);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    if (portrait) {
+      _landscapeForced = true;
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    }
+    _syncAssistantPulse();
+  }
+
+  void _exitFullscreen() {
+    if (!_fullscreen) return;
+    setState(() => _fullscreen = false);
+    _restoreSystemUi();
+    _syncAssistantPulse();
+  }
+
+  void _syncAssistantPulse() {
+    final urgent = _fullscreen &&
+        _controller.activeAssistantAlert?.severity == AssistantSeverity.urgent;
+    if (urgent) {
+      if (!_assistantPulse.isAnimating) {
+        _assistantPulse.repeat(reverse: true);
+      }
+    } else if (_assistantPulse.isAnimating) {
+      _assistantPulse.stop();
+      _assistantPulse.value = 0;
     }
   }
 
@@ -140,13 +227,25 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
         _controller.isPaused &&
         _controller.progress >= 1.0) {
       _lastAutoAlertId = alert.id;
+      if (!_fullscreen) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          if (_controller.activeAssistantAlert?.id != alert.id) return;
+          setState(() => _tab = 3);
+          _controller.markAssistantRead();
+        });
+      }
+    }
+    if (_fullscreen &&
+        (_controller.phase == MatchPhase.halfTime ||
+            _controller.phase == MatchPhase.finished ||
+            _controller.isWaitingForUser)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (_controller.activeAssistantAlert?.id != alert.id) return;
-        setState(() => _tab = 3);
-        _controller.markAssistantRead();
+        if (!mounted || !_fullscreen) return;
+        _exitFullscreen();
       });
     }
+    _syncAssistantPulse();
   }
 
   void _selectTab(int index) {
@@ -184,7 +283,12 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) _confirmExit();
+        if (didPop) return;
+        if (_fullscreen) {
+          _exitFullscreen();
+        } else {
+          _confirmExit();
+        }
       },
       child: CallbackShortcuts(
         bindings: {
@@ -195,21 +299,167 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
               _controller.togglePause();
             }
           },
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            if (_fullscreen) _exitFullscreen();
+          },
         },
         child: Focus(
           autofocus: true,
           child: Scaffold(
             backgroundColor: AppColors.bg,
-            body: SafeArea(
-              child: AnimatedBuilder(
-                animation: _controller,
-                builder: (context, _) => _buildBody(context),
-              ),
+            body: AnimatedBuilder(
+              animation: _controller,
+              builder: (context, _) => _fullscreen
+                  ? _buildFullscreenView(context)
+                  : SafeArea(child: _buildBody(context)),
             ),
           ),
         ),
       ),
     );
+  }
+
+  Widget _buildFullscreenView(BuildContext context) {
+    final c = _controller;
+    final unread = c.assistantUnreadCount;
+    final alert = c.activeAssistantAlert;
+    final showIndicator = unread > 0 || alert != null;
+    final urgent = alert?.severity == AssistantSeverity.urgent;
+    final pausedEvent = c.pauseReason == PauseReason.assistantUrgent ||
+        c.pauseReason == PauseReason.injury ||
+        c.pauseReason == PauseReason.redCard;
+    return Stack(
+      key: const ValueKey('match-fullscreen'),
+      fit: StackFit.expand,
+      children: [
+        _buildPitchView(c, minimal: true),
+        Positioned(
+          left: 0,
+          top: 0,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Tooltip(
+                message: ArbStrings.matchFullscreenExit,
+                child: InkWell(
+                  key: const ValueKey('match-fullscreen-exit'),
+                  onTap: _exitFullscreen,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: 40,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.white24),
+                    ),
+                    child: const Icon(
+                      Icons.fullscreen_exit_rounded,
+                      size: 22,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (showIndicator)
+          Positioned(
+            right: 0,
+            top: 0,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: _buildFullscreenAssistantIndicator(
+                  unread: unread,
+                  urgent: urgent,
+                  pausedEvent: pausedEvent,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildFullscreenAssistantIndicator({
+    required int unread,
+    required bool urgent,
+    required bool pausedEvent,
+  }) {
+    final accent = urgent ? AppColors.danger : AppColors.accent;
+    Widget pill(double pulse) {
+      return InkWell(
+        key: const ValueKey('match-fullscreen-assistant'),
+        onTap: _openAssistantFromFullscreen,
+        borderRadius: BorderRadius.circular(22),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.62),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: accent.withValues(alpha: 0.55 + 0.45 * pulse),
+              width: 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: accent.withValues(alpha: urgent ? 0.22 + 0.35 * pulse : 0.22),
+                blurRadius: 10,
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                urgent ? Icons.warning_amber_rounded : Icons.psychology_alt_rounded,
+                size: 18,
+                color: accent,
+              ),
+              if (unread > 0) ...[
+                const SizedBox(width: 5),
+                Text(
+                  '$unread',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                    color: accent,
+                  ),
+                ),
+              ],
+              if (pausedEvent) ...[
+                const SizedBox(width: 5),
+                const Icon(
+                  Icons.pause_circle_filled_rounded,
+                  size: 14,
+                  color: Colors.white70,
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
+    final tooltip = unread > 0
+        ? ArbStrings.matchAssistantIndicator('$unread')
+        : ArbStrings.matchAssistantUnread;
+    return Tooltip(
+      message: tooltip,
+      child: urgent
+          ? AnimatedBuilder(
+              animation: _assistantPulse,
+              builder: (context, _) => pill(_assistantPulse.value),
+            )
+          : pill(0),
+    );
+  }
+
+  void _openAssistantFromFullscreen() {
+    if (_fullscreen) _exitFullscreen();
+    _selectTab(3);
   }
 
   Widget _buildBody(BuildContext context) {
@@ -399,6 +649,146 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
   // Поле
   // ---------------------------------------------------------------------------
 
+  Widget _buildPitchView(MatchPlayback c, {required bool minimal}) {
+    final use3D = MatchViewSettingsController.instance.use3D;
+    final zones = minimal ? false : _showZones;
+    if (use3D) {
+      return Pitch3DView(
+        controller: c,
+        homeClub: _homeClub,
+        awayClub: _awayClub,
+        showZones: zones,
+        cameraMode: MatchViewSettingsController.instance.cameraMode,
+        minimal: minimal,
+        sceneSeed: widget.fixture.id,
+        showTactical: !minimal && _showTactical,
+      );
+    }
+    return LivePitchView(
+      controller: c,
+      homeClub: _homeClub,
+      awayClub: _awayClub,
+      showZones: zones,
+      minimal: minimal,
+    );
+  }
+
+  void _startMiniReplay() {
+    if (_miniReplay != null || _dialogOpen) return;
+    final all = _controller.replayFrames;
+    if (all.isEmpty) return;
+    final frames = all.length <= 2 ? all : all.sublist(all.length - 2);
+    final replay = MatchReplayController(
+      frames: frames,
+      userClub: _controller.userClub,
+      firstHalfEnd: 45 * 60 + _controller.session.firstHalfStoppageSeconds,
+      homeClubId: _controller.session.homeClub.id,
+      awayClubId: _controller.session.awayClub.id,
+    );
+    replay.setSpeed(0.5);
+    _controller.pushMenuPause();
+    setState(() => _miniReplay = replay);
+    replay.play();
+  }
+
+  void _closeMiniReplay() {
+    final replay = _miniReplay;
+    if (replay == null) return;
+    replay.dispose();
+    _miniReplay = null;
+    _controller.popMenuPause();
+    if (mounted) setState(() {});
+  }
+
+  Widget _buildMiniReplayOverlay(MatchReplayController replay) {
+    return Stack(
+      key: const ValueKey('pitch-mini-replay'),
+      fit: StackFit.expand,
+      children: [
+        _buildPitchView(replay, minimal: true),
+        Positioned(
+          left: 8,
+          top: 8,
+          child: IgnorePointer(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.replay_rounded, size: 13, color: Colors.white),
+                  const SizedBox(width: 4),
+                  Text(
+                    ArbStrings.matchMiniReplay,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          right: 6,
+          top: 6,
+          child: Tooltip(
+            message: ArbStrings.matchMiniReplayClose,
+            child: InkWell(
+              key: const ValueKey('pitch-mini-replay-close'),
+              onTap: _closeMiniReplay,
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                width: 28,
+                height: 26,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.close_rounded,
+                  size: 16,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 8,
+          right: 8,
+          bottom: 8,
+          child: IgnorePointer(
+            child: AnimatedBuilder(
+              animation: replay,
+              builder: (context, _) {
+                final total = math.max(1, replay.frameCount);
+                final value = ((replay.frameIndex + replay.progress) / total)
+                    .clamp(0.0, 1.0)
+                    .toDouble();
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: LinearProgressIndicator(
+                    value: value,
+                    minHeight: 4,
+                    backgroundColor: Colors.black.withValues(alpha: 0.35),
+                    color: AppColors.accent,
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildPitchPanel(MatchFlowController c) {
     final phone = usePhoneLayout(context);
     final use3D = MatchViewSettingsController.instance.use3D;
@@ -414,27 +804,17 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (use3D)
-              Pitch3DView(
-                controller: c,
-                homeClub: _homeClub,
-                awayClub: _awayClub,
-                showZones: _showZones,
-                cameraMode: MatchViewSettingsController.instance.cameraMode,
-              )
+            if (_miniReplay != null)
+              _buildMiniReplayOverlay(_miniReplay!)
             else
-              LivePitchView(
-                controller: c,
-                homeClub: _homeClub,
-                awayClub: _awayClub,
-                showZones: _showZones,
-              ),
-            Positioned(
-              right: 6,
-              top: 6,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
+              _buildPitchView(c, minimal: false),
+            if (_miniReplay == null)
+              Positioned(
+                right: 6,
+                top: 6,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                   Tooltip(
                     message: use3D
                         ? ArbStrings.matchViewSwitchTo2D
@@ -482,6 +862,75 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
                           Icons.grid_on_rounded,
                           size: 15,
                           color: _showZones ? AppColors.onAccent : Colors.white70,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Tooltip(
+                    message: ArbStrings.matchTacticalToggle,
+                    child: InkWell(
+                      key: const ValueKey('pitch-tactical-toggle'),
+                      onTap: () => setState(() => _showTactical = !_showTactical),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        width: 28,
+                        height: 26,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: _showTactical ? AppColors.accent : Colors.black.withValues(alpha: 0.36),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(
+                          Icons.insights_rounded,
+                          size: 15,
+                          color: _showTactical ? AppColors.onAccent : Colors.white70,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Tooltip(
+                    message: ArbStrings.matchMiniReplay,
+                    child: InkWell(
+                      key: const ValueKey('pitch-mini-replay-button'),
+                      onTap: _startMiniReplay,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        width: 28,
+                        height: 26,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.36),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(
+                          Icons.replay_rounded,
+                          size: 15,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Tooltip(
+                    message: ArbStrings.matchFullscreenEnter,
+                    child: InkWell(
+                      key: const ValueKey('pitch-fullscreen-button'),
+                      onTap: _enterFullscreen,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        width: 28,
+                        height: 26,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.36),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(
+                          Icons.fullscreen_rounded,
+                          size: 16,
+                          color: Colors.white70,
                         ),
                       ),
                     ),

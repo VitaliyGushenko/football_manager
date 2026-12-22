@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/match_view_settings_controller.dart';
 import '../../../app/theme.dart';
 import '../match_flow_controller.dart';
 import '../match_replay.dart';
@@ -27,6 +28,9 @@ class Pitch3DView extends StatefulWidget {
     required this.awayClub,
     this.showZones = false,
     this.cameraMode = Pitch3DCameraMode.auto,
+    this.minimal = false,
+    this.sceneSeed,
+    this.showTactical = false,
   });
 
   final MatchPlayback controller;
@@ -34,6 +38,15 @@ class Pitch3DView extends StatefulWidget {
   final Club awayClub;
   final bool showZones;
   final Pitch3DCameraMode cameraMode;
+
+  /// Fullscreen mode: no possession label, selected tag/chip or tap select.
+  final bool minimal;
+
+  /// Fixture/stadium seed for deterministic weather and stadium styling.
+  final String? sceneSeed;
+
+  /// Show tactical hints on pause/replay for the selected player.
+  final bool showTactical;
 
   @override
   State<Pitch3DView> createState() => _Pitch3DViewState();
@@ -69,6 +82,35 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   int _seenFeedCount = 0;
   RenderBallFlight _prevFlightKind = RenderBallFlight.none;
   String? _prevActorId;
+  final Set<String> _kickWindupLatched = <String>{};
+  final List<_ParticleState> _particles = <_ParticleState>[];
+  double _ballSpin = 0;
+  double _prevBallZ = 0;
+  double _fxTime = 0;
+  double _dangerBlend = 0;
+  double _goalZoom = 0;
+  double _goalShakeRemaining = 0;
+  double _goalShakeTotal = 0.65;
+  bool _autoLow = false;
+  double _fpsAccum = 0;
+  int _fpsFrames = 0;
+  List<double>? _heatCache;
+  String? _heatKey;
+  String? _paletteCacheKey;
+  _KitPalette? _paletteCache;
+
+  bool get _lowEffects {
+    final quality = MatchViewSettingsController.instance.effectQuality;
+    return quality == MatchEffectQuality.low ||
+        (quality == MatchEffectQuality.auto && _autoLow);
+  }
+
+  bool get _tacticsPaused {
+    final controller = widget.controller;
+    if (controller is MatchFlowController) return controller.isPaused;
+    if (controller is MatchReplayController) return !controller.isPlaying;
+    return false;
+  }
 
   // Replay-derived effects: deterministic from replay progress + beat events.
   Pitch3DFlashType _replayFlashType = Pitch3DFlashType.none;
@@ -80,9 +122,16 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   int _lastReplayFrameIndex = -1;
   double _lastReplayProgress = 0;
 
+  late final Pitch3DWeather _weather;
+
   @override
   void initState() {
     super.initState();
+    final seed = widget.sceneSeed ?? '${widget.homeClub.id}|${widget.awayClub.id}';
+    final hash = playerAppearanceSeed(seed);
+    _weather = hash % 5 == 0
+        ? Pitch3DWeather.rain
+        : (hash % 3 == 0 ? Pitch3DWeather.evening : Pitch3DWeather.day);
     final controller = widget.controller;
     if (controller is MatchFlowController) {
       _seenFeedCount = controller.feedCount;
@@ -105,10 +154,11 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         if (_selectedId != null && !activeIds.contains(_selectedId)) {
           _selectedId = null;
         }
+        final effectiveSelectedId = widget.minimal ? null : _selectedId;
         MatchPlayerInfo? selected;
-        if (_selectedId != null) {
+        if (effectiveSelectedId != null) {
           for (final p in [...snapshot.homePlayers, ...snapshot.awayPlayers]) {
-            if (p.playerId == _selectedId) {
+            if (p.playerId == effectiveSelectedId) {
               selected = p;
               break;
             }
@@ -141,12 +191,18 @@ class _Pitch3DViewState extends State<Pitch3DView> {
             _lastViewportWidth = size.width;
             final camera = _resolveCamera(size);
             _lastCamera = camera;
+            final tactical = (widget.showTactical &&
+                    !widget.minimal &&
+                    _tacticsPaused &&
+                    effectiveSelectedId != null)
+                ? _buildTactical(frame, effectiveSelectedId)
+                : null;
             // Floating name tag above the selected player.
             Offset? tagAnchor;
-            if (_selectedId != null) {
-              final proj = camera.projection(size.width, size.height);
+            final proj = camera.projection(size.width, size.height);
+            if (effectiveSelectedId != null) {
               for (final p in frame.players) {
-                if (p.id != _selectedId) continue;
+                if (p.id != effectiveSelectedId) continue;
                 final q = proj.project(
                   Vec3(p.x, p.y, Pitch3DPainter.playerVisualHeight * 0.98),
                 );
@@ -154,19 +210,93 @@ class _Pitch3DViewState extends State<Pitch3DView> {
                 break;
               }
             }
+            // Owner name/number pill when no player is selected.
+            Pitch3DPlayer? ownerPlayer;
+            Offset? ownerAnchor;
+            if (!widget.minimal && selected == null) {
+              for (final p in frame.players) {
+                if (!p.isOwner) continue;
+                ownerPlayer = p;
+                final q = proj.project(
+                  Vec3(p.x, p.y, Pitch3DPainter.playerVisualHeight * 0.92),
+                );
+                if (q != null) ownerAnchor = Offset(q.x, q.y);
+                break;
+              }
+            }
+            // Off-screen ball direction indicator for the zoomed camera.
+            Widget? ballIndicator;
+            if (camera.distanceScale < 0.98) {
+              final q = proj.project(
+                Vec3(frame.ball.x, frame.ball.y, frame.ball.z),
+              );
+              double bx;
+              double by;
+              if (q != null) {
+                bx = q.x;
+                by = q.y;
+              } else {
+                final dirX = frame.ball.x >= camera.targetX ? 1.0 : -1.0;
+                bx = size.width / 2 + dirX * size.width * 0.45;
+                by = size.height * 0.86;
+              }
+              const margin = 18.0;
+              if (q == null ||
+                  bx < margin ||
+                  bx > size.width - margin ||
+                  by < margin ||
+                  by > size.height - margin) {
+                final cx = bx.clamp(margin, math.max(margin, size.width - margin));
+                final cy = by.clamp(margin, math.max(margin, size.height - margin));
+                final angle = math.atan2(
+                  by - size.height / 2,
+                  bx - size.width / 2,
+                );
+                ballIndicator = Positioned(
+                  left: cx - 11,
+                  top: cy - 11,
+                  child: IgnorePointer(
+                    child: Container(
+                      key: const ValueKey('pitch-ball-indicator'),
+                      width: 22,
+                      height: 22,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white54),
+                      ),
+                      child: Transform.rotate(
+                        angle: angle,
+                        child: const Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 14,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }
+            }
             return Stack(
               fit: StackFit.expand,
               children: [
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTapUp: (details) => _handleTap(details.localPosition, size),
+                  onTapUp: widget.minimal
+                      ? null
+                      : (details) => _handleTap(details.localPosition, size),
                   child: RepaintBoundary(
                     child: CustomPaint(
                       painter: Pitch3DPainter(
                         frame: frame,
                         camera: camera,
-                        showZones: widget.showZones,
-                        selectedId: _selectedId,
+                        showZones: widget.showZones && !widget.minimal,
+                        selectedId: effectiveSelectedId,
+                        cornerRadius: widget.minimal ? 0.0 : 10.0,
+                        lowEffects: _lowEffects,
+                        tactical: tactical,
                         flashType: flashType,
                         flashIntensity: flashIntensity,
                         flashPhase: flashPhase,
@@ -174,31 +304,32 @@ class _Pitch3DViewState extends State<Pitch3DView> {
                     ),
                   ),
                 ),
-                Positioned(
-                  left: 10,
-                  top: 8,
-                  child: IgnorePointer(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.42),
-                        borderRadius: BorderRadius.circular(7),
-                      ),
-                      child: Text(
-                        label,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.4,
-                          color: Colors.white,
+                if (!widget.minimal)
+                  Positioned(
+                    left: 10,
+                    top: 8,
+                    child: IgnorePointer(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.42),
+                          borderRadius: BorderRadius.circular(7),
+                        ),
+                        child: Text(
+                          label,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.4,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
                 if (selected != null && tagAnchor != null)
                   Positioned(
                     left: (tagAnchor.dx - 46).clamp(
@@ -236,6 +367,48 @@ class _Pitch3DViewState extends State<Pitch3DView> {
                       ),
                     ),
                   ),
+                if (ownerPlayer != null && ownerAnchor != null)
+                  Positioned(
+                    left: (ownerAnchor.dx - 40).clamp(
+                      4.0,
+                      math.max(4.0, size.width - 84),
+                    ),
+                    top: (ownerAnchor.dy - 22).clamp(
+                      4.0,
+                      math.max(4.0, size.height - 22),
+                    ),
+                    child: IgnorePointer(
+                      child: Container(
+                        key: const ValueKey('pitch-owner-tag'),
+                        constraints: const BoxConstraints(maxWidth: 96),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.68),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.28),
+                          ),
+                        ),
+                        child: Text(
+                          ownerPlayer.number == null
+                              ? ownerPlayer.name
+                              : '${ownerPlayer.number} · ${ownerPlayer.name}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                            height: 1.05,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ?ballIndicator,
                 if (selected != null)
                   Positioned(
                     left: 8,
@@ -289,6 +462,15 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       }
     }
     _ballVx = _ballVx + (ballVx - _ballVx) * 0.35;
+    if (dt > 0.001) {
+      if (render.ball.flightKind.isFlight || ballSpeed > 4) {
+        _ballSpin += (ballSpeed * dt / 0.22).clamp(-2.5, 2.5);
+      }
+      if (_prevBallZ > 0.5 && ballZ <= 0.12) {
+        _spawnDust(ballX, ballY, count: 6, color: const Color(0xFF9FC49A));
+      }
+    }
+    _prevBallZ = ballZ;
 
     final players = <Pitch3DPlayer>[];
     for (final rp in render.players) {
@@ -300,7 +482,9 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         final dx = rp.x - prev.x;
         final dy = rp.y - prev.y;
         final dist = math.sqrt(dx * dx + dy * dy);
-        stride = prev.stride + (dist < 35 ? dist * 4.4 : 0.0);
+        final sprint = math.min(1.0, speed / 8.0);
+        stride = prev.stride +
+            (dist < 35 ? dist * (3.4 + 2.4 * sprint) : 0.0);
       }
       final facing = speed > 0.6
           ? math.atan2(rp.vy, rp.vx).toDouble()
@@ -341,6 +525,11 @@ class _Pitch3DViewState extends State<Pitch3DView> {
           isOwner: rp.playerId == render.ball.ownerId,
           selected: rp.playerId == _selectedId,
           isGoalkeeper: gk,
+          energy: rp.energy,
+          appearanceSeed: playerAppearanceSeed(rp.playerId),
+          previousPose: poseSample.previousPose,
+          previousPosePhase: poseSample.previousPhase,
+          poseBlend: poseSample.blend,
         ),
       );
     }
@@ -370,11 +559,17 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         vy: ballVy,
         vz: ballVz,
         trail: List<Vec3>.unmodifiable(_trail),
+        spin: _ballSpin,
       ),
       homeColor: palette.homePrimary,
       awayColor: palette.awayPrimary,
       homeTrim: palette.homeSecondaryRaw,
       awayTrim: palette.awaySecondaryRaw,
+      particles: _frameParticles(),
+      weather: _weather,
+      time: _fxTime,
+      ownerId: render.ownerId,
+      passTargetId: render.ball.targetPlayerId,
     );
   }
 
@@ -384,8 +579,16 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   Pitch3DCamera _resolveCamera(Size size) {
     final ball = _lastFrame?.ball;
     final ballY = ball?.y ?? Pitch3DCamera.halfwayY;
+    final ballX = ball?.x ?? Pitch3DCamera.fieldLength / 2;
     final ballVy = ball?.vy ?? 0.0;
     final mode = widget.cameraMode;
+    final dt = _frameDt.clamp(0.0, 0.1).toDouble();
+    final dangerous =
+        (ballX > 78 || ballX < 27) && ballY > 14 && ballY < 54;
+    final targetDanger = dangerous ? 1.0 : 0.0;
+    if (dt > 0) {
+      _dangerBlend += (targetDanger - _dangerBlend) * (1 - math.exp(-2.6 * dt));
+    }
     final follow = Pitch3DCamera.followFactorForWidth(size.width, mode: mode);
     final desiredY = Pitch3DCamera.desiredTargetY(
       viewportWidth: size.width,
@@ -401,12 +604,31 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     } else {
       _cameraY = Pitch3DCamera.smoothTarget(_cameraY, desiredY, _frameDt);
     }
+    var targetX = _cameraX;
+    if (mode == Pitch3DCameraMode.behindGoal) {
+      targetX = targetX.clamp(34.0, 92.0);
+    }
+    var scale = Pitch3DCamera.distanceScaleForWidth(size.width, mode: mode);
+    if (mode == Pitch3DCameraMode.auto ||
+        mode == Pitch3DCameraMode.follow ||
+        mode == Pitch3DCameraMode.tactical) {
+      scale = (scale * (1.0 - 0.10 * _dangerBlend - 0.10 * _goalZoom))
+          .clamp(0.42, 1.0)
+          .toDouble();
+    }
+    final shakeT = _goalShakeTotal <= 0
+        ? 0.0
+        : (_goalShakeRemaining / _goalShakeTotal).clamp(0.0, 1.0).toDouble();
+    final shakeAmp = shakeT * math.min(4.5, size.height * 0.012);
     return Pitch3DCamera.forViewport(
       viewportWidth: size.width,
       viewportHeight: size.height,
-      targetX: _cameraX,
+      targetX: targetX,
       targetY: _cameraY,
       mode: mode,
+      distanceScaleOverride: scale,
+      shakeX: math.sin(_fxTime * 57.0) * shakeAmp,
+      shakeY: math.cos(_fxTime * 43.0) * shakeAmp * 0.7,
     );
   }
 
@@ -420,12 +642,17 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   }
 
   _KitPalette _kitPalette() {
+    final key =
+        '${widget.homeClub.colors.primary}|${widget.homeClub.colors.secondary}|'
+        '${widget.awayClub.colors.primary}|${widget.awayClub.colors.secondary}';
+    final cached = _paletteCache;
+    if (cached != null && _paletteCacheKey == key) return cached;
     final homePrimary = colorFromHex(widget.homeClub.colors.primary);
     final homeSecondary = colorFromHex(widget.homeClub.colors.secondary);
     final awayRaw = colorFromHex(widget.awayClub.colors.primary);
     final awaySecondaryRaw = colorFromHex(widget.awayClub.colors.secondary);
     final awayPrimary = _distinctColor(homePrimary, awayRaw, awaySecondaryRaw);
-    return _KitPalette(
+    final palette = _KitPalette(
       homePrimary: homePrimary,
       awayPrimary: awayPrimary,
       homeSecondaryRaw: homeSecondary,
@@ -435,6 +662,170 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       homeShorts: _shortsColor(homePrimary, homePrimary, homeSecondary),
       awayShorts: _shortsColor(homePrimary, awayPrimary, awaySecondaryRaw),
     );
+    _paletteCache = palette;
+    _paletteCacheKey = key;
+    return palette;
+  }
+
+  Pitch3DTacticalData? _buildTactical(Pitch3DFrame frame, String selectedId) {
+    Pitch3DPlayer? byId(String? id) {
+      if (id == null) return null;
+      for (final p in frame.players) {
+        if (p.id == id) return p;
+      }
+      return null;
+    }
+
+    final selected = byId(selectedId);
+    if (selected == null) return null;
+    final owner = byId(frame.ownerId);
+    final focus = owner ?? selected;
+    final lines = <Pitch3DTacticalLine>[];
+    if (owner != null) {
+      final knownTarget = byId(frame.passTargetId);
+      if (knownTarget != null && knownTarget.id != owner.id) {
+        lines.add(
+          Pitch3DTacticalLine(
+            fromId: owner.id,
+            toId: knownTarget.id,
+            risk: _passRisk(frame, owner, knownTarget),
+          ),
+        );
+      }
+      if (owner.id == selected.id) {
+        final userIsHome = widget.controller.userClub.id == widget.homeClub.id;
+        final attackDir = owner.isHome == userIsHome ? 1.0 : -1.0;
+        final mates = frame.players
+            .where((p) => p.isHome == owner.isHome && p.id != owner.id)
+            .toList();
+        double score(Pitch3DPlayer p) {
+          final dx = p.x - owner.x;
+          final dy = p.y - owner.y;
+          final dist = math.sqrt(dx * dx + dy * dy);
+          return dist - dx * attackDir * 0.55;
+        }
+
+        mates.sort((a, b) => score(a).compareTo(score(b)));
+        var added = 0;
+        for (final mate in mates) {
+          final dx = mate.x - owner.x;
+          final dy = mate.y - owner.y;
+          final dist = math.sqrt(dx * dx + dy * dy);
+          if (dist < 3.5 || dist > 36.0) continue;
+          if (lines.any((l) => l.toId == mate.id)) continue;
+          lines.add(
+            Pitch3DTacticalLine(
+              fromId: owner.id,
+              toId: mate.id,
+              risk: _passRisk(frame, owner, mate),
+            ),
+          );
+          added++;
+          if (added >= 3) break;
+        }
+      }
+    }
+
+    double? offsideX;
+    final opponents = frame.players
+        .where((p) => p.isHome != focus.isHome)
+        .toList()
+      ..sort((a, b) => a.x.compareTo(b.x));
+    if (opponents.length >= 2) {
+      final userIsHome = widget.controller.userClub.id == widget.homeClub.id;
+      final focusIsUser = focus.isHome == userIsHome;
+      final raw = focusIsUser
+          ? opponents[opponents.length - 2].x
+          : opponents[1].x;
+      offsideX = raw.clamp(0.0, 105.0).toDouble();
+    }
+
+    final speed = math.sqrt(selected.vx * selected.vx + selected.vy * selected.vy);
+    final intentX = speed > 0.4
+        ? (selected.x + selected.vx * 1.1).clamp(0.0, 105.0).toDouble()
+        : (selected.x + math.cos(selected.facing) * 4.5)
+              .clamp(0.0, 105.0)
+              .toDouble();
+    final intentY = speed > 0.4
+        ? (selected.y + selected.vy * 1.1).clamp(0.0, 68.0).toDouble()
+        : (selected.y + math.sin(selected.facing) * 4.5)
+              .clamp(0.0, 68.0)
+              .toDouble();
+    final pressRadius = 3.2 +
+        (selected.intent == 'pressBall'
+            ? 1.7
+            : (selected.intent == 'manMark' ? 0.9 : 0.0));
+    return Pitch3DTacticalData(
+      passLines: lines,
+      offsideX: offsideX,
+      pressX: frame.ball.x,
+      pressY: frame.ball.y,
+      pressRadius: pressRadius,
+      intentFromId: selected.id,
+      intentX: intentX,
+      intentY: intentY,
+      heat: _heatFor(widget.controller),
+    );
+  }
+
+  double _passRisk(Pitch3DFrame frame, Pitch3DPlayer from, Pitch3DPlayer to) {
+    var closest = double.infinity;
+    for (final p in frame.players) {
+      if (p.isHome == from.isHome) continue;
+      final d = _distanceToSegment(p.x, p.y, from.x, from.y, to.x, to.y);
+      if (d < closest) closest = d;
+    }
+    if (!closest.isFinite) return 0.0;
+    return (1.0 - closest / 6.0).clamp(0.0, 1.0).toDouble();
+  }
+
+  List<double> _heatFor(MatchPlayback controller) {
+    List<MatchReplayFrame>? frames;
+    if (controller is MatchFlowController) {
+      frames = controller.replayFrames;
+    } else if (controller is MatchReplayController) {
+      frames = controller.frames;
+    }
+    final key = controller is MatchFlowController
+        ? 'live-${frames?.length ?? 0}'
+        : 'replay-${controller is MatchReplayController ? controller.frames.length : 0}';
+    final cached = _heatCache;
+    if (cached != null && _heatKey == key) return cached;
+    final heat = List<double>.filled(48, 0.0);
+    if (frames != null) {
+      for (final f in frames) {
+        final track = f.renderTrack;
+        if (track == null || track.sampleCount == 0 || track.roster.isEmpty) {
+          continue;
+        }
+        final r = track.roster.length;
+        const stride = ReplayRenderTrack.playerStride;
+        for (var s = 0; s < track.sampleCount; s += 2) {
+          final base = s * r * stride;
+          for (var i = 0; i < r; i++) {
+            final off = base + i * stride;
+            if (track.playerData[off + 4] < 0.5) continue;
+            final x = track.playerData[off].clamp(0.0, 105.0);
+            final y = track.playerData[off + 1].clamp(0.0, 68.0);
+            final cx = (x / 105.0 * 8).floor().clamp(0, 7);
+            final cy = (y / 68.0 * 6).floor().clamp(0, 5);
+            heat[cy * 8 + cx] += 1;
+          }
+        }
+      }
+    }
+    var maxValue = 0.0;
+    for (final v in heat) {
+      if (v > maxValue) maxValue = v;
+    }
+    if (maxValue > 0) {
+      for (var i = 0; i < heat.length; i++) {
+        heat[i] = heat[i] / maxValue;
+      }
+    }
+    _heatCache = heat;
+    _heatKey = key;
+    return heat;
   }
 
   /// Legacy/beat fallback: derives positions and motion from MatchBeat.
@@ -572,6 +963,11 @@ class _Pitch3DViewState extends State<Pitch3DView> {
             isOwner: info.playerId == ownerId,
             selected: info.playerId == _selectedId,
             isGoalkeeper: gk,
+            energy: info.energy,
+            appearanceSeed: playerAppearanceSeed(info.playerId),
+            previousPose: poseSample.previousPose,
+            previousPosePhase: poseSample.previousPhase,
+            poseBlend: poseSample.blend,
           ),
         );
       }
@@ -603,11 +999,16 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         y: ballY,
         vx: ballVxRaw,
         trail: List<Vec3>.unmodifiable(_trail),
+        spin: _ballSpin,
       ),
       homeColor: homePrimary,
       awayColor: awayPrimary,
       homeTrim: homeSecondary,
       awayTrim: awaySecondaryRaw,
+      particles: _frameParticles(),
+      weather: _weather,
+      time: _fxTime,
+      ownerId: ownerId,
     );
   }
 
@@ -626,28 +1027,133 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       ? 0
       : (1.0 - _flashRemaining / _flashTotal).clamp(0.0, 1.0).toDouble();
 
-  ({Pitch3DPose pose, double phase}) _poseFor(String playerId, bool isHome) {
+  ({
+    Pitch3DPose pose,
+    double phase,
+    Pitch3DPose previousPose,
+    double previousPhase,
+    double blend,
+  })
+  _poseFor(String playerId, bool isHome) {
     if (widget.controller is MatchReplayController) {
       if (_replayCelebrateActive && _replayCelebrateIsHome == isHome) {
-        return (pose: Pitch3DPose.celebrate, phase: _replayCelebratePhase);
+        return (
+          pose: Pitch3DPose.celebrate,
+          phase: _replayCelebratePhase,
+          previousPose: Pitch3DPose.run,
+          previousPhase: 0.0,
+          blend: 0.65,
+        );
       }
     } else if (_celebrateRemaining > 0 && _celebrateIsHome == isHome) {
       final elapsed = _celebrateTotal - _celebrateRemaining;
-      return (pose: Pitch3DPose.celebrate, phase: (elapsed * 1.6) % 1.0);
+      return (
+        pose: Pitch3DPose.celebrate,
+        phase: (elapsed * 1.6) % 1.0,
+        previousPose: Pitch3DPose.run,
+        previousPhase: 0.0,
+        blend: (elapsed / 0.16).clamp(0.0, 1.0).toDouble(),
+      );
     }
     final active = _poses[playerId];
     if (active != null) {
-      final phase = ((active.total - active.remaining) / active.total)
+      final phase = (active.elapsed / active.total).clamp(0.0, 1.0).toDouble();
+      final blend = (active.blendElapsed / active.blendTotal)
           .clamp(0.0, 1.0)
           .toDouble();
-      return (pose: active.pose, phase: phase);
+      return (
+        pose: active.pose,
+        phase: phase,
+        previousPose: active.fromPose,
+        previousPhase: active.fromPhase,
+        blend: blend,
+      );
     }
-    return (pose: Pitch3DPose.run, phase: 0.0);
+    return (
+      pose: Pitch3DPose.run,
+      phase: 0.0,
+      previousPose: Pitch3DPose.run,
+      previousPhase: 0.0,
+      blend: 1.0,
+    );
   }
 
-  void _setPose(String playerId, Pitch3DPose pose, double duration) {
-    _poses[playerId] = _PoseState(pose, duration, duration);
+  void _setPose(
+    String playerId,
+    Pitch3DPose pose,
+    double duration, {
+    double startPhase = 0.0,
+  }) {
+    final previous = _poses[playerId];
+    final fromPose = previous?.pose ?? Pitch3DPose.run;
+    final fromPhase = previous == null
+        ? 0.0
+        : (previous.elapsed / previous.total).clamp(0.0, 1.0).toDouble();
+    _poses[playerId] = _PoseState(
+      pose: pose,
+      duration: duration,
+      fromPose: fromPose,
+      fromPhase: fromPhase,
+      startPhase: startPhase,
+    );
   }
+
+  void _spawnDust(
+    double x,
+    double y, {
+    int count = 5,
+    Color color = const Color(0xFFD8D2B8),
+    double lift = 1.4,
+  }) {
+    if (_particles.length >= 96) return;
+    for (var i = 0; i < count; i++) {
+      final angle = (i * 2.399 + x * 0.37 + y * 0.11) % 6.283185;
+      final speed = 0.55 + ((i * 37) % 13) / 13.0 * 1.35;
+      _particles.add(
+        _ParticleState(
+          x: x + math.cos(angle) * 0.18,
+          y: y + math.sin(angle) * 0.18,
+          z: 0.08,
+          vx: math.cos(angle) * speed,
+          vy: math.sin(angle) * speed,
+          vz: lift * (0.35 + ((i * 17) % 7) / 7.0),
+          life: 0.32 + ((i * 29) % 9) / 9.0 * 0.26,
+          size: 0.20 + ((i * 11) % 5) / 5.0 * 0.22,
+          color: color,
+        ),
+      );
+    }
+  }
+
+  void _advanceParticles(double dt) {
+    if (dt <= 0 || _particles.isEmpty) return;
+    for (final p in _particles) {
+      p.age += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z = math.max(0.0, p.z + p.vz * dt);
+      p.vz -= 5.5 * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+    }
+    _particles.removeWhere((p) => p.age >= p.life);
+  }
+
+  List<Pitch3DParticle> _frameParticles() => [
+    for (final p in _particles)
+      Pitch3DParticle(
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        vx: p.vx,
+        vy: p.vy,
+        vz: p.vz,
+        age: p.age,
+        life: p.life,
+        size: p.size,
+        color: p.color,
+      ),
+  ];
 
   void _triggerFlash(Pitch3DFlashType type, double duration) {
     _flashType = type;
@@ -657,16 +1163,46 @@ class _Pitch3DViewState extends State<Pitch3DView> {
 
   void _advanceEffects(double dt, {MatchRenderFrame? render}) {
     if (dt <= 0) return;
+    _fxTime += dt;
+    _goalZoom = math.max(0.0, _goalZoom - dt / 0.85);
+    _goalShakeRemaining = math.max(0.0, _goalShakeRemaining - dt);
+    if (dt > 0.001 && dt < 0.5) {
+      _fpsAccum += dt;
+      _fpsFrames++;
+      if (_fpsFrames >= 30) {
+        final avg = _fpsAccum / _fpsFrames;
+        if (avg > 0.028) {
+          _autoLow = true;
+        } else if (avg < 0.020) {
+          _autoLow = false;
+        }
+        _fpsAccum = 0;
+        _fpsFrames = 0;
+      }
+    }
     if (_poses.isNotEmpty) {
       final expired = <String>[];
       _poses.forEach((id, pose) {
-        pose.remaining -= dt;
-        if (pose.remaining <= 0) expired.add(id);
+        pose.elapsed += dt;
+        pose.blendElapsed += dt;
+        if (pose.elapsed >= pose.total) expired.add(id);
       });
       for (final id in expired) {
-        _poses.remove(id);
+        final old = _poses[id];
+        if (old == null) continue;
+        if (old.pose == Pitch3DPose.run) {
+          _poses.remove(id);
+        } else {
+          _poses[id] = _PoseState(
+            pose: Pitch3DPose.run,
+            duration: 0.16,
+            fromPose: old.pose,
+            fromPhase: 1.0,
+          );
+        }
       }
     }
+    _advanceParticles(dt);
     if (_flashRemaining > 0) {
       _flashRemaining = math.max(0.0, _flashRemaining - dt);
       if (_flashRemaining <= 0) _flashType = Pitch3DFlashType.none;
@@ -676,6 +1212,33 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     }
 
     if (render != null) {
+      const kickIntents = <String>{
+        'shoot',
+        'clear',
+        'cornerKick',
+        'freeKick',
+        'goalkeeperDistribute',
+        'throwIn',
+      };
+      for (final rp in render.players) {
+        final wantsKick = rp.playerId == render.ball.ownerId &&
+            kickIntents.contains(rp.intent);
+        if (wantsKick) {
+          if (_kickWindupLatched.add(rp.playerId) &&
+              !_poses.containsKey(rp.playerId)) {
+            _setPose(
+              rp.playerId,
+              Pitch3DPose.kick,
+              rp.intent == 'shoot' ? 0.5 : 0.42,
+            );
+          }
+        } else {
+          _kickWindupLatched.remove(rp.playerId);
+        }
+      }
+      if (!render.ball.flightKind.isFlight && render.ball.ownerId == null) {
+        _kickWindupLatched.clear();
+      }
       final kind = render.ball.flightKind;
       final actorId = render.ball.actorId;
       final started =
@@ -683,10 +1246,21 @@ class _Pitch3DViewState extends State<Pitch3DView> {
           actorId != null &&
           (kind != _prevFlightKind || actorId != _prevActorId);
       if (started) {
-        _setPose(
-          actorId,
-          Pitch3DPose.kick,
-          kind == RenderBallFlight.shot ? 0.42 : 0.34,
+        final alreadyKicking =
+            _poses[actorId]?.pose == Pitch3DPose.kick;
+        if (!alreadyKicking) {
+          _setPose(
+            actorId,
+            Pitch3DPose.kick,
+            kind == RenderBallFlight.shot ? 0.48 : 0.38,
+            startPhase: 0.16,
+          );
+        }
+        _spawnDust(
+          render.ball.x,
+          render.ball.y,
+          count: kind == RenderBallFlight.shot ? 8 : 4,
+          color: const Color(0xFF9FC49A),
         );
       }
       _prevFlightKind = kind;
@@ -696,6 +1270,13 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         if (rp.intent == 'tackleWin') {
           if (_tackleLatched.add(rp.playerId)) {
             _setPose(rp.playerId, Pitch3DPose.tackle, 0.42);
+            _spawnDust(
+              rp.x,
+              rp.y,
+              count: 8,
+              color: const Color(0xFF87B77F),
+              lift: 1.0,
+            );
           }
         } else {
           _tackleLatched.remove(rp.playerId);
@@ -721,6 +1302,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         (progress - _lastReplayProgress).abs() > 0.2) {
       _poses.clear();
       _tackleLatched.clear();
+      _kickWindupLatched.clear();
+      _particles.clear();
       _prevFlightKind = RenderBallFlight.none;
       _prevActorId = null;
     }
@@ -800,11 +1383,17 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       _celebrateIsHome = clubId == widget.homeClub.id;
       _celebrateRemaining = 3.2;
       _celebrateTotal = 3.2;
+      _goalZoom = 1.0;
+      _goalShakeTotal = 0.65;
+      _goalShakeRemaining = 0.65;
       _triggerFlash(Pitch3DFlashType.goal, 1.6);
       return;
     }
     if (event.type == BeatEventType.save) {
       _triggerFlash(Pitch3DFlashType.save, 0.7);
+      if (render != null) {
+        _spawnDust(render.ball.x, render.ball.y, count: 5, lift: 1.1);
+      }
       if (render != null && clubId != null) {
         final defendingIsHome = clubId != widget.homeClub.id;
         for (final rp in render.players) {
@@ -818,6 +1407,15 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     }
     if (event.type == BeatEventType.block) {
       _triggerFlash(Pitch3DFlashType.block, 0.55);
+      if (render != null) {
+        _spawnDust(
+          render.ball.x,
+          render.ball.y,
+          count: 7,
+          color: const Color(0xFF87B77F),
+          lift: 1.0,
+        );
+      }
       if (render != null && clubId != null) {
         final defendingIsHome = clubId != widget.homeClub.id;
         RenderPlayer? nearest;
@@ -873,11 +1471,48 @@ class _Pitch3DViewState extends State<Pitch3DView> {
 }
 
 class _PoseState {
-  _PoseState(this.pose, this.remaining, this.total);
+  _PoseState({
+    required this.pose,
+    required double duration,
+    required this.fromPose,
+    required this.fromPhase,
+    double startPhase = 0.0,
+  }) : total = duration,
+       elapsed = duration * startPhase.clamp(0.0, 0.95),
+       blendTotal = 0.14;
 
   final Pitch3DPose pose;
-  double remaining;
   final double total;
+  final Pitch3DPose fromPose;
+  final double fromPhase;
+  final double blendTotal;
+  double elapsed;
+  double blendElapsed = 0.0;
+}
+
+class _ParticleState {
+  _ParticleState({
+    required this.x,
+    required this.y,
+    required this.z,
+    required this.vx,
+    required this.vy,
+    required this.vz,
+    required this.life,
+    required this.size,
+    required this.color,
+  });
+
+  double x;
+  double y;
+  double z;
+  double vx;
+  double vy;
+  double vz;
+  double age = 0.0;
+  final double life;
+  final double size;
+  final Color color;
 }
 
 class _PlayerAnim {
@@ -914,6 +1549,26 @@ class _KitPalette {
 // -----------------------------------------------------------------------------
 // Kit colour helpers
 // -----------------------------------------------------------------------------
+
+double _distanceToSegment(
+  double px,
+  double py,
+  double ax,
+  double ay,
+  double bx,
+  double by,
+) {
+  final dx = bx - ax;
+  final dy = by - ay;
+  final lenSq = dx * dx + dy * dy;
+  if (lenSq <= 1e-9) {
+    return math.sqrt((px - ax) * (px - ax) + (py - ay) * (py - ay));
+  }
+  final t = (((px - ax) * dx + (py - ay) * dy) / lenSq).clamp(0.0, 1.0);
+  final cx = ax + dx * t;
+  final cy = ay + dy * t;
+  return math.sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+}
 
 double _colorDistance(Color a, Color b) {
   final dr = a.r - b.r;

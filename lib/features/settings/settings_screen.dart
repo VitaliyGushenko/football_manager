@@ -525,6 +525,30 @@ class SettingsScreen extends StatelessWidget {
                                     height: 1.25,
                                   ),
                                 ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  l10n.matchEffectsTitle,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.text,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                _MatchEffectQualityRow(
+                                  selected: MatchViewSettingsController.instance.effectQuality,
+                                  enabled: MatchViewSettingsController.instance.use3D,
+                                  onSelected: MatchViewSettingsController.instance.setEffectQuality,
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  l10n.matchEffectsHint,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: AppColors.textMuted,
+                                    height: 1.25,
+                                  ),
+                                ),
                                 const SizedBox(height: 12),
                                 const CloudBackupSection(),
                                 const SizedBox(height: 12),
@@ -590,6 +614,76 @@ class _MatchCameraModeRow extends StatelessWidget {
       (Pitch3DCameraMode.auto, l10n.matchCameraAuto, 'settings-match-camera-auto'),
       (Pitch3DCameraMode.follow, l10n.matchCameraFollow, 'settings-match-camera-follow'),
       (Pitch3DCameraMode.wide, l10n.matchCameraWide, 'settings-match-camera-wide'),
+      (Pitch3DCameraMode.behindGoal, l10n.matchCameraBehindGoal, 'settings-match-camera-behind'),
+      (Pitch3DCameraMode.tactical, l10n.matchCameraTactical, 'settings-match-camera-tactical'),
+    ];
+    return Row(
+      children: [
+        for (var i = 0; i < options.length; i++) ...[
+          if (i > 0) const SizedBox(width: 5),
+          Expanded(
+            child: Opacity(
+              opacity: enabled ? 1.0 : 0.55,
+              child: InkWell(
+                key: ValueKey(options[i].$3),
+                onTap: enabled ? () => onSelected(options[i].$1) : null,
+                borderRadius: BorderRadius.circular(9),
+                child: Container(
+                  height: 32,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected == options[i].$1
+                        ? AppColors.accent
+                        : AppColors.surfaceHigh,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                      color: selected == options[i].$1
+                          ? AppColors.accent
+                          : AppColors.border,
+                    ),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      options[i].$2,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: selected == options[i].$1
+                            ? AppColors.onAccent
+                            : AppColors.text,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _MatchEffectQualityRow extends StatelessWidget {
+  const _MatchEffectQualityRow({
+    required this.selected,
+    required this.enabled,
+    required this.onSelected,
+  });
+
+  final MatchEffectQuality selected;
+  final bool enabled;
+  final ValueChanged<MatchEffectQuality> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final options = <(MatchEffectQuality, String, String)>[
+      (MatchEffectQuality.auto, l10n.matchEffectsAuto, 'settings-match-effects-auto'),
+      (MatchEffectQuality.high, l10n.matchEffectsHigh, 'settings-match-effects-high'),
+      (MatchEffectQuality.low, l10n.matchEffectsLow, 'settings-match-effects-low'),
     ];
     return Row(
       children: [

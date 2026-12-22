@@ -5552,4 +5552,49 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get matchViewSwitchTo2D => 'Включить 2D-вид';
+
+  @override
+  String get matchFullscreenEnter => 'Во весь экран';
+
+  @override
+  String get matchFullscreenExit => 'Выйти из полноэкранного режима';
+
+  @override
+  String matchAssistantIndicator(String p0) {
+    return 'Помощник: $p0';
+  }
+
+  @override
+  String get matchAssistantUnread => 'Есть сообщение помощника';
+
+  @override
+  String get matchCameraBehindGoal => 'За воротами';
+
+  @override
+  String get matchCameraTactical => 'Тактическая 2.5D';
+
+  @override
+  String get matchEffectsTitle => 'Эффекты';
+
+  @override
+  String get matchEffectsHint =>
+      'Авто подстраивает частицы и толпу под FPS. Высокие — максимум деталей, низкие — для слабых устройств.';
+
+  @override
+  String get matchEffectsAuto => 'Авто';
+
+  @override
+  String get matchEffectsHigh => 'Высокие';
+
+  @override
+  String get matchEffectsLow => 'Низкие';
+
+  @override
+  String get matchMiniReplay => 'Повтор эпизода';
+
+  @override
+  String get matchMiniReplayClose => 'Закрыть повтор';
+
+  @override
+  String get matchTacticalToggle => 'Тактические подсказки';
 }

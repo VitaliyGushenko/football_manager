@@ -150,12 +150,16 @@ class LivePitchView extends StatefulWidget {
     required this.homeClub,
     required this.awayClub,
     this.showZones = false,
+    this.minimal = false,
   });
 
   final MatchPlayback controller;
   final Club homeClub;
   final Club awayClub;
   final bool showZones;
+
+  /// Fullscreen mode: no possession label, legend, player chip or tap select.
+  final bool minimal;
 
   @override
   State<LivePitchView> createState() => _LivePitchViewState();
@@ -180,7 +184,7 @@ class _LivePitchViewState extends State<LivePitchView> {
         if (_selectedId != null && !activeIds.contains(_selectedId)) {
           _selectedId = null;
         }
-        final selected = _selectedId == null ? null : _findPlayer(snapshot, _selectedId!);
+        final selected = widget.minimal || _selectedId == null ? null : _findPlayer(snapshot, _selectedId!);
         final progress = controller.progress;
         final label = LivePitchVisuals.possessionLabel(
           beat: beat,
@@ -195,7 +199,7 @@ class _LivePitchViewState extends State<LivePitchView> {
               children: [
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTapUp: (details) {
+                  onTapUp: widget.minimal ? null : (details) {
                     final field = LivePitchPainter.fitRect(size);
                     final anchors = beat == null
                         ? const <String, Offset>{}
@@ -226,16 +230,18 @@ class _LivePitchViewState extends State<LivePitchView> {
                         snapshot: snapshot,
                         beat: beat,
                         progress: progress,
-                        showZones: widget.showZones,
-                        selectedId: _selectedId,
+                        showZones: widget.showZones && !widget.minimal,
+                        selectedId: widget.minimal ? null : _selectedId,
+                        minimal: widget.minimal,
                       ),
                     ),
                   ),
                 ),
-                Positioned(
-                  left: 10,
-                  top: 8,
-                  child: IgnorePointer(
+                if (!widget.minimal)
+                  Positioned(
+                    left: 10,
+                    top: 8,
+                    child: IgnorePointer(
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
@@ -249,11 +255,12 @@ class _LivePitchViewState extends State<LivePitchView> {
                     ),
                   ),
                 ),
-                Positioned(
-                  left: 10,
-                  top: 34,
-                  child: Tooltip(
-                    message: ArbStrings.ui_396,
+                if (!widget.minimal)
+                  Positioned(
+                    left: 10,
+                    top: 34,
+                    child: Tooltip(
+                      message: ArbStrings.ui_396,
                     child: InkWell(
                       key: const ValueKey('pitch-legend-button'),
                       onTap: () => setState(() => _showLegend = !_showLegend),
@@ -278,7 +285,7 @@ class _LivePitchViewState extends State<LivePitchView> {
                     ),
                   ),
                 ),
-                if (_showLegend)
+                if (!widget.minimal && _showLegend)
                   Positioned(
                     left: 10,
                     top: 64,
@@ -367,6 +374,22 @@ class MatchPlayerChip extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 10, color: AppColors.textMuted),
                 ),
+                const SizedBox(height: 3),
+                SizedBox(
+                  width: 120,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(
+                      key: const ValueKey('player-chip-energy'),
+                      value: (info.energy / 100).clamp(0.0, 1.0),
+                      minHeight: 4,
+                      backgroundColor: AppColors.surfaceHigher,
+                      color: info.energy >= 60
+                          ? AppColors.accent
+                          : (info.energy >= 30 ? AppColors.warning : AppColors.danger),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -394,6 +417,7 @@ class LivePitchPainter extends CustomPainter {
     required this.progress,
     required this.showZones,
     required this.selectedId,
+    this.minimal = false,
   });
 
   final MatchPlayback controller;
@@ -404,10 +428,11 @@ class LivePitchPainter extends CustomPainter {
   final double progress;
   final bool showZones;
   final String? selectedId;
+  final bool minimal;
 
-  static Rect fitRect(Size size) {
+  static Rect fitRect(Size size, {bool edgeToEdge = false}) {
     const aspect = 105 / 68;
-    const margin = 8.0;
+    final margin = edgeToEdge ? 0.0 : 8.0;
     final availableW = math.max(1.0, size.width - margin * 2);
     final availableH = math.max(1.0, size.height - margin * 2);
     double w;
@@ -501,9 +526,10 @@ class LivePitchPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final field = fitRect(size);
+    final field = fitRect(size, edgeToEdge: minimal);
     canvas.save();
-    canvas.clipRRect(RRect.fromRectAndRadius(field, const Radius.circular(8)));
+    final radius = minimal ? 0.0 : 8.0;
+    canvas.clipRRect(RRect.fromRectAndRadius(field, Radius.circular(radius)));
 
     // Газон и полосы.
     canvas.drawRect(field, Paint()..color = const Color(0xFF173E2A));
@@ -775,13 +801,15 @@ class LivePitchPainter extends CustomPainter {
     }
 
     canvas.restore();
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(field, const Radius.circular(8)),
-      Paint()
-        ..color = AppColors.border
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2,
-    );
+    if (!minimal) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(field, const Radius.circular(8)),
+        Paint()
+          ..color = AppColors.border
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
+    }
   }
 
   void _drawDashed(Canvas canvas, Path path, Color color, double width, double dash, double gap) {
@@ -819,6 +847,7 @@ class LivePitchPainter extends CustomPainter {
     return oldDelegate.beat?.index != beat?.index ||
         (oldDelegate.progress - progress).abs() > 1e-6 ||
         oldDelegate.selectedId != selectedId ||
+        oldDelegate.minimal != minimal ||
         oldDelegate.showZones != showZones ||
         !identical(oldDelegate.snapshot, snapshot) ||
         !identical(oldDelegate.homeClub, homeClub) ||

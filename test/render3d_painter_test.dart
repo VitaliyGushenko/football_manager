@@ -290,6 +290,164 @@ void main() {
     }
   });
 
+  test('appearance seed is deterministic and distinct per player', () {
+    expect(playerAppearanceSeed('player:1'), playerAppearanceSeed('player:1'));
+    expect(
+      playerAppearanceSeed('player:1'),
+      isNot(playerAppearanceSeed('player:2')),
+    );
+    expect(playerAppearanceSeed('player:1'), greaterThanOrEqualTo(0));
+  });
+
+  test('Pitch3DPainter paints varied appearances, blended poses and particles', () {
+    final base = _sampleFrame();
+    final players = <Pitch3DPlayer>[];
+    for (var i = 0; i < base.players.length; i++) {
+      final p = base.players[i];
+      players.add(
+        Pitch3DPlayer(
+          id: p.id,
+          name: p.name,
+          slot: p.slot,
+          isHome: p.isHome,
+          x: p.x,
+          y: p.y,
+          vx: p.vx,
+          vy: p.vy,
+          facing: p.facing,
+          stride: p.stride,
+          shirtColor: p.shirtColor,
+          shortsColor: p.shortsColor,
+          trimColor: p.trimColor,
+          number: p.number,
+          yellowCards: p.yellowCards,
+          pose: i.isEven ? Pitch3DPose.kick : Pitch3DPose.celebrate,
+          posePhase: 0.42,
+          previousPose: Pitch3DPose.run,
+          previousPosePhase: 0.0,
+          poseBlend: 0.5,
+          energy: 22.0 + i * 17,
+          appearanceSeed: playerAppearanceSeed('seed-$i'),
+          isOwner: p.isOwner,
+          selected: p.selected,
+          isGoalkeeper: p.isGoalkeeper,
+        ),
+      );
+    }
+    final frame = Pitch3DFrame(
+      players: players,
+      ball: Pitch3DBall(
+        x: base.ball.x,
+        y: base.ball.y,
+        z: base.ball.z,
+        vx: base.ball.vx,
+        vy: base.ball.vy,
+        vz: base.ball.vz,
+        trail: base.ball.trail,
+        spin: 1.7,
+      ),
+      homeColor: base.homeColor,
+      awayColor: base.awayColor,
+      homeTrim: base.homeTrim,
+      awayTrim: base.awayTrim,
+      particles: const [
+        Pitch3DParticle(x: 52, y: 35, z: 0.4, age: 0.15, life: 0.4),
+        Pitch3DParticle(
+          x: 55,
+          y: 33,
+          z: 0.1,
+          age: 0.25,
+          life: 0.5,
+          color: Color(0xFF87B77F),
+        ),
+      ],
+    );
+    for (final mode in Pitch3DCameraMode.values) {
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      Pitch3DPainter(
+        frame: frame,
+        camera: Pitch3DCamera.forViewport(
+          viewportWidth: 800,
+          viewportHeight: 450,
+          targetX: 52.5,
+          targetY: 34,
+          mode: mode,
+          shakeX: 1.5,
+          shakeY: -1.0,
+        ),
+        selectedId: 'a1',
+      ).paint(canvas, const Size(800, 450));
+      recorder.endRecording().dispose();
+    }
+  });
+
+  test('Pitch3DPainter paints weather, low effects and tactical hints', () {
+    final base = _sampleFrame();
+    for (final weather in Pitch3DWeather.values) {
+      final frame = Pitch3DFrame(
+        players: base.players,
+        ball: base.ball,
+        homeColor: base.homeColor,
+        awayColor: base.awayColor,
+        homeTrim: base.homeTrim,
+        awayTrim: base.awayTrim,
+        weather: weather,
+        time: 1.4,
+        ownerId: 'h2',
+        passTargetId: 'a1',
+      );
+      final tactical = Pitch3DTacticalData(
+        passLines: const [
+          Pitch3DTacticalLine(fromId: 'h2', toId: 'a1', risk: 0.2),
+          Pitch3DTacticalLine(fromId: 'h2', toId: 'a2', risk: 0.8),
+        ],
+        offsideX: 62,
+        pressX: 53,
+        pressY: 35,
+        pressRadius: 4.2,
+        intentFromId: 'a1',
+        intentX: 65,
+        intentY: 38,
+        heat: List<double>.generate(48, (i) => (i % 7) / 6.0),
+      );
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      Pitch3DPainter(
+        frame: frame,
+        camera: Pitch3DCamera.forViewport(
+          viewportWidth: 600,
+          viewportHeight: 340,
+          targetX: 52.5,
+          targetY: 34,
+        ),
+        selectedId: 'a1',
+        tactical: tactical,
+        lowEffects: weather == Pitch3DWeather.rain,
+        showZones: true,
+      ).paint(canvas, const Size(600, 340));
+      recorder.endRecording().dispose();
+    }
+    final basePainter = Pitch3DPainter(
+      frame: base,
+      camera: const Pitch3DCamera(targetX: 52.5),
+      tactical: const Pitch3DTacticalData(offsideX: 60),
+    );
+    final withTactical = Pitch3DPainter(
+      frame: base,
+      camera: const Pitch3DCamera(targetX: 52.5),
+      tactical: const Pitch3DTacticalData(offsideX: 62),
+    );
+    final withLow = Pitch3DPainter(
+      frame: base,
+      camera: const Pitch3DCamera(targetX: 52.5),
+      tactical: const Pitch3DTacticalData(offsideX: 60),
+      lowEffects: true,
+    );
+    expect(basePainter.shouldRepaint(withTactical), isTrue);
+    expect(basePainter.shouldRepaint(withLow), isTrue);
+  });
+
   test('3D renderer sources do not use Random or Cyrillic string literals', () {
     final dir = Directory(
       '${Directory.current.path}/lib/features/match/render3d',
