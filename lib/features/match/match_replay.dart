@@ -7,6 +7,13 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 /// в метрах (непрерывный движок). Легаси-матч и повтор могут её не иметь.
 abstract class MatchFrameProvider {
   MatchRenderFrame? get renderFrame;
+
+  /// Interpolated frame for live rendering; replays already interpolate and
+  /// keep the default identity implementation.
+  MatchRenderFrame? renderFrameAt(double alpha) => renderFrame;
+
+  /// Fixed-step accumulator fraction for [renderFrameAt] (0..1).
+  double get renderAlpha => 1.0;
 }
 
 /// Общий интерфейс для живого матча и повтора: всё, что нужно полю и HUD.
@@ -104,6 +111,12 @@ class MatchReplayController extends ChangeNotifier
       awayScore: snap.awayScore,
     );
   }
+
+  @override
+  MatchRenderFrame? renderFrameAt(double alpha) => renderFrame;
+
+  @override
+  double get renderAlpha => 1.0;
 
   @override
   MatchPhase get phase {

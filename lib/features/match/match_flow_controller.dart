@@ -117,6 +117,13 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
   @override
   MatchRenderFrame? get renderFrame => _continuous?.renderFrame();
 
+  @override
+  MatchRenderFrame? renderFrameAt(double alpha) =>
+      _continuous?.renderFrameInterpolated(alpha);
+
+  @override
+  double get renderAlpha => _continuous?.renderAlpha ?? 1.0;
+
   Timer? _timer;
   bool _disposed = false;
   DateTime _lastTick = DateTime.now();
@@ -166,6 +173,59 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
       ];
     }
     return List<MatchReplayFrame>.unmodifiable(_replayFrames);
+  }
+
+  /// Lightweight replay access for per-frame consumers (no full list copies).
+  int get replayFrameCount =>
+      _continuous?.replayFrames.length ?? _replayFrames.length;
+
+  /// Last [count] recorded replay chunks without copying the whole history.
+  List<MatchReplayFrame> recentReplayFrames(int count) {
+    if (count <= 0) return const <MatchReplayFrame>[];
+    if (_continuous != null) {
+      final src = _continuous!.replayFrames;
+      final start = src.length > count ? src.length - count : 0;
+      return [
+        for (var i = start; i < src.length; i++)
+          MatchReplayFrame(
+            beat: src[i].beat,
+            snapshotBefore: src[i].snapshotBefore,
+            phaseAfter: src[i].phaseAfter,
+            renderTrack: src[i].renderTrack,
+          ),
+      ];
+    }
+    final start = _replayFrames.length > count
+        ? _replayFrames.length - count
+        : 0;
+    return List<MatchReplayFrame>.unmodifiable(
+      _replayFrames.sublist(start),
+    );
+  }
+
+  /// Single replay chunk by index (no list copy).
+  MatchReplayFrame? replayFrameAt(int index) {
+    if (_continuous != null) {
+      final src = _continuous!.replayFrames;
+      if (index < 0 || index >= src.length) return null;
+      final f = src[index];
+      return MatchReplayFrame(
+        beat: f.beat,
+        snapshotBefore: f.snapshotBefore,
+        phaseAfter: f.phaseAfter,
+        renderTrack: f.renderTrack,
+      );
+    }
+    if (index < 0 || index >= _replayFrames.length) return null;
+    return _replayFrames[index];
+  }
+
+  int get replayRenderTrackCount => _continuous?.replayFrames.length ?? 0;
+
+  ReplayRenderTrack? replayRenderTrackAt(int index) {
+    final frames = _continuous?.replayFrames;
+    if (frames == null || index < 0 || index >= frames.length) return null;
+    return frames[index].renderTrack;
   }
 
   static const List<double> availableSpeeds = [0.5, 1.0, 2.0, 4.0];

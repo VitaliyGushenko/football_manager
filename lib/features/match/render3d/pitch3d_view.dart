@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:footballmanager_sim/coach_career_sim.dart';
@@ -31,6 +32,7 @@ class Pitch3DView extends StatefulWidget {
     this.minimal = false,
     this.sceneSeed,
     this.showTactical = false,
+    this.showDiagnostics = false,
   });
 
   final MatchPlayback controller;
@@ -48,6 +50,9 @@ class Pitch3DView extends StatefulWidget {
   /// Show tactical hints on pause/replay for the selected player.
   final bool showTactical;
 
+  /// Debug-only performance overlay (FPS and effect tier).
+  final bool showDiagnostics;
+
   @override
   State<Pitch3DView> createState() => _Pitch3DViewState();
 }
@@ -58,15 +63,31 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   bool _cameraReady = false;
   double _cameraY = Pitch3DCamera.halfwayY;
   bool _cameraYReady = false;
-  double _frameDt = 0.016;
   double _lastViewportWidth = 0;
+  Size _viewportSize = const Size(320, 200);
   double _ballVx = 0;
   Offset? _prevBall;
   final List<Vec3> _trail = <Vec3>[];
   final Map<String, _PlayerAnim> _anims = <String, _PlayerAnim>{};
+  final Map<String, _ActionPoseSample> _actionPoses =
+      <String, _ActionPoseSample>{};
   final Map<String, _PlayerAnim> _officialAnims = <String, _PlayerAnim>{};
   final Map<String, double> _celebrateBlend = <String, double>{};
-  DateTime _lastFrameAt = DateTime.now();
+  Timer? _frameTimer;
+  DateTime _lastTimerTick = DateTime.now();
+  double _pendingRenderDt = 0;
+  double _smoothedFrameMs = 16.0;
+  final ValueNotifier<int> _frameTick = ValueNotifier<int>(0);
+  double _lastSimTime = -1;
+  bool _frameFromEngine = false;
+  bool _sceneDirty = false;
+  bool _skipRenderFrame = false;
+  bool _wasPaused = false;
+  double _tickReplayProgress = -1;
+  int _tickReplayIndex = -1;
+  Pitch3DCamera? _modeFromCamera;
+  double _modeBlend = 1.0;
+  int _behindGoalSide = 0;
   Pitch3DFrame? _lastFrame;
   Pitch3DCamera _lastCamera = const Pitch3DCamera(
     targetX: Pitch3DCamera.fieldLength / 2,
@@ -98,6 +119,9 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   int _fpsFrames = 0;
   List<double>? _heatCache;
   String? _heatKey;
+  final List<double> _heatAccum = List<double>.filled(48, 0.0);
+  int _heatProcessedTracks = 0;
+  double _heatMax = 0.0;
   String? _paletteCacheKey;
   _KitPalette? _paletteCache;
 
@@ -138,22 +162,142 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     if (controller is MatchFlowController) {
       _seenFeedCount = controller.feedCount;
     }
+    controller.addListener(_onControllerSignal);
+    _syncTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant Pitch3DView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cameraMode != widget.cameraMode) {
+      _modeFromCamera = _lastCamera;
+      _modeBlend = 0.0;
+    }
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerSignal);
+      widget.controller.addListener(_onControllerSignal);
+      _lastFrame = null;
+      _lastSimTime = -1;
+      _cameraReady = false;
+      _cameraYReady = false;
+      _trail.clear();
+      _anims.clear();
+      _actionPoses.clear();
+      _celebrateBlend.clear();
+      _poses.clear();
+      _sceneDirty = true;
+      if (widget.controller is MatchFlowController) {
+        _seenFeedCount =
+            (widget.controller as MatchFlowController).feedCount;
+      } else {
+        _seenFeedCount = 0;
+      }
+      _tickReplayProgress = -1;
+      _tickReplayIndex = -1;
+      _syncTimer();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerSignal);
+    _frameTimer?.cancel();
+    _frameTimer = null;
+    _frameTick.dispose();
+    super.dispose();
+  }
+
+  void _syncTimer() {
+    if (!mounted) return;
+    final paused = _isPaused(widget.controller);
+    if (paused) {
+      _wasPaused = true;
+      _frameTimer?.cancel();
+      _frameTimer = null;
+    } else if (_frameTimer == null) {
+      _lastTimerTick = DateTime.now();
+      _pendingRenderDt = 0;
+      _frameTimer = Timer.periodic(const Duration(milliseconds: 16), (_) {
+        _onTimerTick();
+      });
+    }
+  }
+
+  void _onControllerSignal() {
+    if (!mounted) return;
+    final controller = widget.controller;
+    if (_isPaused(controller) && controller is MatchReplayController) {
+      if (controller.progress != _tickReplayProgress ||
+          controller.frameIndex != _tickReplayIndex) {
+        _tickReplayProgress = controller.progress;
+        _tickReplayIndex = controller.frameIndex;
+        _refreshScene(0.0, _viewportSize);
+        _frameTick.value++;
+        return;
+      }
+    } else if (!_isPaused(controller)) {
+      _tickReplayProgress = -1;
+      _tickReplayIndex = -1;
+    }
+    _syncTimer();
+  }
+
+  double _controllerSpeed(MatchPlayback controller) {
+    if (controller is MatchFlowController) return controller.speed;
+    if (controller is MatchReplayController) return controller.speed;
+    return 1.0;
+  }
+
+  bool _isPaused(MatchPlayback controller) {
+    if (controller is MatchFlowController) return controller.isPaused;
+    if (controller is MatchReplayController) return !controller.isPlaying;
+    return false;
+  }
+
+  void _onTimerTick() {
+    if (!mounted) return;
+    final now = DateTime.now();
+    final elapsedMs = now.difference(_lastTimerTick).inMicroseconds / 1000.0;
+    _lastTimerTick = now;
+    final effectiveMs = elapsedMs < 12.0 ? 16.0 : elapsedMs.clamp(0.0, 120.0);
+    if (elapsedMs >= 4.0 && elapsedMs < 250.0) {
+      _smoothedFrameMs = _smoothedFrameMs * 0.9 + elapsedMs * 0.1;
+    }
+    final dt = effectiveMs / 1000.0;
+    final controller = widget.controller;
+    if (_isPaused(controller)) {
+      _wasPaused = true;
+      return;
+    }
+    _pendingRenderDt += dt;
+    if (_wasPaused) {
+      _wasPaused = false;
+      _pendingRenderDt = 0;
+    }
+    if (_lowEffects) {
+      _skipRenderFrame = !_skipRenderFrame;
+      if (_skipRenderFrame) return;
+    }
+    final realDt = _pendingRenderDt.clamp(0.0, 0.1).toDouble();
+    _pendingRenderDt = 0;
+    _refreshScene(realDt, _viewportSize);
+    _frameTick.value++;
   }
 
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
     return AnimatedBuilder(
-      animation: Listenable.merge([controller, controller.progressListenable]),
+      animation: controller,
       builder: (context, _) {
         final beat = controller.currentBeat;
         final snapshot = controller.snapshot;
-        final progress = controller.progress;
         final activeIds = <String>{
           ...snapshot.homePlayers.map((p) => p.playerId),
           ...snapshot.awayPlayers.map((p) => p.playerId),
         };
-        if (_selectedId != null && !activeIds.contains(_selectedId)) {
+        if (_selectedId != null && !activeIds.contains(_selectedId) &&
+            controller is! MatchReplayController) {
           _selectedId = null;
         }
         final effectiveSelectedId = widget.minimal ? null : _selectedId;
@@ -171,13 +315,6 @@ class _Pitch3DViewState extends State<Pitch3DView> {
           userClubId: controller.userClub.id,
           phase: controller.phase,
         );
-        final render = controller is MatchFrameProvider
-            ? (controller as MatchFrameProvider).renderFrame
-            : null;
-        final frame = render != null
-            ? _buildFrameFromEngine(render)
-            : _buildFrame(beat, snapshot, progress, activeIds);
-        _lastFrame = frame;
         final isReplay = controller is MatchReplayController;
         final flashType = isReplay ? _replayFlashType : _activeFlashType;
         final flashIntensity = isReplay
@@ -190,9 +327,22 @@ class _Pitch3DViewState extends State<Pitch3DView> {
               constraints.maxWidth.isFinite ? constraints.maxWidth : 320,
               constraints.maxHeight.isFinite ? constraints.maxHeight : 200,
             );
+            if (size != _viewportSize) {
+              _viewportSize = size;
+              _sceneDirty = true;
+              _cameraYReady = false;
+            }
+            final pausedNow = _isPaused(controller);
+            if (_lastFrame == null || (_sceneDirty && pausedNow)) {
+              _sceneDirty = false;
+              _refreshScene(0.0, size);
+            }
             _lastViewportWidth = size.width;
-            final camera = _resolveCamera(size);
-            _lastCamera = camera;
+            return ValueListenableBuilder<int>(
+              valueListenable: _frameTick,
+              builder: (context, tick, child) {
+            final frame = _lastFrame!;
+            final camera = _lastCamera;
             final tactical = (widget.showTactical &&
                     !widget.minimal &&
                     _tacticsPaused &&
@@ -421,6 +571,32 @@ class _Pitch3DViewState extends State<Pitch3DView> {
                     ),
                   ),
                 ?ballIndicator,
+                if (widget.showDiagnostics)
+                  Positioned(
+                    right: 8,
+                    top: 8,
+                    child: IgnorePointer(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '${(1000 / _smoothedFrameMs).round()} FPS · '
+                          '${_lowEffects ? 'LOW' : 'HIGH'}',
+                          style: const TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (selected != null)
                   Positioned(
                     left: 8,
@@ -432,6 +608,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
                   ),
               ],
             );
+              },
+            );
           },
         );
       },
@@ -442,16 +620,74 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   // Frame assembly
   // ---------------------------------------------------------------------------
 
+  void _refreshScene(double realDt, Size size) {
+    if (size.isEmpty) size = const Size(320, 200);
+    final controller = widget.controller;
+    MatchRenderFrame? render;
+    if (controller is MatchFrameProvider) {
+      final provider = controller as MatchFrameProvider;
+      render = provider.renderFrameAt(provider.renderAlpha);
+    }
+    double simDt = realDt;
+    if (render != null) {
+      if (_lastSimTime >= 0 && render.simTime >= _lastSimTime - 1e-6) {
+        simDt = (render.simTime - _lastSimTime).clamp(0.0, 0.2).toDouble();
+      } else {
+        simDt = 0.0;
+        if (_lastSimTime >= 0) {
+          _cameraReady = false;
+          _cameraYReady = false;
+        }
+      }
+      _lastSimTime = render.simTime;
+      _frameFromEngine = true;
+    } else {
+      _frameFromEngine = false;
+    }
+    final frame = render != null
+        ? _buildFrameFromEngine(render, realDt: realDt, simDt: simDt)
+        : _buildFrame(
+            controller.currentBeat,
+            controller.snapshot,
+            controller.progress,
+            <String>{
+              ...controller.snapshot.homePlayers.map((p) => p.playerId),
+              ...controller.snapshot.awayPlayers.map((p) => p.playerId),
+            },
+            realDt: realDt,
+            simDt: simDt,
+          );
+    _lastFrame = frame;
+
+    final speed = _controllerSpeed(controller);
+    final speedScale = math.sqrt(speed.clamp(0.5, 4.0)).toDouble();
+    final desired = Pitch3DCamera.desiredTargetX(
+      ballX: frame.ball.x,
+      ballVx: _ballVx,
+      leadSeconds: _leadSeconds(),
+    );
+    if (!_cameraReady) {
+      _cameraX = desired;
+      _cameraReady = true;
+    } else if (realDt > 0.0001) {
+      _cameraX = Pitch3DCamera.smoothTargetFast(
+        _cameraX,
+        desired,
+        realDt * speedScale,
+      );
+    }
+    _lastCamera = _resolveCamera(realDt, size, frame, speedScale);
+  }
+
   /// Primary path: full engine render frame in meters (positions, velocities,
   /// ball height and flight kind). Falls back to [_buildFrame] for legacy.
-  Pitch3DFrame _buildFrameFromEngine(MatchRenderFrame render) {
-    final now = DateTime.now();
-    final dt = (now.difference(_lastFrameAt).inMicroseconds / 1000000.0)
-        .clamp(0.0, 0.12)
-        .toDouble();
-    _lastFrameAt = now;
-    _frameDt = dt;
-    _advanceEffects(dt, render: render);
+  Pitch3DFrame _buildFrameFromEngine(
+    MatchRenderFrame render, {
+    required double realDt,
+    required double simDt,
+  }) {
+    final dt = realDt;
+    _advanceEffects(realDt: realDt, simDt: simDt, render: render);
     _syncReplayEffects();
 
     final palette = _kitPalette();
@@ -476,10 +712,20 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     _ballVx = _ballVx + (ballVx - _ballVx) * 0.35;
     if (dt > 0.001) {
       if (render.ball.flightKind.isFlight || ballSpeed > 4) {
-        _ballSpin += (ballSpeed * dt / 0.22).clamp(-2.5, 2.5);
+        final horizontal = math.sqrt(ballVx * ballVx + ballVy * ballVy);
+        final dir = horizontal > 0.1 ? (ballVx >= 0 ? 1.0 : -1.0) : 1.0;
+        _ballSpin +=
+            (ballSpeed * simDt / 0.22).clamp(-2.5, 2.5).toDouble() * dir;
       }
       if (_prevBallZ > 0.5 && ballZ <= 0.12) {
-        _spawnDust(ballX, ballY, count: 6, color: const Color(0xFF9FC49A));
+        _spawnDust(
+          ballX,
+          ballY,
+          count: 6,
+          color: render.ball.flightKind.isFlight
+              ? const Color(0xFFBFE3F5)
+              : const Color(0xFF9FC49A),
+        );
       }
     }
     _prevBallZ = ballZ;
@@ -497,13 +743,19 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         stride = prev.stride +
             (dist < 35 ? runStrideIncrement(dist, speed) : 0.0);
       }
-      final facing = speed > 0.6
+      final targetFacing = speed > 0.6
           ? math.atan2(rp.vy, rp.vx).toDouble()
           : math.atan2(ballY - rp.y, ballX - rp.x).toDouble();
+      var facing = targetFacing;
+      if (prev != null && simDt > 0.0001) {
+        final delta = _angleDelta(prev.facing, targetFacing);
+        final k = 1.0 - math.exp(-12.0 * simDt);
+        facing = prev.facing + delta * k;
+      }
       _anims[rp.playerId] = _PlayerAnim(rp.x, rp.y, stride, facing);
 
       final shirt = gk
-          ? (rp.isHome ? const Color(0xFFF2A900) : const Color(0xFF6EE07A))
+          ? (rp.isHome ? palette.gkHome : palette.gkAway)
           : (rp.isHome ? palette.homePrimary : palette.awayPrimary);
       final shorts = gk
           ? const Color(0xFF1C1C1C)
@@ -517,9 +769,9 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       final celebrateBlend = _celebrateBlendFor(
         rp.playerId,
         celebratingIntent,
-        dt,
+        simDt,
       );
-      final poseSample = celebrateBlend > 0.001 &&
+      var poseSample = celebrateBlend > 0.001 &&
               basePose.pose != Pitch3DPose.celebrate
           ? (
               pose: Pitch3DPose.celebrate,
@@ -532,6 +784,13 @@ class _Pitch3DViewState extends State<Pitch3DView> {
               blend: celebrateBlend,
             )
           : basePose;
+      if (celebrateBlend <= 0.001) {
+        final actionSample = _poseFromAction(rp, simDt);
+        if (actionSample != null) poseSample = actionSample;
+      } else if (rp.action.isNotEmpty) {
+        // Keep action tracking current so the follow-up pose does not snap.
+        _poseFromAction(rp, simDt);
+      }
 
       players.add(
         Pitch3DPlayer(
@@ -568,19 +827,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     final alive = <String>{for (final p in players) p.id};
     _anims.removeWhere((id, _) => !alive.contains(id));
     _celebrateBlend.removeWhere((id, _) => !alive.contains(id));
-    final officials = _buildOfficials(ballX, ballY, dt);
-
-    final desired = Pitch3DCamera.desiredTargetX(
-      ballX: ballX,
-      ballVx: _ballVx,
-      leadSeconds: _leadSeconds(),
-    );
-    if (!_cameraReady || (desired - _cameraX).abs() > 28) {
-      _cameraX = desired;
-      _cameraReady = true;
-    } else if (dt > 0.001) {
-      _cameraX = Pitch3DCamera.smoothTargetX(_cameraX, desired, dt);
-    }
+    _actionPoses.removeWhere((id, _) => !alive.contains(id));
+    final officials = _buildOfficials(ballX, ballY, simDt);
 
     return Pitch3DFrame(
       players: players,
@@ -605,6 +853,93 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       passTargetId: render.ball.targetPlayerId,
       referee: officials.$1,
       linesman: officials.$2,
+      dangerLevel: render.dangerLevel,
+      ballInPlay: render.ballInPlay,
+      setPieceType: render.setPieceType,
+      homeAttackDirection: render.homeAttackDirection,
+      offsideFlag: render.offsideFlag,
+    );
+  }
+
+  /// Maps engine action timelines to painter poses, blending in smoothly.
+  ({
+    Pitch3DPose pose,
+    double phase,
+    Pitch3DPose previousPose,
+    double previousPhase,
+    double blend,
+  })?
+  _poseFromAction(RenderPlayer rp, double simDt) {
+    final kind = rp.action;
+    if (kind.isEmpty) {
+      final prev = _actionPoses[rp.playerId];
+      if (prev == null) return null;
+      final blend = (prev.blend - (simDt > 0 ? simDt / 0.16 : 1.0))
+          .clamp(0.0, 1.0)
+          .toDouble();
+      if (blend <= 0.001) {
+        _actionPoses.remove(rp.playerId);
+        return null;
+      }
+      prev.blend = blend;
+      return (
+        pose: Pitch3DPose.run,
+        phase: 0.0,
+        previousPose: prev.pose,
+        previousPhase: prev.phase,
+        blend: blend,
+      );
+    }
+    final pose = switch (kind) {
+      'pass' || 'longPass' => Pitch3DPose.pass,
+      'shot' || 'clear' => Pitch3DPose.kick,
+      'tackle' => Pitch3DPose.tackle,
+      'slide' => Pitch3DPose.slide,
+      'save' => Pitch3DPose.dive,
+      'throwIn' => Pitch3DPose.throwIn,
+      'header' => Pitch3DPose.header,
+      'foul' => Pitch3DPose.foul,
+      'card' => Pitch3DPose.card,
+      'injury' => Pitch3DPose.injured,
+      'celebrate' => Pitch3DPose.celebrate,
+      'dejected' => Pitch3DPose.dejected,
+      _ => Pitch3DPose.run,
+    };
+    if (pose == Pitch3DPose.run) {
+      // Standalone set-piece intents (kickoff/corner/freeKick/penalty) rely on
+      // the flight/kick poses and should not override the run cycle.
+      return null;
+    }
+    final progress = rp.actionProgress.clamp(0.0, 1.0).toDouble();
+    final prev = _actionPoses[rp.playerId];
+    if (prev == null || prev.action != kind) {
+      final sample = _ActionPoseSample(
+        action: kind,
+        pose: pose,
+        phase: progress,
+        blend: 0.0,
+      );
+      if (prev != null) sample.fromPose = prev.pose;
+      _actionPoses[rp.playerId] = sample;
+      return (
+        pose: pose,
+        phase: progress,
+        previousPose: sample.fromPose,
+        previousPhase: 0.0,
+        blend: 0.0,
+      );
+    }
+    prev.pose = pose;
+    prev.phase = progress;
+    prev.blend = simDt > 0
+        ? (prev.blend + simDt / 0.12).clamp(0.0, 1.0).toDouble()
+        : 1.0;
+    return (
+      pose: pose,
+      phase: progress,
+      previousPose: prev.fromPose,
+      previousPhase: prev.fromPhase,
+      blend: prev.blend,
     );
   }
 
@@ -707,18 +1042,25 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   /// Builds the camera for the current viewport: wide panels get full-pitch
   /// broadcast framing, phone panels get a zoomed camera that follows the ball
   /// across the pitch as well.
-  Pitch3DCamera _resolveCamera(Size size) {
-    final ball = _lastFrame?.ball;
-    final ballY = ball?.y ?? Pitch3DCamera.halfwayY;
-    final ballX = ball?.x ?? Pitch3DCamera.fieldLength / 2;
-    final ballVy = ball?.vy ?? 0.0;
+  Pitch3DCamera _resolveCamera(
+    double realDt,
+    Size size,
+    Pitch3DFrame frame,
+    double speedScale,
+  ) {
+    final ball = frame.ball;
+    final ballY = ball.y;
+    final ballX = ball.x;
+    final ballVy = ball.vy;
     final mode = widget.cameraMode;
-    final dt = _frameDt.clamp(0.0, 0.1).toDouble();
-    final dangerous =
-        (ballX > 78 || ballX < 27) && ballY > 14 && ballY < 54;
-    final targetDanger = dangerous ? 1.0 : 0.0;
+    final dt = realDt.clamp(0.0, 0.1).toDouble();
+    final targetDanger = _frameFromEngine
+        ? frame.dangerLevel.clamp(0.0, 1.0).toDouble()
+        : ((ballX > 78 || ballX < 27) && ballY > 14 && ballY < 54 ? 1.0 : 0.0);
     if (dt > 0) {
-      _dangerBlend += (targetDanger - _dangerBlend) * (1 - math.exp(-2.6 * dt));
+      _dangerBlend +=
+          (targetDanger - _dangerBlend) *
+          (1 - math.exp(-2.6 * dt * speedScale));
     }
     final follow = Pitch3DCamera.followFactorForWidth(size.width, mode: mode);
     final desiredY = Pitch3DCamera.desiredTargetY(
@@ -727,31 +1069,41 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       ballVy: ballVy,
       mode: mode,
     );
-    if (!_cameraYReady ||
-        follow <= 0.0001 ||
-        (desiredY - _cameraY).abs() > 20) {
+    if (!_cameraYReady || follow <= 0.0001) {
       _cameraY = desiredY;
       _cameraYReady = follow > 0.0001;
-    } else {
-      _cameraY = Pitch3DCamera.smoothTarget(_cameraY, desiredY, _frameDt);
+    } else if (dt > 0) {
+      _cameraY = Pitch3DCamera.smoothTargetFast(
+        _cameraY,
+        desiredY,
+        dt * speedScale,
+      );
     }
     var targetX = _cameraX;
     if (mode == Pitch3DCameraMode.behindGoal) {
-      targetX = targetX.clamp(34.0, 92.0);
+      if (ballX > 58) {
+        _behindGoalSide = 1;
+      } else if (ballX < 47) {
+        _behindGoalSide = 0;
+      }
+      targetX = targetX.clamp(26.0, 79.0).toDouble();
     }
     var scale = Pitch3DCamera.distanceScaleForWidth(size.width, mode: mode);
     if (mode == Pitch3DCameraMode.auto ||
         mode == Pitch3DCameraMode.follow ||
         mode == Pitch3DCameraMode.tactical) {
-      scale = (scale * (1.0 - 0.10 * _dangerBlend - 0.10 * _goalZoom))
-          .clamp(0.42, 1.0)
+      scale = (scale * (1.0 - 0.10 * _dangerBlend - 0.18 * _goalZoom))
+          .clamp(0.40, 1.0)
           .toDouble();
     }
     final shakeT = _goalShakeTotal <= 0
         ? 0.0
         : (_goalShakeRemaining / _goalShakeTotal).clamp(0.0, 1.0).toDouble();
     final shakeAmp = shakeT * math.min(4.5, size.height * 0.012);
-    return Pitch3DCamera.forViewport(
+    final zoom = mode == Pitch3DCameraMode.behindGoal
+        ? 1.45 + 0.35 * _dangerBlend
+        : 1.0 + 0.06 * _goalZoom;
+    final rawCamera = Pitch3DCamera.forViewport(
       viewportWidth: size.width,
       viewportHeight: size.height,
       targetX: targetX,
@@ -760,7 +1112,21 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       distanceScaleOverride: scale,
       shakeX: math.sin(_fxTime * 57.0) * shakeAmp,
       shakeY: math.cos(_fxTime * 43.0) * shakeAmp * 0.7,
+      goalSide: mode == Pitch3DCameraMode.behindGoal ? _behindGoalSide : 0,
+      zoom: zoom,
     );
+    if (_modeBlend < 1.0) {
+      final from = _modeFromCamera ?? rawCamera;
+      _modeBlend = (_modeBlend + (dt > 0 ? dt / 0.45 : 1.0))
+          .clamp(0.0, 1.0)
+          .toDouble();
+      if (_modeBlend < 1.0) {
+        final t = _modeBlend * _modeBlend * (3.0 - 2.0 * _modeBlend);
+        return Pitch3DCamera.blend(from, rawCamera, t);
+      }
+      _modeFromCamera = null;
+    }
+    return rawCamera;
   }
 
   /// Shorter look-ahead when zoomed in, so the ball stays comfortably in view.
@@ -783,6 +1149,24 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     final awayRaw = colorFromHex(widget.awayClub.colors.primary);
     final awaySecondaryRaw = colorFromHex(widget.awayClub.colors.secondary);
     final awayPrimary = _distinctColor(homePrimary, awayRaw, awaySecondaryRaw);
+    final gkHome = _goalkeeperColor(
+      const [
+        Color(0xFFF2A900),
+        Color(0xFF17A9A0),
+        Color(0xFFE4574C),
+        Color(0xFF8E5BD9),
+      ],
+      [homePrimary, awayPrimary, const Color(0xFF23262B)],
+    );
+    final gkAway = _goalkeeperColor(
+      const [
+        Color(0xFF6EE07A),
+        Color(0xFF25B6E8),
+        Color(0xFFFF7F50),
+        Color(0xFFD9C23A),
+      ],
+      [homePrimary, awayPrimary, gkHome, const Color(0xFF23262B)],
+    );
     final palette = _KitPalette(
       homePrimary: homePrimary,
       awayPrimary: awayPrimary,
@@ -792,6 +1176,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       awayTrim: _readableTrim(awayPrimary, awaySecondaryRaw),
       homeShorts: _shortsColor(homePrimary, homePrimary, homeSecondary),
       awayShorts: _shortsColor(homePrimary, awayPrimary, awaySecondaryRaw),
+      gkHome: gkHome,
+      gkAway: gkAway,
     );
     _paletteCache = palette;
     _paletteCacheKey = key;
@@ -910,48 +1296,73 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     return (1.0 - closest / 6.0).clamp(0.0, 1.0).toDouble();
   }
 
-  List<double> _heatFor(MatchPlayback controller) {
-    List<MatchReplayFrame>? frames;
-    if (controller is MatchFlowController) {
-      frames = controller.replayFrames;
-    } else if (controller is MatchReplayController) {
-      frames = controller.frames;
+  void _accumulateHeatTrack(ReplayRenderTrack? track) {
+    if (track == null || track.sampleCount == 0 || track.roster.isEmpty) {
+      return;
     }
-    final key = controller is MatchFlowController
-        ? 'live-${frames?.length ?? 0}'
-        : 'replay-${controller is MatchReplayController ? controller.frames.length : 0}';
-    final cached = _heatCache;
-    if (cached != null && _heatKey == key) return cached;
-    final heat = List<double>.filled(48, 0.0);
-    if (frames != null) {
-      for (final f in frames) {
-        final track = f.renderTrack;
-        if (track == null || track.sampleCount == 0 || track.roster.isEmpty) {
-          continue;
-        }
-        final r = track.roster.length;
-        const stride = ReplayRenderTrack.playerStride;
-        for (var s = 0; s < track.sampleCount; s += 2) {
-          final base = s * r * stride;
-          for (var i = 0; i < r; i++) {
-            final off = base + i * stride;
-            if (track.playerData[off + 4] < 0.5) continue;
-            final x = track.playerData[off].clamp(0.0, 105.0);
-            final y = track.playerData[off + 1].clamp(0.0, 68.0);
-            final cx = (x / 105.0 * 8).floor().clamp(0, 7);
-            final cy = (y / 68.0 * 6).floor().clamp(0, 5);
-            heat[cy * 8 + cx] += 1;
-          }
-        }
+    final r = track.roster.length;
+    const stride = ReplayRenderTrack.playerStride;
+    for (var s = 0; s < track.sampleCount; s += 2) {
+      final base = s * r * stride;
+      for (var i = 0; i < r; i++) {
+        final off = base + i * stride;
+        if (track.playerData[off + 4] < 0.5) continue;
+        final x = track.playerData[off].clamp(0.0, 105.0);
+        final y = track.playerData[off + 1].clamp(0.0, 68.0);
+        final cx = (x / 105.0 * 8).floor().clamp(0, 7);
+        final cy = (y / 68.0 * 6).floor().clamp(0, 5);
+        final value = ++_heatAccum[cy * 8 + cx];
+        if (value > _heatMax) _heatMax = value;
       }
     }
-    var maxValue = 0.0;
-    for (final v in heat) {
-      if (v > maxValue) maxValue = v;
+  }
+
+  void _resetHeatAccum() {
+    _heatAccum.fillRange(0, _heatAccum.length, 0.0);
+    _heatMax = 0.0;
+    _heatProcessedTracks = 0;
+    _heatCache = null;
+  }
+
+  List<double> _heatFor(MatchPlayback controller) {
+    if (controller is MatchFlowController) {
+      final total = controller.replayRenderTrackCount;
+      if (_heatKey != null && !_heatKey!.startsWith('live-')) {
+        _resetHeatAccum();
+      }
+      if (total < _heatProcessedTracks) {
+        _resetHeatAccum();
+      }
+      if (total != _heatProcessedTracks || _heatCache == null) {
+        for (var i = _heatProcessedTracks; i < total; i++) {
+          _accumulateHeatTrack(controller.replayRenderTrackAt(i));
+        }
+        _heatProcessedTracks = total;
+        final heat = List<double>.filled(48, 0.0);
+        if (_heatMax > 0) {
+          for (var i = 0; i < heat.length; i++) {
+            heat[i] = _heatAccum[i] / _heatMax;
+          }
+        }
+        _heatCache = heat;
+        _heatKey = 'live-$total';
+      }
+      return _heatCache!;
     }
-    if (maxValue > 0) {
+    final key =
+        'replay-${controller is MatchReplayController ? controller.frames.length : 0}';
+    final cached = _heatCache;
+    if (cached != null && _heatKey == key) return cached;
+    _resetHeatAccum();
+    if (controller is MatchReplayController) {
+      for (final f in controller.frames) {
+        _accumulateHeatTrack(f.renderTrack);
+      }
+    }
+    final heat = List<double>.filled(48, 0.0);
+    if (_heatMax > 0) {
       for (var i = 0; i < heat.length; i++) {
-        heat[i] = heat[i] / maxValue;
+        heat[i] = _heatAccum[i] / _heatMax;
       }
     }
     _heatCache = heat;
@@ -964,15 +1375,12 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     MatchBeat? beat,
     MatchSnapshot snapshot,
     double progress,
-    Set<String> activeIds,
-  ) {
-    final now = DateTime.now();
-    final dt = (now.difference(_lastFrameAt).inMicroseconds / 1000000.0)
-        .clamp(0.0, 0.12)
-        .toDouble();
-    _lastFrameAt = now;
-    _frameDt = dt;
-    _advanceEffects(dt);
+    Set<String> activeIds, {
+    required double realDt,
+    required double simDt,
+  }) {
+    final dt = realDt;
+    _advanceEffects(realDt: realDt, simDt: simDt);
     _syncReplayEffects();
 
     final homePrimary = colorFromHex(widget.homeClub.colors.primary);
@@ -1111,19 +1519,6 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     _anims.removeWhere((id, _) => !alive.contains(id));
     _celebrateBlend.removeWhere((id, _) => !alive.contains(id));
     final officials = _buildOfficials(ballX, ballY, dt);
-
-    // Camera follow (smooth; snap on big jumps such as kickoff or skip).
-    final desired = Pitch3DCamera.desiredTargetX(
-      ballX: ballX,
-      ballVx: _ballVx,
-      leadSeconds: _leadSeconds(),
-    );
-    if (!_cameraReady || (desired - _cameraX).abs() > 28) {
-      _cameraX = desired;
-      _cameraReady = true;
-    } else if (dt > 0.001) {
-      _cameraX = Pitch3DCamera.smoothTargetX(_cameraX, desired, dt);
-    }
 
     return Pitch3DFrame(
       players: players,
@@ -1296,13 +1691,17 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     _flashTotal = duration;
   }
 
-  void _advanceEffects(double dt, {MatchRenderFrame? render}) {
-    if (dt <= 0) return;
-    _fxTime += dt;
-    _goalZoom = math.max(0.0, _goalZoom - dt / 0.85);
-    _goalShakeRemaining = math.max(0.0, _goalShakeRemaining - dt);
-    if (dt > 0.001 && dt < 0.5) {
-      _fpsAccum += dt;
+  void _advanceEffects({
+    required double realDt,
+    required double simDt,
+    MatchRenderFrame? render,
+  }) {
+    if (realDt <= 0 && simDt <= 0) return;
+    _fxTime += simDt;
+    _goalZoom = math.max(0.0, _goalZoom - simDt / 0.85);
+    _goalShakeRemaining = math.max(0.0, _goalShakeRemaining - simDt);
+    if (realDt > 0.001 && realDt < 0.5) {
+      _fpsAccum += realDt;
       _fpsFrames++;
       if (_fpsFrames >= 30) {
         final avg = _fpsAccum / _fpsFrames;
@@ -1315,11 +1714,11 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         _fpsFrames = 0;
       }
     }
-    if (_poses.isNotEmpty) {
+    if (_poses.isNotEmpty && simDt > 0) {
       final expired = <String>[];
       _poses.forEach((id, pose) {
-        pose.elapsed += dt;
-        pose.blendElapsed += dt;
+        pose.elapsed += simDt;
+        pose.blendElapsed += simDt;
         if (pose.elapsed >= pose.total) expired.add(id);
       });
       for (final id in expired) {
@@ -1337,13 +1736,13 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         }
       }
     }
-    _advanceParticles(dt);
-    if (_flashRemaining > 0) {
-      _flashRemaining = math.max(0.0, _flashRemaining - dt);
+    _advanceParticles(simDt);
+    if (realDt > 0 && _flashRemaining > 0) {
+      _flashRemaining = math.max(0.0, _flashRemaining - realDt);
       if (_flashRemaining <= 0) _flashType = Pitch3DFlashType.none;
     }
-    if (_celebrateRemaining > 0) {
-      _celebrateRemaining = math.max(0.0, _celebrateRemaining - dt);
+    if (_celebrateRemaining > 0 && simDt > 0) {
+      _celebrateRemaining = math.max(0.0, _celebrateRemaining - simDt);
     }
 
     if (render != null) {
@@ -1356,7 +1755,9 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         'throwIn',
       };
       for (final rp in render.players) {
-        final wantsKick = rp.playerId == render.ball.ownerId &&
+        final wantsKick =
+            rp.action.isEmpty &&
+            rp.playerId == render.ball.ownerId &&
             kickIntents.contains(rp.intent);
         if (wantsKick) {
           if (_kickWindupLatched.add(rp.playerId) &&
@@ -1383,10 +1784,20 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       if (started) {
         final alreadyKicking =
             _poses[actorId]?.pose == Pitch3DPose.kick;
-        if (!alreadyKicking) {
+        var actorHasAction = false;
+        for (final rp in render.players) {
+          if (rp.playerId == actorId && rp.action.isNotEmpty) {
+            actorHasAction = true;
+            break;
+          }
+        }
+        if (!alreadyKicking && !actorHasAction) {
           _setPose(
             actorId,
-            Pitch3DPose.kick,
+            kind == RenderBallFlight.pass ||
+                    kind == RenderBallFlight.longPass
+                ? Pitch3DPose.pass
+                : Pitch3DPose.kick,
             kind == RenderBallFlight.shot ? 0.48 : 0.38,
             startPhase: 0.16,
           );
@@ -1404,7 +1815,9 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       for (final rp in render.players) {
         if (rp.intent == 'tackleWin') {
           if (_tackleLatched.add(rp.playerId)) {
-            _setPose(rp.playerId, Pitch3DPose.tackle, 0.42);
+            if (rp.action.isEmpty) {
+              _setPose(rp.playerId, Pitch3DPose.tackle, 0.42);
+            }
             _spawnDust(
               rp.x,
               rp.y,
@@ -1440,6 +1853,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       _kickWindupLatched.clear();
       _particles.clear();
       _celebrateBlend.clear();
+      _actionPoses.clear();
       _officialAnims.clear();
       _prevFlightKind = RenderBallFlight.none;
       _prevActorId = null;
@@ -1669,6 +2083,22 @@ class _PlayerAnim {
   final double facing;
 }
 
+class _ActionPoseSample {
+  _ActionPoseSample({
+    required this.action,
+    required this.pose,
+    required this.phase,
+    required this.blend,
+  });
+
+  final String action;
+  Pitch3DPose pose;
+  double phase;
+  double blend;
+  Pitch3DPose fromPose = Pitch3DPose.run;
+  double fromPhase = 0.0;
+}
+
 class _KitPalette {
   const _KitPalette({
     required this.homePrimary,
@@ -1679,6 +2109,8 @@ class _KitPalette {
     required this.awayTrim,
     required this.homeShorts,
     required this.awayShorts,
+    required this.gkHome,
+    required this.gkAway,
   });
 
   final Color homePrimary;
@@ -1689,6 +2121,29 @@ class _KitPalette {
   final Color awayTrim;
   final Color homeShorts;
   final Color awayShorts;
+  final Color gkHome;
+  final Color gkAway;
+}
+
+double _angleDelta(double from, double to) {
+  var delta = (to - from) % (math.pi * 2);
+  if (delta > math.pi) delta -= math.pi * 2;
+  if (delta < -math.pi) delta += math.pi * 2;
+  return delta;
+}
+
+Color _goalkeeperColor(List<Color> candidates, List<Color> avoid) {
+  for (final candidate in candidates) {
+    var distinct = true;
+    for (final other in avoid) {
+      if (_colorDistance(candidate, other) < 0.32) {
+        distinct = false;
+        break;
+      }
+    }
+    if (distinct) return candidate;
+  }
+  return candidates.first;
 }
 
 // -----------------------------------------------------------------------------

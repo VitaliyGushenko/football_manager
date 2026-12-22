@@ -9492,6 +9492,24 @@ abstract class AppLocalizations {
   /// **'Низкие'**
   String get matchEffectsLow;
 
+  /// No description provided for @matchAutoReplayTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Автоповтор голов'**
+  String get matchAutoReplayTitle;
+
+  /// No description provided for @matchAutoReplayHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'После гола автоматически показывать короткий повтор эпизода. Повтор можно закрыть в любой момент.'**
+  String get matchAutoReplayHint;
+
+  /// No description provided for @matchReplayCamera.
+  ///
+  /// In ru, this message translates to:
+  /// **'Камера повтора'**
+  String get matchReplayCamera;
+
   /// No description provided for @matchMiniReplay.
   ///
   /// In ru, this message translates to:

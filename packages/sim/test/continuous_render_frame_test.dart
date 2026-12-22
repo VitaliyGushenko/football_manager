@@ -338,4 +338,106 @@ void main() {
     }
     expect(a.allEvents.length, b.allEvents.length);
   });
+
+  test('interpolated render frame is smooth, side-effect free and deterministic', () {
+    final a = ContinuousMatchSession(
+      data: data,
+      state: newCareer(),
+      fixture: fixture(),
+    );
+    final b = ContinuousMatchSession(
+      data: data,
+      state: newCareer(),
+      fixture: fixture(),
+    );
+    final f0 = a.renderFrame();
+    b.renderFrame();
+    // Enable fixed-step render history before advancing.
+    a.renderFrameInterpolated(0.0);
+    b.renderFrameInterpolated(0.0);
+    a.advance(0.05);
+    b.advance(0.05);
+    final f1 = a.renderFrame();
+    final mid = a.renderFrameInterpolated(0.5);
+    final end = a.renderFrameInterpolated(1.0);
+    final start = a.renderFrameInterpolated(0.0);
+
+    expect(a.renderAlpha, inInclusiveRange(0.0, 1.0));
+    expect(mid.simTime, closeTo((f0.simTime + f1.simTime) / 2, 1e-9));
+    expect(mid.players.length, f1.players.length);
+    for (final p in mid.players) {
+      final p0 = f0.players.firstWhere((q) => q.playerId == p.playerId);
+      final p1 = f1.players.firstWhere((q) => q.playerId == p.playerId);
+      final moved = (p1.x - p0.x).abs() + (p1.y - p0.y).abs();
+      if (moved < 5.0) {
+        expect(p.x, closeTo((p0.x + p1.x) / 2, 1e-6));
+        expect(p.y, closeTo((p0.y + p1.y) / 2, 1e-6));
+      }
+    }
+    expect(start.simTime, closeTo(f0.simTime, 1e-9));
+    expect(end.simTime, closeTo(f1.simTime, 1e-9));
+    final bMid = b.renderFrameInterpolated(0.5);
+    expect(bMid.simTime, closeTo(mid.simTime, 1e-9));
+    expect(bMid.ball.x, closeTo(mid.ball.x, 1e-9));
+    expect(a.simTimeSeconds, closeTo(b.simTimeSeconds, 1e-9));
+  });
+
+  test('render frame exposes actions, hints and replay energy', () {
+    final session = ContinuousMatchSession(
+      data: data,
+      state: newCareer(),
+      fixture: fixture(),
+    );
+    final seenActions = <String>{};
+    var sawDanger = false;
+    var sawSetPiece = false;
+    var sawOffsideHint = false;
+    var sawEnergyBelowFull = false;
+    for (var i = 0; i < 2400; i++) {
+      if (session.phase == MatchPhase.halfTime) {
+        session.startSecondHalf();
+        continue;
+      }
+      if (session.phase == MatchPhase.finished) break;
+      session.advance(0.1);
+      final f = session.renderFrame();
+      expect(f.dangerLevel, inInclusiveRange(0.0, 1.0));
+      expect(f.homeAttackDirection, anyOf(1.0, -1.0));
+      expect(f.ballInPlay, isA<bool>());
+      if (f.dangerLevel > 0.4) sawDanger = true;
+      if (f.setPieceType.isNotEmpty) sawSetPiece = true;
+      if (f.offsideFlag) sawOffsideHint = true;
+      for (final p in f.players) {
+        if (p.action.isNotEmpty) {
+          seenActions.add(p.action);
+          expect(p.actionProgress, inInclusiveRange(0.0, 1.0));
+        }
+        if (p.energy < 95.0) sawEnergyBelowFull = true;
+      }
+      for (final p in f.inactivePlayers) {
+        expect(p.sentOff || p.injured, isTrue);
+      }
+    }
+    expect(seenActions, containsAll(<String>['pass', 'shot']));
+    expect(seenActions.any((a) => a == 'tackle' || a == 'save' || a == 'clear'), isTrue);
+    expect(sawDanger, isTrue);
+    expect(sawEnergyBelowFull, isTrue);
+    expect(sawSetPiece || sawOffsideHint || seenActions.isNotEmpty, isTrue);
+
+    final track = session.replayFrames
+        .map((f) => f.renderTrack)
+        .whereType<ReplayRenderTrack>()
+        .lastWhere((t) => t.sampleCount > 2);
+    final frame = track.frameAtSimTime(
+      (track.startTime + track.endTime) / 2,
+      homeClubId: session.homeClub.id,
+      awayClubId: session.awayClub.id,
+      phase: MatchPhase.firstHalf,
+      homeScore: 0,
+      awayScore: 0,
+    )!;
+    expect(frame.players, isNotEmpty);
+    expect(frame.players.any((p) => p.energy < 100.0), isTrue);
+    expect(track.playerData.length, greaterThan(0));
+  });
 }

@@ -330,5 +330,60 @@ void main() {
       expect(high.position.y, lessThan(1.0));
       expect(high.position.z, greaterThan(10));
     });
+
+    test('adaptive smoothing catches up faster and camera blend stays between poses', () {
+      final slow = Pitch3DCamera.smoothTarget(52.5, 90, 1 / 60);
+      final fast = Pitch3DCamera.smoothTargetFast(52.5, 90, 1 / 60);
+      expect(fast, greaterThan(slow));
+      expect(fast, lessThan(90));
+      expect(Pitch3DCamera.smoothTargetFast(52.5, 90, 0), 52.5);
+
+      final wide = Pitch3DCamera.forViewport(
+        viewportWidth: 1100,
+        viewportHeight: 650,
+        targetX: 52.5,
+        targetY: 34,
+        mode: Pitch3DCameraMode.wide,
+      );
+      final tactical = Pitch3DCamera.forViewport(
+        viewportWidth: 1100,
+        viewportHeight: 650,
+        targetX: 52.5,
+        targetY: 34,
+        mode: Pitch3DCameraMode.tactical,
+      );
+      final mid = Pitch3DCamera.blend(wide, tactical, 0.5);
+      expect(mid.position.z, closeTo((wide.position.z + tactical.position.z) / 2, 1e-6));
+      expect(mid.position.y, closeTo((wide.position.y + tactical.position.y) / 2, 1e-6));
+      expect(mid.target.x, closeTo(52.5, 1e-6));
+    });
+
+    test('behind-goal camera supports both sides and telephoto zoom', () {
+      final left = Pitch3DCamera.forViewport(
+        viewportWidth: 1100,
+        viewportHeight: 650,
+        targetX: 52.5,
+        targetY: 34,
+        mode: Pitch3DCameraMode.behindGoal,
+        goalSide: 0,
+        zoom: 1.5,
+      );
+      final right = Pitch3DCamera.forViewport(
+        viewportWidth: 1100,
+        viewportHeight: 650,
+        targetX: 52.5,
+        targetY: 34,
+        mode: Pitch3DCameraMode.behindGoal,
+        goalSide: 1,
+        zoom: 1.5,
+      );
+      expect(left.position.x, lessThan(0));
+      expect(right.position.x, greaterThan(Pitch3DCamera.fieldLength));
+      expect(left.effectiveFovY, lessThan(Pitch3DCamera.fovYDegrees));
+      final leftProjection = left.projection(1100, 650);
+      expect(leftProjection.project(right.target), isNotNull);
+      final rightProjection = right.projection(1100, 650);
+      expect(rightProjection.project(left.target), isNotNull);
+    });
   });
 }

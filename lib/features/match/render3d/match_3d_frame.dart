@@ -4,7 +4,22 @@ import 'dart:ui' show Color;
 import 'math3d.dart';
 
 /// Action pose for the procedural player figure.
-enum Pitch3DPose { run, kick, tackle, dive, celebrate }
+enum Pitch3DPose {
+  run,
+  kick,
+  pass,
+  tackle,
+  slide,
+  dive,
+  catchBall,
+  celebrate,
+  dejected,
+  header,
+  throwIn,
+  foul,
+  injured,
+  card,
+}
 
 /// Event flash overlay drawn on top of the 3D scene.
 enum Pitch3DFlashType { none, goal, save, block, foul, yellowCard, redCard }
@@ -238,6 +253,12 @@ class Pitch3DFrame {
     this.passTargetId,
     this.referee,
     this.linesman,
+    this.inactivePlayers = const <Pitch3DPlayer>[],
+    this.dangerLevel = 0.0,
+    this.ballInPlay = true,
+    this.setPieceType = '',
+    this.homeAttackDirection = 1.0,
+    this.offsideFlag = false,
   });
 
   final List<Pitch3DPlayer> players;
@@ -261,4 +282,14 @@ class Pitch3DFrame {
   /// Current ball owner and pass receiver/shooter (for tactical hints).
   final String? ownerId;
   final String? passTargetId;
+
+  /// Injured/sent-off players still on the bench or sidelines (presentation).
+  final List<Pitch3DPlayer> inactivePlayers;
+
+  /// Broadcast hints from the engine (presentation only).
+  final double dangerLevel;
+  final bool ballInPlay;
+  final String setPieceType;
+  final double homeAttackDirection;
+  final bool offsideFlag;
 }

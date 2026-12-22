@@ -8,6 +8,7 @@ import '../../app/match_view_settings_controller.dart';
 import '../../app/theme.dart';
 import 'match_replay.dart';
 import 'pitch_view.dart';
+import 'render3d/match_camera.dart';
 import 'render3d/pitch3d_view.dart';
 
 import '../../l10n/arb_consts.dart';
@@ -59,12 +60,14 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
   bool _has3DTrack = false;
   bool _use3D = false;
   bool _fullscreen = false;
+  Pitch3DCameraMode _replayCameraMode = Pitch3DCameraMode.auto;
 
   @override
   void initState() {
     super.initState();
     _has3DTrack = widget.frames.any((f) => f.renderTrack != null);
     _use3D = _has3DTrack && MatchViewSettingsController.instance.use3D;
+    _replayCameraMode = MatchViewSettingsController.instance.cameraMode;
     _controller = MatchReplayController(
       frames: widget.frames,
       userClub: widget.userClub,
@@ -113,6 +116,21 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
 
   String _speedLabel(double speed) =>
       speed == speed.roundToDouble() ? speed.toInt().toString() : speed.toString();
+
+  String _cameraLabel(Pitch3DCameraMode mode) {
+    switch (mode) {
+      case Pitch3DCameraMode.auto:
+        return ArbStrings.matchCameraAuto;
+      case Pitch3DCameraMode.follow:
+        return ArbStrings.matchCameraFollow;
+      case Pitch3DCameraMode.wide:
+        return ArbStrings.matchCameraWide;
+      case Pitch3DCameraMode.behindGoal:
+        return ArbStrings.matchCameraBehindGoal;
+      case Pitch3DCameraMode.tactical:
+        return ArbStrings.matchCameraTactical;
+    }
+  }
 
   String _beatKindLabel(BeatKind kind) {
     switch (kind) {
@@ -336,7 +354,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
         homeClub: widget.homeClub,
         awayClub: widget.awayClub,
         showZones: zones,
-        cameraMode: MatchViewSettingsController.instance.cameraMode,
+        cameraMode: _replayCameraMode,
         minimal: minimal,
         sceneSeed: '${widget.homeClub.id}|${widget.awayClub.id}',
         showTactical: !minimal && _showTactical,
@@ -478,87 +496,149 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
 
   Widget _buildInfoPanel(MatchReplayController c, MatchReplayFrame? frame, List<BeatEvent> events) {
     final beat = frame?.beat;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(3, 6, 6, 6),
-      child: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              ArbStrings.ui_1011((c.frameIndex + 1), (beat == null ? '—' : _beatKindLabel(beat.kind).toUpperCase())),
-              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 0.3, color: AppColors.textMuted),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxHeight < 240;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(3, 6, 6, 6),
+          child: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
             ),
-            const SizedBox(height: 2),
-            Text(
-              ArbStrings.ui_1264(
-                (c.clockLabel),
-                (c.isPlaying ? ArbStrings.ui_1247 : ArbStrings.ui_1248),
-                (_speedLabel(c.speed)),
-              ),
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              ArbStrings.ui_377,
-              style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
-            ),
-            const SizedBox(height: 5),
-            Expanded(
-              child: events.isEmpty
-                  ? Center(
-                      child: Text(
-                        ArbStrings.ui_378,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 10, color: AppColors.textMuted),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: EdgeInsets.zero,
-                      itemCount: events.length,
-                      separatorBuilder: (context, index) => const SizedBox(height: 3),
-                      itemBuilder: (context, index) {
-                        final event = events[index];
-                        return Container(
-                          key: ValueKey('replay-event-$index'),
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: _eventColor(event.type).withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(7),
-                            border: Border.all(color: _eventColor(event.type).withValues(alpha: 0.28)),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${(event.offset * 100).round()}%',
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w900,
-                                  color: _eventColor(event.type),
-                                ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  ArbStrings.ui_1011((c.frameIndex + 1), (beat == null ? '—' : _beatKindLabel(beat.kind).toUpperCase())),
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 0.3, color: AppColors.textMuted),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  ArbStrings.ui_1264(
+                    (c.clockLabel),
+                    (c.isPlaying ? ArbStrings.ui_1247 : ArbStrings.ui_1248),
+                    (_speedLabel(c.speed)),
+                  ),
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  ArbStrings.matchReplayCamera,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final mode in Pitch3DCameraMode.values) ...[
+                        if (mode != Pitch3DCameraMode.values.first)
+                          const SizedBox(width: 4),
+                        InkWell(
+                          key: ValueKey('replay-camera-${mode.name}'),
+                          onTap: () => setState(() => _replayCameraMode = mode),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _replayCameraMode == mode
+                                  ? AppColors.accent
+                                  : AppColors.surfaceHigh,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: _replayCameraMode == mode
+                                    ? AppColors.accent
+                                    : AppColors.border,
                               ),
-                              const SizedBox(width: 5),
-                              Expanded(
-                                child: Text(
-                                  event.text,
-                                  style: const TextStyle(fontSize: 10, height: 1.18),
-                                ),
+                            ),
+                            child: Text(
+                              _cameraLabel(mode),
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: _replayCameraMode == mode
+                                    ? AppColors.onAccent
+                                    : AppColors.textMuted,
                               ),
-                            ],
+                            ),
                           ),
-                        );
-                      },
-                    ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (!compact) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    ArbStrings.ui_377,
+                    style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
+                  ),
+                ],
+                const SizedBox(height: 4),
+                Expanded(
+                  child: events.isEmpty
+                      ? Center(
+                          child: Text(
+                            ArbStrings.ui_378,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 10, color: AppColors.textMuted),
+                          ),
+                        )
+                      : ListView.separated(
+                          padding: EdgeInsets.zero,
+                          itemCount: events.length,
+                          separatorBuilder: (context, index) => const SizedBox(height: 3),
+                          itemBuilder: (context, index) {
+                            final event = events[index];
+                            return Container(
+                              key: ValueKey('replay-event-$index'),
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: _eventColor(event.type).withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(7),
+                                border: Border.all(color: _eventColor(event.type).withValues(alpha: 0.28)),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${(event.offset * 100).round()}%',
+                                    style: TextStyle(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w900,
+                                      color: _eventColor(event.type),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Expanded(
+                                    child: Text(
+                                      event.text,
+                                      style: const TextStyle(fontSize: 10, height: 1.18),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -604,12 +684,49 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
                 ),
               ),
               Expanded(
-                child: Slider(
-                  key: const ValueKey('replay-progress'),
-                  value: c.progress.clamp(0.0, 1.0).toDouble(),
-                  min: 0,
-                  max: 1,
-                  onChanged: c.seekProgress,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Slider(
+                      key: const ValueKey('replay-progress'),
+                      value: c.progress.clamp(0.0, 1.0).toDouble(),
+                      min: 0,
+                      max: 1,
+                      onChanged: c.seekProgress,
+                    ),
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final events =
+                                c.currentBeat?.events ?? const <BeatEvent>[];
+                            final width = constraints.maxWidth;
+                            return Stack(
+                              children: [
+                                for (final event in events)
+                                  Positioned(
+                                    left: (event.offset.clamp(0.0, 1.0) *
+                                                (width - 24) +
+                                            12 -
+                                            3)
+                                        .clamp(0.0, math.max(0.0, width - 6)),
+                                    top: 2,
+                                    child: Container(
+                                      width: 6,
+                                      height: 6,
+                                      decoration: BoxDecoration(
+                                        color: _eventColor(event.type),
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

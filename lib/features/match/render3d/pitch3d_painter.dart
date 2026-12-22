@@ -353,8 +353,8 @@ class Pitch3DPainter extends CustomPainter {
     final weatherDark = frame.weather == Pitch3DWeather.evening
         ? 1.0
         : (frame.weather == Pitch3DWeather.rain ? 0.88 : 0.72);
-    Color shade(Color base) =>
-        Color.lerp(Colors.black, base, weatherDark)!;
+    Color shade(Color base) => Color.lerp(Colors.black, base, weatherDark)!;
+
     // Back wall of the far stand (wide enough to fill any viewport).
     final wall = _quadPath(proj, const [
       Vec3(-90, 99, 0),
@@ -384,8 +384,9 @@ class Pitch3DPainter extends CustomPainter {
     if (homeSector != null) {
       canvas.drawPath(
         homeSector,
-        Paint()..color = Color.lerp(frame.homeColor, const Color(0xFF0B1711), 0.42)!
-            .withValues(alpha: 0.34),
+        Paint()
+          ..color = Color.lerp(frame.homeColor, const Color(0xFF0B1711), 0.42)!
+              .withValues(alpha: 0.34),
       );
     }
     final awaySector = _quadPath(proj, const [
@@ -397,10 +398,73 @@ class Pitch3DPainter extends CustomPainter {
     if (awaySector != null) {
       canvas.drawPath(
         awaySector,
-        Paint()..color = Color.lerp(frame.awayColor, const Color(0xFF0B1711), 0.42)!
-            .withValues(alpha: 0.34),
+        Paint()
+          ..color = Color.lerp(frame.awayColor, const Color(0xFF0B1711), 0.42)!
+              .withValues(alpha: 0.34),
       );
     }
+
+    // End stands behind both goals (visible in behind-goal and tactical views).
+    void endStand({
+      required double frontX,
+      required double backX,
+      required Color tint,
+    }) {
+      final wallQuad = _quadPath(proj, [
+        Vec3(backX, -4, 0),
+        Vec3(backX, 72, 0),
+        Vec3(backX, 72, 24),
+        Vec3(backX, -4, 24),
+      ]);
+      if (wallQuad != null) {
+        canvas.drawPath(
+          wallQuad,
+          Paint()..color = shade(const Color(0xFF09140E)),
+        );
+      }
+      final tierQuad = _quadPath(proj, [
+        Vec3(frontX, -2, 0),
+        Vec3(frontX, 70, 0),
+        Vec3(backX, 70, 15),
+        Vec3(backX, -2, 15),
+      ]);
+      if (tierQuad != null) {
+        canvas.drawPath(
+          tierQuad,
+          Paint()..color = shade(const Color(0xFF14261C)),
+        );
+      }
+      final sectorQuad = _quadPath(proj, [
+        Vec3(frontX + (backX - frontX) * 0.08, 2, 1.0),
+        Vec3(frontX + (backX - frontX) * 0.08, 66, 1.0),
+        Vec3(backX - (backX - frontX) * 0.08, 66, 13.6),
+        Vec3(backX - (backX - frontX) * 0.08, 2, 13.6),
+      ]);
+      if (sectorQuad != null) {
+        canvas.drawPath(
+          sectorQuad,
+          Paint()
+            ..color = Color.lerp(tint, const Color(0xFF0B1711), 0.42)!
+                .withValues(alpha: 0.30),
+        );
+      }
+      final roofQuad = _quadPath(proj, [
+        Vec3(frontX - (backX - frontX).sign * 0.5, -4, 17),
+        Vec3(frontX - (backX - frontX).sign * 0.5, 72, 17),
+        Vec3(backX, 72, 25),
+        Vec3(backX, -4, 25),
+      ]);
+      if (roofQuad != null) {
+        canvas.drawPath(
+          roofQuad,
+          Paint()..color = const Color(0xFF08120C).withValues(alpha: 0.9),
+        );
+      }
+    }
+
+    endStand(frontX: -18, backX: -30, tint: frame.homeColor);
+    endStand(frontX: 123, backX: 135, tint: frame.awayColor);
+
     final roof = _quadPath(proj, const [
       Vec3(-90, 93, 14),
       Vec3(195, 93, 14),
@@ -464,31 +528,68 @@ class Pitch3DPainter extends CustomPainter {
       );
     }
 
-    // Deterministic crowd speckle in screen space between top edge and the
-    // projected far touchline, tinted by club sectors.
-    final farEdge = proj.project(
-      const Vec3(Pitch3DCamera.fieldLength / 2, 68, 0),
-    );
-    if (farEdge == null) return;
-    final crowdBottom = farEdge.y - size.height * 0.02;
-    if (crowdBottom <= 0) return;
+    // World-space crowd on the far tier and both end stands. Deterministic
+    // hashing, batched by a small palette and reacting to goals.
+    final cheer =
+        flashType == Pitch3DFlashType.goal ? flashIntensity.clamp(0.0, 1.0) : 0.0;
+    final phone = size.width < 480;
+    final farCount = lowEffects ? (phone ? 34 : 52) : (phone ? 90 : 170);
+    final endCount = lowEffects ? (phone ? 18 : 26) : (phone ? 44 : 84);
     final dotPaint = Paint();
-    final crowdDots = lowEffects
-        ? (size.width < 480 ? 26 : 40)
-        : (size.width < 480 ? 80 : 130);
-    for (var i = 0; i < crowdDots; i++) {
-      final h1 = _hash(i * 3 + 1);
-      final h2 = _hash(i * 3 + 2);
-      final h3 = _hash(i * 3 + 3);
-      final x = h1 * size.width;
-      final y = h2 * crowdBottom;
-      final tint = h1 < 0.5 ? frame.homeColor : frame.awayColor;
-      final base = h3 > 0.55
-          ? tint
-          : Colors.white;
-      dotPaint.color = base.withValues(alpha: 0.08 + 0.20 * h3);
-      canvas.drawCircle(Offset(x, y), 0.8 + 1.1 * h3, dotPaint);
+    void scatter({
+      required int count,
+      required int salt,
+      required Vec3 Function(double u, double v, double h3) place,
+    }) {
+      for (var i = 0; i < count; i++) {
+        final h1 = _hash(i * 7 + salt + 1);
+        final h2 = _hash(i * 7 + salt + 3);
+        final h3 = _hash(i * 7 + salt + 5);
+        final q = proj.project(place(h1, h2, h3));
+        if (q == null) continue;
+        final baseTint = h1 < 0.5 ? frame.homeColor : frame.awayColor;
+        final base = h3 > 0.58 ? baseTint : Colors.white;
+        final twinkle = 0.85 + 0.15 * math.sin(frame.time * 2.0 + h3 * 18.0);
+        final alpha =
+            ((0.12 + 0.30 * h3) * twinkle * (1.0 + cheer * 0.9)).clamp(0.0, 0.95);
+        final scale = (q.pixelsPerMeter / 9.0).clamp(0.55, 1.35);
+        final radius = (0.55 + 1.15 * h3) * scale * (1.0 + cheer * 0.35);
+        dotPaint.color = base.withValues(alpha: alpha);
+        canvas.drawCircle(Offset(q.x, q.y), radius, dotPaint);
+        if (cheer > 0.20 && h2 > 0.70) {
+          dotPaint.color = Colors.white.withValues(alpha: 0.55 * cheer);
+          canvas.drawCircle(Offset(q.x, q.y), radius * 1.6, dotPaint);
+        }
+      }
     }
+
+    scatter(
+      count: farCount,
+      salt: 11,
+      place: (u, v, h3) {
+        final y = 76.0 + v * 16.0;
+        final z = 1.0 + (y - 75.0) * 14.0 / 18.0;
+        return Vec3(-72.0 + u * 240.0, y, z);
+      },
+    );
+    scatter(
+      count: endCount,
+      salt: 37,
+      place: (u, v, h3) {
+        final x = 123.3 + u * 10.5;
+        final z = 1.0 + (x - 123.0) * 14.5 / 12.0;
+        return Vec3(x, 2.0 + v * 64.0, z);
+      },
+    );
+    scatter(
+      count: endCount,
+      salt: 73,
+      place: (u, v, h3) {
+        final x = -18.3 - u * 10.5;
+        final z = 1.0 + (-18.0 - x) * 14.5 / 12.0;
+        return Vec3(x, 2.0 + v * 64.0, z);
+      },
+    );
   }
 
   void _paintSurround(Canvas canvas, CameraProjection proj) {
@@ -687,19 +788,42 @@ class Pitch3DPainter extends CustomPainter {
       Vec3(0, Pitch3DCamera.fieldWidth, 0),
     ]);
     if (outline != null) {
+      final bounds = outline.getBounds();
       canvas.drawPath(
         outline,
         Paint()
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [
-              Colors.white.withValues(alpha: 0.055),
-              Colors.transparent,
-              Colors.black.withValues(alpha: 0.06),
-            ],
-          ).createShader(outline.getBounds()),
+            colors: frame.weather == Pitch3DWeather.rain
+                ? [
+                    Colors.white.withValues(alpha: 0.08),
+                    const Color(0xFF9FC4D8).withValues(alpha: 0.04),
+                    Colors.black.withValues(alpha: 0.08),
+                  ]
+                : [
+                    Colors.white.withValues(alpha: 0.055),
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: 0.06),
+                  ],
+          ).createShader(bounds),
       );
+      // Moving cloud shadow across the turf on a clear day.
+      if (frame.weather == Pitch3DWeather.day && !lowEffects) {
+        final sweep = ((frame.time * 1.6) % 180.0) - 40.0;
+        final cloud = _quadPath(proj, [
+          Vec3(sweep, 4, 0.03),
+          Vec3(sweep + 34, 4, 0.03),
+          Vec3(sweep + 46, 64, 0.03),
+          Vec3(sweep + 12, 64, 0.03),
+        ]);
+        if (cloud != null) {
+          canvas.drawPath(
+            cloud,
+            Paint()..color = Colors.black.withValues(alpha: 0.06),
+          );
+        }
+      }
     }
   }
 
@@ -833,6 +957,7 @@ class Pitch3DPainter extends CustomPainter {
     final base = proj.project(Vec3(x, y, 0));
     final top = proj.project(Vec3(x, y, 0.55));
     if (base == null || top == null) return;
+    final wave = math.sin(frame.time * 3.2 + x * 0.3 + y * 0.2) * 1.3;
     canvas.drawLine(
       Offset(base.x, base.y),
       Offset(top.x, top.y),
@@ -843,8 +968,8 @@ class Pitch3DPainter extends CustomPainter {
     );
     final flag = Path()
       ..moveTo(top.x, top.y)
-      ..lineTo(top.x + 5.5, top.y - 2.5)
-      ..lineTo(top.x + 4.5, top.y + 3.5)
+      ..lineTo(top.x + 5.5, top.y - 2.5 + wave)
+      ..lineTo(top.x + 4.5, top.y + 3.5 + wave * 0.6)
       ..close();
     canvas.drawPath(flag, Paint()..color = AppColors.gold);
   }
@@ -939,15 +1064,22 @@ class Pitch3DPainter extends CustomPainter {
       Vec3(goalX, y2, height),
       Vec3(backX, y2, height * 0.8),
     );
-    // Net grid on the back plane.
+    // Net grid on the back plane (bulges briefly after a goal).
+    final ripple = flashType == Pitch3DFlashType.goal
+        ? math.sin(flashPhase.clamp(0.0, 1.0) * math.pi) *
+            flashIntensity.clamp(0.0, 1.0)
+        : 0.0;
+    final backDir = backX < goalX ? -1.0 : 1.0;
     for (var i = 1; i < 8; i++) {
-      final y = y1 + (y2 - y1) * i / 8;
+      final t = i / 8;
+      final y = y1 + (y2 - y1) * t;
+      final bulgeX = backX + backDir * ripple * 0.8 * math.sin(t * math.pi);
       _line(
         canvas,
         proj,
         netPaint,
-        Vec3(backX, y, 0),
-        Vec3(backX, y, height * 0.8),
+        Vec3(bulgeX, y, 0),
+        Vec3(bulgeX, y, height * 0.8),
       );
     }
     for (var i = 1; i < 4; i++) {
@@ -1113,7 +1245,8 @@ class Pitch3DPainter extends CustomPainter {
       p.appearanceSeed,
       energy: p.energy,
     );
-    final top = Offset(ground.x, ground.y - h * 1.02);
+    final raised = frame.offsideFlag ? 1.24 : 1.02;
+    final top = Offset(ground.x, ground.y - h * raised);
     final bottom = Offset(ground.x, ground.y - h * 0.68);
     canvas.drawLine(
       bottom,
@@ -1123,10 +1256,11 @@ class Pitch3DPainter extends CustomPainter {
         ..strokeWidth = 1.4
         ..strokeCap = StrokeCap.round,
     );
+    final flap = math.sin(frame.time * 7.0) * 1.2;
     final flag = Path()
       ..moveTo(top.dx, top.dy)
-      ..lineTo(top.dx + 8.0, top.dy + 1.8)
-      ..lineTo(top.dx + 6.5, top.dy + 6.5)
+      ..lineTo(top.dx + 8.0, top.dy + 1.8 + flap)
+      ..lineTo(top.dx + 6.5, top.dy + 6.5 - flap * 0.5)
       ..close();
     canvas.drawPath(flag, Paint()..color = const Color(0xFFF2D13A));
   }
@@ -1337,14 +1471,24 @@ class Pitch3DPainter extends CustomPainter {
     );
     if (h < 5) return;
 
-    // Ground shadow.
+    final speed = math.sqrt(p.vx * p.vx + p.vy * p.vy);
+    final faceDir = math.cos(p.facing) >= 0 ? 1.0 : -1.0;
+    final depthDir = math.sin(p.facing);
+    final frontView = depthDir < -0.42;
+    final backView = depthDir > 0.38;
+    final widthMod = 0.86 + 0.14 * depthDir.abs();
+    final light = _shadowDirection();
+    final shadowShift = Offset(light.dx * h * 0.20, light.dy * h * 0.08);
+    final shadowAlpha = frame.weather == Pitch3DWeather.evening
+        ? 0.34
+        : (frame.weather == Pitch3DWeather.rain ? 0.18 : 0.25);
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(fx, fy),
-        width: h * 0.72 * build,
+        center: Offset(fx + shadowShift.dx, fy + shadowShift.dy),
+        width: h * (0.72 + 0.16 * light.distance) * build,
         height: h * 0.24,
       ),
-      Paint()..color = const Color(0x55000000),
+      Paint()..color = Colors.black.withValues(alpha: shadowAlpha),
     );
 
     final isSelected = p.selected || p.id == selectedId;
@@ -1382,8 +1526,6 @@ class Pitch3DPainter extends CustomPainter {
       );
     }
 
-    final speed = math.sqrt(p.vx * p.vx + p.vy * p.vy);
-    final faceDir = math.cos(p.facing) >= 0 ? 1.0 : -1.0;
     final runIntensity = (speed / 8.0).clamp(0.0, 1.0).toDouble();
     final posePhase = p.posePhase.clamp(0.0, 1.0).toDouble();
     final current = _poseFactors(p.pose, posePhase);
@@ -1391,25 +1533,48 @@ class Pitch3DPainter extends CustomPainter {
     final previous = _poseFactors(p.previousPose, previousPosePhase);
     final blendRaw = p.poseBlend.clamp(0.0, 1.0).toDouble();
     final blend = blendRaw * blendRaw * (3.0 - 2.0 * blendRaw);
-    final pose = _PoseFactors.lerp(previous, current, blend);
-
+    var pose = _PoseFactors.lerp(previous, current, blend);
+    if (flashIntensity > 0.05 &&
+        p.id == '__referee' &&
+        (flashType == Pitch3DFlashType.yellowCard ||
+            flashType == Pitch3DFlashType.redCard)) {
+      pose = _poseFactors(Pitch3DPose.card, 0.5);
+    }
+    final gkReady =
+        p.isGoalkeeper && p.pose == Pitch3DPose.run && speed < 1.2 ? 1.0 : 0.0;
+    final idleAmt =
+        (1.0 - (speed / 1.4).clamp(0.0, 1.0)).toDouble() *
+        (p.pose == Pitch3DPose.run || p.pose == Pitch3DPose.celebrate
+            ? 1.0
+            : 0.35);
+    final idleBob =
+        math.sin(frame.time * 2.1 + seed * 0.7) * 0.006 * h * idleAmt;
+    final sway =
+        math.sin(frame.time * 1.25 + seed * 0.31) * 0.006 * h * idleAmt;
+    final crouch = (pose.crouch + gkReady * 0.30).clamp(0.0, 1.0).toDouble();
+    final drop = 0.26 * h * crouch;
     final moveDir = speed > 0.5 ? (p.vx >= 0 ? 1.0 : -1.0) : faceDir;
     final lean =
         moveDir * (0.010 + 0.030 * runIntensity + 0.020 * tired) * h +
-        faceDir * pose.lean * h;
-    final bodyRotation = faceDir * (pose.dive * 1.15 - pose.tackle * 0.5);
-    final bodyOffsetY = h * (
-      -0.10 * pose.dive + 0.10 * pose.tackle - 0.10 * pose.bounce
-    );
+        faceDir * pose.lean * h +
+        sway;
+    final bodyRotation =
+        faceDir * (pose.dive * 1.15 - pose.tackle * 0.5 - pose.slide * 1.05);
+    final bodyOffsetY = h *
+        (-0.10 * pose.dive -
+            0.18 * pose.header +
+            0.10 * pose.tackle +
+            0.18 * pose.slide -
+            0.10 * pose.bounce);
 
-    final strideAmp = (0.09 + 0.10 * runIntensity) * (1.0 - 0.35 * tired) * h;
+    final gait = ((speed - 0.1) / 1.1).clamp(0.0, 1.0).toDouble();
+    final strideAmp =
+        (0.035 + 0.085 * runIntensity) * gait * (1.0 - 0.30 * tired) * h;
     final legSwing = math.sin(p.stride) * strideAmp;
-    final hipY = fy - 0.47 * h;
-    final leftHip = Offset(fx - 0.06 * h * build, hipY);
-    final rightHip = Offset(fx + 0.06 * h * build, hipY);
-    // Running foot lift: the leg swinging forward folds at the knee, while the
-    // trailing leg kicks its heel up behind.
-    final liftAmp = runIntensity * (1.0 - 0.35 * tired) * h;
+    final hipY = fy - 0.47 * h + drop;
+    final leftHip = Offset(fx - 0.06 * h * build * widthMod, hipY);
+    final rightHip = Offset(fx + 0.06 * h * build * widthMod, hipY);
+    final liftAmp = runIntensity * (1.0 - 0.30 * tired) * h;
     double footLift(double phase) {
       final swingForward = math.max(0.0, math.cos(phase));
       final trailing = math.max(0.0, -math.sin(phase));
@@ -1417,12 +1582,12 @@ class Pitch3DPainter extends CustomPainter {
     }
 
     var leftFoot = Offset(
-      fx - 0.07 * h * build - legSwing,
-      fy - 0.02 * h - footLift(p.stride + math.pi),
+      fx - 0.07 * h * build * widthMod - legSwing,
+      fy - 0.02 * h - footLift(p.stride + math.pi) - 0.05 * h * pose.header,
     );
     var rightFoot = Offset(
-      fx + 0.07 * h * build + legSwing,
-      fy - 0.02 * h - footLift(p.stride),
+      fx + 0.07 * h * build * widthMod + legSwing,
+      fy - 0.02 * h - footLift(p.stride) - 0.05 * h * pose.header,
     );
     if (pose.kickForward > 0.001 || pose.kickBack > 0.001) {
       final targetX =
@@ -1439,6 +1604,17 @@ class Pitch3DPainter extends CustomPainter {
           fy - 0.02 * h + targetY,
         );
       }
+    }
+    if (pose.slide > 0.001) {
+      final shift = faceDir * 0.30 * h * pose.slide;
+      leftFoot = Offset(
+        leftFoot.dx + shift,
+        leftFoot.dy - 0.06 * h * pose.slide,
+      );
+      rightFoot = Offset(
+        rightFoot.dx + shift,
+        rightFoot.dy - 0.02 * h * pose.slide,
+      );
     }
     // Two-bone leg IK: place the knee between hip and foot, bending forward
     // in the facing direction so knees visibly flex during the run cycle.
@@ -1466,7 +1642,7 @@ class Pitch3DPainter extends CustomPainter {
     final leftKnee = kneeFor(leftHip, leftFoot);
     final rightKnee = kneeFor(rightHip, rightFoot);
 
-    // Body transform for dive/tackle/celebrate (shadow and rings stay on grass).
+    // Body transform for dive/tackle/slide/header (shadow and rings stay on grass).
     canvas.save();
     if (bodyRotation != 0 || bodyOffsetY != 0) {
       canvas.translate(fx, fy + bodyOffsetY);
@@ -1474,37 +1650,55 @@ class Pitch3DPainter extends CustomPainter {
       canvas.translate(-fx, -fy);
     }
 
+    final paint = Paint();
+    final strokePaint = Paint()..style = PaintingStyle.stroke;
+
+    // Soft dark contour behind the legs for readability on sunlit/rainy grass.
+    if (!lowEffects) {
+      strokePaint
+        ..color = Colors.black.withValues(alpha: 0.22)
+        ..strokeWidth = 0.105 * h
+        ..strokeCap = StrokeCap.round;
+      for (final leg in [
+        (leftHip, leftKnee, leftFoot),
+        (rightHip, rightKnee, rightFoot),
+      ]) {
+        canvas.drawLine(leg.$1, leg.$2, strokePaint);
+        canvas.drawLine(leg.$2, leg.$3, strokePaint);
+      }
+    }
+
     // Legs: skin thighs, club socks, personal boots.
-    final skinPaint = Paint()
+    strokePaint
       ..color = skin
       ..strokeWidth = 0.082 * h
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    final sockPaint = Paint()
-      ..color = p.trimColor
-      ..strokeWidth = 0.086 * h
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
+      ..strokeCap = StrokeCap.round;
+    final legPaint = strokePaint;
     for (final leg in [
       (leftHip, leftKnee, leftFoot),
       (rightHip, rightKnee, rightFoot),
     ]) {
-      final hip = leg.$1;
-      final knee = leg.$2;
-      final end = leg.$3;
-      canvas.drawLine(hip, knee, skinPaint);
-      canvas.drawLine(knee, end, skinPaint);
-      final sockStart = Offset.lerp(end, knee, 0.52)!;
-      canvas.drawLine(sockStart, end, sockPaint);
+      canvas.drawLine(leg.$1, leg.$2, legPaint);
+      canvas.drawLine(leg.$2, leg.$3, legPaint);
     }
-    final bootPaint = Paint()..color = boot;
+    strokePaint
+      ..color = p.trimColor
+      ..strokeWidth = 0.086 * h;
+    for (final leg in [
+      (leftHip, leftKnee, leftFoot),
+      (rightHip, rightKnee, rightFoot),
+    ]) {
+      final sockStart = Offset.lerp(leg.$3, leg.$2, 0.52)!;
+      canvas.drawLine(sockStart, leg.$3, legPaint);
+    }
+    paint.color = boot;
     canvas.drawOval(
       Rect.fromCenter(
         center: leftFoot.translate(faceDir * 0.02 * h, 0.005 * h),
         width: 0.11 * h,
         height: 0.055 * h,
       ),
-      bootPaint,
+      paint,
     );
     canvas.drawOval(
       Rect.fromCenter(
@@ -1512,98 +1706,192 @@ class Pitch3DPainter extends CustomPainter {
         width: 0.11 * h,
         height: 0.055 * h,
       ),
-      bootPaint,
+      paint,
     );
 
     // Shorts with a club-colour side stripe.
     final shortsRect = RRect.fromRectAndRadius(
       Rect.fromCenter(
-        center: Offset(fx, fy - 0.56 * h),
-        width: 0.32 * h * build,
+        center: Offset(fx, fy - 0.56 * h + drop),
+        width: 0.32 * h * build * widthMod,
         height: 0.17 * h,
       ),
       Radius.circular(0.05 * h),
     );
-    canvas.drawRRect(shortsRect, Paint()..color = p.shortsColor);
+    if (!lowEffects) {
+      paint
+        ..color = Colors.black.withValues(alpha: 0.20)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.022 * h;
+      canvas.drawRRect(shortsRect.inflate(0.006 * h), paint);
+      paint.style = PaintingStyle.fill;
+    }
+    paint.color = p.shortsColor;
+    canvas.drawRRect(shortsRect, paint);
+    paint.color = p.trimColor.withValues(alpha: 0.85);
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
-          center: Offset(fx - 0.145 * h * build, fy - 0.56 * h),
+          center: Offset(fx - 0.145 * h * build * widthMod, fy - 0.56 * h + drop),
           width: 0.035 * h,
           height: 0.15 * h,
         ),
         Radius.circular(0.015 * h),
       ),
-      Paint()..color = p.trimColor.withValues(alpha: 0.85),
+      paint,
     );
 
-    // Arms: swing while running, raised when celebrating; hands are skinned.
+    // Arms: swing while running, raised when celebrating / throwing in,
+    // forward when catching or pressing, hands are skinned.
     final armSwing = -legSwing * 0.55;
-    final leftShoulder = Offset(fx - 0.16 * h * build + lean, fy - 0.84 * h);
-    final rightShoulder = Offset(fx + 0.16 * h * build + lean, fy - 0.84 * h);
+    final leftShoulder = Offset(
+      fx - 0.16 * h * build * widthMod + lean,
+      fy - 0.84 * h + drop,
+    );
+    final rightShoulder = Offset(
+      fx + 0.16 * h * build * widthMod + lean,
+      fy - 0.84 * h + drop,
+    );
     final wave = math.sin(posePhase * math.pi * 2.0) * 0.04 * h;
     final runningLeft = Offset(
-      fx - 0.19 * h + armSwing,
-      fy - 0.60 * h + 0.03 * h * tired,
+      fx - 0.19 * h * widthMod + armSwing,
+      fy - 0.60 * h + drop + 0.03 * h * tired,
     );
     final runningRight = Offset(
-      fx + 0.19 * h - armSwing,
-      fy - 0.60 * h + 0.03 * h * tired,
+      fx + 0.19 * h * widthMod - armSwing,
+      fy - 0.60 * h + drop + 0.03 * h * tired,
     );
-    final raisedLeft = Offset(fx - 0.22 * h, fy - 1.06 * h + wave);
-    final raisedRight = Offset(fx + 0.22 * h, fy - 1.06 * h - wave);
+    final raisedLeft = Offset(fx - 0.22 * h, fy - 1.06 * h + drop + wave);
+    final raisedRight = Offset(fx + 0.22 * h, fy - 1.06 * h + drop - wave);
     final celebrate = pose.celebrate.clamp(0.0, 1.0).toDouble();
-    final leftHand = Offset.lerp(runningLeft, raisedLeft, celebrate)!;
-    final rightHand = Offset.lerp(runningRight, raisedRight, celebrate)!;
-    final armPaint = Paint()
+    var leftHand = Offset.lerp(runningLeft, raisedLeft, celebrate)!;
+    var rightHand = Offset.lerp(runningRight, raisedRight, celebrate)!;
+    final upAmt = (pose.armsUp + pose.throwIn).clamp(0.0, 1.0).toDouble();
+    if (upAmt > 0.001) {
+      final throwPhase = pose.throwIn.clamp(0.0, 1.0).toDouble();
+      final release = throwPhase > 0.45 ? (throwPhase - 0.45) / 0.55 : 0.0;
+      final upLeft = Offset(
+        fx - 0.19 * h + faceDir * 0.22 * h * release,
+        fy - 1.18 * h + drop + 0.10 * h * release,
+      );
+      final upRight = Offset(
+        fx + 0.19 * h + faceDir * 0.22 * h * release,
+        fy - 1.18 * h + drop + 0.10 * h * release,
+      );
+      leftHand = Offset.lerp(leftHand, upLeft, upAmt)!;
+      rightHand = Offset.lerp(rightHand, upRight, upAmt)!;
+    }
+    final fwd = (pose.armsForward + gkReady * 0.45).clamp(0.0, 1.0).toDouble();
+    if (fwd > 0.001) {
+      final fwdLeft = Offset(
+        fx - 0.06 * h * widthMod + faceDir * (0.14 + 0.12 * fwd) * h,
+        fy - 0.66 * h + drop,
+      );
+      final fwdRight = Offset(
+        fx + 0.06 * h * widthMod + faceDir * (0.14 + 0.12 * fwd) * h,
+        fy - 0.66 * h + drop,
+      );
+      leftHand = Offset.lerp(leftHand, fwdLeft, fwd)!;
+      rightHand = Offset.lerp(rightHand, fwdRight, fwd)!;
+    }
+    if (pose.dive > 0.001) {
+      final diveHand = Offset(
+        fx + faceDir * 0.34 * h,
+        fy - 0.86 * h + drop,
+      );
+      leftHand = Offset.lerp(leftHand, diveHand, pose.dive * 0.8)!;
+      rightHand = Offset.lerp(rightHand, diveHand, pose.dive * 0.8)!;
+    }
+    final holdCard = pose.holdCard.clamp(0.0, 1.0).toDouble();
+    if (holdCard > 0.001) {
+      final cardHand = Offset(fx + 0.18 * h, fy - 1.22 * h + drop);
+      rightHand = Offset.lerp(rightHand, cardHand, holdCard)!;
+    }
+    if (!lowEffects) {
+      strokePaint
+        ..color = Colors.black.withValues(alpha: 0.20)
+        ..strokeWidth = 0.10 * h
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(leftShoulder, leftHand, strokePaint);
+      canvas.drawLine(rightShoulder, rightHand, strokePaint);
+    }
+    strokePaint
       ..color = p.shirtColor
       ..strokeWidth = 0.075 * h
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    canvas.drawLine(leftShoulder, leftHand, armPaint);
-    canvas.drawLine(rightShoulder, rightHand, armPaint);
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(leftShoulder, leftHand, strokePaint);
+    canvas.drawLine(rightShoulder, rightHand, strokePaint);
     // Sleeve cuffs in trim colour.
-    final cuffPaint = Paint()
+    strokePaint
       ..color = p.trimColor
-      ..strokeWidth = 0.078 * h
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
+      ..strokeWidth = 0.078 * h;
     canvas.drawLine(
       leftShoulder,
       Offset.lerp(leftShoulder, leftHand, 0.34)!,
-      cuffPaint,
+      strokePaint,
     );
     canvas.drawLine(
       rightShoulder,
       Offset.lerp(rightShoulder, rightHand, 0.34)!,
-      cuffPaint,
+      strokePaint,
     );
-    final handPaint = Paint()..color = skin;
-    canvas.drawCircle(leftHand, 0.036 * h, handPaint);
-    canvas.drawCircle(rightHand, 0.036 * h, handPaint);
+    paint.color = skin;
+    canvas.drawCircle(leftHand, 0.036 * h, paint);
+    canvas.drawCircle(rightHand, 0.036 * h, paint);
+    if (holdCard > 0.5) {
+      final cardColor = flashType == Pitch3DFlashType.redCard
+          ? AppColors.danger
+          : AppColors.gold;
+      paint.color = cardColor;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: rightHand.translate(0, -0.06 * h),
+            width: 0.075 * h,
+            height: 0.11 * h,
+          ),
+          Radius.circular(0.012 * h),
+        ),
+        paint,
+      );
+    }
 
     // Torso with deterministic kit pattern.
-    final torsoCenter = Offset(fx + lean, fy - 0.75 * h);
+    final torsoCenter = Offset(fx + lean, fy - 0.75 * h + drop - idleBob);
     final torsoRRect = RRect.fromRectAndRadius(
       Rect.fromCenter(
         center: torsoCenter,
-        width: 0.36 * h * build,
+        width: 0.36 * h * build * widthMod,
         height: 0.32 * h,
       ),
       Radius.circular(0.09 * h),
     );
-    canvas.drawRRect(torsoRRect, Paint()..color = p.shirtColor);
+    if (!lowEffects) {
+      paint
+        ..color = Colors.black.withValues(alpha: 0.20)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.022 * h;
+      canvas.drawRRect(torsoRRect.inflate(0.006 * h), paint);
+      paint.style = PaintingStyle.fill;
+    }
+    paint.color = p.shirtColor;
+    canvas.drawRRect(torsoRRect, paint);
     if (pattern != 0) {
       canvas.save();
       canvas.clipRRect(torsoRRect);
-      final trimPaint = Paint()..color = p.trimColor.withValues(alpha: 0.85);
+      paint.color = p.trimColor.withValues(alpha: 0.85);
       final torsoRect = torsoRRect.outerRect;
       if (pattern == 1) {
         for (var i = 1; i <= 3; i++) {
           final x = torsoRect.left + torsoRect.width * i / 4.0;
           canvas.drawRect(
-            Rect.fromLTWH(x - 0.018 * h, torsoRect.top, 0.036 * h, torsoRect.height),
-            trimPaint,
+            Rect.fromLTWH(
+              x - 0.018 * h,
+              torsoRect.top,
+              0.036 * h,
+              torsoRect.height,
+            ),
+            paint,
           );
         }
       } else if (pattern == 2) {
@@ -1614,7 +1902,7 @@ class Pitch3DPainter extends CustomPainter {
             torsoRect.width,
             0.09 * h,
           ),
-          trimPaint,
+          paint,
         );
       } else {
         final sash = Path()
@@ -1623,40 +1911,42 @@ class Pitch3DPainter extends CustomPainter {
           ..lineTo(torsoRect.left + torsoRect.width * 0.7, torsoRect.top)
           ..lineTo(torsoRect.left, torsoRect.bottom - torsoRect.height * 0.25)
           ..close();
-        canvas.drawPath(sash, trimPaint);
+        canvas.drawPath(sash, paint);
       }
       canvas.restore();
     }
     // Shoulder trim in the secondary kit colour + collar V.
+    paint.color = p.trimColor;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
-          center: Offset(torsoCenter.dx, fy - 0.885 * h),
-          width: 0.37 * h * build,
+          center: Offset(torsoCenter.dx, fy - 0.885 * h + drop - idleBob),
+          width: 0.37 * h * build * widthMod,
           height: 0.065 * h,
         ),
         Radius.circular(0.03 * h),
       ),
-      Paint()..color = p.trimColor,
+      paint,
     );
-    final collarPaint = Paint()
+    strokePaint
       ..color = p.trimColor
       ..strokeWidth = 0.022 * h
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
+      ..strokeCap = StrokeCap.round;
     canvas.drawLine(
-      Offset(torsoCenter.dx - 0.055 * h, fy - 0.88 * h),
-      Offset(torsoCenter.dx, fy - 0.82 * h),
-      collarPaint,
+      Offset(torsoCenter.dx - 0.055 * h, fy - 0.88 * h + drop - idleBob),
+      Offset(torsoCenter.dx, fy - 0.82 * h + drop - idleBob),
+      strokePaint,
     );
     canvas.drawLine(
-      Offset(torsoCenter.dx + 0.055 * h, fy - 0.88 * h),
-      Offset(torsoCenter.dx, fy - 0.82 * h),
-      collarPaint,
+      Offset(torsoCenter.dx + 0.055 * h, fy - 0.88 * h + drop - idleBob),
+      Offset(torsoCenter.dx, fy - 0.82 * h + drop - idleBob),
+      strokePaint,
     );
-    // Shirt number (only when the figure is large enough to read it).
-    if (!lowEffects && p.number != null && h >= 22) {
-      final fontSize = (h * 0.15).roundToDouble().clamp(7.0, 16.0);
+    // Shirt number (bigger on the back view, hidden on the chest view).
+    if (!lowEffects && p.number != null && h >= 22 && !frontView) {
+      final fontSize = (h * (backView ? 0.17 : 0.15))
+          .roundToDouble()
+          .clamp(7.0, 16.0);
       final lightShirt = p.shirtColor.computeLuminance() > 0.55;
       final numberColor = lightShirt
           ? const Color(0xCC0A100D)
@@ -1675,98 +1965,148 @@ class Pitch3DPainter extends CustomPainter {
       );
     }
 
-    // Head, personal hair style and a small eye facing the play.
-    final headCenter = Offset(fx + lean * 1.4, fy - 0.985 * h);
+    // Head, personal hair style and face/back-of-head depending on facing.
+    final headCenter = Offset(
+      fx + lean * 1.4 + faceDir * 0.16 * h * pose.header,
+      fy - 0.985 * h + drop - idleBob + 0.05 * h * pose.header,
+    );
     final headRadius = 0.09 * h;
+    paint.color = hairColor;
     final hairPaint = Paint()..color = hairColor;
-    if (hairStyle == 2) {
+    if (!lowEffects) {
+      paint.color = Colors.black.withValues(alpha: 0.20);
+      canvas.drawCircle(headCenter, headRadius * 1.14, paint);
+    }
+    paint.color = skin;
+    canvas.drawCircle(headCenter, headRadius, paint);
+    if (backView) {
       canvas.drawCircle(
-        headCenter.translate(0, -0.022 * h),
-        headRadius * 1.14,
+        headCenter.translate(0, -0.012 * h),
+        headRadius * 0.98,
         hairPaint,
       );
-    }
-    canvas.drawCircle(headCenter, headRadius, Paint()..color = skin);
-    switch (hairStyle) {
-      case 1:
-        canvas.drawArc(
-          Rect.fromCircle(center: headCenter, radius: headRadius * 1.0),
-          math.pi * 1.05,
-          math.pi * 0.9,
-          true,
+      if (hairStyle == 2) {
+        canvas.drawCircle(
+          headCenter.translate(0, 0.03 * h),
+          headRadius * 0.62,
           hairPaint,
         );
-        break;
-      case 2:
-        canvas.drawArc(
-          Rect.fromCircle(
-            center: headCenter.translate(0, -0.026 * h),
-            radius: headRadius * 1.02,
-          ),
-          math.pi,
-          math.pi,
-          true,
+      }
+    } else {
+      if (hairStyle == 2) {
+        canvas.drawCircle(
+          headCenter.translate(0, -0.022 * h),
+          headRadius * 1.14,
           hairPaint,
         );
-        break;
-      case 3:
-        canvas.drawArc(
-          Rect.fromCircle(
-            center: headCenter.translate(-faceDir * 0.01 * h, -0.01 * h),
-            radius: headRadius * 1.03,
-          ),
-          math.pi,
-          math.pi,
-          true,
-          hairPaint,
-        );
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(
-              center: headCenter.translate(
-                -faceDir * (headRadius * 0.78),
-                0.01 * h,
-              ),
-              width: headRadius * 0.42,
-              height: headRadius * 1.35,
+      }
+      switch (hairStyle) {
+        case 1:
+          canvas.drawArc(
+            Rect.fromCircle(center: headCenter, radius: headRadius * 1.0),
+            math.pi * 1.05,
+            math.pi * 0.9,
+            true,
+            hairPaint,
+          );
+          break;
+        case 2:
+          canvas.drawArc(
+            Rect.fromCircle(
+              center: headCenter.translate(0, -0.026 * h),
+              radius: headRadius * 1.02,
             ),
-            Radius.circular(headRadius * 0.2),
-          ),
-          hairPaint,
+            math.pi,
+            math.pi,
+            true,
+            hairPaint,
+          );
+          break;
+        case 3:
+          canvas.drawArc(
+            Rect.fromCircle(
+              center: headCenter.translate(-faceDir * 0.01 * h, -0.01 * h),
+              radius: headRadius * 1.03,
+            ),
+            math.pi,
+            math.pi,
+            true,
+            hairPaint,
+          );
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromCenter(
+                center: headCenter.translate(
+                  -faceDir * (headRadius * 0.78),
+                  0.01 * h,
+                ),
+                width: headRadius * 0.42,
+                height: headRadius * 1.35,
+              ),
+              Radius.circular(headRadius * 0.2),
+            ),
+            hairPaint,
+          );
+          break;
+        case 4:
+          canvas.drawArc(
+            Rect.fromCircle(center: headCenter, radius: headRadius * 0.72),
+            math.pi * 1.15,
+            math.pi * 0.7,
+            false,
+            Paint()
+              ..color = Colors.white.withValues(alpha: 0.28)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.2,
+          );
+          break;
+        default:
+          canvas.drawArc(
+            Rect.fromCircle(
+              center: headCenter.translate(-faceDir * 0.01 * h, -0.008 * h),
+              radius: headRadius * 1.02,
+            ),
+            math.pi,
+            math.pi,
+            true,
+            hairPaint,
+          );
+          break;
+      }
+      paint.color = const Color(0xFF241A14).withValues(alpha: 0.85);
+      if (frontView) {
+        final eyeY = headCenter.dy + 0.012 * h;
+        canvas.drawCircle(
+          Offset(headCenter.dx - 0.032 * h, eyeY),
+          headRadius * 0.13,
+          paint,
         );
-        break;
-      case 4:
+        canvas.drawCircle(
+          Offset(headCenter.dx + 0.032 * h, eyeY),
+          headRadius * 0.13,
+          paint,
+        );
         canvas.drawArc(
-          Rect.fromCircle(center: headCenter, radius: headRadius * 0.72),
-          math.pi * 1.15,
+          Rect.fromCircle(center: headCenter, radius: headRadius * 0.55),
+          math.pi * 0.15,
           math.pi * 0.7,
           false,
           Paint()
-            ..color = Colors.white.withValues(alpha: 0.28)
+            ..color = const Color(0xFF6B3E2E).withValues(alpha: 0.6)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.2,
+            ..strokeWidth = math.max(0.8, 0.014 * h),
         );
-        break;
-      default:
-        canvas.drawArc(
-          Rect.fromCircle(
-            center: headCenter.translate(-faceDir * 0.01 * h, -0.008 * h),
-            radius: headRadius * 1.02,
-          ),
-          math.pi,
-          math.pi,
-          true,
-          hairPaint,
-        );
+      } else {
         canvas.drawCircle(
           headCenter.translate(faceDir * 0.028 * h, 0.004 * h),
           headRadius * 0.16,
-          Paint()..color = const Color(0xFF241A14).withValues(alpha: 0.85),
+          paint,
         );
-        break;
+      }
     }
     if (p.yellowCards > 0) {
-      final cardCenter = Offset(headCenter.dx + 0.16 * h, fy - 1.03 * h);
+      final cardCenter = Offset(headCenter.dx + 0.16 * h, fy - 1.03 * h + drop);
+      paint.color = AppColors.gold;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromCenter(
@@ -1776,14 +2116,14 @@ class Pitch3DPainter extends CustomPainter {
           ),
           Radius.circular(0.012 * h),
         ),
-        Paint()..color = AppColors.gold,
+        paint,
       );
     }
     if (p.isGoalkeeper) {
       // Goalkeeper gloves marker.
-      final glovePaint = Paint()..color = const Color(0xFFF2F2F2);
-      canvas.drawCircle(leftHand, 0.044 * h, glovePaint);
-      canvas.drawCircle(rightHand, 0.044 * h, glovePaint);
+      paint.color = const Color(0xFFF2F2F2);
+      canvas.drawCircle(leftHand, 0.044 * h, paint);
+      canvas.drawCircle(rightHand, 0.044 * h, paint);
     }
     canvas.restore();
   }
@@ -1811,59 +2151,145 @@ class Pitch3DPainter extends CustomPainter {
         }
         final follow = math.cos((p - 0.55) / 0.45 * math.pi / 2);
         return _PoseFactors(kickForward: follow, lean: 0.22 * follow);
+      case Pitch3DPose.pass:
+        if (p < 0.30) {
+          final t = p / 0.30;
+          final windup = math.sin(t * math.pi / 2);
+          return _PoseFactors(kickBack: 0.55 * windup, lean: -0.10 * windup);
+        }
+        if (p < 0.60) {
+          final t = (p - 0.30) / 0.30;
+          final forward = math.sin(t * math.pi / 2);
+          final back = math.cos(t * math.pi / 2) * 0.30;
+          return _PoseFactors(
+            kickBack: back,
+            kickForward: 0.65 * forward,
+            lean: 0.12 * forward,
+            armsForward: 0.25 * forward,
+          );
+        }
+        final follow = math.cos((p - 0.60) / 0.40 * math.pi / 2);
+        return _PoseFactors(
+          kickForward: 0.65 * follow,
+          lean: 0.12 * follow,
+          armsForward: 0.25 * follow,
+        );
       case Pitch3DPose.tackle:
         final k = math.sin(p * math.pi);
         return _PoseFactors(tackle: k, lean: 0.15 * k);
+      case Pitch3DPose.slide:
+        final k = math.sin(p * math.pi);
+        return _PoseFactors(slide: k, tackle: 0.3 * k, lean: 0.10 * k);
       case Pitch3DPose.dive:
         final k = math.sin(p * math.pi);
         return _PoseFactors(dive: k);
+      case Pitch3DPose.catchBall:
+        final k = math.sin(p * math.pi);
+        return _PoseFactors(
+          crouch: 0.35 + 0.35 * k,
+          armsForward: 1.0,
+          dive: 0.10 * k,
+          lean: -0.05 * k,
+        );
       case Pitch3DPose.celebrate:
         final bob = math.sin(p * math.pi * 2).abs();
         return _PoseFactors(celebrate: 1.0, bounce: bob, lean: -0.05);
+      case Pitch3DPose.dejected:
+        return const _PoseFactors(lean: 0.10, crouch: 0.16);
+      case Pitch3DPose.header:
+        final k = math.sin(p * math.pi);
+        return _PoseFactors(header: k, lean: 0.12 * k, armsUp: 0.22 * k);
+      case Pitch3DPose.throwIn:
+        final k = math.sin(p * math.pi);
+        final release = p > 0.45 ? (p - 0.45) / 0.55 : 0.0;
+        return _PoseFactors(
+          throwIn: k,
+          lean: -0.08 * math.cos(p * math.pi),
+          armsForward: release * 0.0,
+        );
+      case Pitch3DPose.foul:
+        final k = math.sin(p * math.pi);
+        return _PoseFactors(
+          lean: -0.24 * k,
+          crouch: 0.12 * k,
+          armsUp: 0.30 * k,
+        );
+      case Pitch3DPose.injured:
+        return const _PoseFactors(crouch: 0.65, lean: 0.18);
+      case Pitch3DPose.card:
+        return const _PoseFactors(holdCard: 1.0);
+    }
+  }
+
+  ({double dx, double dy, double distance}) _shadowDirection() {
+    switch (frame.weather) {
+      case Pitch3DWeather.day:
+        return (dx: 0.45, dy: 0.12, distance: 0.55);
+      case Pitch3DWeather.evening:
+        return (dx: 1.15, dy: 0.30, distance: 1.25);
+      case Pitch3DWeather.rain:
+        return (dx: 0.30, dy: 0.05, distance: 0.35);
     }
   }
 
   void _paintBall(Canvas canvas, CameraProjection proj, Pitch3DBall ball) {
     final ground = proj.project(Vec3(ball.x, ball.y, 0));
     if (ground == null) return;
-    final shadowOpacity = (0.34 - ball.z * 0.045).clamp(0.10, 0.34).toDouble();
+    final light = _shadowDirection();
+    final shadowOffset = Offset(
+      light.dx * ball.z * ground.pixelsPerMeter * 0.16,
+      light.dy * ball.z * ground.pixelsPerMeter * 0.10,
+    );
+    final shadowCenter = Offset(
+      ground.x + shadowOffset.dx,
+      ground.y + shadowOffset.dy,
+    );
+    final shadowOpacity =
+        (0.34 - ball.z * 0.04).clamp(0.10, 0.34).toDouble();
     final shadowRx =
         ballVisualRadius * ground.pixelsPerMeter * (1.0 + ball.z * 0.06);
+    final paint = Paint()
+      ..color = Colors.black.withValues(alpha: shadowOpacity);
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(ground.x, ground.y),
+        center: shadowCenter,
         width: shadowRx * 2.0,
         height: shadowRx * 0.9,
       ),
-      Paint()..color = Colors.black.withValues(alpha: shadowOpacity),
+      paint,
     );
 
-    // Fading motion trail for fast passes and shots.
-    if (ball.trail.length >= 2) {
-      final points = <Vec3>[...ball.trail, Vec3(ball.x, ball.y, ball.z)];
-      final segments = points.length - 1;
-      for (var i = 1; i < points.length; i++) {
-        final a = proj.project(points[i - 1]);
-        final b = proj.project(points[i]);
+    // Fading motion trail for fast passes and shots (no list allocation).
+    final trail = ball.trail;
+    final trailCount = trail.length;
+    if (trailCount >= 1) {
+      final trailPaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round;
+      var prevPoint = trail[0];
+      final segments = trailCount;
+      for (var i = 1; i <= segments; i++) {
+        final nextPoint = i < trailCount
+            ? trail[i]
+            : Vec3(ball.x, ball.y, ball.z);
+        final a = proj.project(prevPoint);
+        final b = proj.project(nextPoint);
+        prevPoint = nextPoint;
         if (a == null || b == null) continue;
         final t = i / segments;
-        final trailPaint = Paint()
+        trailPaint
           ..color = Colors.white.withValues(alpha: 0.06 + 0.34 * t)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.9 + 1.9 * t
-          ..strokeCap = StrokeCap.round;
+          ..strokeWidth = 0.9 + 1.9 * t;
         canvas.drawLine(Offset(a.x, a.y), Offset(b.x, b.y), trailPaint);
       }
-      // A few bright beads make the arc readable on small panels.
-      for (var i = 0; !lowEffects && i < points.length; i += 2) {
-        final q = proj.project(points[i]);
-        if (q == null) continue;
-        final t = i / segments;
-        canvas.drawCircle(
-          Offset(q.x, q.y),
-          (0.6 + 1.2 * t),
-          Paint()..color = Colors.white.withValues(alpha: 0.10 + 0.28 * t),
-        );
+      if (!lowEffects) {
+        for (var i = 0; i < trailCount; i += 2) {
+          final q = proj.project(trail[i]);
+          if (q == null) continue;
+          final t = i / trailCount;
+          paint.color = Colors.white.withValues(alpha: 0.10 + 0.28 * t);
+          canvas.drawCircle(Offset(q.x, q.y), 0.6 + 1.2 * t, paint);
+        }
       }
     }
 
@@ -1872,41 +2298,48 @@ class Pitch3DPainter extends CustomPainter {
     final radius = (ballVisualRadius * center.pixelsPerMeter)
         .clamp(3.0, 10.0)
         .toDouble();
-    canvas.drawCircle(
-      Offset(center.x + 0.5, center.y + 0.8),
-      radius,
-      Paint()..color = Colors.black.withValues(alpha: 0.32),
-    );
-    canvas.drawCircle(
-      Offset(center.x, center.y),
-      radius,
-      Paint()..color = Colors.white,
-    );
+    paint.color = Colors.black.withValues(alpha: 0.32);
+    canvas.drawCircle(Offset(center.x + 0.5, center.y + 0.8), radius, paint);
+    paint.color = Colors.white;
+    canvas.drawCircle(Offset(center.x, center.y), radius, paint);
     // Rolling panels and seam rotate with accumulated spin.
     canvas.save();
     canvas.translate(center.x, center.y);
     canvas.rotate(ball.spin);
-    final patchPaint = Paint()
-      ..color = const Color(0xFF2A332D).withValues(alpha: 0.78);
-    canvas.drawCircle(Offset(-radius * 0.30, -radius * 0.22), radius * 0.22, patchPaint);
-    canvas.drawCircle(Offset(radius * 0.26, radius * 0.20), radius * 0.20, patchPaint);
-    canvas.drawCircle(Offset(radius * 0.04, -radius * 0.36), radius * 0.15, patchPaint);
+    paint.color = const Color(0xFF2A332D).withValues(alpha: 0.78);
+    canvas.drawCircle(
+      Offset(-radius * 0.30, -radius * 0.22),
+      radius * 0.22,
+      paint,
+    );
+    canvas.drawCircle(
+      Offset(radius * 0.26, radius * 0.20),
+      radius * 0.20,
+      paint,
+    );
+    canvas.drawCircle(
+      Offset(radius * 0.04, -radius * 0.36),
+      radius * 0.15,
+      paint,
+    );
+    final stroke = Paint()
+      ..color = const Color(0xFF8A948C).withValues(alpha: 0.8)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(0.8, radius * 0.12)
+      ..strokeCap = StrokeCap.round;
     canvas.drawArc(
       Rect.fromCircle(center: Offset.zero, radius: radius * 0.78),
       0.35,
       2.2,
       false,
-      Paint()
-        ..color = const Color(0xFF8A948C).withValues(alpha: 0.8)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(0.8, radius * 0.12)
-        ..strokeCap = StrokeCap.round,
+      stroke,
     );
     canvas.restore();
+    paint.color = const Color(0xFFB9C6BE).withValues(alpha: 0.6);
     canvas.drawCircle(
       Offset(center.x - radius * 0.3, center.y - radius * 0.28),
       radius * 0.24,
-      Paint()..color = const Color(0xFFB9C6BE).withValues(alpha: 0.6),
+      paint,
     );
   }
 
@@ -2007,8 +2440,7 @@ class Pitch3DPainter extends CustomPainter {
     required double to,
   }) {
     const segments = 36;
-    final path = Path();
-    var started = false;
+    ProjectedPoint? previous;
     for (var i = 0; i <= segments; i++) {
       final angle = from + (to - from) * i / segments;
       final q = proj.project(
@@ -2018,15 +2450,15 @@ class Pitch3DPainter extends CustomPainter {
           0,
         ),
       );
-      if (q == null) continue;
-      if (!started) {
-        path.moveTo(q.x, q.y);
-        started = true;
-      } else {
-        path.lineTo(q.x, q.y);
+      if (q != null && previous != null) {
+        canvas.drawLine(
+          Offset(previous.x, previous.y),
+          Offset(q.x, q.y),
+          paint,
+        );
       }
+      previous = q;
     }
-    if (started) canvas.drawPath(path, paint);
   }
 
   void _spot(Canvas canvas, CameraProjection proj, double x, double y) {
@@ -2106,18 +2538,32 @@ class _PoseFactors {
     this.kickForward = 0.0,
     this.dive = 0.0,
     this.tackle = 0.0,
+    this.slide = 0.0,
     this.celebrate = 0.0,
     this.bounce = 0.0,
     this.lean = 0.0,
+    this.crouch = 0.0,
+    this.armsForward = 0.0,
+    this.armsUp = 0.0,
+    this.header = 0.0,
+    this.throwIn = 0.0,
+    this.holdCard = 0.0,
   });
 
   final double kickBack;
   final double kickForward;
   final double dive;
   final double tackle;
+  final double slide;
   final double celebrate;
   final double bounce;
   final double lean;
+  final double crouch;
+  final double armsForward;
+  final double armsUp;
+  final double header;
+  final double throwIn;
+  final double holdCard;
 
   static _PoseFactors lerp(_PoseFactors a, _PoseFactors b, double t) {
     double mix(double x, double y) => x + (y - x) * t;
@@ -2126,9 +2572,16 @@ class _PoseFactors {
       kickForward: mix(a.kickForward, b.kickForward),
       dive: mix(a.dive, b.dive),
       tackle: mix(a.tackle, b.tackle),
+      slide: mix(a.slide, b.slide),
       celebrate: mix(a.celebrate, b.celebrate),
       bounce: mix(a.bounce, b.bounce),
       lean: mix(a.lean, b.lean),
+      crouch: mix(a.crouch, b.crouch),
+      armsForward: mix(a.armsForward, b.armsForward),
+      armsUp: mix(a.armsUp, b.armsUp),
+      header: mix(a.header, b.header),
+      throwIn: mix(a.throwIn, b.throwIn),
+      holdCard: mix(a.holdCard, b.holdCard),
     );
   }
 }

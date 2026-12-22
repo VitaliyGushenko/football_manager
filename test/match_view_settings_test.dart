@@ -13,6 +13,7 @@ Future<void> _resetDefaults() async {
   await MatchViewSettingsController.instance.setEffectQuality(
     MatchEffectQuality.auto,
   );
+  await MatchViewSettingsController.instance.setAutoReplay(false);
 }
 
 void main() {
@@ -56,11 +57,16 @@ void main() {
     expect(controller.effectQuality, MatchEffectQuality.low);
     await controller.setEffectQuality(MatchEffectQuality.high);
     expect(controller.effectQuality, MatchEffectQuality.high);
+    expect(controller.autoReplay, isFalse);
+    await controller.setAutoReplay(true);
+    expect(controller.autoReplay, isTrue);
+    await controller.setAutoReplay(false);
 
     await _resetDefaults();
     expect(controller.use3D, isTrue);
     expect(controller.cameraMode, Pitch3DCameraMode.auto);
     expect(controller.effectQuality, MatchEffectQuality.auto);
+    expect(controller.autoReplay, isFalse);
   });
 
   testWidgets('settings screen: 3D match toggle and camera mode chips', (
@@ -109,6 +115,10 @@ void main() {
     );
     expect(
       find.byKey(const ValueKey('settings-match-effects-low')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-match-auto-replay-toggle')),
       findsOneWidget,
     );
     expect(MatchViewSettingsController.instance.use3D, isTrue);

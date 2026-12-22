@@ -41,6 +41,10 @@ class Pitch3DCamera {
     this.viewMode = Pitch3DCameraMode.auto,
     this.shakeX = 0.0,
     this.shakeY = 0.0,
+    this.goalSide = 0,
+    this.zoom = 1.0,
+    this.explicitPosition,
+    this.explicitTarget,
   });
 
   static const double fieldLength = 105.0;
@@ -84,6 +88,16 @@ class Pitch3DCamera {
   final double shakeX;
   final double shakeY;
 
+  /// Which goal the behind-goal camera sits behind: 0 = x=0, 1 = x=105.
+  final int goalSide;
+
+  /// Telephoto factor (1.0 = default 44-degree vertical FOV).
+  final double zoom;
+
+  /// Optional explicit camera pose used while blending between modes.
+  final Vec3? explicitPosition;
+  final Vec3? explicitTarget;
+
   factory Pitch3DCamera.forViewport({
     required double viewportWidth,
     required double viewportHeight,
@@ -93,6 +107,8 @@ class Pitch3DCamera {
     double distanceScaleOverride = 0.0,
     double shakeX = 0.0,
     double shakeY = 0.0,
+    int goalSide = 0,
+    double zoom = 1.0,
   }) {
     final baseScale = distanceScaleForWidth(viewportWidth, mode: mode);
     return Pitch3DCamera(
@@ -104,15 +120,23 @@ class Pitch3DCamera {
       viewMode: mode,
       shakeX: shakeX,
       shakeY: shakeY,
+      goalSide: goalSide,
+      zoom: zoom,
     );
   }
 
-  Vec3 get target => Vec3(targetX, targetY, targetHeight);
+  Vec3 get target => explicitTarget ?? Vec3(targetX, targetY, targetHeight);
 
   Vec3 get position {
+    final explicit = explicitPosition;
+    if (explicit != null) return explicit;
     switch (viewMode) {
       case Pitch3DCameraMode.behindGoal:
-        return Vec3(-11.0, targetY, 4.4);
+        return Vec3(
+          goalSide == 0 ? -12.0 : fieldLength + 12.0,
+          targetY,
+          5.6 + 3.0 * (1.0 - distanceScale.clamp(0.0, 1.0)),
+        );
       case Pitch3DCameraMode.tactical:
         return Vec3(
           targetX,
@@ -130,13 +154,36 @@ class Pitch3DCamera {
     }
   }
 
+  double get effectiveFovY =>
+      fovYDegrees / zoom.clamp(0.5, 3.0).toDouble();
+
   CameraProjection projection(double viewportWidth, double viewportHeight) {
     return CameraProjection.lookAt(
       position: position,
       target: target,
       viewportWidth: viewportWidth,
       viewportHeight: viewportHeight,
-      fovYDegrees: fovYDegrees,
+      fovYDegrees: effectiveFovY,
+    );
+  }
+
+  /// Smoothly blends two camera poses (used for mode switches).
+  static Pitch3DCamera blend(Pitch3DCamera a, Pitch3DCamera b, double t) {
+    final k = t.clamp(0.0, 1.0).toDouble();
+    double mix(double x, double y) => x + (y - x) * k;
+    Vec3 mixVec(Vec3 x, Vec3 y) =>
+        Vec3(mix(x.x, y.x), mix(x.y, y.y), mix(x.z, y.z));
+    return Pitch3DCamera(
+      targetX: mix(a.targetX, b.targetX),
+      targetY: mix(a.targetY, b.targetY),
+      distanceScale: mix(a.distanceScale, b.distanceScale),
+      viewMode: b.viewMode,
+      shakeX: b.shakeX,
+      shakeY: b.shakeY,
+      goalSide: b.goalSide,
+      zoom: mix(a.zoom, b.zoom),
+      explicitPosition: mixVec(a.position, b.position),
+      explicitTarget: mixVec(a.target, b.target),
     );
   }
 
@@ -214,6 +261,22 @@ class Pitch3DCamera {
     if (dt <= 0) return current;
     final clampedDt = dt.clamp(0.0, 0.1);
     final alpha = 1.0 - math.exp(-followDamping * clampedDt);
+    return current + (desired - current) * alpha;
+  }
+
+  /// Adaptive smoothing that catches up faster when far behind, avoiding hard
+  /// camera cuts on long passes while still staying smooth.
+  static double smoothTargetFast(
+    double current,
+    double desired,
+    double dt, {
+    double baseDamping = followDamping,
+  }) {
+    if (dt <= 0) return current;
+    final clampedDt = dt.clamp(0.0, 0.1).toDouble();
+    final gap = (desired - current).abs();
+    final boost = 1.0 + (gap / 22.0).clamp(0.0, 2.5);
+    final alpha = 1.0 - math.exp(-baseDamping * boost * clampedDt);
     return current + (desired - current) * alpha;
   }
 

@@ -5590,6 +5590,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get matchEffectsLow => 'Низкие';
 
   @override
+  String get matchAutoReplayTitle => 'Автоповтор голов';
+
+  @override
+  String get matchAutoReplayHint =>
+      'После гола автоматически показывать короткий повтор эпизода. Повтор можно закрыть в любой момент.';
+
+  @override
+  String get matchReplayCamera => 'Камера повтора';
+
+  @override
   String get matchMiniReplay => 'Повтор эпизода';
 
   @override

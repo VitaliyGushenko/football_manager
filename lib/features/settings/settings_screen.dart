@@ -549,6 +549,21 @@ class SettingsScreen extends StatelessWidget {
                                     height: 1.25,
                                   ),
                                 ),
+                                const SizedBox(height: 6),
+                                _AudioToggleRow(
+                                  label: l10n.matchAutoReplayTitle,
+                                  value: MatchViewSettingsController.instance.autoReplay,
+                                  onChanged: MatchViewSettingsController.instance.setAutoReplay,
+                                  toggleKey: const ValueKey('settings-match-auto-replay-toggle'),
+                                ),
+                                Text(
+                                  l10n.matchAutoReplayHint,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: AppColors.textMuted,
+                                    height: 1.25,
+                                  ),
+                                ),
                                 const SizedBox(height: 12),
                                 const CloudBackupSection(),
                                 const SizedBox(height: 12),

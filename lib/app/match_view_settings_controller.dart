@@ -25,6 +25,7 @@ class MatchViewSettingsController extends ChangeNotifier {
   bool _use3D = true;
   Pitch3DCameraMode _cameraMode = Pitch3DCameraMode.auto;
   MatchEffectQuality _effectQuality = MatchEffectQuality.auto;
+  bool _autoReplay = false;
   bool _loaded = false;
 
   /// Whether the live match opens in the 3D view (2D stays the fallback).
@@ -35,6 +36,9 @@ class MatchViewSettingsController extends ChangeNotifier {
 
   /// Visual effects quality preference for the 3D view.
   MatchEffectQuality get effectQuality => _effectQuality;
+
+  /// Show a short automatic mini-replay after every goal.
+  bool get autoReplay => _autoReplay;
 
   Future<void> load() async {
     if (_loaded) return;
@@ -58,14 +62,17 @@ class MatchViewSettingsController extends ChangeNotifier {
         (quality) => quality.name == rawEffects,
         orElse: () => MatchEffectQuality.auto,
       );
+      final nextAutoReplay = map['autoReplay'] != false;
       if (next3D == _use3D &&
           nextMode == _cameraMode &&
-          nextEffects == _effectQuality) {
+          nextEffects == _effectQuality &&
+          nextAutoReplay == _autoReplay) {
         return;
       }
       _use3D = next3D;
       _cameraMode = nextMode;
       _effectQuality = nextEffects;
+      _autoReplay = nextAutoReplay;
       notifyListeners();
     } catch (_) {
       // Broken or missing file: keep defaults.
@@ -93,6 +100,13 @@ class MatchViewSettingsController extends ChangeNotifier {
     await _persist();
   }
 
+  Future<void> setAutoReplay(bool value) async {
+    if (_autoReplay == value) return;
+    _autoReplay = value;
+    notifyListeners();
+    await _persist();
+  }
+
   Future<void> _persist() async {
     try {
       final directory = await _baseDirectory();
@@ -102,6 +116,7 @@ class MatchViewSettingsController extends ChangeNotifier {
           'use3D': _use3D,
           'cameraMode': _cameraMode.name,
           'effects': _effectQuality.name,
+          'autoReplay': _autoReplay,
         }),
         flush: true,
       );

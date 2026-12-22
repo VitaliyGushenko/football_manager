@@ -4840,6 +4840,9 @@
   "matchEffectsAuto": "Авто",
   "matchEffectsHigh": "Высокие",
   "matchEffectsLow": "Низкие",
+  "matchAutoReplayTitle": "Автоповтор голов",
+  "matchAutoReplayHint": "После гола автоматически показывать короткий повтор эпизода. Повтор можно закрыть в любой момент.",
+  "matchReplayCamera": "Камера повтора",
   "matchMiniReplay": "Повтор эпизода",
   "matchMiniReplayClose": "Закрыть повтор",
   "matchTacticalToggle": "Тактические подсказки"

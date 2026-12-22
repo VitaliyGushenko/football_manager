@@ -460,6 +460,92 @@ void main() {
     expect(basePainter.shouldRepaint(withLow), isTrue);
   });
 
+  test('Pitch3DPainter paints all action poses, world crowd and broadcast hints', () {
+    final base = _sampleFrame();
+    final players = <Pitch3DPlayer>[];
+    final poses = Pitch3DPose.values;
+    for (var i = 0; i < poses.length; i++) {
+      final p = base.players[i % base.players.length];
+      players.add(
+        Pitch3DPlayer(
+          id: i == 0 ? '__referee' : 'p$i',
+          name: p.name,
+          slot: p.slot,
+          isHome: p.isHome,
+          x: 12.0 + i * 5.5,
+          y: 14.0 + (i % 5) * 9.0,
+          vx: i.isEven ? 3.5 : -2.0,
+          vy: i % 3 == 0 ? 2.0 : -1.0,
+          facing: i * 0.7,
+          stride: i * 0.9,
+          shirtColor: p.shirtColor,
+          shortsColor: p.shortsColor,
+          trimColor: p.trimColor,
+          number: i + 1,
+          pose: poses[i],
+          posePhase: 0.45,
+          previousPose: Pitch3DPose.run,
+          poseBlend: 0.6,
+          isGoalkeeper: i % 6 == 0,
+          yellowCards: i % 4 == 0 ? 1 : 0,
+          appearanceSeed: playerAppearanceSeed('pose-$i'),
+          energy: 100.0 - i * 3,
+        ),
+      );
+    }
+    for (final weather in Pitch3DWeather.values) {
+      final frame = Pitch3DFrame(
+        players: players,
+        ball: Pitch3DBall(
+          x: 52,
+          y: 36,
+          z: 1.8,
+          vx: 12,
+          vy: -3,
+          vz: -2,
+          trail: const [Vec3(48, 35, 0.4), Vec3(50, 35.5, 1.2)],
+          spin: 2.2,
+        ),
+        homeColor: base.homeColor,
+        awayColor: base.awayColor,
+        homeTrim: base.homeTrim,
+        awayTrim: base.awayTrim,
+        weather: weather,
+        time: 3.2,
+        dangerLevel: 0.8,
+        ballInPlay: false,
+        setPieceType: 'corner',
+        homeAttackDirection: 1.0,
+        offsideFlag: true,
+      );
+      for (final mode in Pitch3DCameraMode.values) {
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder);
+        Pitch3DPainter(
+          frame: frame,
+          camera: Pitch3DCamera.forViewport(
+            viewportWidth: 900,
+            viewportHeight: 500,
+            targetX: 52.5,
+            targetY: 34,
+            mode: mode,
+            goalSide: mode == Pitch3DCameraMode.behindGoal ? 1 : 0,
+            zoom: mode == Pitch3DCameraMode.behindGoal ? 1.5 : 1.0,
+          ),
+          showZones: mode == Pitch3DCameraMode.tactical,
+          selectedId: 'p1',
+          flashType: weather == Pitch3DWeather.evening
+              ? Pitch3DFlashType.goal
+              : Pitch3DFlashType.none,
+          flashIntensity: 0.7,
+          flashPhase: 0.4,
+          lowEffects: weather == Pitch3DWeather.rain,
+        ).paint(canvas, const Size(900, 500));
+        recorder.endRecording().dispose();
+      }
+    }
+  });
+
   test('3D renderer sources do not use Random or Cyrillic string literals', () {
     final dir = Directory(
       '${Directory.current.path}/lib/features/match/render3d',

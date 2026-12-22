@@ -97,6 +97,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   bool _fullscreen = false;
   bool _landscapeForced = false;
   MatchReplayController? _miniReplay;
+  bool _miniReplayAuto = false;
+  int _lastReplayAutoCount = 0;
+  double _lastDangerLevel = 0;
   String? _lastAutoAlertId;
   EvaluationMetric? _analysisHighlight;
 
@@ -118,6 +121,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
           userPlan: widget.userPlan,
           expectation: widget.expectation,
         );
+    _lastReplayAutoCount = _controller.replayFrameCount;
     _controller.addListener(_onControllerChanged);
   }
 
@@ -245,7 +249,52 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
         _exitFullscreen();
       });
     }
+    _maybePulseDangerCrowd();
+    _maybeAutoReplay();
     _syncAssistantPulse();
+  }
+
+  void _maybePulseDangerCrowd() {
+    final danger = _controller.renderFrame?.dangerLevel ?? 0.0;
+    if (danger > 0.72 && _lastDangerLevel <= 0.5) {
+      AudioService.instance.pulseCrowd(boost: 0.14, holdMs: 600);
+    }
+    _lastDangerLevel = danger;
+  }
+
+  /// Automatically opens a short replay once a goal chunk is recorded.
+  void _maybeAutoReplay() {
+    final count = _controller.replayFrameCount;
+    if (count <= _lastReplayAutoCount) {
+      if (count < _lastReplayAutoCount) _lastReplayAutoCount = count;
+      return;
+    }
+    final from = _lastReplayAutoCount;
+    _lastReplayAutoCount = count;
+    if (!MatchViewSettingsController.instance.autoReplay) return;
+    if (_fullscreen || _dialogOpen || _miniReplay != null) return;
+    var hasGoal = false;
+    for (var i = from; i < count; i++) {
+      final frame = _controller.replayFrameAt(i);
+      if (frame == null) continue;
+      if (frame.beat.events.any((e) => e.type == BeatEventType.goal)) {
+        hasGoal = true;
+        break;
+      }
+    }
+    if (!hasGoal) return;
+    if (_controller.isPaused ||
+        _controller.isWaitingForUser ||
+        _controller.phase == MatchPhase.halfTime ||
+        _controller.phase == MatchPhase.finished) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _miniReplay != null || _dialogOpen || _fullscreen) return;
+      if (!MatchViewSettingsController.instance.autoReplay) return;
+      if (_controller.isPaused || _controller.isWaitingForUser) return;
+      _startMiniReplay(auto: true);
+    });
   }
 
   void _selectTab(int index) {
@@ -673,11 +722,10 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     );
   }
 
-  void _startMiniReplay() {
+  void _startMiniReplay({bool auto = false}) {
     if (_miniReplay != null || _dialogOpen) return;
-    final all = _controller.replayFrames;
-    if (all.isEmpty) return;
-    final frames = all.length <= 2 ? all : all.sublist(all.length - 2);
+    final frames = _controller.recentReplayFrames(2);
+    if (frames.isEmpty) return;
     final replay = MatchReplayController(
       frames: frames,
       userClub: _controller.userClub,
@@ -686,16 +734,34 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
       awayClubId: _controller.session.awayClub.id,
     );
     replay.setSpeed(0.5);
+    _miniReplayAuto = auto;
     _controller.pushMenuPause();
     setState(() => _miniReplay = replay);
+    if (auto) {
+      replay.addListener(_maybeAutoCloseMiniReplay);
+    }
     replay.play();
+  }
+
+  void _maybeAutoCloseMiniReplay() {
+    if (!_miniReplayAuto || _miniReplay == null) return;
+    if (_miniReplay!.isPlaying) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_miniReplayAuto) return;
+      if (_miniReplay != null && !_miniReplay!.isPlaying) {
+        _closeMiniReplay();
+      }
+    });
   }
 
   void _closeMiniReplay() {
     final replay = _miniReplay;
     if (replay == null) return;
+    replay.removeListener(_maybeAutoCloseMiniReplay);
     replay.dispose();
     _miniReplay = null;
+    _miniReplayAuto = false;
+    _lastReplayAutoCount = _controller.replayFrameCount;
     _controller.popMenuPause();
     if (mounted) setState(() {});
   }
@@ -711,6 +777,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
           top: 8,
           child: IgnorePointer(
             child: Container(
+              key: ValueKey(
+                _miniReplayAuto ? 'pitch-mini-replay-auto' : 'pitch-mini-replay-badge',
+              ),
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
               decoration: BoxDecoration(
                 color: Colors.black.withValues(alpha: 0.55),
@@ -894,7 +963,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
                     message: ArbStrings.matchMiniReplay,
                     child: InkWell(
                       key: const ValueKey('pitch-mini-replay-button'),
-                      onTap: _startMiniReplay,
+                      onTap: () => _startMiniReplay(),
                       borderRadius: BorderRadius.circular(8),
                       child: Container(
                         width: 28,

@@ -38,6 +38,9 @@ class RenderPlayer {
     required this.yellowCards,
     required this.sentOff,
     required this.injured,
+    this.action = '',
+    this.actionProgress = 0.0,
+    this.actionTargetId,
   });
 
   final String playerId;
@@ -63,6 +66,17 @@ class RenderPlayer {
   final int yellowCards;
   final bool sentOff;
   final bool injured;
+
+  /// Active presentation-only action from the simulation:
+  /// pass, longPass, shot, clear, tackle, save, throwIn, cornerKick, freeKick,
+  /// foul, card, injury, substitution (empty when idle).
+  final String action;
+
+  /// Progress 0..1 through the current [action], derived from sim time.
+  final double actionProgress;
+
+  /// Optional target player id for passes/shots.
+  final String? actionTargetId;
 }
 
 /// Ball state for rendering, in pitch meters. [z] is height above the grass.
@@ -118,6 +132,12 @@ class MatchRenderFrame {
     required this.ownerId,
     required this.players,
     required this.ball,
+    this.inactivePlayers = const <RenderPlayer>[],
+    this.dangerLevel = 0.0,
+    this.ballInPlay = true,
+    this.setPieceType = '',
+    this.homeAttackDirection = 1.0,
+    this.offsideFlag = false,
   });
 
   /// Simulation clock, seconds.
@@ -137,6 +157,25 @@ class MatchRenderFrame {
   /// Active players on the pitch (normally 22).
   final List<RenderPlayer> players;
   final RenderBall ball;
+
+  /// Sent-off / injured players still worth showing (presentation only).
+  final List<RenderPlayer> inactivePlayers;
+
+  /// Broadcast hints (presentation only, never affect simulation outcomes).
+  /// Danger of the current attack 0..1.
+  final double dangerLevel;
+
+  /// True while the ball is live (false during celebrations/breaks).
+  final bool ballInPlay;
+
+  /// kickoff | corner | freeKick | throwIn | goalKick | penalty | ''.
+  final String setPieceType;
+
+  /// +1 when the home team attacks +x, -1 otherwise.
+  final double homeAttackDirection;
+
+  /// Assistant referee flag state (offside pass in flight).
+  final bool offsideFlag;
 }
 
 /// Known player intents, encoded in compact replay tracks.
@@ -201,7 +240,7 @@ class RenderPlayerInfo {
 /// Layout:
 /// - [times]: absolute simulation time per sample;
 /// - [playerData]: sample-major, `roster.length * playerStride` floats per
-///   sample: x, y, vx, vy, active(0/1), yellowCards, intentCode;
+///   sample: x, y, vx, vy, active(0/1), yellowCards, intentCode, energy;
 /// - [ballData]: `ballStride` floats per sample: x, y, z, vx, vy, vz,
 ///   flightKind index, owner roster index (-1), target index, actor index.
 ///
@@ -216,7 +255,7 @@ class ReplayRenderTrack {
     required this.sampleCount,
   }) : roster = List<RenderPlayerInfo>.unmodifiable(roster);
 
-  static const int playerStride = 7;
+  static const int playerStride = 8;
   static const int ballStride = 10;
 
   final List<RenderPlayerInfo> roster;
@@ -312,7 +351,7 @@ class ReplayRenderTrack {
           vx: coord(2),
           vy: coord(3),
           intent: renderIntentName(playerData[offRef + 6].round()),
-          energy: 100.0,
+          energy: playerData[offRef + 7].clamp(0.0, 100.0).toDouble(),
           yellowCards: playerData[offRef + 5].round(),
           sentOff: false,
           injured: false,

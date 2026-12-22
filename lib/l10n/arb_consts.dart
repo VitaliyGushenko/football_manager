@@ -1553,6 +1553,9 @@ class ArbStrings {
   static const String matchEffectsAuto = 'Авто';
   static const String matchEffectsHigh = 'Высокие';
   static const String matchEffectsLow = 'Низкие';
+  static const String matchAutoReplayTitle = 'Автоповтор голов';
+  static const String matchAutoReplayHint = 'После гола автоматически показывать короткий повтор эпизода. Повтор можно закрыть в любой момент.';
+  static const String matchReplayCamera = 'Камера повтора';
   static const String matchMiniReplay = 'Повтор эпизода';
   static const String matchMiniReplayClose = 'Закрыть повтор';
   static const String matchTacticalToggle = 'Тактические подсказки';
