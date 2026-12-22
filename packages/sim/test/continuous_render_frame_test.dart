@@ -1,0 +1,341 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:footballmanager_sim/coach_career_sim.dart';
+import 'package:test/test.dart';
+
+Directory _projectRoot() {
+  var dir = Directory.current;
+  for (var i = 0; i < 6; i++) {
+    if (File('${dir.path}/assets/data/manifest.json').existsSync()) return dir;
+    dir = dir.parent;
+  }
+  throw StateError('project root not found');
+}
+
+Map<String, dynamic> _readJson(Directory root, String path) =>
+    (jsonDecode(File('${root.path}/$path').readAsStringSync()) as Map)
+        .cast<String, dynamic>();
+
+GameData _loadData(Directory root) {
+  final manifest = _readJson(root, 'assets/data/manifest.json');
+  final files = (manifest['files'] as Map).cast<String, dynamic>();
+  final playersFiles = <String, Map<String, dynamic>>{};
+  final fixturesFiles = <String, Map<String, dynamic>>{};
+  (files['players'] as Map).forEach((key, value) {
+    playersFiles[key.toString()] = _readJson(root, value.toString());
+  });
+  (files['fixtures'] as Map).forEach((key, value) {
+    fixturesFiles[key.toString()] = _readJson(root, value.toString());
+  });
+  return GameData.fromJson(
+    manifest: manifest,
+    leaguesJson: _readJson(root, 'assets/data/leagues.json'),
+    clubsJson: _readJson(root, 'assets/data/clubs.json'),
+    playersJsonByFile: playersFiles,
+    fixturesJsonByFile: fixturesFiles,
+    freeAgentsJson: files['freeAgents'] == null
+        ? null
+        : _readJson(root, files['freeAgents'] as String),
+  );
+}
+
+void main() {
+  late GameData data;
+  const arsenalId = 'club:eng_arsenal';
+
+  setUpAll(() {
+    data = _loadData(_projectRoot());
+  });
+
+  CareerState newCareer() {
+    final state = CareerState.create(
+      data: data,
+      clubId: arsenalId,
+      coachName: 'Test Coach',
+      coachNationality: 'ENG',
+      coachAge: 35,
+      careerSeed: 7,
+    );
+    state.formation = '4-3-3';
+    return state;
+  }
+
+  Fixture fixture() => data
+      .fixturesOfClub(arsenalId)
+      .firstWhere((f) => f.leagueId == 'league:eng_premier');
+
+  test('renderFrame matches debug positions and exposes 22 players', () {
+    final session = ContinuousMatchSession(
+      data: data,
+      state: newCareer(),
+      fixture: fixture(),
+    );
+    final frame = session.renderFrame();
+    expect(frame.players, hasLength(22));
+    expect(frame.players.where((p) => p.isHome), hasLength(11));
+    expect(frame.players.where((p) => !p.isHome), hasLength(11));
+    expect(frame.phase, MatchPhase.firstHalf);
+    expect(frame.homeClubId, session.homeClub.id);
+    expect(frame.awayClubId, session.awayClub.id);
+    expect([frame.homeClubId, frame.awayClubId], contains('club:eng_arsenal'));
+
+    final meters = session.debugPositionsMeters;
+    for (final p in frame.players) {
+      final m = meters[p.playerId];
+      expect(m, isNotNull, reason: 'missing debug position for ${p.playerId}');
+      expect(p.x, closeTo(m!.x, 1e-6));
+      expect(p.y, closeTo(m.y, 1e-6));
+      expect(p.x, inInclusiveRange(0, 105));
+      expect(p.y, inInclusiveRange(0, 68));
+      expect(p.slot, isNotEmpty);
+      expect(p.name, isNotEmpty);
+      expect(p.vx.isFinite && p.vy.isFinite, isTrue);
+      expect(p.intent, isNotEmpty);
+    }
+
+    final ball = session.debugBallMeters;
+    expect(frame.ball.x, closeTo(ball['x']!, 1e-6));
+    expect(frame.ball.y, closeTo(ball['y']!, 1e-6));
+    expect(frame.ball.z, 0);
+    expect(frame.ball.flightKind, RenderBallFlight.none);
+    expect(frame.ball.actorId, isNull);
+    expect(frame.ball.isShot, isFalse);
+    expect(frame.ownerId, frame.ball.ownerId);
+  });
+
+  test(
+    'advancing the match produces flights with height and ball velocity',
+    () {
+      final session = ContinuousMatchSession(
+        data: data,
+        state: newCareer(),
+        fixture: fixture(),
+      );
+      final seenKinds = <RenderBallFlight>{};
+      var maxZ = 0.0;
+      var sawVz = false;
+      var sawOwner = false;
+      var sawPlayerVelocity = false;
+      var sawBallVelocity = false;
+
+      var guard = 0;
+      while (session.phase != MatchPhase.finished && guard++ < 6000) {
+        if (session.phase == MatchPhase.halfTime) {
+          session.startSecondHalf();
+          continue;
+        }
+        session.advance(0.1);
+        final f = session.renderFrame();
+        expect(f.ball.z.isFinite, isTrue);
+        expect(f.ball.z, greaterThanOrEqualTo(0));
+        expect(
+          f.ball.vx.isFinite && f.ball.vy.isFinite && f.ball.vz.isFinite,
+          isTrue,
+        );
+        for (final p in f.players) {
+          expect(p.vx.isFinite && p.vy.isFinite, isTrue);
+          if (p.vx.abs() + p.vy.abs() > 0.1) sawPlayerVelocity = true;
+        }
+        expect(f.ownerId, f.ball.ownerId);
+        if (f.ownerId != null) {
+          sawOwner = true;
+        }
+        if (f.ball.z > 0) sawBallVelocity = true;
+        if (f.ball.flightKind.isFlight) {
+          seenKinds.add(f.ball.flightKind);
+          expect(
+            f.ball.actorId,
+            isNotNull,
+            reason: 'flight ${f.ball.flightKind} must expose its actor',
+          );
+          if (f.ball.z > maxZ) maxZ = f.ball.z;
+          if (f.ball.vz.abs() > 0.01) sawVz = true;
+        } else {
+          expect(f.ball.z, 0);
+          expect(f.ball.actorId, isNull);
+        }
+        if (f.ball.isShot) {
+          expect(f.ball.flightKind.isShot, isTrue);
+        }
+        if (seenKinds.length >= 2 &&
+            maxZ > 0.05 &&
+            sawVz &&
+            sawOwner &&
+            sawPlayerVelocity) {
+          break;
+        }
+      }
+
+      expect(seenKinds, isNotEmpty);
+      expect(
+        seenKinds.any((k) => k.isPass),
+        isTrue,
+        reason: 'expected at least one pass/longPass flight, got $seenKinds',
+      );
+      expect(maxZ, greaterThan(0.05));
+      expect(sawVz, isTrue);
+      expect(sawOwner, isTrue);
+      expect(sawPlayerVelocity, isTrue);
+      expect(sawBallVelocity, isTrue);
+    },
+  );
+
+  test(
+    'replay chunks carry dense render tracks with deterministic interpolation',
+    () {
+      final session = ContinuousMatchSession(
+        data: data,
+        state: newCareer(),
+        fixture: fixture(),
+      );
+      final captured = <double, MatchRenderFrame>{};
+      for (var i = 0; i < 300; i++) {
+        session.advance(0.1);
+        if (i % 20 == 0) {
+          captured[session.simTimeSeconds] = session.renderFrame();
+        }
+      }
+      final frames = session.replayFrames;
+      expect(frames.length, greaterThanOrEqualTo(5));
+
+      var totalFloats = 0;
+      for (final f in frames) {
+        final track = f.renderTrack;
+        expect(track, isNotNull, reason: 'chunk ${f.beat.index} has no track');
+        expect(track!.sampleCount, greaterThanOrEqualTo(1));
+        expect(track.roster, isNotEmpty);
+        expect(track.endTime, greaterThanOrEqualTo(track.startTime));
+        final mid = (track.startTime + track.endTime) / 2;
+        final frame = track.frameAtSimTime(
+          mid,
+          homeClubId: session.homeClub.id,
+          awayClubId: session.awayClub.id,
+          phase: MatchPhase.firstHalf,
+          homeScore: 0,
+          awayScore: 0,
+        );
+        expect(frame, isNotNull);
+        expect(frame!.players.length, inInclusiveRange(20, 22));
+        expect(frame.ball.x.isFinite, isTrue);
+        expect(frame.ball.y.isFinite, isTrue);
+        expect(frame.ball.z.isFinite, isTrue);
+        expect(frame.ball.flightKind, isA<RenderBallFlight>());
+        totalFloats +=
+            track.times.length +
+            track.playerData.length +
+            track.ballData.length;
+      }
+      expect(totalFloats, lessThan(300000));
+
+      var checked = 0;
+      for (final entry in captured.entries) {
+        final t = entry.key;
+        final live = entry.value;
+        ReplayRenderTrack? track;
+        ContinuousReplayFrame? chunk;
+        for (final f in frames) {
+          final tr = f.renderTrack;
+          if (tr != null &&
+              t >= tr.startTime - 1e-3 &&
+              t <= tr.endTime + 1e-3) {
+            track = tr;
+            chunk = f;
+            break;
+          }
+        }
+        if (track == null || chunk == null) continue;
+        final rep = track.frameAtSimTime(
+          t,
+          homeClubId: session.homeClub.id,
+          awayClubId: session.awayClub.id,
+          phase: chunk.phaseAfter,
+          homeScore: 0,
+          awayScore: 0,
+        );
+        expect(rep, isNotNull);
+        expect(rep!.ball.x, closeTo(live.ball.x, 0.05));
+        expect(rep.ball.y, closeTo(live.ball.y, 0.05));
+        expect(rep.ball.z, closeTo(live.ball.z, 0.05));
+        for (final lp in live.players) {
+          RenderPlayer? rp;
+          for (final candidate in rep.players) {
+            if (candidate.playerId == lp.playerId) {
+              rp = candidate;
+              break;
+            }
+          }
+          expect(rp, isNotNull, reason: 'missing ${lp.playerId} at $t');
+          expect(rp!.x, closeTo(lp.x, 0.05));
+          expect(rp.y, closeTo(lp.y, 0.05));
+        }
+        // Deterministic: asking for the same time again gives identical data.
+        final again = track.frameAtSimTime(
+          t,
+          homeClubId: session.homeClub.id,
+          awayClubId: session.awayClub.id,
+          phase: chunk.phaseAfter,
+          homeScore: 0,
+          awayScore: 0,
+        )!;
+        expect(again.ball.x, rep.ball.x);
+        expect(again.ball.z, rep.ball.z);
+        expect(again.players.length, rep.players.length);
+        checked++;
+      }
+      expect(checked, greaterThan(3));
+    },
+  );
+
+  test('renderFrame is side-effect free and keeps determinism', () {
+    final a = ContinuousMatchSession(
+      data: data,
+      state: newCareer(),
+      fixture: fixture(),
+    );
+    final b = ContinuousMatchSession(
+      data: data,
+      state: newCareer(),
+      fixture: fixture(),
+    );
+
+    for (var i = 0; i < 500; i++) {
+      if (a.phase == MatchPhase.halfTime) {
+        a.startSecondHalf();
+        b.startSecondHalf();
+        continue;
+      }
+      a.advance(0.1);
+      b.advance(0.1);
+      // A reads render frames twice per step; B never reads them.
+      a.renderFrame();
+      a.renderFrame();
+      expect(a.simTimeSeconds, closeTo(b.simTimeSeconds, 1e-9));
+    }
+
+    final fa = a.renderFrame();
+    final fb = b.renderFrame();
+    expect(fa.simTime, closeTo(fb.simTime, 1e-9));
+    expect(fa.homeScore, fb.homeScore);
+    expect(fa.awayScore, fb.awayScore);
+    expect(fa.possessionClubId, fb.possessionClubId);
+    expect(fa.ownerId, fb.ownerId);
+    expect(fa.ball.x, closeTo(fb.ball.x, 1e-9));
+    expect(fa.ball.y, closeTo(fb.ball.y, 1e-9));
+    expect(fa.ball.z, closeTo(fb.ball.z, 1e-9));
+    expect(fa.ball.flightKind, fb.ball.flightKind);
+    expect(fa.ball.actorId, fb.ball.actorId);
+    expect(fa.players.length, fb.players.length);
+    for (var i = 0; i < fa.players.length; i++) {
+      final pa = fa.players[i];
+      final pb = fb.players[i];
+      expect(pa.playerId, pb.playerId);
+      expect(pa.x, closeTo(pb.x, 1e-9));
+      expect(pa.y, closeTo(pb.y, 1e-9));
+      expect(pa.vx, closeTo(pb.vx, 1e-9));
+      expect(pa.vy, closeTo(pb.vy, 1e-9));
+      expect(pa.intent, pb.intent);
+    }
+    expect(a.allEvents.length, b.allEvents.length);
+  });
+}

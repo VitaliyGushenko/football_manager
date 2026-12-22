@@ -14,6 +14,8 @@ import 'match_report_dialog.dart';
 import 'pitch_view.dart';
 
 import '../../l10n/arb_consts.dart';
+import '../../app/match_view_settings_controller.dart';
+import 'render3d/pitch3d_view.dart';
 /// Результат нового живого матча.
 class LiveMatchResult {
   const LiveMatchResult({
@@ -399,6 +401,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
 
   Widget _buildPitchPanel(MatchFlowController c) {
     final phone = usePhoneLayout(context);
+    final use3D = MatchViewSettingsController.instance.use3D;
     return Padding(
       padding: phone ? const EdgeInsets.fromLTRB(5, 5, 5, 3) : const EdgeInsets.fromLTRB(6, 6, 3, 6),
       child: Container(
@@ -411,34 +414,79 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> with WidgetsBindingOb
         child: Stack(
           fit: StackFit.expand,
           children: [
-            LivePitchView(
-              controller: c,
-              homeClub: _homeClub,
-              awayClub: _awayClub,
-              showZones: _showZones,
-            ),
+            if (use3D)
+              Pitch3DView(
+                controller: c,
+                homeClub: _homeClub,
+                awayClub: _awayClub,
+                showZones: _showZones,
+                cameraMode: MatchViewSettingsController.instance.cameraMode,
+              )
+            else
+              LivePitchView(
+                controller: c,
+                homeClub: _homeClub,
+                awayClub: _awayClub,
+                showZones: _showZones,
+              ),
             Positioned(
               right: 6,
               top: 6,
-              child: Tooltip(
-                message: ArbStrings.ui_279,
-                child: InkWell(
-                  onTap: () => setState(() => _showZones = !_showZones),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    width: 28,
-                    height: 26,
-                    decoration: BoxDecoration(
-                      color: _showZones ? AppColors.accent : Colors.black.withValues(alpha: 0.36),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Tooltip(
+                    message: use3D
+                        ? ArbStrings.matchViewSwitchTo2D
+                        : ArbStrings.matchViewSwitchTo3D,
+                    child: InkWell(
+                      key: const ValueKey('pitch-3d-toggle'),
+                      onTap: () {
+                        setState(() {});
+                        MatchViewSettingsController.instance.setUse3D(!use3D);
+                      },
                       borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(
-                      Icons.grid_on_rounded,
-                      size: 15,
-                      color: _showZones ? AppColors.onAccent : Colors.white70,
+                      child: Container(
+                        width: 28,
+                        height: 26,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: use3D ? AppColors.accent : Colors.black.withValues(alpha: 0.36),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          use3D ? '2D' : '3D',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w900,
+                            color: use3D ? AppColors.onAccent : Colors.white70,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                  const SizedBox(width: 5),
+                  Tooltip(
+                    message: ArbStrings.ui_279,
+                    child: InkWell(
+                      onTap: () => setState(() => _showZones = !_showZones),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        width: 28,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: _showZones ? AppColors.accent : Colors.black.withValues(alpha: 0.36),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(
+                          Icons.grid_on_rounded,
+                          size: 15,
+                          color: _showZones ? AppColors.onAccent : Colors.white70,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

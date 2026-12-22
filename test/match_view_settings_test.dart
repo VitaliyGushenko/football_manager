@@ -1,0 +1,116 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:footballmanager/app/match_view_settings_controller.dart';
+import 'package:footballmanager/app/theme.dart';
+import 'package:footballmanager/features/match/render3d/match_camera.dart';
+import 'package:footballmanager/features/settings/settings_screen.dart';
+import 'package:material_ui/material_ui.dart';
+
+Future<void> _resetDefaults() async {
+  await MatchViewSettingsController.instance.setUse3D(true);
+  await MatchViewSettingsController.instance.setCameraMode(
+    Pitch3DCameraMode.auto,
+  );
+}
+
+void main() {
+  test('match view settings: defaults, setters and notifications', () async {
+    await _resetDefaults();
+    final controller = MatchViewSettingsController.instance;
+    expect(controller.use3D, isTrue);
+    expect(controller.cameraMode, Pitch3DCameraMode.auto);
+
+    var notifications = 0;
+    void listener() => notifications++;
+    controller.addListener(listener);
+    addTearDown(() => controller.removeListener(listener));
+
+    await controller.setUse3D(false);
+    expect(controller.use3D, isFalse);
+    expect(notifications, 1);
+
+    // Same value does not notify again.
+    await controller.setUse3D(false);
+    expect(notifications, 1);
+
+    await controller.setUse3D(true);
+    expect(controller.use3D, isTrue);
+    expect(notifications, 2);
+
+    await controller.setCameraMode(Pitch3DCameraMode.follow);
+    expect(controller.cameraMode, Pitch3DCameraMode.follow);
+    expect(notifications, 3);
+
+    await controller.setCameraMode(Pitch3DCameraMode.wide);
+    expect(controller.cameraMode, Pitch3DCameraMode.wide);
+    expect(notifications, 4);
+
+    await _resetDefaults();
+    expect(controller.use3D, isTrue);
+    expect(controller.cameraMode, Pitch3DCameraMode.auto);
+  });
+
+  testWidgets('settings screen: 3D match toggle and camera mode chips', (
+    tester,
+  ) async {
+    await _resetDefaults();
+    addTearDown(_resetDefaults);
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: const SettingsScreen(datasetVersion: 'test', season: '2025/26'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final toggle3D = find.byKey(const ValueKey('settings-match-3d-toggle'));
+    final autoChip = find.byKey(const ValueKey('settings-match-camera-auto'));
+    final followChip = find.byKey(
+      const ValueKey('settings-match-camera-follow'),
+    );
+    final wideChip = find.byKey(const ValueKey('settings-match-camera-wide'));
+    expect(toggle3D, findsOneWidget);
+    expect(autoChip, findsOneWidget);
+    expect(followChip, findsOneWidget);
+    expect(wideChip, findsOneWidget);
+    expect(MatchViewSettingsController.instance.use3D, isTrue);
+
+    await tester.ensureVisible(followChip);
+    await tester.pumpAndSettle();
+    await tester.tap(followChip);
+    await tester.pumpAndSettle();
+    expect(
+      MatchViewSettingsController.instance.cameraMode,
+      Pitch3DCameraMode.follow,
+    );
+
+    await tester.tap(wideChip);
+    await tester.pumpAndSettle();
+    expect(
+      MatchViewSettingsController.instance.cameraMode,
+      Pitch3DCameraMode.wide,
+    );
+
+    await tester.tap(autoChip);
+    await tester.pumpAndSettle();
+    expect(
+      MatchViewSettingsController.instance.cameraMode,
+      Pitch3DCameraMode.auto,
+    );
+
+    await tester.ensureVisible(toggle3D);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle3D);
+    await tester.pumpAndSettle();
+    expect(MatchViewSettingsController.instance.use3D, isFalse);
+    await tester.tap(toggle3D);
+    await tester.pumpAndSettle();
+    expect(MatchViewSettingsController.instance.use3D, isTrue);
+
+    expect(tester.takeException(), isNull);
+  });
+}

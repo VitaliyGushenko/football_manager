@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app.dart';
+import 'app/match_view_settings_controller.dart';
 import 'app/news_settings_controller.dart';
 import 'app/theme.dart';
 import 'app/theme_controller.dart';
@@ -27,6 +28,7 @@ Future<void> main() async {
   );
   await AudioService.instance.load();
   await NewsSettingsController.instance.load();
+  await MatchViewSettingsController.instance.load();
   await warmUpGlobeGeometryInIsolate();
   SystemChrome.setSystemUIOverlayStyle(buildSystemUiOverlayStyle());
   runApp(const CoachCareerApp());

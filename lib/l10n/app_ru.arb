@@ -4810,5 +4810,16 @@
   },
   "transferCounterSubmit": "Отправить встречное",
   "transferCounterInvalidAmount": "Введите корректную сумму.",
-  "transferCounterInvalidShare": "Доля зарплаты должна быть от 20% до 100%."
+  "transferCounterInvalidShare": "Доля зарплаты должна быть от 20% до 100%.",
+  "matchViewSection": "Вид матча",
+  "matchViewHint": "Как показывать живой матч. Вид можно переключить кнопкой 3D/2D на панели поля.",
+  "matchView3DTitle": "3D-вид матча",
+  "matchView3DHint": "Перспективное поле, объёмные игроки и камера, следящая за мячом. 2D остаётся запасным вариантом.",
+  "matchCameraTitle": "Камера в 3D",
+  "matchCameraAuto": "Авто",
+  "matchCameraFollow": "За мячом",
+  "matchCameraWide": "Весь матч",
+  "matchCameraHint": "Авто — весь матч на широком экране и приближение на телефоне.",
+  "matchViewSwitchTo3D": "Включить 3D-вид",
+  "matchViewSwitchTo2D": "Включить 2D-вид"
 }

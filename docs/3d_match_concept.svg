@@ -1,0 +1,240 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#070f0b"/>
+      <stop offset="1" stop-color="#0d1a13"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#08130e"/>
+      <stop offset="0.55" stop-color="#10241a"/>
+      <stop offset="1" stop-color="#163323"/>
+    </linearGradient>
+    <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c4c33"/>
+      <stop offset="1" stop-color="#153c28"/>
+    </linearGradient>
+    <radialGradient id="vig" cx="50%" cy="52%" r="72%">
+      <stop offset="0.55" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0.42"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="0%" r="80%">
+      <stop offset="0" stop-color="#bfe6cf" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#bfe6cf" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="pitchClip">
+      <rect x="60" y="100" width="1100" height="650" rx="16"/>
+    </clipPath>
+    <g id="pRed">
+      <ellipse rx="11" ry="4.2" fill="#000" opacity="0.38"/>
+      <line x1="-3.5" y1="-15" x2="-4.5" y2="-1" stroke="#1c1c1c" stroke-width="3" stroke-linecap="round"/>
+      <line x1="3.5" y1="-15" x2="4.5" y2="-1" stroke="#1c1c1c" stroke-width="3" stroke-linecap="round"/>
+      <rect x="-6.5" y="-23" width="13" height="9" rx="2" fill="#f4f4f4"/>
+      <line x1="-7" y1="-32" x2="-11" y2="-22" stroke="#c8102e" stroke-width="3" stroke-linecap="round"/>
+      <line x1="7" y1="-32" x2="11" y2="-22" stroke="#c8102e" stroke-width="3" stroke-linecap="round"/>
+      <rect x="-7.5" y="-37" width="15" height="15" rx="4" fill="#c8102e"/>
+      <rect x="-7.5" y="-37" width="15" height="4" rx="2" fill="#ffffff" opacity="0.9"/>
+      <circle cy="-43" r="5" fill="#e7b88c"/>
+      <path d="M -5 -44 a 5 5 0 0 1 10 0 z" fill="#2b211a"/>
+    </g>
+    <g id="pBlue">
+      <ellipse rx="11" ry="4.2" fill="#000" opacity="0.38"/>
+      <line x1="-3.5" y1="-15" x2="-4.5" y2="-1" stroke="#1c1c1c" stroke-width="3" stroke-linecap="round"/>
+      <line x1="3.5" y1="-15" x2="4.5" y2="-1" stroke="#1c1c1c" stroke-width="3" stroke-linecap="round"/>
+      <rect x="-6.5" y="-23" width="13" height="9" rx="2" fill="#12245e"/>
+      <line x1="-7" y1="-32" x2="-11" y2="-22" stroke="#1f4fd8" stroke-width="3" stroke-linecap="round"/>
+      <line x1="7" y1="-32" x2="11" y2="-22" stroke="#1f4fd8" stroke-width="3" stroke-linecap="round"/>
+      <rect x="-7.5" y="-37" width="15" height="15" rx="4" fill="#1f4fd8"/>
+      <rect x="-7.5" y="-37" width="15" height="4" rx="2" fill="#7fb0ff" opacity="0.85"/>
+      <circle cy="-43" r="5" fill="#d9a67a"/>
+      <path d="M -5 -44 a 5 5 0 0 1 10 0 z" fill="#181310"/>
+    </g>
+    <g id="pGk">
+      <ellipse rx="11" ry="4.2" fill="#000" opacity="0.38"/>
+      <line x1="-3.5" y1="-15" x2="-4.5" y2="-1" stroke="#1c1c1c" stroke-width="3" stroke-linecap="round"/>
+      <line x1="3.5" y1="-15" x2="4.5" y2="-1" stroke="#1c1c1c" stroke-width="3" stroke-linecap="round"/>
+      <rect x="-6.5" y="-23" width="13" height="9" rx="2" fill="#1c1c1c"/>
+      <line x1="-7" y1="-32" x2="-11" y2="-22" stroke="#f2a900" stroke-width="3" stroke-linecap="round"/>
+      <line x1="7" y1="-32" x2="11" y2="-22" stroke="#f2a900" stroke-width="3" stroke-linecap="round"/>
+      <rect x="-7.5" y="-37" width="15" height="15" rx="4" fill="#f2a900"/>
+      <circle cy="-43" r="5" fill="#e7b88c"/>
+      <path d="M -5 -44 a 5 5 0 0 1 10 0 z" fill="#2b211a"/>
+    </g>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <rect x="36" y="26" width="1528" height="848" rx="20" fill="#0f1a14" stroke="#26382d" stroke-width="2"/>
+
+  <!-- top bar -->
+  <rect x="36" y="26" width="1528" height="58" rx="20" fill="#16241c"/>
+  <rect x="36" y="64" width="1528" height="20" fill="#16241c"/>
+  <text x="64" y="63" fill="#b8c8be" font-size="22">←</text>
+  <text x="300" y="63" fill="#e6efe9" font-size="22" font-weight="700" text-anchor="end">АРСЕНАЛ</text>
+  <rect x="430" y="38" width="128" height="34" rx="10" fill="#0d1711" stroke="#2c4133"/>
+  <text x="494" y="63" fill="#ffffff" font-size="24" font-weight="800" text-anchor="middle">2 : 1</text>
+  <text x="686" y="63" fill="#e6efe9" font-size="22" font-weight="700">ЧЕЛСИ</text>
+  <rect x="1000" y="38" width="72" height="34" rx="10" fill="#0d1711" stroke="#2c4133"/>
+  <text x="1036" y="62" fill="#ffffff" font-size="19" font-weight="800" text-anchor="middle">67'</text>
+  <rect x="1390" y="40" width="74" height="30" rx="9" fill="#e8b923"/>
+  <text x="1427" y="61" fill="#10160f" font-size="15" font-weight="800" text-anchor="middle">3D ▾</text>
+  <text x="1500" y="62" fill="#b8c8be" font-size="22" text-anchor="middle">⋮</text>
+
+  <!-- pitch panel -->
+  <g clip-path="url(#pitchClip)">
+    <rect x="60" y="100" width="1100" height="650" fill="url(#sky)"/>
+    <rect x="60" y="100" width="1100" height="650" fill="url(#glow)"/>
+
+    <!-- stands -->
+    <path d="M 60 270 L 60 100 L 1160 100 L 1160 270 Z" fill="#0a1610"/>
+    <path d="M 90 245 L 130 118 L 1090 118 L 1130 245 Z" fill="#0e1f16"/>
+    <g fill="#d7e7dc" opacity="0.28">
+      <circle cx="180" cy="170" r="2"/><circle cx="205" cy="182" r="2"/><circle cx="230" cy="166" r="2"/>
+      <circle cx="262" cy="176" r="2"/><circle cx="300" cy="160" r="2"/><circle cx="345" cy="178" r="2"/>
+      <circle cx="390" cy="165" r="2"/><circle cx="440" cy="180" r="2"/><circle cx="495" cy="162" r="2"/>
+      <circle cx="550" cy="174" r="2"/><circle cx="610" cy="160" r="2"/><circle cx="670" cy="176" r="2"/>
+      <circle cx="730" cy="164" r="2"/><circle cx="790" cy="180" r="2"/><circle cx="850" cy="162" r="2"/>
+      <circle cx="905" cy="174" r="2"/><circle cx="955" cy="166" r="2"/><circle cx="1000" cy="180" r="2"/>
+      <circle cx="1040" cy="168" r="2"/><circle cx="1075" cy="178" r="2"/>
+    </g>
+    <g fill="#e8b923" opacity="0.85">
+      <circle cx="150" cy="128" r="4"/><circle cx="380" cy="122" r="4"/><circle cx="610" cy="120" r="4"/>
+      <circle cx="840" cy="122" r="4"/><circle cx="1070" cy="128" r="4"/>
+    </g>
+
+    <!-- ad boards -->
+    <rect x="320" y="240" width="560" height="22" rx="3" fill="#12251b" stroke="#31503e"/>
+    <text x="600" y="256" fill="#9fc7ae" font-size="12" font-weight="700" text-anchor="middle" letter-spacing="2">COACH CAREER · MATCHDAY · COACH CAREER</text>
+
+    <!-- pitch trapezoid -->
+    <polygon points="340,260 880,260 1090,650 130,650" fill="url(#grass)"/>
+    <!-- mowing stripes -->
+    <g>
+      <polygon points="340,260 394,260 272,650 130,650" fill="#1f5237" opacity="0.75"/>
+      <polygon points="448,260 502,260 502,650 378,650" fill="#1f5237" opacity="0.75" transform="translate(0,0)"/>
+      <polygon points="556,260 610,260 706,650 620,650" fill="#1f5237" opacity="0.75" transform="translate(0,0)"/>
+      <polygon points="664,260 718,260 906,650 834,650" fill="#1f5237" opacity="0.75"/>
+      <polygon points="772,260 826,260 1058,650 992,650" fill="#1f5237" opacity="0.75"/>
+      <polygon points="880,260 934,260 1210,650 1146,650" fill="#1f5237" opacity="0.75"/>
+    </g>
+    <!-- subtle perspective shade -->
+    <polygon points="340,260 880,260 1090,650 130,650" fill="#000" opacity="0.06"/>
+
+    <!-- lines -->
+    <g fill="none" stroke="#e9f3ec" stroke-width="2.4" opacity="0.85">
+      <polygon points="340,260 880,260 1090,650 130,650"/>
+      <line x1="610" y1="260" x2="610" y2="650"/>
+      <ellipse cx="610" cy="455" rx="62" ry="30"/>
+      <!-- left penalty box -->
+      <polygon points="297,339 396,339 310,571 173,571"/>
+      <polygon points="346,383 371,383 354,508 306,508"/>
+      <!-- right penalty box -->
+      <polygon points="824,339 923,339 1047,571 910,571"/>
+      <polygon points="849,383 874,383 914,508 866,508"/>
+    </g>
+    <circle cx="610" cy="455" r="2.5" fill="#e9f3ec" opacity="0.9"/>
+    <ellipse cx="313" cy="478" rx="3" ry="1.6" fill="#e9f3ec" opacity="0.85"/>
+    <ellipse cx="907" cy="478" rx="3" ry="1.6" fill="#e9f3ec" opacity="0.85"/>
+
+    <!-- goals -->
+    <g stroke="#f2f7f4" stroke-width="3" fill="none">
+      <path d="M 340 260 L 326 244 M 340 260 L 322 262"/>
+      <path d="M 880 260 L 894 244 M 880 260 L 898 262"/>
+      <path d="M 130 650 L 104 640 M 130 650 L 104 660" opacity="0.001"/>
+      <path d="M 130 650 L 96 626 M 130 650 L 96 650" />
+      <path d="M 1090 650 L 1124 626 M 1090 650 L 1124 650"/>
+    </g>
+    <g stroke="#cfe0d6" stroke-width="1" opacity="0.35">
+      <path d="M 326 244 L 322 262 M 334 246 L 330 264 M 318 248 L 316 260"/>
+      <path d="M 894 244 L 898 262 M 886 246 L 890 264 M 902 248 L 904 260"/>
+      <path d="M 96 626 L 96 650 M 104 630 L 102 654 M 112 634 L 110 656"/>
+      <path d="M 1124 626 L 1124 650 M 1116 630 L 1118 654 M 1108 634 L 1110 656"/>
+    </g>
+
+    <!-- players (far to near) -->
+    <use href="#pRed" transform="translate(590,330) scale(0.84)"/>
+    <use href="#pBlue" transform="translate(900,332) scale(0.84)"/>
+    <use href="#pRed" transform="translate(430,342) scale(0.84)"/>
+    <use href="#pRed" transform="translate(820,360) scale(0.88)"/>
+    <use href="#pBlue" transform="translate(610,372) scale(0.89)"/>
+    <use href="#pBlue" transform="translate(505,400) scale(0.92)"/>
+    <use href="#pBlue" transform="translate(945,402) scale(0.92)"/>
+    <use href="#pRed" transform="translate(300,422) scale(0.93)"/>
+    <use href="#pBlue" transform="translate(1032,432) scale(0.95)"/>
+    <use href="#pRed" transform="translate(650,430) scale(0.97)"/>
+    <use href="#pBlue" transform="translate(700,518) scale(1.04)"/>
+    <use href="#pRed" transform="translate(520,500) scale(1.02)"/>
+    <use href="#pRed" transform="translate(930,470) scale(1.00)"/>
+    <use href="#pBlue" transform="translate(860,520) scale(1.04)"/>
+    <use href="#pBlue" transform="translate(380,520) scale(1.05)"/>
+    <use href="#pRed" transform="translate(400,560) scale(1.08)"/>
+    <use href="#pRed" transform="translate(1010,540) scale(1.06)"/>
+    <use href="#pBlue" transform="translate(960,590) scale(1.11)"/>
+
+    <!-- selection ring + chip -->
+    <ellipse cx="650" cy="432" rx="18" ry="7" fill="none" stroke="#f5c542" stroke-width="2.4"/>
+    <rect x="676" y="360" width="112" height="28" rx="8" fill="#0e1a14" stroke="#35513f"/>
+    <circle cx="690" cy="374" r="5" fill="#c8102e"/>
+    <text x="702" y="379" fill="#eaf2ed" font-size="13" font-weight="700">Эдегор · 8</text>
+
+    <!-- lofted ball with shadow and arc -->
+    <path d="M 662 430 Q 700 390 740 404" fill="none" stroke="#ffffff" stroke-width="2" stroke-dasharray="4 5" opacity="0.55"/>
+    <ellipse cx="740" cy="446" rx="6" ry="2.6" fill="#000" opacity="0.4"/>
+    <circle cx="740" cy="404" r="6.5" fill="#ffffff"/>
+    <circle cx="737" cy="401" r="2.2" fill="#b9c6be" opacity="0.7"/>
+    <path d="M 740 397.5 l 4 2.5 l -3 3 z" fill="#24312a" opacity="0.8"/>
+
+    <!-- zone grid button hint -->
+    <rect x="1062" y="114" width="84" height="30" rx="8" fill="#0b150f" opacity="0.7"/>
+    <text x="1104" y="134" fill="#b9c9be" font-size="12" font-weight="700" text-anchor="middle">ТВ · зоны</text>
+
+    <rect x="60" y="100" width="1100" height="650" fill="url(#vig)"/>
+  </g>
+  <rect x="60" y="100" width="1100" height="650" rx="16" fill="none" stroke="#26382d"/>
+
+  <!-- side panel -->
+  <rect x="1180" y="100" width="364" height="650" rx="14" fill="#111c16" stroke="#26382d"/>
+  <text x="1202" y="134" fill="#e8f0eb" font-size="15" font-weight="800">ЛЕНТА МАТЧА</text>
+  <line x1="1180" y1="150" x2="1544" y2="150" stroke="#22352a"/>
+  <g font-size="14">
+    <rect x="1200" y="168" width="4" height="34" rx="2" fill="#f5c542"/>
+    <text x="1216" y="183" fill="#9fb3a5" font-size="11" font-weight="700">12'</text>
+    <text x="1216" y="200" fill="#e4ede8">Удар в створ — сейв</text>
+    <rect x="1200" y="224" width="4" height="34" rx="2" fill="#e8b923"/>
+    <text x="1216" y="239" fill="#9fb3a5" font-size="11" font-weight="700">34'</text>
+    <text x="1216" y="256" fill="#e4ede8">⚽ Гол! 1 : 0</text>
+    <rect x="1200" y="280" width="4" height="34" rx="2" fill="#3fbf8f"/>
+    <text x="1216" y="295" fill="#9fb3a5" font-size="11" font-weight="700">51'</text>
+    <text x="1216" y="312" fill="#e4ede8">Замена: выход 9-го номера</text>
+    <rect x="1200" y="336" width="4" height="34" rx="2" fill="#3fbf8f"/>
+    <text x="1216" y="351" fill="#9fb3a5" font-size="11" font-weight="700">63'</text>
+    <text x="1216" y="368" fill="#e4ede8">⚽ Гол! 1 : 1</text>
+    <rect x="1200" y="392" width="4" height="34" rx="2" fill="#f5c542"/>
+    <text x="1216" y="407" fill="#9fb3a5" font-size="11" font-weight="700">67'</text>
+    <text x="1216" y="424" fill="#e4ede8">Опасный навес в штрафную</text>
+  </g>
+  <rect x="1200" y="690" width="324" height="40" rx="10" fill="#0d1711" stroke="#2c4133"/>
+  <text x="1362" y="716" fill="#bfd2c5" font-size="13" font-weight="700" text-anchor="middle">Помощник: прессинг просел</text>
+
+  <!-- bottom transport -->
+  <rect x="60" y="764" width="1484" height="86" rx="14" fill="#14211a" stroke="#26382d"/>
+  <g font-size="14" font-weight="700" fill="#dce9e1">
+    <rect x="86" y="786" width="46" height="42" rx="10" fill="#1c2e24" stroke="#2f4738"/>
+    <text x="109" y="813" text-anchor="middle" font-size="18">II</text>
+    <rect x="142" y="786" width="46" height="42" rx="10" fill="#1c2e24" stroke="#2f4738"/>
+    <text x="165" y="813" text-anchor="middle">◀◀</text>
+    <rect x="198" y="786" width="46" height="42" rx="10" fill="#1c2e24" stroke="#2f4738"/>
+    <text x="221" y="813" text-anchor="middle">▶▶</text>
+    <rect x="262" y="792" width="42" height="30" rx="9" fill="#e8b923"/>
+    <text x="283" y="813" text-anchor="middle" fill="#10160f">1×</text>
+    <rect x="312" y="792" width="42" height="30" rx="9" fill="#1c2e24" stroke="#2f4738"/>
+    <text x="333" y="813" text-anchor="middle">2×</text>
+    <rect x="380" y="786" width="110" height="42" rx="10" fill="#1c2e24" stroke="#2f4738"/>
+    <text x="435" y="813" text-anchor="middle">Тактика</text>
+    <rect x="500" y="786" width="110" height="42" rx="10" fill="#1c2e24" stroke="#2f4738"/>
+    <text x="555" y="813" text-anchor="middle">Замены</text>
+    <rect x="620" y="786" width="120" height="42" rx="10" fill="#1c2e24" stroke="#2f4738"/>
+    <text x="680" y="813" text-anchor="middle">Зоны 5×3</text>
+    <rect x="750" y="786" width="142" height="42" rx="10" fill="#1c2e24" stroke="#2f4738"/>
+    <text x="821" y="813" text-anchor="middle">Камера: ТВ ▾</text>
+  </g>
+  <text x="1500" y="812" fill="#7f9588" font-size="12" text-anchor="end">Матч идёт · 3D-вид · 60 fps</text>
+</svg>

@@ -3,6 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 
+/// Необязательная возможность контроллера: отдавать полный кадр для рендера
+/// в метрах (непрерывный движок). Легаси-матч и повтор могут её не иметь.
+abstract class MatchFrameProvider {
+  MatchRenderFrame? get renderFrame;
+}
+
 /// Общий интерфейс для живого матча и повтора: всё, что нужно полю и HUD.
 abstract class MatchPlayback implements Listenable {
   MatchBeat? get currentBeat;
@@ -19,20 +25,27 @@ class MatchReplayFrame {
     required this.beat,
     required this.snapshotBefore,
     required this.phaseAfter,
+    this.renderTrack,
   });
 
   final MatchBeat beat;
   final MatchSnapshot snapshotBefore;
   final MatchPhase phaseAfter;
+
+  /// Плотная временная шкала кадров рендера для 3D-повтора (если есть).
+  final ReplayRenderTrack? renderTrack;
 }
 
 /// Контроллер просмотра повтора: пауза, шаг по тактам, перемотка и замедление.
-class MatchReplayController extends ChangeNotifier implements MatchPlayback {
+class MatchReplayController extends ChangeNotifier
+    implements MatchPlayback, MatchFrameProvider {
   MatchReplayController({
     required this.frames,
     required this.userClub,
     required this.firstHalfEnd,
     this.secondsPerMatchMinute = 4.5,
+    this.homeClubId,
+    this.awayClubId,
   }) {
     _lastTick = DateTime.now();
     _timer = Timer.periodic(const Duration(milliseconds: 16), (_) => _onTick());
@@ -45,6 +58,8 @@ class MatchReplayController extends ChangeNotifier implements MatchPlayback {
   final Club userClub;
   final double secondsPerMatchMinute;
   final int firstHalfEnd;
+  final String? homeClubId;
+  final String? awayClubId;
 
   Timer? _timer;
   bool _disposed = false;
@@ -68,6 +83,27 @@ class MatchReplayController extends ChangeNotifier implements MatchPlayback {
 
   @override
   MatchSnapshot get snapshot => frames[_index].snapshotBefore;
+
+  /// Interpolated 3D render frame for the current playback position.
+  ///
+  /// Derived only from the recorded chunk track and the current progress, so
+  /// seeking is deterministic and repeatable.
+  @override
+  MatchRenderFrame? get renderFrame {
+    final frame = currentFrame;
+    if (frame == null) return null;
+    final track = frame.renderTrack;
+    if (track == null || track.sampleCount == 0) return null;
+    final snap = frame.snapshotBefore;
+    return track.frameAtProgress(
+      _progress,
+      homeClubId: homeClubId ?? userClub.id,
+      awayClubId: awayClubId ?? userClub.id,
+      phase: phase,
+      homeScore: snap.homeScore,
+      awayScore: snap.awayScore,
+    );
+  }
 
   @override
   MatchPhase get phase {

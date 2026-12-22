@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/match_view_settings_controller.dart';
 import '../../app/news_settings_controller.dart';
 import '../../app/theme.dart';
 import '../../app/theme_controller.dart';
@@ -8,6 +9,7 @@ import '../../l10n/l10n.dart';
 import '../../services/audio/audio_service.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
+import '../match/render3d/match_camera.dart';
 import '../updates/updates_settings_section.dart';
 import 'cloud_backup_section.dart';
 
@@ -40,6 +42,7 @@ class SettingsScreen extends StatelessWidget {
             AppThemeController.instance,
             AudioService.instance,
             NewsSettingsController.instance,
+            MatchViewSettingsController.instance,
           ]),
           builder: (context, _) {
             final current = AppThemeController.instance.theme;
@@ -470,6 +473,59 @@ class SettingsScreen extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(height: 12),
+                                SectionTitle(
+                                  l10n.matchViewSection,
+                                  icon: Icons.sports_soccer_rounded,
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  l10n.matchViewHint,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: AppColors.textMuted,
+                                    height: 1.25,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                _AudioToggleRow(
+                                  label: l10n.matchView3DTitle,
+                                  value: MatchViewSettingsController.instance.use3D,
+                                  onChanged: MatchViewSettingsController.instance.setUse3D,
+                                  toggleKey: const ValueKey('settings-match-3d-toggle'),
+                                ),
+                                Text(
+                                  l10n.matchView3DHint,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: AppColors.textMuted,
+                                    height: 1.25,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  l10n.matchCameraTitle,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.text,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                _MatchCameraModeRow(
+                                  selected: MatchViewSettingsController.instance.cameraMode,
+                                  enabled: MatchViewSettingsController.instance.use3D,
+                                  onSelected: MatchViewSettingsController.instance.setCameraMode,
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  l10n.matchCameraHint,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: AppColors.textMuted,
+                                    height: 1.25,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
                                 const CloudBackupSection(),
                                 const SizedBox(height: 12),
                                 UpdatesSettingsSection(
@@ -514,6 +570,70 @@ int _nearestTransferThresholdIndex(int value) {
     }
   }
   return best;
+}
+
+class _MatchCameraModeRow extends StatelessWidget {
+  const _MatchCameraModeRow({
+    required this.selected,
+    required this.enabled,
+    required this.onSelected,
+  });
+
+  final Pitch3DCameraMode selected;
+  final bool enabled;
+  final ValueChanged<Pitch3DCameraMode> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final options = <(Pitch3DCameraMode, String, String)>[
+      (Pitch3DCameraMode.auto, l10n.matchCameraAuto, 'settings-match-camera-auto'),
+      (Pitch3DCameraMode.follow, l10n.matchCameraFollow, 'settings-match-camera-follow'),
+      (Pitch3DCameraMode.wide, l10n.matchCameraWide, 'settings-match-camera-wide'),
+    ];
+    return Row(
+      children: [
+        for (var i = 0; i < options.length; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            child: Opacity(
+              opacity: enabled ? 1.0 : 0.55,
+              child: InkWell(
+                key: ValueKey(options[i].$3),
+                onTap: enabled ? () => onSelected(options[i].$1) : null,
+                borderRadius: BorderRadius.circular(9),
+                child: Container(
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected == options[i].$1
+                        ? AppColors.accent
+                        : AppColors.surfaceHigh,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                      color: selected == options[i].$1
+                          ? AppColors.accent
+                          : AppColors.border,
+                    ),
+                  ),
+                  child: Text(
+                    options[i].$2,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: selected == options[i].$1
+                          ? AppColors.onAccent
+                          : AppColors.text,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 class _AudioToggleRow extends StatelessWidget {

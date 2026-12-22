@@ -4,9 +4,11 @@ import 'package:flutter/services.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/match_view_settings_controller.dart';
 import '../../app/theme.dart';
 import 'match_replay.dart';
 import 'pitch_view.dart';
+import 'render3d/pitch3d_view.dart';
 
 import '../../l10n/arb_consts.dart';
 Future<void> showMatchReplayScreen(
@@ -53,14 +55,20 @@ class MatchReplayScreen extends StatefulWidget {
 class _MatchReplayScreenState extends State<MatchReplayScreen> {
   late final MatchReplayController _controller;
   bool _showZones = false;
+  bool _has3DTrack = false;
+  bool _use3D = false;
 
   @override
   void initState() {
     super.initState();
+    _has3DTrack = widget.frames.any((f) => f.renderTrack != null);
+    _use3D = _has3DTrack && MatchViewSettingsController.instance.use3D;
     _controller = MatchReplayController(
       frames: widget.frames,
       userClub: widget.userClub,
       firstHalfEnd: widget.firstHalfEnd,
+      homeClubId: widget.homeClub.id,
+      awayClubId: widget.awayClub.id,
     );
   }
 
@@ -250,34 +258,78 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            LivePitchView(
-              controller: c,
-              homeClub: widget.homeClub,
-              awayClub: widget.awayClub,
-              showZones: _showZones,
-            ),
+            if (_use3D && c.renderFrame != null)
+              Pitch3DView(
+                controller: c,
+                homeClub: widget.homeClub,
+                awayClub: widget.awayClub,
+                showZones: _showZones,
+                cameraMode: MatchViewSettingsController.instance.cameraMode,
+              )
+            else
+              LivePitchView(
+                controller: c,
+                homeClub: widget.homeClub,
+                awayClub: widget.awayClub,
+                showZones: _showZones,
+              ),
             Positioned(
               right: 6,
               top: 6,
-              child: Tooltip(
-                message: ArbStrings.ui_279,
-                child: InkWell(
-                  onTap: () => setState(() => _showZones = !_showZones),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    width: 28,
-                    height: 26,
-                    decoration: BoxDecoration(
-                      color: _showZones ? AppColors.accent : Colors.black.withValues(alpha: 0.36),
-                      borderRadius: BorderRadius.circular(8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_has3DTrack) ...[
+                    Tooltip(
+                      message: _use3D
+                          ? ArbStrings.matchViewSwitchTo2D
+                          : ArbStrings.matchViewSwitchTo3D,
+                      child: InkWell(
+                        key: const ValueKey('replay-3d-toggle'),
+                        onTap: () => setState(() => _use3D = !_use3D),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          width: 28,
+                          height: 26,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: _use3D ? AppColors.accent : Colors.black.withValues(alpha: 0.36),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            _use3D ? '2D' : '3D',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              color: _use3D ? AppColors.onAccent : Colors.white70,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                    child: Icon(
-                      Icons.grid_on_rounded,
-                      size: 15,
-                      color: _showZones ? AppColors.onAccent : Colors.white70,
+                    const SizedBox(width: 5),
+                  ],
+                  Tooltip(
+                    message: ArbStrings.ui_279,
+                    child: InkWell(
+                      onTap: () => setState(() => _showZones = !_showZones),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        width: 28,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: _showZones ? AppColors.accent : Colors.black.withValues(alpha: 0.36),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(
+                          Icons.grid_on_rounded,
+                          size: 15,
+                          color: _showZones ? AppColors.onAccent : Colors.white70,
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
             ),
           ],

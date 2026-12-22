@@ -8871,16 +8871,464 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Непонятный трансфер'**
   String get newsVerdictUnclear;
+
+  /// No description provided for @ui_1277.
+  ///
+  /// In ru, this message translates to:
+  /// **'Игрок не найден'**
+  String get ui_1277;
+
+  /// No description provided for @ui_1278.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сравнение игроков'**
+  String get ui_1278;
+
+  /// No description provided for @ui_1279.
+  ///
+  /// In ru, this message translates to:
+  /// **'Разница: {p0}'**
+  String ui_1279(String p0);
+
+  /// No description provided for @ui_1280.
+  ///
+  /// In ru, this message translates to:
+  /// **'Перевес: +{p0}'**
+  String ui_1280(String p0);
+
+  /// No description provided for @ui_1281.
+  ///
+  /// In ru, this message translates to:
+  /// **'Почему {p0}'**
+  String ui_1281(String p0);
+
+  /// No description provided for @ui_1282.
+  ///
+  /// In ru, this message translates to:
+  /// **'Риски и слабые места'**
+  String get ui_1282;
+
+  /// No description provided for @ui_1283.
+  ///
+  /// In ru, this message translates to:
+  /// **'За {p0}'**
+  String ui_1283(String p0);
+
+  /// No description provided for @ui_1284.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ключевые качества на позиции'**
+  String get ui_1284;
+
+  /// No description provided for @ui_1285.
+  ///
+  /// In ru, this message translates to:
+  /// **'Под текущую тактику'**
+  String get ui_1285;
+
+  /// No description provided for @ui_1286.
+  ///
+  /// In ru, this message translates to:
+  /// **'Переобучение'**
+  String get ui_1286;
+
+  /// No description provided for @ui_1287.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сравнить'**
+  String get ui_1287;
+
+  /// No description provided for @ui_1288.
+  ///
+  /// In ru, this message translates to:
+  /// **'Переквалификация'**
+  String get ui_1288;
+
+  /// No description provided for @ui_1289.
+  ///
+  /// In ru, this message translates to:
+  /// **'Переобучение отменено.'**
+  String get ui_1289;
+
+  /// No description provided for @ui_1290.
+  ///
+  /// In ru, this message translates to:
+  /// **'Переквалификация: {p0}'**
+  String ui_1290(String p0);
+
+  /// No description provided for @ui_1291.
+  ///
+  /// In ru, this message translates to:
+  /// **'{p0} · рейтинг {p1} · позиции: {p2}'**
+  String ui_1291(String p0, String p1, String p2);
+
+  /// No description provided for @ui_1292.
+  ///
+  /// In ru, this message translates to:
+  /// **'Идёт переобучение на позицию {p0}'**
+  String ui_1292(String p0);
+
+  /// No description provided for @ui_1293.
+  ///
+  /// In ru, this message translates to:
+  /// **'Остался 1 день из {p0}.'**
+  String ui_1293(String p0);
+
+  /// No description provided for @ui_1294.
+  ///
+  /// In ru, this message translates to:
+  /// **'Осталось {p0} дн. из {p1}.'**
+  String ui_1294(String p0, String p1);
+
+  /// No description provided for @ui_1295.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отменить переобучение'**
+  String get ui_1295;
+
+  /// No description provided for @ui_1296.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выберите новую позицию'**
+  String get ui_1296;
+
+  /// No description provided for @ui_1297.
+  ///
+  /// In ru, this message translates to:
+  /// **'Начать переобучение'**
+  String get ui_1297;
+
+  /// No description provided for @ui_1298.
+  ///
+  /// In ru, this message translates to:
+  /// **'Позиция {p0}: {p1}'**
+  String ui_1298(String p0, String p1);
+
+  /// No description provided for @ui_1299.
+  ///
+  /// In ru, this message translates to:
+  /// **'{p0} дн.'**
+  String ui_1299(String p0);
+
+  /// No description provided for @ui_1300.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сейчас: {p0}'**
+  String ui_1300(String p0);
+
+  /// No description provided for @ui_1301.
+  ///
+  /// In ru, this message translates to:
+  /// **'На новой: {p0}'**
+  String ui_1301(String p0);
+
+  /// No description provided for @ui_1302.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рейтинг: {p0} → {p1} ({p2})'**
+  String ui_1302(String p0, String p1, String p2);
+
+  /// No description provided for @ui_1303.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сильные качества для позиции'**
+  String get ui_1303;
+
+  /// No description provided for @ui_1304.
+  ///
+  /// In ru, this message translates to:
+  /// **'Чего не хватает'**
+  String get ui_1304;
+
+  /// No description provided for @ui_1305.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тактический контекст'**
+  String get ui_1305;
+
+  /// No description provided for @ui_1306.
+  ///
+  /// In ru, this message translates to:
+  /// **'Что будет по завершении'**
+  String get ui_1306;
+
+  /// No description provided for @ui_1307.
+  ///
+  /// In ru, this message translates to:
+  /// **'Игрок освоит позицию {p0}. Ожидаемый рейтинг: {p1} ({p2}). Пригодность позиции сейчас: {p3}%.'**
+  String ui_1307(String p0, String p1, String p2, String p3);
+
+  /// No description provided for @ui_1308.
+  ///
+  /// In ru, this message translates to:
+  /// **'Обучение идёт с учётом возраста, целеустремлённости и уровня тренировочной базы. Прогресс можно отслеживать в списке состава тактики.'**
+  String get ui_1308;
+
+  /// No description provided for @ui_1309.
+  ///
+  /// In ru, this message translates to:
+  /// **'На этой позиции нет игрока для сравнения.'**
+  String get ui_1309;
+
+  /// No description provided for @ui_1310.
+  ///
+  /// In ru, this message translates to:
+  /// **'На скамейке нет игрока для сравнения.'**
+  String get ui_1310;
+
+  /// No description provided for @ui_1311.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сравнение: {p0}. Выберите второго игрока на поле, скамейке или в резерве.'**
+  String ui_1311(String p0);
+
+  /// No description provided for @ui_1312.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выберите другого игрока для сравнения.'**
+  String get ui_1312;
+
+  /// No description provided for @ui_1313.
+  ///
+  /// In ru, this message translates to:
+  /// **'Переобучение: {p0} · {p1} дн.'**
+  String ui_1313(String p0, String p1);
+
+  /// No description provided for @ui_1314.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сравнение: {p0} — выберите второго игрока'**
+  String ui_1314(String p0);
+
+  /// No description provided for @ui_1315.
+  ///
+  /// In ru, this message translates to:
+  /// **'Обучить'**
+  String get ui_1315;
+
+  /// No description provided for @ui_1316.
+  ///
+  /// In ru, this message translates to:
+  /// **'Составы'**
+  String get ui_1316;
+
+  /// No description provided for @ui_1317.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сохранить состав'**
+  String get ui_1317;
+
+  /// No description provided for @ui_1318.
+  ///
+  /// In ru, this message translates to:
+  /// **'Состав сохранён.'**
+  String get ui_1318;
+
+  /// No description provided for @ui_1319.
+  ///
+  /// In ru, this message translates to:
+  /// **'Усталость перед матчем'**
+  String get ui_1319;
+
+  /// No description provided for @ui_1320.
+  ///
+  /// In ru, this message translates to:
+  /// **'Совет: сделайте ротацию или планируйте ранние замены.'**
+  String get ui_1320;
+
+  /// No description provided for @ui_1321.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нельзя начать матч: исправьте состав.'**
+  String get ui_1321;
+
+  /// No description provided for @ui_1322.
+  ///
+  /// In ru, this message translates to:
+  /// **'Исправить состав'**
+  String get ui_1322;
+
+  /// No description provided for @ui_1323.
+  ///
+  /// In ru, this message translates to:
+  /// **'Травма: игрок не может продолжать — сделайте замену вручную.'**
+  String get ui_1323;
+
+  /// No description provided for @ui_1324.
+  ///
+  /// In ru, this message translates to:
+  /// **'Фильтры рынка'**
   String get ui_1324;
+
+  /// No description provided for @ui_1325.
+  ///
+  /// In ru, this message translates to:
+  /// **'Любой диапазон'**
   String get ui_1325;
+
+  /// No description provided for @ui_1326.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сбросить'**
   String get ui_1326;
+
+  /// No description provided for @ui_1327.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пришли'**
   String get ui_1327;
+
+  /// No description provided for @ui_1328.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ушли'**
   String get ui_1328;
+
+  /// No description provided for @ui_1329.
+  ///
+  /// In ru, this message translates to:
+  /// **'Летнее окно'**
   String get ui_1329;
+
+  /// No description provided for @ui_1330.
+  ///
+  /// In ru, this message translates to:
+  /// **'Зимнее окно'**
   String get ui_1330;
+
+  /// No description provided for @ui_1331.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вне окна'**
   String get ui_1331;
+
+  /// No description provided for @ui_1332.
+  ///
+  /// In ru, this message translates to:
+  /// **'Фильтры'**
   String get ui_1332;
+
+  /// No description provided for @ui_1333.
+  ///
+  /// In ru, this message translates to:
+  /// **'до {p0}'**
   String ui_1333(String p0);
+
+  /// No description provided for @teamTalkReactionsTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'РЕАКЦИЯ КОМАНДЫ'**
+  String get teamTalkReactionsTitle;
+
+  /// No description provided for @teamTalkEffectsTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'ЧТО ИЗМЕНИЛОСЬ'**
+  String get teamTalkEffectsTitle;
+
+  /// No description provided for @teamTalkPreparationTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'НАСТРОЙ КОМАНДЫ'**
+  String get teamTalkPreparationTitle;
+
+  /// No description provided for @pressConsequencesTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'ПОСЛЕДСТВИЯ'**
+  String get pressConsequencesTitle;
+
+  /// No description provided for @pressHeadlinesTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'ВЕРОЯТНЫЕ ЗАГОЛОВКИ'**
+  String get pressHeadlinesTitle;
+
+  /// No description provided for @pressPromisesTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'АКТИВНЫЕ ОБЕЩАНИЯ'**
+  String get pressPromisesTitle;
+
+  /// No description provided for @clubEventChoiceTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'ВАШЕ РЕШЕНИЕ'**
+  String get clubEventChoiceTitle;
+
+  /// No description provided for @inboxCategoryBoard.
+  ///
+  /// In ru, this message translates to:
+  /// **'Совет'**
+  String get inboxCategoryBoard;
+
+  /// No description provided for @inboxCategoryTransfer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Трансферы'**
+  String get inboxCategoryTransfer;
+
+  /// No description provided for @inboxCategoryMedia.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пресса'**
+  String get inboxCategoryMedia;
+
+  /// No description provided for @newsThreadTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'ПРОДОЛЖЕНИЕ СЮЖЕТА'**
+  String get newsThreadTitle;
+
+  /// No description provided for @hubPressPreButton.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пресса до'**
+  String get hubPressPreButton;
+
+  /// No description provided for @hubPressPostButton.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пресса после'**
+  String get hubPressPostButton;
+
+  /// No description provided for @hubSimulateHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Быстрая симуляция пропустит установку и прессу.'**
+  String get hubSimulateHint;
+
+  /// No description provided for @hubPostPressPending.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пресса после прошлого матча ожидает ответа'**
+  String get hubPostPressPending;
+
+  /// No description provided for @financeForecastBreakdown.
+  ///
+  /// In ru, this message translates to:
+  /// **'Доходы в месяц: ТВ {p0}, коммерция {p1}, матчдэй {p2}, спонсор {p3}. Зарплаты: {p4}. Итог: {p5}{p6}/мес.'**
+  String financeForecastBreakdown(
+    Object p0,
+    Object p1,
+    Object p2,
+    Object p3,
+    Object p4,
+    Object p5,
+    Object p6,
+  );
+
+  /// No description provided for @financeForecastBalance.
+  ///
+  /// In ru, this message translates to:
+  /// **'Баланс сейчас: {p0} → прогноз через 3 месяца: {p1}.'**
+  String financeForecastBalance(Object p0, Object p1);
+
+  /// No description provided for @financeForecastWarning.
+  ///
+  /// In ru, this message translates to:
+  /// **'Совет: {p0}'**
+  String financeForecastWarning(Object p0);
 
   /// No description provided for @transferNegotiate.
   ///
@@ -8911,6 +9359,72 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Доля зарплаты должна быть от 20% до 100%.'**
   String get transferCounterInvalidShare;
+
+  /// No description provided for @matchViewSection.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вид матча'**
+  String get matchViewSection;
+
+  /// No description provided for @matchViewHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Как показывать живой матч. Вид можно переключить кнопкой 3D/2D на панели поля.'**
+  String get matchViewHint;
+
+  /// No description provided for @matchView3DTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'3D-вид матча'**
+  String get matchView3DTitle;
+
+  /// No description provided for @matchView3DHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Перспективное поле, объёмные игроки и камера, следящая за мячом. 2D остаётся запасным вариантом.'**
+  String get matchView3DHint;
+
+  /// No description provided for @matchCameraTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Камера в 3D'**
+  String get matchCameraTitle;
+
+  /// No description provided for @matchCameraAuto.
+  ///
+  /// In ru, this message translates to:
+  /// **'Авто'**
+  String get matchCameraAuto;
+
+  /// No description provided for @matchCameraFollow.
+  ///
+  /// In ru, this message translates to:
+  /// **'За мячом'**
+  String get matchCameraFollow;
+
+  /// No description provided for @matchCameraWide.
+  ///
+  /// In ru, this message translates to:
+  /// **'Весь матч'**
+  String get matchCameraWide;
+
+  /// No description provided for @matchCameraHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Авто — весь матч на широком экране и приближение на телефоне.'**
+  String get matchCameraHint;
+
+  /// No description provided for @matchViewSwitchTo3D.
+  ///
+  /// In ru, this message translates to:
+  /// **'Включить 3D-вид'**
+  String get matchViewSwitchTo3D;
+
+  /// No description provided for @matchViewSwitchTo2D.
+  ///
+  /// In ru, this message translates to:
+  /// **'Включить 2D-вид'**
+  String get matchViewSwitchTo2D;
 }
 
 class _AppLocalizationsDelegate

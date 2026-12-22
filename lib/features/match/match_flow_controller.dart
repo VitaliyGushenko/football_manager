@@ -43,7 +43,7 @@ extension PauseReasonLabel on PauseReason {
 
 /// Управляет проигрыванием потока тактов: часы, скорость, пауза, лента,
 /// пропуск и постановка приказов в очередь. Не содержит UI-логики.
-class MatchFlowController extends ChangeNotifier implements MatchPlayback {
+class MatchFlowController extends ChangeNotifier implements MatchPlayback, MatchFrameProvider {
   MatchFlowController({
     required this.data,
     required this.career,
@@ -112,6 +112,11 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
   MatchSession? _legacy;
   ContinuousMatchSession? _continuous;
   bool get _isContinuous => _continuous != null;
+
+  /// Полный кадр мира в метрах для 3D-рендера (только непрерывный движок).
+  @override
+  MatchRenderFrame? get renderFrame => _continuous?.renderFrame();
+
   Timer? _timer;
   bool _disposed = false;
   DateTime _lastTick = DateTime.now();
@@ -156,6 +161,7 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
             beat: f.beat,
             snapshotBefore: f.snapshotBefore,
             phaseAfter: f.phaseAfter,
+            renderTrack: f.renderTrack,
           ),
       ];
     }
@@ -181,6 +187,10 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback {
 
   HalfTimeSummary? get halfTimeSummary => session.halfTimeSummary;
   List<FeedEntry> get feed => List<FeedEntry>.unmodifiable(_feed);
+
+  /// Lightweight feed access for per-frame consumers (no list copying).
+  int get feedCount => _feed.length;
+  FeedEntry feedAt(int index) => _feed[index];
 
   bool get userIsHome => session.userIsHome;
   @override

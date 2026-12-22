@@ -1,0 +1,258 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:footballmanager/features/match/render3d/match_camera.dart';
+import 'package:footballmanager/features/match/render3d/math3d.dart';
+
+void main() {
+  group('Vec3', () {
+    test('basic arithmetic', () {
+      const a = Vec3(1, 2, 3);
+      const b = Vec3(4, 5, 6);
+      expect((a + b).x, 5);
+      expect((b - a).y, 3);
+      expect((a * 2).z, 6);
+      expect(a.dot(b), 32);
+      expect(a.cross(b).x, -3);
+      expect(a.cross(b).y, 6);
+      expect(a.cross(b).z, -3);
+      expect(const Vec3(3, 4, 0).length, 5);
+      final n = const Vec3(0, 3, 4).normalized();
+      expect(n.length, closeTo(1, 1e-9));
+      expect(const Vec3(0, 0, 0).normalized().length, 0);
+    });
+  });
+
+  group('CameraProjection', () {
+    const camera = Pitch3DCamera(targetX: 52.5);
+
+    test('look-at target maps to viewport center', () {
+      final proj = camera.projection(1100, 650);
+      final q = proj.project(camera.target)!;
+      expect(q.x, closeTo(550, 1e-6));
+      expect(q.y, closeTo(325, 1e-6));
+    });
+
+    test('+x is screen right, far touchline is above near touchline', () {
+      final proj = camera.projection(1100, 650);
+      final right = proj.project(const Vec3(70, 34, 0))!;
+      final center = proj.project(const Vec3(52.5, 34, 0))!;
+      expect(right.x, greaterThan(center.x));
+      final far = proj.project(const Vec3(52.5, 68, 0))!;
+      final near = proj.project(const Vec3(52.5, 0, 0))!;
+      expect(far.y, lessThan(near.y));
+    });
+
+    test('whole pitch depth and far corners fit a landscape panel', () {
+      final proj = camera.projection(1100, 650);
+      final far = proj.project(const Vec3(52.5, 68, 0))!;
+      final near = proj.project(const Vec3(52.5, 0, 0))!;
+      expect(far.y, greaterThan(0));
+      expect(near.y, lessThan(650));
+      final farLeft = proj.project(const Vec3(0, 68, 0))!;
+      final farRight = proj.project(const Vec3(105, 68, 0))!;
+      expect(farLeft.x, greaterThanOrEqualTo(0));
+      expect(farRight.x, lessThanOrEqualTo(1100));
+      // Goal posts go up from the ground.
+      final ground = proj.project(const Vec3(105, 34 - 3.66, 0))!;
+      final postTop = proj.project(const Vec3(105, 34 - 3.66, 2.44))!;
+      expect(postTop.y, lessThan(ground.y));
+    });
+
+    test(
+      'portrait panel uses zoomed follow camera and keeps ball area visible',
+      () {
+        final wide = camera.projection(380, 222);
+        final zoomed = Pitch3DCamera.forViewport(
+          viewportWidth: 380,
+          viewportHeight: 222,
+          targetX: 52.5,
+          targetY: 34,
+        ).projection(380, 222);
+        final center = zoomed.project(
+          const Vec3(52.5, 34, Pitch3DCamera.targetHeight),
+        )!;
+        expect(center.x, closeTo(190, 1e-6));
+        expect(center.y, closeTo(111, 1e-6));
+        for (final y in [24.0, 34.0, 44.0]) {
+          final q = zoomed.project(Vec3(52.5, y, 0))!;
+          expect(q.y, inInclusiveRange(0, 222));
+        }
+        final wideScale = wide.project(const Vec3(52.5, 34, 0))!.pixelsPerMeter;
+        final zoomScale = zoomed
+            .project(const Vec3(52.5, 34, 0))!
+            .pixelsPerMeter;
+        expect(zoomScale / wideScale, greaterThan(1.4));
+      },
+    );
+
+    test('point behind the camera returns null', () {
+      final proj = camera.projection(1100, 650);
+      expect(proj.project(const Vec3(52.5, -150, 45.8)), isNull);
+    });
+  });
+
+  group('Pitch3DCamera follow', () {
+    test('desired target is clamped to pitch bounds', () {
+      expect(Pitch3DCamera.desiredTargetX(ballX: 0), Pitch3DCamera.minTargetX);
+      expect(
+        Pitch3DCamera.desiredTargetX(ballX: 105),
+        Pitch3DCamera.maxTargetX,
+      );
+      expect(Pitch3DCamera.desiredTargetX(ballX: 52.5), closeTo(52.5, 1e-9));
+    });
+
+    test('lead prefers the direction of ball movement and is capped', () {
+      final right = Pitch3DCamera.desiredTargetX(ballX: 52.5, ballVx: 20);
+      final left = Pitch3DCamera.desiredTargetX(ballX: 52.5, ballVx: -20);
+      expect(right, greaterThan(52.5));
+      expect(left, lessThan(52.5));
+      expect(
+        right - 52.5,
+        lessThanOrEqualTo(25 * Pitch3DCamera.leadSeconds + 1e-9),
+      );
+    });
+
+    test('smoothing converges without overshoot', () {
+      var current = 52.5;
+      for (var i = 0; i < 120; i++) {
+        current = Pitch3DCamera.smoothTargetX(current, 80, 1 / 60);
+        expect(current, lessThanOrEqualTo(80 + 1e-9));
+        expect(current, greaterThanOrEqualTo(52.5 - 1e-9));
+      }
+      expect(current, closeTo(80, 0.1));
+      expect(Pitch3DCamera.smoothTargetX(52.5, 80, 0), 52.5);
+    });
+  });
+
+  group('Pitch3DCamera adaptive framing', () {
+    test('distance scale blends between zoomed phone and wide panels', () {
+      expect(
+        Pitch3DCamera.distanceScaleForWidth(380),
+        Pitch3DCamera.zoomMinScale,
+      );
+      expect(Pitch3DCamera.distanceScaleForWidth(1100), 1.0);
+      final mid = Pitch3DCamera.distanceScaleForWidth(575);
+      expect(mid, greaterThan(Pitch3DCamera.zoomMinScale));
+      expect(mid, lessThan(1.0));
+      expect(
+        Pitch3DCamera.distanceScaleForWidth(300),
+        Pitch3DCamera.zoomMinScale,
+      );
+      expect(Pitch3DCamera.distanceScaleForWidth(2000), 1.0);
+    });
+
+    test('follow factor is full on phones and zero on wide panels', () {
+      expect(Pitch3DCamera.followFactorForWidth(380), 1.0);
+      expect(Pitch3DCamera.followFactorForWidth(1100), 0.0);
+    });
+
+    test(
+      'desiredTargetY follows ball on phones and stays fixed on wide panels',
+      () {
+        expect(
+          Pitch3DCamera.desiredTargetY(viewportWidth: 1100, ballY: 5),
+          Pitch3DCamera.halfwayY,
+        );
+        final low = Pitch3DCamera.desiredTargetY(viewportWidth: 380, ballY: 5);
+        final high = Pitch3DCamera.desiredTargetY(
+          viewportWidth: 380,
+          ballY: 63,
+        );
+        final mid = Pitch3DCamera.desiredTargetY(viewportWidth: 380, ballY: 34);
+        expect(low, Pitch3DCamera.minTargetY);
+        expect(high, Pitch3DCamera.maxTargetY);
+        expect(mid, closeTo(34, 1e-9));
+        expect(low, lessThan(mid));
+        expect(high, greaterThan(mid));
+        final lead = Pitch3DCamera.desiredTargetY(
+          viewportWidth: 380,
+          ballY: 34,
+          ballVy: 10,
+        );
+        expect(lead, greaterThan(34));
+      },
+    );
+
+    test('camera mode overrides auto framing', () {
+      expect(
+        Pitch3DCamera.distanceScaleForWidth(1100, mode: Pitch3DCameraMode.wide),
+        1.0,
+      );
+      expect(
+        Pitch3DCamera.followFactorForWidth(1100, mode: Pitch3DCameraMode.wide),
+        0.0,
+      );
+      expect(
+        Pitch3DCamera.distanceScaleForWidth(
+          1100,
+          mode: Pitch3DCameraMode.follow,
+        ),
+        Pitch3DCamera.zoomMinScale,
+      );
+      expect(
+        Pitch3DCamera.followFactorForWidth(
+          1100,
+          mode: Pitch3DCameraMode.follow,
+        ),
+        1.0,
+      );
+      expect(
+        Pitch3DCamera.distanceScaleForWidth(380, mode: Pitch3DCameraMode.wide),
+        1.0,
+      );
+      expect(
+        Pitch3DCamera.followFactorForWidth(380, mode: Pitch3DCameraMode.wide),
+        0.0,
+      );
+      expect(
+        Pitch3DCamera.desiredTargetY(
+          viewportWidth: 380,
+          ballY: 5,
+          mode: Pitch3DCameraMode.wide,
+        ),
+        Pitch3DCamera.halfwayY,
+      );
+      expect(
+        Pitch3DCamera.desiredTargetY(
+          viewportWidth: 1100,
+          ballY: 5,
+          mode: Pitch3DCameraMode.follow,
+        ),
+        Pitch3DCamera.minTargetY,
+      );
+      final followWide = Pitch3DCamera.forViewport(
+        viewportWidth: 1100,
+        viewportHeight: 650,
+        targetX: 52.5,
+        targetY: 34,
+        mode: Pitch3DCameraMode.follow,
+      );
+      expect(followWide.distanceScale, Pitch3DCamera.zoomMinScale);
+      final widePhone = Pitch3DCamera.forViewport(
+        viewportWidth: 380,
+        viewportHeight: 222,
+        targetX: 52.5,
+        targetY: 34,
+        mode: Pitch3DCameraMode.wide,
+      );
+      expect(widePhone.distanceScale, 1.0);
+    });
+
+    test('zoomed camera stays outside the near touchline', () {
+      final low = Pitch3DCamera.forViewport(
+        viewportWidth: 380,
+        viewportHeight: 222,
+        targetX: 52.5,
+        targetY: Pitch3DCamera.minTargetY,
+      );
+      final high = Pitch3DCamera.forViewport(
+        viewportWidth: 380,
+        viewportHeight: 222,
+        targetX: 52.5,
+        targetY: Pitch3DCamera.maxTargetY,
+      );
+      expect(low.position.y, lessThan(0));
+      expect(high.position.y, lessThan(1.0));
+      expect(high.position.z, greaterThan(10));
+    });
+  });
+}

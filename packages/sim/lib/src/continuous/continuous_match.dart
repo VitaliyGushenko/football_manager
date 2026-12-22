@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import '../analysis/assistant_engine.dart';
 import '../analysis/match_review.dart';
@@ -24,6 +25,7 @@ import '../match/match_beat.dart';
 import '../match/match_commentary.dart';
 import '../match/match_engine.dart';
 import '../match/session_port.dart';
+import 'match_render_frame.dart';
 
 /// Событие непрерывного матча с точным временем симуляции.
 class ContinuousEvent {
@@ -50,11 +52,15 @@ class ContinuousReplayFrame {
     required this.beat,
     required this.snapshotBefore,
     required this.phaseAfter,
+    this.renderTrack,
   });
 
   final MatchBeat beat;
   final MatchSnapshot snapshotBefore;
   final MatchPhase phaseAfter;
+
+  /// Dense render samples for 3D replay of this chunk (may be null).
+  final ReplayRenderTrack? renderTrack;
 }
 
 class _CPlayer {
@@ -185,6 +191,7 @@ class _CFlight {
     this.shooter,
     this.outcome = 'none',
     this.defender,
+    this.isLong = false,
   });
 
   final double startX, startY, endX, endY, startTime, endTime;
@@ -195,6 +202,9 @@ class _CFlight {
   final _CPlayer? shooter;
   final _CPlayer? defender;
   final String outcome;
+
+  /// True for a lofted/long pass (render-only hint for the ball arc).
+  final bool isLong;
 }
 
 /// Полная непрерывная симуляция матча.
@@ -343,6 +353,9 @@ class ContinuousMatchSession implements MatchSessionPort {
   MatchSnapshot? _replaySnapshot;
   final List<ContinuousEvent> _replayEvents = [];
   final List<ContinuousReplayFrame> replayFrames = [];
+
+  /// Render frames accumulated for the replay chunk currently being recorded.
+  final List<MatchRenderFrame> _replayRenderSamples = <MatchRenderFrame>[];
 
   _CTeam get _userTeam => _home.isUser ? _home : _away;
   _CTeam get _oppTeam => _home.isUser ? _away : _home;
@@ -599,6 +612,142 @@ class ContinuousMatchSession implements MatchSessionPort {
     (_ballX / 105.0).clamp(0.0, 1.0),
     (_ballY / 68.0).clamp(0.0, 1.0),
   );
+
+  // ---------------------------------------------------------------------------
+  // Full render contract (meters, velocities, ball height) for the 3D view.
+  // Reading a render frame never mutates simulation state and never uses RNG.
+  // ---------------------------------------------------------------------------
+
+  /// Visual arc height (meters) for [f]. Presentation-only: does not affect
+  /// flight resolution, outcomes or metrics.
+  double _flightArc(_CFlight f) {
+    if (f.kind == 'clear') return 7.5;
+    if (f.kind == 'shot') {
+      if (f.outcome == 'parry') return 1.4;
+      if (f.outcome == 'block') return 0.25;
+      if (f.outcome == 'miss') return 1.8;
+      return 0.55; // goal / save on target
+    }
+    return f.isLong ? 2.6 : 0.16;
+  }
+
+  /// Ball height at the end of the flight (meters).
+  double _flightEndHeight(_CFlight f) {
+    if (f.kind == 'shot') {
+      if (f.outcome == 'parry') return 1.0;
+      if (f.outcome == 'block') return 0.0;
+      if (f.outcome == 'miss') return 2.8;
+      return 1.1; // goal / save on target
+    }
+    return 0.0;
+  }
+
+  double _ballHeightForFlight(_CFlight f) {
+    final total = math.max(0.001, f.endTime - f.startTime);
+    final t = ((_simTime - f.startTime) / total).clamp(0.0, 1.0).toDouble();
+    return 4.0 * _flightArc(f) * t * (1.0 - t) + _flightEndHeight(f) * t;
+  }
+
+  double _ballVzForFlight(_CFlight f) {
+    final total = math.max(0.001, f.endTime - f.startTime);
+    final t = ((_simTime - f.startTime) / total).clamp(0.0, 1.0).toDouble();
+    return (4.0 * _flightArc(f) * (1.0 - 2.0 * t) + _flightEndHeight(f)) /
+        total;
+  }
+
+  /// Complete world snapshot in meters for 3D/2D rendering.
+  MatchRenderFrame renderFrame() {
+    final flight = _flight;
+    var flightKind = RenderBallFlight.none;
+    String? targetPlayerId;
+    String? actorId;
+    var ballZ = 0.0;
+    var ballVz = 0.0;
+    var ballVx = 0.0;
+    var ballVy = 0.0;
+    if (flight != null) {
+      if (flight.kind == 'shot') {
+        flightKind = flight.outcome == 'parry'
+            ? RenderBallFlight.parry
+            : RenderBallFlight.shot;
+        targetPlayerId = flight.shooter?.id;
+        actorId = flight.shooter?.id;
+      } else if (flight.kind == 'clear') {
+        flightKind = RenderBallFlight.clear;
+        actorId = flight.passer?.id;
+      } else {
+        flightKind = flight.isLong
+            ? RenderBallFlight.longPass
+            : RenderBallFlight.pass;
+        targetPlayerId = flight.receiver?.id;
+        actorId = flight.passer?.id;
+      }
+      final total = math.max(0.001, flight.endTime - flight.startTime);
+      ballVx = (flight.endX - flight.startX) / total;
+      ballVy = (flight.endY - flight.startY) / total;
+      ballZ = _ballHeightForFlight(flight);
+      ballVz = _ballVzForFlight(flight);
+    } else if (_ownerId != null) {
+      final owner = _findPlayer(_ownerId!);
+      if (owner != null) {
+        ballVx = owner.vx;
+        ballVy = owner.vy;
+      }
+    }
+
+    final players = <RenderPlayer>[];
+    for (final team in [_home, _away]) {
+      for (final p in team.activePlayers) {
+        players.add(
+          RenderPlayer(
+            playerId: p.id,
+            name: p.player.name,
+            shortName: p.player.shortName,
+            squadNumber: p.player.squadNumber,
+            slot: p.slot,
+            teamId: team.club.id,
+            isHome: team.isHome,
+            isUser: team.isUser,
+            x: p.x,
+            y: p.y,
+            vx: p.vx,
+            vy: p.vy,
+            intent: p.intent,
+            energy: p.energy,
+            yellowCards: p.yellowCards,
+            sentOff: p.sentOff,
+            injured: p.injured,
+          ),
+        );
+      }
+    }
+
+    return MatchRenderFrame(
+      simTime: _simTime,
+      gameSeconds: gameSeconds,
+      phase: _phase,
+      homeScore: _home.goals,
+      awayScore: _away.goals,
+      homeClubId: _home.club.id,
+      awayClubId: _away.club.id,
+      possessionClubId: _ownerTeam?.club.id,
+      ownerId: _ownerId,
+      players: List<RenderPlayer>.unmodifiable(players),
+      ball: RenderBall(
+        x: _ballX,
+        y: _ballY,
+        z: ballZ,
+        vx: ballVx,
+        vy: ballVy,
+        vz: ballVz,
+        ownerId: _ownerId,
+        flightKind: flightKind,
+        targetPlayerId: targetPlayerId,
+        actorId: actorId,
+        isShot: flightKind.isShot,
+      ),
+    );
+  }
 
   Map<String, PitchPoint> get debugPositionsMeters => {
     for (final team in [_home, _away])
@@ -2660,6 +2809,7 @@ class ContinuousMatchSession implements MatchSessionPort {
         passer: from,
         defender: interceptor,
         outcome: 'intercept',
+        isLong: long,
       );
       _ownerId = null;
       _ownerTeam = null;
@@ -2690,6 +2840,7 @@ class ContinuousMatchSession implements MatchSessionPort {
         team: team,
         passer: from,
         outcome: throwIn ? 'throwin' : 'loose',
+        isLong: long,
       );
       _ownerId = null;
       _ownerTeam = null;
@@ -2706,6 +2857,7 @@ class ContinuousMatchSession implements MatchSessionPort {
         receiver: receiver,
         passer: from,
         outcome: offside ? 'offside' : 'receive',
+        isLong: long,
       );
       _ownerId = null;
       _ownerTeam = team;
@@ -2744,6 +2896,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       endTime: _simTime + 1.1,
       kind: 'clear',
       team: team,
+      passer: from,
       outcome: 'loose',
     );
     from.intent = 'clear';
@@ -3948,7 +4101,92 @@ class ContinuousMatchSession implements MatchSessionPort {
     );
   }
 
+  void _ensureReplayRenderSample() {
+    if (_replayRenderSamples.isNotEmpty &&
+        (_replayRenderSamples.last.simTime - _simTime).abs() <= 1e-6) {
+      return;
+    }
+    _replayRenderSamples.add(renderFrame());
+  }
+
+  /// Packs the dense frames of one replay chunk into compact typed arrays.
+  ReplayRenderTrack _buildReplayRenderTrack(List<MatchRenderFrame> frames) {
+    final roster = <RenderPlayerInfo>[];
+    final index = <String, int>{};
+    for (final frame in frames) {
+      for (final p in frame.players) {
+        if (index.containsKey(p.playerId)) continue;
+        index[p.playerId] = roster.length;
+        roster.add(
+          RenderPlayerInfo(
+            playerId: p.playerId,
+            name: p.name,
+            shortName: p.shortName,
+            squadNumber: p.squadNumber,
+            slot: p.slot,
+            teamId: p.teamId,
+            isHome: p.isHome,
+            isUser: p.isUser,
+          ),
+        );
+      }
+    }
+    final sampleCount = frames.length;
+    final rosterCount = roster.length;
+    final times = Float32List(sampleCount);
+    final playerStride = ReplayRenderTrack.playerStride;
+    final ballStride = ReplayRenderTrack.ballStride;
+    final playerData = Float32List(sampleCount * rosterCount * playerStride);
+    final ballData = Float32List(sampleCount * ballStride);
+    for (var s = 0; s < sampleCount; s++) {
+      final frame = frames[s];
+      times[s] = frame.simTime;
+      final base = s * rosterCount * playerStride;
+      for (final p in frame.players) {
+        final ri = index[p.playerId];
+        if (ri == null) continue;
+        final off = base + ri * playerStride;
+        playerData[off] = p.x;
+        playerData[off + 1] = p.y;
+        playerData[off + 2] = p.vx;
+        playerData[off + 3] = p.vy;
+        playerData[off + 4] = 1.0;
+        playerData[off + 5] = p.yellowCards.toDouble();
+        playerData[off + 6] = renderIntentCode(p.intent).toDouble();
+      }
+      final bo = s * ballStride;
+      final ball = frame.ball;
+      ballData[bo] = ball.x;
+      ballData[bo + 1] = ball.y;
+      ballData[bo + 2] = ball.z;
+      ballData[bo + 3] = ball.vx;
+      ballData[bo + 4] = ball.vy;
+      ballData[bo + 5] = ball.vz;
+      ballData[bo + 6] = ball.flightKind.index.toDouble();
+      ballData[bo + 7] = (ball.ownerId == null
+              ? -1
+              : (index[ball.ownerId] ?? -1))
+          .toDouble();
+      ballData[bo + 8] = (ball.targetPlayerId == null
+              ? -1
+              : (index[ball.targetPlayerId] ?? -1))
+          .toDouble();
+      ballData[bo + 9] = (ball.actorId == null
+              ? -1
+              : (index[ball.actorId] ?? -1))
+          .toDouble();
+    }
+    return ReplayRenderTrack(
+      roster: roster,
+      times: times,
+      playerData: playerData,
+      ballData: ballData,
+      sampleCount: sampleCount,
+    );
+  }
+
   void _captureReplayIfDue({bool force = false}) {
+    _ensureReplayRenderSample();
     if (!force && _simTime - _lastReplaySim < 3.0) return;
     final positions = renderAnchors();
     final ball = renderBall();
@@ -3959,6 +4197,10 @@ class ContinuousMatchSession implements MatchSessionPort {
       _lastReplayBallX = ball.x;
       _lastReplayBallY = ball.y;
       _replayEvents.clear();
+      final currentSample = _replayRenderSamples.last;
+      _replayRenderSamples
+        ..clear()
+        ..add(currentSample);
       return;
     }
     final durationSim = math.max(0.1, _simTime - _lastReplaySim);
@@ -4017,11 +4259,13 @@ class ContinuousMatchSession implements MatchSessionPort {
       awayScore: _away.goals,
       playerTracks: Map.unmodifiable(tracks),
     );
+    final renderTrack = _buildReplayRenderTrack(_replayRenderSamples);
     replayFrames.add(
       ContinuousReplayFrame(
         beat: beat,
         snapshotBefore: _replaySnapshot!,
         phaseAfter: _phase,
+        renderTrack: renderTrack,
       ),
     );
     _lastReplayPositions = positions;
@@ -4030,5 +4274,8 @@ class ContinuousMatchSession implements MatchSessionPort {
     _lastReplaySim = _simTime;
     _replayEvents.clear();
     _replaySnapshot = _phase == MatchPhase.finished ? null : _buildSnapshot();
+    _replayRenderSamples
+      ..clear()
+      ..add(renderFrame());
   }
 }

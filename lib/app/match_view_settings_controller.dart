@@ -1,0 +1,100 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import '../features/match/render3d/match_camera.dart';
+
+/// Persistent match presentation preferences: 2D/3D live match view and the
+/// 3D camera mode. Stored in `match_view.json` in the app files directory.
+class MatchViewSettingsController extends ChangeNotifier {
+  MatchViewSettingsController._();
+
+  static final MatchViewSettingsController instance =
+      MatchViewSettingsController._();
+
+  static const MethodChannel _channel = MethodChannel('coachcareer/storage');
+
+  // 3D is the default live match view since 0.30.0; 2D stays one tap away and
+  // can be persisted as the user's choice in settings.
+  bool _use3D = true;
+  Pitch3DCameraMode _cameraMode = Pitch3DCameraMode.auto;
+  bool _loaded = false;
+
+  /// Whether the live match opens in the 3D view (2D stays the fallback).
+  bool get use3D => _use3D;
+
+  /// Camera framing preference for the 3D view.
+  Pitch3DCameraMode get cameraMode => _cameraMode;
+
+  Future<void> load() async {
+    if (_loaded) return;
+    _loaded = true;
+    try {
+      final file = File(
+        '${await _baseDirectory()}${Platform.pathSeparator}match_view.json',
+      );
+      if (!await file.exists()) return;
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map) return;
+      final map = decoded.cast<String, dynamic>();
+      final next3D = map['use3D'] == true;
+      final rawMode = map['cameraMode']?.toString();
+      final nextMode = Pitch3DCameraMode.values.firstWhere(
+        (mode) => mode.name == rawMode,
+        orElse: () => Pitch3DCameraMode.auto,
+      );
+      if (next3D == _use3D && nextMode == _cameraMode) return;
+      _use3D = next3D;
+      _cameraMode = nextMode;
+      notifyListeners();
+    } catch (_) {
+      // Broken or missing file: keep defaults.
+    }
+  }
+
+  Future<void> setUse3D(bool value) async {
+    if (_use3D == value) return;
+    _use3D = value;
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<void> setCameraMode(Pitch3DCameraMode mode) async {
+    if (_cameraMode == mode) return;
+    _cameraMode = mode;
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<void> _persist() async {
+    try {
+      final directory = await _baseDirectory();
+      final file = File('$directory${Platform.pathSeparator}match_view.json');
+      await file.writeAsString(
+        jsonEncode({'use3D': _use3D, 'cameraMode': _cameraMode.name}),
+        flush: true,
+      );
+    } catch (_) {
+      // Persist failure must not break the live match UI.
+    }
+  }
+
+  Future<String> _baseDirectory() async {
+    String? files;
+    try {
+      files = await _channel.invokeMethod<String>('getFilesDir');
+    } on PlatformException {
+      files = null;
+    } on MissingPluginException {
+      files = null;
+    }
+    if (files != null && files.isNotEmpty) return files;
+    final directory = Directory(
+      '${Directory.systemTemp.path}${Platform.pathSeparator}coach_career',
+    );
+    directory.createSync(recursive: true);
+    return directory.path;
+  }
+}

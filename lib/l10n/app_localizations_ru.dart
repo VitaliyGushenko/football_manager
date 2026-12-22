@@ -5219,6 +5219,185 @@ class AppLocalizationsRu extends AppLocalizations {
   String get newsVerdictUnclear => 'Непонятный трансфер';
 
   @override
+  String get ui_1277 => 'Игрок не найден';
+
+  @override
+  String get ui_1278 => 'Сравнение игроков';
+
+  @override
+  String ui_1279(String p0) {
+    return 'Разница: $p0';
+  }
+
+  @override
+  String ui_1280(String p0) {
+    return 'Перевес: +$p0';
+  }
+
+  @override
+  String ui_1281(String p0) {
+    return 'Почему $p0';
+  }
+
+  @override
+  String get ui_1282 => 'Риски и слабые места';
+
+  @override
+  String ui_1283(String p0) {
+    return 'За $p0';
+  }
+
+  @override
+  String get ui_1284 => 'Ключевые качества на позиции';
+
+  @override
+  String get ui_1285 => 'Под текущую тактику';
+
+  @override
+  String get ui_1286 => 'Переобучение';
+
+  @override
+  String get ui_1287 => 'Сравнить';
+
+  @override
+  String get ui_1288 => 'Переквалификация';
+
+  @override
+  String get ui_1289 => 'Переобучение отменено.';
+
+  @override
+  String ui_1290(String p0) {
+    return 'Переквалификация: $p0';
+  }
+
+  @override
+  String ui_1291(String p0, String p1, String p2) {
+    return '$p0 · рейтинг $p1 · позиции: $p2';
+  }
+
+  @override
+  String ui_1292(String p0) {
+    return 'Идёт переобучение на позицию $p0';
+  }
+
+  @override
+  String ui_1293(String p0) {
+    return 'Остался 1 день из $p0.';
+  }
+
+  @override
+  String ui_1294(String p0, String p1) {
+    return 'Осталось $p0 дн. из $p1.';
+  }
+
+  @override
+  String get ui_1295 => 'Отменить переобучение';
+
+  @override
+  String get ui_1296 => 'Выберите новую позицию';
+
+  @override
+  String get ui_1297 => 'Начать переобучение';
+
+  @override
+  String ui_1298(String p0, String p1) {
+    return 'Позиция $p0: $p1';
+  }
+
+  @override
+  String ui_1299(String p0) {
+    return '$p0 дн.';
+  }
+
+  @override
+  String ui_1300(String p0) {
+    return 'Сейчас: $p0';
+  }
+
+  @override
+  String ui_1301(String p0) {
+    return 'На новой: $p0';
+  }
+
+  @override
+  String ui_1302(String p0, String p1, String p2) {
+    return 'Рейтинг: $p0 → $p1 ($p2)';
+  }
+
+  @override
+  String get ui_1303 => 'Сильные качества для позиции';
+
+  @override
+  String get ui_1304 => 'Чего не хватает';
+
+  @override
+  String get ui_1305 => 'Тактический контекст';
+
+  @override
+  String get ui_1306 => 'Что будет по завершении';
+
+  @override
+  String ui_1307(String p0, String p1, String p2, String p3) {
+    return 'Игрок освоит позицию $p0. Ожидаемый рейтинг: $p1 ($p2). Пригодность позиции сейчас: $p3%.';
+  }
+
+  @override
+  String get ui_1308 =>
+      'Обучение идёт с учётом возраста, целеустремлённости и уровня тренировочной базы. Прогресс можно отслеживать в списке состава тактики.';
+
+  @override
+  String get ui_1309 => 'На этой позиции нет игрока для сравнения.';
+
+  @override
+  String get ui_1310 => 'На скамейке нет игрока для сравнения.';
+
+  @override
+  String ui_1311(String p0) {
+    return 'Сравнение: $p0. Выберите второго игрока на поле, скамейке или в резерве.';
+  }
+
+  @override
+  String get ui_1312 => 'Выберите другого игрока для сравнения.';
+
+  @override
+  String ui_1313(String p0, String p1) {
+    return 'Переобучение: $p0 · $p1 дн.';
+  }
+
+  @override
+  String ui_1314(String p0) {
+    return 'Сравнение: $p0 — выберите второго игрока';
+  }
+
+  @override
+  String get ui_1315 => 'Обучить';
+
+  @override
+  String get ui_1316 => 'Составы';
+
+  @override
+  String get ui_1317 => 'Сохранить состав';
+
+  @override
+  String get ui_1318 => 'Состав сохранён.';
+
+  @override
+  String get ui_1319 => 'Усталость перед матчем';
+
+  @override
+  String get ui_1320 => 'Совет: сделайте ротацию или планируйте ранние замены.';
+
+  @override
+  String get ui_1321 => 'Нельзя начать матч: исправьте состав.';
+
+  @override
+  String get ui_1322 => 'Исправить состав';
+
+  @override
+  String get ui_1323 =>
+      'Травма: игрок не может продолжать — сделайте замену вручную.';
+
+  @override
   String get ui_1324 => 'Фильтры рынка';
 
   @override
@@ -5251,6 +5430,76 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get teamTalkReactionsTitle => 'РЕАКЦИЯ КОМАНДЫ';
+
+  @override
+  String get teamTalkEffectsTitle => 'ЧТО ИЗМЕНИЛОСЬ';
+
+  @override
+  String get teamTalkPreparationTitle => 'НАСТРОЙ КОМАНДЫ';
+
+  @override
+  String get pressConsequencesTitle => 'ПОСЛЕДСТВИЯ';
+
+  @override
+  String get pressHeadlinesTitle => 'ВЕРОЯТНЫЕ ЗАГОЛОВКИ';
+
+  @override
+  String get pressPromisesTitle => 'АКТИВНЫЕ ОБЕЩАНИЯ';
+
+  @override
+  String get clubEventChoiceTitle => 'ВАШЕ РЕШЕНИЕ';
+
+  @override
+  String get inboxCategoryBoard => 'Совет';
+
+  @override
+  String get inboxCategoryTransfer => 'Трансферы';
+
+  @override
+  String get inboxCategoryMedia => 'Пресса';
+
+  @override
+  String get newsThreadTitle => 'ПРОДОЛЖЕНИЕ СЮЖЕТА';
+
+  @override
+  String get hubPressPreButton => 'Пресса до';
+
+  @override
+  String get hubPressPostButton => 'Пресса после';
+
+  @override
+  String get hubSimulateHint =>
+      'Быстрая симуляция пропустит установку и прессу.';
+
+  @override
+  String get hubPostPressPending =>
+      'Пресса после прошлого матча ожидает ответа';
+
+  @override
+  String financeForecastBreakdown(
+    Object p0,
+    Object p1,
+    Object p2,
+    Object p3,
+    Object p4,
+    Object p5,
+    Object p6,
+  ) {
+    return 'Доходы в месяц: ТВ $p0, коммерция $p1, матчдэй $p2, спонсор $p3. Зарплаты: $p4. Итог: $p5$p6/мес.';
+  }
+
+  @override
+  String financeForecastBalance(Object p0, Object p1) {
+    return 'Баланс сейчас: $p0 → прогноз через 3 месяца: $p1.';
+  }
+
+  @override
+  String financeForecastWarning(Object p0) {
+    return 'Совет: $p0';
+  }
+
+  @override
   String get transferNegotiate => 'Торговаться';
 
   @override
@@ -5267,4 +5516,40 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get transferCounterInvalidShare =>
       'Доля зарплаты должна быть от 20% до 100%.';
+
+  @override
+  String get matchViewSection => 'Вид матча';
+
+  @override
+  String get matchViewHint =>
+      'Как показывать живой матч. Вид можно переключить кнопкой 3D/2D на панели поля.';
+
+  @override
+  String get matchView3DTitle => '3D-вид матча';
+
+  @override
+  String get matchView3DHint =>
+      'Перспективное поле, объёмные игроки и камера, следящая за мячом. 2D остаётся запасным вариантом.';
+
+  @override
+  String get matchCameraTitle => 'Камера в 3D';
+
+  @override
+  String get matchCameraAuto => 'Авто';
+
+  @override
+  String get matchCameraFollow => 'За мячом';
+
+  @override
+  String get matchCameraWide => 'Весь матч';
+
+  @override
+  String get matchCameraHint =>
+      'Авто — весь матч на широком экране и приближение на телефоне.';
+
+  @override
+  String get matchViewSwitchTo3D => 'Включить 3D-вид';
+
+  @override
+  String get matchViewSwitchTo2D => 'Включить 2D-вид';
 }

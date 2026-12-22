@@ -312,7 +312,7 @@ class _LivePitchViewState extends State<LivePitchView> {
                   Positioned(
                     left: 8,
                     bottom: 8,
-                    child: _PlayerChip(info: selected, onClose: () => setState(() => _selectedId = null)),
+                    child: MatchPlayerChip(info: selected, onClose: () => setState(() => _selectedId = null)),
                   ),
               ],
             );
@@ -330,8 +330,8 @@ class _LivePitchViewState extends State<LivePitchView> {
   }
 }
 
-class _PlayerChip extends StatelessWidget {
-  const _PlayerChip({required this.info, required this.onClose});
+class MatchPlayerChip extends StatelessWidget {
+  const MatchPlayerChip({super.key, required this.info, required this.onClose});
 
   final MatchPlayerInfo info;
   final VoidCallback onClose;

@@ -1531,4 +1531,15 @@ class ArbStrings {
   static const String transferCounterSubmit = 'Отправить встречное';
   static const String transferCounterInvalidAmount = 'Введите корректную сумму.';
   static const String transferCounterInvalidShare = 'Доля зарплаты должна быть от 20% до 100%.';
+  static const String matchViewSection = 'Вид матча';
+  static const String matchViewHint = 'Как показывать живой матч. Вид можно переключить кнопкой 3D/2D на панели поля.';
+  static const String matchView3DTitle = '3D-вид матча';
+  static const String matchView3DHint = 'Перспективное поле, объёмные игроки и камера, следящая за мячом. 2D остаётся запасным вариантом.';
+  static const String matchCameraTitle = 'Камера в 3D';
+  static const String matchCameraAuto = 'Авто';
+  static const String matchCameraFollow = 'За мячом';
+  static const String matchCameraWide = 'Весь матч';
+  static const String matchCameraHint = 'Авто — весь матч на широком экране и приближение на телефоне.';
+  static const String matchViewSwitchTo3D = 'Включить 3D-вид';
+  static const String matchViewSwitchTo2D = 'Включить 2D-вид';
 }

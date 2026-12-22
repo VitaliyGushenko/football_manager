@@ -1,0 +1,947 @@
+import 'dart:math' as math;
+
+import 'package:footballmanager_sim/coach_career_sim.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/theme.dart';
+import '../match_flow_controller.dart';
+import '../match_replay.dart';
+import '../pitch_view.dart'
+    show LivePitchPainter, LivePitchVisuals, MatchPlayerChip;
+import 'match_3d_frame.dart';
+import 'match_camera.dart';
+import 'math3d.dart';
+import 'pitch3d_painter.dart';
+
+/// 3D match view (broadcast camera).
+///
+/// Consumes the engine's render frame ([MatchFrameProvider.renderFrame]) in
+/// pitch meters; falls back to the legacy [MatchPlayback] beat adapter when no
+/// render frame is available. Derives animation poses and event flashes from
+/// the render frame intent/flight data and the live event feed.
+class Pitch3DView extends StatefulWidget {
+  const Pitch3DView({
+    super.key,
+    required this.controller,
+    required this.homeClub,
+    required this.awayClub,
+    this.showZones = false,
+    this.cameraMode = Pitch3DCameraMode.auto,
+  });
+
+  final MatchPlayback controller;
+  final Club homeClub;
+  final Club awayClub;
+  final bool showZones;
+  final Pitch3DCameraMode cameraMode;
+
+  @override
+  State<Pitch3DView> createState() => _Pitch3DViewState();
+}
+
+class _Pitch3DViewState extends State<Pitch3DView> {
+  String? _selectedId;
+  double _cameraX = Pitch3DCamera.fieldLength / 2;
+  bool _cameraReady = false;
+  double _cameraY = Pitch3DCamera.halfwayY;
+  bool _cameraYReady = false;
+  double _frameDt = 0.016;
+  double _lastViewportWidth = 0;
+  double _ballVx = 0;
+  Offset? _prevBall;
+  final List<Vec3> _trail = <Vec3>[];
+  final Map<String, _PlayerAnim> _anims = <String, _PlayerAnim>{};
+  DateTime _lastFrameAt = DateTime.now();
+  Pitch3DFrame? _lastFrame;
+  Pitch3DCamera _lastCamera = const Pitch3DCamera(
+    targetX: Pitch3DCamera.fieldLength / 2,
+  );
+
+  // Event/action effects (real-time timers, frozen while the match is paused).
+  final Map<String, _PoseState> _poses = <String, _PoseState>{};
+  final Set<String> _tackleLatched = <String>{};
+  Pitch3DFlashType _flashType = Pitch3DFlashType.none;
+  double _flashRemaining = 0;
+  double _flashTotal = 1;
+  double _celebrateRemaining = 0;
+  double _celebrateTotal = 1;
+  bool _celebrateIsHome = false;
+  int _seenFeedCount = 0;
+  RenderBallFlight _prevFlightKind = RenderBallFlight.none;
+  String? _prevActorId;
+
+  // Replay-derived effects: deterministic from replay progress + beat events.
+  Pitch3DFlashType _replayFlashType = Pitch3DFlashType.none;
+  double _replayFlashIntensity = 0;
+  double _replayFlashPhase = 0;
+  bool _replayCelebrateActive = false;
+  bool _replayCelebrateIsHome = false;
+  double _replayCelebratePhase = 0;
+  int _lastReplayFrameIndex = -1;
+  double _lastReplayProgress = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final controller = widget.controller;
+    if (controller is MatchFlowController) {
+      _seenFeedCount = controller.feedCount;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    return AnimatedBuilder(
+      animation: Listenable.merge([controller, controller.progressListenable]),
+      builder: (context, _) {
+        final beat = controller.currentBeat;
+        final snapshot = controller.snapshot;
+        final progress = controller.progress;
+        final activeIds = <String>{
+          ...snapshot.homePlayers.map((p) => p.playerId),
+          ...snapshot.awayPlayers.map((p) => p.playerId),
+        };
+        if (_selectedId != null && !activeIds.contains(_selectedId)) {
+          _selectedId = null;
+        }
+        MatchPlayerInfo? selected;
+        if (_selectedId != null) {
+          for (final p in [...snapshot.homePlayers, ...snapshot.awayPlayers]) {
+            if (p.playerId == _selectedId) {
+              selected = p;
+              break;
+            }
+          }
+        }
+        final label = LivePitchVisuals.possessionLabel(
+          beat: beat,
+          userClubId: controller.userClub.id,
+          phase: controller.phase,
+        );
+        final render = controller is MatchFrameProvider
+            ? (controller as MatchFrameProvider).renderFrame
+            : null;
+        final frame = render != null
+            ? _buildFrameFromEngine(render)
+            : _buildFrame(beat, snapshot, progress, activeIds);
+        _lastFrame = frame;
+        final isReplay = controller is MatchReplayController;
+        final flashType = isReplay ? _replayFlashType : _activeFlashType;
+        final flashIntensity = isReplay
+            ? _replayFlashIntensity
+            : _flashIntensity;
+        final flashPhase = isReplay ? _replayFlashPhase : _flashPhase;
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final size = Size(
+              constraints.maxWidth.isFinite ? constraints.maxWidth : 320,
+              constraints.maxHeight.isFinite ? constraints.maxHeight : 200,
+            );
+            _lastViewportWidth = size.width;
+            final camera = _resolveCamera(size);
+            _lastCamera = camera;
+            // Floating name tag above the selected player.
+            Offset? tagAnchor;
+            if (_selectedId != null) {
+              final proj = camera.projection(size.width, size.height);
+              for (final p in frame.players) {
+                if (p.id != _selectedId) continue;
+                final q = proj.project(
+                  Vec3(p.x, p.y, Pitch3DPainter.playerVisualHeight * 0.98),
+                );
+                if (q != null) tagAnchor = Offset(q.x, q.y);
+                break;
+              }
+            }
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (details) => _handleTap(details.localPosition, size),
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: Pitch3DPainter(
+                        frame: frame,
+                        camera: camera,
+                        showZones: widget.showZones,
+                        selectedId: _selectedId,
+                        flashType: flashType,
+                        flashIntensity: flashIntensity,
+                        flashPhase: flashPhase,
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 10,
+                  top: 8,
+                  child: IgnorePointer(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.42),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(
+                        label,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.4,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (selected != null && tagAnchor != null)
+                  Positioned(
+                    left: (tagAnchor.dx - 46).clamp(
+                      4.0,
+                      math.max(4.0, size.width - 96),
+                    ),
+                    top: (tagAnchor.dy - 28).clamp(
+                      4.0,
+                      math.max(4.0, size.height - 28),
+                    ),
+                    child: IgnorePointer(
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 104),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface.withValues(alpha: 0.94),
+                          borderRadius: BorderRadius.circular(7),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Text(
+                          selected.squadNumber == null
+                              ? selected.shortName
+                              : '${selected.squadNumber} · ${selected.shortName}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            height: 1.0,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (selected != null)
+                  Positioned(
+                    left: 8,
+                    bottom: 8,
+                    child: MatchPlayerChip(
+                      info: selected,
+                      onClose: () => setState(() => _selectedId = null),
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Frame assembly
+  // ---------------------------------------------------------------------------
+
+  /// Primary path: full engine render frame in meters (positions, velocities,
+  /// ball height and flight kind). Falls back to [_buildFrame] for legacy.
+  Pitch3DFrame _buildFrameFromEngine(MatchRenderFrame render) {
+    final now = DateTime.now();
+    final dt = (now.difference(_lastFrameAt).inMicroseconds / 1000000.0)
+        .clamp(0.0, 0.12)
+        .toDouble();
+    _lastFrameAt = now;
+    _frameDt = dt;
+    _advanceEffects(dt, render: render);
+    _syncReplayEffects();
+
+    final palette = _kitPalette();
+    final ballX = render.ball.x;
+    final ballY = render.ball.y;
+    final ballZ = render.ball.z;
+    final ballVx = render.ball.vx;
+    final ballVy = render.ball.vy;
+    final ballVz = render.ball.vz;
+    final ballSpeed = math.sqrt(
+      ballVx * ballVx + ballVy * ballVy + ballVz * ballVz,
+    );
+
+    if (dt > 0.001) {
+      if (render.ball.flightKind.isFlight && ballSpeed > 8) {
+        _trail.add(Vec3(ballX, ballY, ballZ));
+        if (_trail.length > 14) _trail.removeAt(0);
+      } else if (_trail.isNotEmpty) {
+        _trail.removeAt(0);
+      }
+    }
+    _ballVx = _ballVx + (ballVx - _ballVx) * 0.35;
+
+    final players = <Pitch3DPlayer>[];
+    for (final rp in render.players) {
+      final gk = rp.slot == 'GK';
+      final speed = math.sqrt(rp.vx * rp.vx + rp.vy * rp.vy);
+      final prev = _anims[rp.playerId];
+      var stride = 0.0;
+      if (prev != null) {
+        final dx = rp.x - prev.x;
+        final dy = rp.y - prev.y;
+        final dist = math.sqrt(dx * dx + dy * dy);
+        stride = prev.stride + (dist < 35 ? dist * 4.4 : 0.0);
+      }
+      final facing = speed > 0.6
+          ? math.atan2(rp.vy, rp.vx).toDouble()
+          : math.atan2(ballY - rp.y, ballX - rp.x).toDouble();
+      _anims[rp.playerId] = _PlayerAnim(rp.x, rp.y, stride, facing);
+
+      final shirt = gk
+          ? (rp.isHome ? const Color(0xFFF2A900) : const Color(0xFF6EE07A))
+          : (rp.isHome ? palette.homePrimary : palette.awayPrimary);
+      final shorts = gk
+          ? const Color(0xFF1C1C1C)
+          : (rp.isHome ? palette.homeShorts : palette.awayShorts);
+      final trim = gk
+          ? const Color(0xFF1C1C1C)
+          : (rp.isHome ? palette.homeTrim : palette.awayTrim);
+      final poseSample = _poseFor(rp.playerId, rp.isHome);
+
+      players.add(
+        Pitch3DPlayer(
+          id: rp.playerId,
+          name: rp.shortName,
+          number: rp.squadNumber,
+          slot: rp.slot,
+          isHome: rp.isHome,
+          x: rp.x,
+          y: rp.y,
+          vx: rp.vx,
+          vy: rp.vy,
+          facing: facing,
+          stride: stride,
+          shirtColor: shirt,
+          shortsColor: shorts,
+          trimColor: trim,
+          intent: rp.intent,
+          yellowCards: rp.yellowCards,
+          pose: poseSample.pose,
+          posePhase: poseSample.phase,
+          isOwner: rp.playerId == render.ball.ownerId,
+          selected: rp.playerId == _selectedId,
+          isGoalkeeper: gk,
+        ),
+      );
+    }
+
+    final alive = <String>{for (final p in players) p.id};
+    _anims.removeWhere((id, _) => !alive.contains(id));
+
+    final desired = Pitch3DCamera.desiredTargetX(
+      ballX: ballX,
+      ballVx: _ballVx,
+      leadSeconds: _leadSeconds(),
+    );
+    if (!_cameraReady || (desired - _cameraX).abs() > 28) {
+      _cameraX = desired;
+      _cameraReady = true;
+    } else if (dt > 0.001) {
+      _cameraX = Pitch3DCamera.smoothTargetX(_cameraX, desired, dt);
+    }
+
+    return Pitch3DFrame(
+      players: players,
+      ball: Pitch3DBall(
+        x: ballX,
+        y: ballY,
+        z: ballZ,
+        vx: ballVx,
+        vy: ballVy,
+        vz: ballVz,
+        trail: List<Vec3>.unmodifiable(_trail),
+      ),
+      homeColor: palette.homePrimary,
+      awayColor: palette.awayPrimary,
+      homeTrim: palette.homeSecondaryRaw,
+      awayTrim: palette.awaySecondaryRaw,
+    );
+  }
+
+  /// Builds the camera for the current viewport: wide panels get full-pitch
+  /// broadcast framing, phone panels get a zoomed camera that follows the ball
+  /// across the pitch as well.
+  Pitch3DCamera _resolveCamera(Size size) {
+    final ball = _lastFrame?.ball;
+    final ballY = ball?.y ?? Pitch3DCamera.halfwayY;
+    final ballVy = ball?.vy ?? 0.0;
+    final mode = widget.cameraMode;
+    final follow = Pitch3DCamera.followFactorForWidth(size.width, mode: mode);
+    final desiredY = Pitch3DCamera.desiredTargetY(
+      viewportWidth: size.width,
+      ballY: ballY,
+      ballVy: ballVy,
+      mode: mode,
+    );
+    if (!_cameraYReady ||
+        follow <= 0.0001 ||
+        (desiredY - _cameraY).abs() > 20) {
+      _cameraY = desiredY;
+      _cameraYReady = follow > 0.0001;
+    } else {
+      _cameraY = Pitch3DCamera.smoothTarget(_cameraY, desiredY, _frameDt);
+    }
+    return Pitch3DCamera.forViewport(
+      viewportWidth: size.width,
+      viewportHeight: size.height,
+      targetX: _cameraX,
+      targetY: _cameraY,
+      mode: mode,
+    );
+  }
+
+  /// Shorter look-ahead when zoomed in, so the ball stays comfortably in view.
+  double _leadSeconds() {
+    final follow = Pitch3DCamera.followFactorForWidth(
+      _lastViewportWidth,
+      mode: widget.cameraMode,
+    );
+    return Pitch3DCamera.leadSeconds * (1.0 - 0.3 * follow);
+  }
+
+  _KitPalette _kitPalette() {
+    final homePrimary = colorFromHex(widget.homeClub.colors.primary);
+    final homeSecondary = colorFromHex(widget.homeClub.colors.secondary);
+    final awayRaw = colorFromHex(widget.awayClub.colors.primary);
+    final awaySecondaryRaw = colorFromHex(widget.awayClub.colors.secondary);
+    final awayPrimary = _distinctColor(homePrimary, awayRaw, awaySecondaryRaw);
+    return _KitPalette(
+      homePrimary: homePrimary,
+      awayPrimary: awayPrimary,
+      homeSecondaryRaw: homeSecondary,
+      awaySecondaryRaw: awaySecondaryRaw,
+      homeTrim: _readableTrim(homePrimary, homeSecondary),
+      awayTrim: _readableTrim(awayPrimary, awaySecondaryRaw),
+      homeShorts: _shortsColor(homePrimary, homePrimary, homeSecondary),
+      awayShorts: _shortsColor(homePrimary, awayPrimary, awaySecondaryRaw),
+    );
+  }
+
+  /// Legacy/beat fallback: derives positions and motion from MatchBeat.
+  Pitch3DFrame _buildFrame(
+    MatchBeat? beat,
+    MatchSnapshot snapshot,
+    double progress,
+    Set<String> activeIds,
+  ) {
+    final now = DateTime.now();
+    final dt = (now.difference(_lastFrameAt).inMicroseconds / 1000000.0)
+        .clamp(0.0, 0.12)
+        .toDouble();
+    _lastFrameAt = now;
+    _frameDt = dt;
+    _advanceEffects(dt);
+    _syncReplayEffects();
+
+    final homePrimary = colorFromHex(widget.homeClub.colors.primary);
+    final homeSecondary = colorFromHex(widget.homeClub.colors.secondary);
+    final awayRaw = colorFromHex(widget.awayClub.colors.primary);
+    final awaySecondaryRaw = colorFromHex(widget.awayClub.colors.secondary);
+    final awayPrimary = _distinctColor(homePrimary, awayRaw, awaySecondaryRaw);
+    final homeTrim = _readableTrim(homePrimary, homeSecondary);
+    final awayTrim = _readableTrim(awayPrimary, awaySecondaryRaw);
+    final homeShorts = _shortsColor(homePrimary, homePrimary, homeSecondary);
+    final awayShorts = _shortsColor(homePrimary, awayPrimary, awaySecondaryRaw);
+
+    final anchors = beat == null
+        ? const <String, Offset>{}
+        : LivePitchPainter.anchorsAt(beat, progress);
+    final ballNorm = beat == null
+        ? null
+        : LivePitchPainter.ballAt(beat, progress);
+    final ballX = (ballNorm?.dx ?? 0.5) * Pitch3DCamera.fieldLength;
+    final ballY = (ballNorm?.dy ?? 0.5) * Pitch3DCamera.fieldWidth;
+
+    var ballVxRaw = 0.0;
+    if (_prevBall != null && dt > 0.001) {
+      final dx = ballX - _prevBall!.dx;
+      final dy = ballY - _prevBall!.dy;
+      // Ignore set-piece teleports.
+      if (dx.abs() < 35 && dy.abs() < 35) {
+        ballVxRaw = dx / dt;
+      }
+    }
+    _prevBall = Offset(ballX, ballY);
+    _ballVx = _ballVx + (ballVxRaw - _ballVx) * 0.35;
+    final ballSpeed = ballVxRaw.abs();
+
+    if (dt > 0.001) {
+      if (ballSpeed > 9 && ballSpeed < 45) {
+        _trail.add(Vec3(ballX, ballY, 0));
+        if (_trail.length > 10) _trail.removeAt(0);
+      } else if (_trail.isNotEmpty) {
+        _trail.removeAt(0);
+      }
+    }
+
+    // Ball owner: nearest active player to a slow ball.
+    String? ownerId;
+    if (ballSpeed < 10) {
+      var best = 1.3;
+      anchors.forEach((id, anchor) {
+        if (!activeIds.contains(id)) return;
+        final dx = anchor.dx * Pitch3DCamera.fieldLength - ballX;
+        final dy = anchor.dy * Pitch3DCamera.fieldWidth - ballY;
+        final d = math.sqrt(dx * dx + dy * dy);
+        if (d < best) {
+          best = d;
+          ownerId = id;
+        }
+      });
+    }
+
+    final players = <Pitch3DPlayer>[];
+    void addTeam(
+      List<MatchPlayerInfo> infos,
+      bool isHome,
+      Color shirt,
+      Color shorts,
+      Color trim,
+    ) {
+      for (final info in infos) {
+        final anchor = anchors[info.playerId];
+        if (anchor == null) continue;
+        final x = anchor.dx * Pitch3DCamera.fieldLength;
+        final y = anchor.dy * Pitch3DCamera.fieldWidth;
+        final prev = _anims[info.playerId];
+        var stride = 0.0;
+        var facing = math.atan2(ballY - y, ballX - x);
+        var vx = 0.0;
+        var vy = 0.0;
+        if (prev != null && dt > 0.001) {
+          final dx = x - prev.x;
+          final dy = y - prev.y;
+          final dist = math.sqrt(dx * dx + dy * dy);
+          if (dist < 35) {
+            vx = dx / dt;
+            vy = dy / dt;
+            final speed = math.sqrt(vx * vx + vy * vy);
+            if (speed > 0.8) facing = math.atan2(vy, vx).toDouble();
+            stride = prev.stride + dist * 4.4;
+          } else {
+            stride = prev.stride;
+          }
+        }
+        _anims[info.playerId] = _PlayerAnim(x, y, stride, facing);
+        final gk = info.slot == 'GK';
+        final shirtColor = gk
+            ? (isHome ? const Color(0xFFF2A900) : const Color(0xFF6EE07A))
+            : shirt;
+        final shortsColor = gk ? const Color(0xFF1C1C1C) : shorts;
+        final trimColor = gk ? const Color(0xFF1C1C1C) : trim;
+        final poseSample = _poseFor(info.playerId, isHome);
+        players.add(
+          Pitch3DPlayer(
+            id: info.playerId,
+            name: info.shortName,
+            number: info.squadNumber,
+            slot: info.slot,
+            isHome: isHome,
+            x: x,
+            y: y,
+            vx: vx,
+            vy: vy,
+            facing: facing,
+            stride: stride,
+            shirtColor: shirtColor,
+            shortsColor: shortsColor,
+            trimColor: trimColor,
+            yellowCards: info.yellowCards,
+            pose: poseSample.pose,
+            posePhase: poseSample.phase,
+            isOwner: info.playerId == ownerId,
+            selected: info.playerId == _selectedId,
+            isGoalkeeper: gk,
+          ),
+        );
+      }
+    }
+
+    addTeam(snapshot.homePlayers, true, homePrimary, homeShorts, homeTrim);
+    addTeam(snapshot.awayPlayers, false, awayPrimary, awayShorts, awayTrim);
+
+    final alive = <String>{for (final p in players) p.id};
+    _anims.removeWhere((id, _) => !alive.contains(id));
+
+    // Camera follow (smooth; snap on big jumps such as kickoff or skip).
+    final desired = Pitch3DCamera.desiredTargetX(
+      ballX: ballX,
+      ballVx: _ballVx,
+      leadSeconds: _leadSeconds(),
+    );
+    if (!_cameraReady || (desired - _cameraX).abs() > 28) {
+      _cameraX = desired;
+      _cameraReady = true;
+    } else if (dt > 0.001) {
+      _cameraX = Pitch3DCamera.smoothTargetX(_cameraX, desired, dt);
+    }
+
+    return Pitch3DFrame(
+      players: players,
+      ball: Pitch3DBall(
+        x: ballX,
+        y: ballY,
+        vx: ballVxRaw,
+        trail: List<Vec3>.unmodifiable(_trail),
+      ),
+      homeColor: homePrimary,
+      awayColor: awayPrimary,
+      homeTrim: homeSecondary,
+      awayTrim: awaySecondaryRaw,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Event/action effects
+  // ---------------------------------------------------------------------------
+
+  Pitch3DFlashType get _activeFlashType =>
+      _flashRemaining > 0 ? _flashType : Pitch3DFlashType.none;
+
+  double get _flashIntensity => _flashRemaining <= 0
+      ? 0
+      : (_flashRemaining / _flashTotal).clamp(0.0, 1.0).toDouble();
+
+  double get _flashPhase => (_flashRemaining <= 0 || _flashTotal <= 0)
+      ? 0
+      : (1.0 - _flashRemaining / _flashTotal).clamp(0.0, 1.0).toDouble();
+
+  ({Pitch3DPose pose, double phase}) _poseFor(String playerId, bool isHome) {
+    if (widget.controller is MatchReplayController) {
+      if (_replayCelebrateActive && _replayCelebrateIsHome == isHome) {
+        return (pose: Pitch3DPose.celebrate, phase: _replayCelebratePhase);
+      }
+    } else if (_celebrateRemaining > 0 && _celebrateIsHome == isHome) {
+      final elapsed = _celebrateTotal - _celebrateRemaining;
+      return (pose: Pitch3DPose.celebrate, phase: (elapsed * 1.6) % 1.0);
+    }
+    final active = _poses[playerId];
+    if (active != null) {
+      final phase = ((active.total - active.remaining) / active.total)
+          .clamp(0.0, 1.0)
+          .toDouble();
+      return (pose: active.pose, phase: phase);
+    }
+    return (pose: Pitch3DPose.run, phase: 0.0);
+  }
+
+  void _setPose(String playerId, Pitch3DPose pose, double duration) {
+    _poses[playerId] = _PoseState(pose, duration, duration);
+  }
+
+  void _triggerFlash(Pitch3DFlashType type, double duration) {
+    _flashType = type;
+    _flashRemaining = duration;
+    _flashTotal = duration;
+  }
+
+  void _advanceEffects(double dt, {MatchRenderFrame? render}) {
+    if (dt <= 0) return;
+    if (_poses.isNotEmpty) {
+      final expired = <String>[];
+      _poses.forEach((id, pose) {
+        pose.remaining -= dt;
+        if (pose.remaining <= 0) expired.add(id);
+      });
+      for (final id in expired) {
+        _poses.remove(id);
+      }
+    }
+    if (_flashRemaining > 0) {
+      _flashRemaining = math.max(0.0, _flashRemaining - dt);
+      if (_flashRemaining <= 0) _flashType = Pitch3DFlashType.none;
+    }
+    if (_celebrateRemaining > 0) {
+      _celebrateRemaining = math.max(0.0, _celebrateRemaining - dt);
+    }
+
+    if (render != null) {
+      final kind = render.ball.flightKind;
+      final actorId = render.ball.actorId;
+      final started =
+          kind.isFlight &&
+          actorId != null &&
+          (kind != _prevFlightKind || actorId != _prevActorId);
+      if (started) {
+        _setPose(
+          actorId,
+          Pitch3DPose.kick,
+          kind == RenderBallFlight.shot ? 0.42 : 0.34,
+        );
+      }
+      _prevFlightKind = kind;
+      _prevActorId = kind.isFlight ? actorId : null;
+
+      for (final rp in render.players) {
+        if (rp.intent == 'tackleWin') {
+          if (_tackleLatched.add(rp.playerId)) {
+            _setPose(rp.playerId, Pitch3DPose.tackle, 0.42);
+          }
+        } else {
+          _tackleLatched.remove(rp.playerId);
+        }
+      }
+    }
+    _processFeed(render);
+  }
+
+  /// Derives flashes and goal celebrations for replay playback directly from
+  /// replay progress and the chunk's event offsets, so scrubbing/seek always
+  /// yields the same picture.
+  void _syncReplayEffects() {
+    final controller = widget.controller;
+    if (controller is! MatchReplayController) return;
+    _replayFlashType = Pitch3DFlashType.none;
+    _replayFlashIntensity = 0;
+    _replayFlashPhase = 0;
+    _replayCelebrateActive = false;
+    final frameIndex = controller.frameIndex;
+    final progress = controller.progress;
+    if (frameIndex != _lastReplayFrameIndex ||
+        (progress - _lastReplayProgress).abs() > 0.2) {
+      _poses.clear();
+      _tackleLatched.clear();
+      _prevFlightKind = RenderBallFlight.none;
+      _prevActorId = null;
+    }
+    _lastReplayFrameIndex = frameIndex;
+    _lastReplayProgress = progress;
+    final beat = controller.currentBeat;
+    if (beat == null) return;
+
+    var bestPriority = 0;
+    for (final event in beat.events) {
+      final delta = progress - event.offset;
+      if (delta < 0) continue;
+      var type = Pitch3DFlashType.none;
+      var priority = 0;
+      var window = 0.3;
+      if (event.type == BeatEventType.goal) {
+        type = Pitch3DFlashType.goal;
+        priority = 6;
+        window = 0.45;
+      } else if (event.type == BeatEventType.redCard) {
+        type = Pitch3DFlashType.redCard;
+        priority = 5;
+        window = 0.4;
+      } else if (event.type == BeatEventType.yellowCard) {
+        type = Pitch3DFlashType.yellowCard;
+        priority = 4;
+        window = 0.35;
+      } else if (event.type == BeatEventType.save) {
+        type = Pitch3DFlashType.save;
+        priority = 3;
+        window = 0.28;
+      } else if (event.type == BeatEventType.block) {
+        type = Pitch3DFlashType.block;
+        priority = 3;
+        window = 0.25;
+      } else if (event.type == BeatEventType.foul) {
+        type = Pitch3DFlashType.foul;
+        priority = 1;
+        window = 0.25;
+      }
+      if (type != Pitch3DFlashType.none && delta <= window) {
+        if (priority > bestPriority) {
+          bestPriority = priority;
+          _replayFlashType = type;
+          _replayFlashPhase = (delta / window).clamp(0.0, 1.0).toDouble();
+          _replayFlashIntensity = (1.0 - _replayFlashPhase)
+              .clamp(0.0, 1.0)
+              .toDouble();
+        }
+      }
+      if (event.type == BeatEventType.goal &&
+          event.clubId != null &&
+          delta <= 0.9) {
+        _replayCelebrateActive = true;
+        _replayCelebrateIsHome = event.clubId == widget.homeClub.id;
+        _replayCelebratePhase = (delta * 3.0) % 1.0;
+      }
+    }
+  }
+
+  void _processFeed(MatchRenderFrame? render) {
+    final controller = widget.controller;
+    if (controller is! MatchFlowController) return;
+    final count = controller.feedCount;
+    if (count < _seenFeedCount) _seenFeedCount = 0;
+    for (var i = _seenFeedCount; i < count; i++) {
+      _handleFeedEvent(controller.feedAt(i), render);
+    }
+    _seenFeedCount = count;
+  }
+
+  void _handleFeedEvent(FeedEntry entry, MatchRenderFrame? render) {
+    final event = entry.event;
+    final clubId = event.clubId;
+    if (event.type == BeatEventType.goal) {
+      if (clubId == null) return;
+      _celebrateIsHome = clubId == widget.homeClub.id;
+      _celebrateRemaining = 3.2;
+      _celebrateTotal = 3.2;
+      _triggerFlash(Pitch3DFlashType.goal, 1.6);
+      return;
+    }
+    if (event.type == BeatEventType.save) {
+      _triggerFlash(Pitch3DFlashType.save, 0.7);
+      if (render != null && clubId != null) {
+        final defendingIsHome = clubId != widget.homeClub.id;
+        for (final rp in render.players) {
+          if (rp.slot == 'GK' && rp.isHome == defendingIsHome) {
+            _setPose(rp.playerId, Pitch3DPose.dive, 0.55);
+            break;
+          }
+        }
+      }
+      return;
+    }
+    if (event.type == BeatEventType.block) {
+      _triggerFlash(Pitch3DFlashType.block, 0.55);
+      if (render != null && clubId != null) {
+        final defendingIsHome = clubId != widget.homeClub.id;
+        RenderPlayer? nearest;
+        var best = double.infinity;
+        for (final rp in render.players) {
+          if (rp.isHome != defendingIsHome || rp.slot == 'GK') continue;
+          final dx = rp.x - render.ball.x;
+          final dy = rp.y - render.ball.y;
+          final d = dx * dx + dy * dy;
+          if (d < best) {
+            best = d;
+            nearest = rp;
+          }
+        }
+        if (nearest != null) {
+          _setPose(nearest.playerId, Pitch3DPose.tackle, 0.45);
+        }
+      }
+      return;
+    }
+    if (event.type == BeatEventType.foul) {
+      _triggerFlash(Pitch3DFlashType.foul, 0.5);
+    } else if (event.type == BeatEventType.yellowCard) {
+      _triggerFlash(Pitch3DFlashType.yellowCard, 1.1);
+    } else if (event.type == BeatEventType.redCard) {
+      _triggerFlash(Pitch3DFlashType.redCard, 1.3);
+    }
+  }
+
+  void _handleTap(Offset local, Size size) {
+    final frame = _lastFrame;
+    if (frame == null) return;
+    final proj = _lastCamera.projection(size.width, size.height);
+    String? nearest;
+    var best = double.infinity;
+    for (final p in frame.players) {
+      final q = proj.project(
+        Vec3(p.x, p.y, Pitch3DPainter.playerVisualHeight * 0.5),
+      );
+      if (q == null) continue;
+      final d = (Offset(q.x, q.y) - local).distance;
+      if (d < best) {
+        best = d;
+        nearest = p.id;
+      }
+    }
+    if (nearest != null && best <= 30) {
+      setState(() => _selectedId = _selectedId == nearest ? null : nearest);
+    } else if (_selectedId != null) {
+      setState(() => _selectedId = null);
+    }
+  }
+}
+
+class _PoseState {
+  _PoseState(this.pose, this.remaining, this.total);
+
+  final Pitch3DPose pose;
+  double remaining;
+  final double total;
+}
+
+class _PlayerAnim {
+  const _PlayerAnim(this.x, this.y, this.stride, this.facing);
+
+  final double x;
+  final double y;
+  final double stride;
+  final double facing;
+}
+
+class _KitPalette {
+  const _KitPalette({
+    required this.homePrimary,
+    required this.awayPrimary,
+    required this.homeSecondaryRaw,
+    required this.awaySecondaryRaw,
+    required this.homeTrim,
+    required this.awayTrim,
+    required this.homeShorts,
+    required this.awayShorts,
+  });
+
+  final Color homePrimary;
+  final Color awayPrimary;
+  final Color homeSecondaryRaw;
+  final Color awaySecondaryRaw;
+  final Color homeTrim;
+  final Color awayTrim;
+  final Color homeShorts;
+  final Color awayShorts;
+}
+
+// -----------------------------------------------------------------------------
+// Kit colour helpers
+// -----------------------------------------------------------------------------
+
+double _colorDistance(Color a, Color b) {
+  final dr = a.r - b.r;
+  final dg = a.g - b.g;
+  final db = a.b - b.b;
+  return math.sqrt(dr * dr + dg * dg + db * db);
+}
+
+Color _distinctColor(Color home, Color away, Color awaySecondary) {
+  if (_colorDistance(home, away) > 0.28) return away;
+  if (_colorDistance(home, awaySecondary) > 0.28) return awaySecondary;
+  return Colors.white;
+}
+
+Color _readableTrim(Color shirt, Color secondary) {
+  final lum = shirt.computeLuminance();
+  final edge = secondary.computeLuminance();
+  if ((lum - edge).abs() < 0.18) return lum > 0.5 ? Colors.black : Colors.white;
+  return secondary;
+}
+
+Color _shortsColor(Color homeShirt, Color shirt, Color secondary) {
+  // Keep the away shorts distinct from the home shirt as well.
+  if (_colorDistance(shirt, secondary) > 0.25 &&
+      _colorDistance(homeShirt, secondary) > 0.2) {
+    return secondary;
+  }
+  return shirt.computeLuminance() > 0.55
+      ? const Color(0xFF14231B)
+      : Colors.white;
+}
