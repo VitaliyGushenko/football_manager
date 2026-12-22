@@ -5548,6 +5548,22 @@ class AppLocalizationsRu extends AppLocalizations {
       'Авто — весь матч на широком экране и приближение на телефоне.';
 
   @override
+  String get matchZoomTitle => 'Приближение 3D';
+
+  @override
+  String get matchZoomHint =>
+      'Крупнее игроки в 3D-матче. Камеру также можно приблизить щипком двумя пальцами и кнопками на поле.';
+
+  @override
+  String get matchZoomIn => 'Приблизить';
+
+  @override
+  String get matchZoomOut => 'Отдалить';
+
+  @override
+  String get matchZoomReset => 'Сбросить приближение';
+
+  @override
   String get matchViewSwitchTo3D => 'Включить 3D-вид';
 
   @override

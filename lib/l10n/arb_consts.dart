@@ -1540,6 +1540,11 @@ class ArbStrings {
   static const String matchCameraFollow = 'За мячом';
   static const String matchCameraWide = 'Весь матч';
   static const String matchCameraHint = 'Авто — весь матч на широком экране и приближение на телефоне.';
+  static const String matchZoomTitle = 'Приближение 3D';
+  static const String matchZoomHint = 'Крупнее игроки в 3D-матче. Камеру также можно приблизить щипком двумя пальцами и кнопками на поле.';
+  static const String matchZoomIn = 'Приблизить';
+  static const String matchZoomOut = 'Отдалить';
+  static const String matchZoomReset = 'Сбросить приближение';
   static const String matchViewSwitchTo3D = 'Включить 3D-вид';
   static const String matchViewSwitchTo2D = 'Включить 2D-вид';
   static const String matchFullscreenEnter = 'Во весь экран';

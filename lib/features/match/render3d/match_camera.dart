@@ -155,7 +155,7 @@ class Pitch3DCamera {
   }
 
   double get effectiveFovY =>
-      fovYDegrees / zoom.clamp(0.5, 3.0).toDouble();
+      fovYDegrees / zoom.clamp(0.5, 4.0).toDouble();
 
   CameraProjection projection(double viewportWidth, double viewportHeight) {
     return CameraProjection.lookAt(
@@ -248,8 +248,9 @@ class Pitch3DCamera {
     required double ballY,
     double ballVy = 0.0,
     Pitch3DCameraMode mode = Pitch3DCameraMode.auto,
+    double? followOverride,
   }) {
-    final follow = followFactorForWidth(viewportWidth, mode: mode);
+    final follow = followOverride ?? followFactorForWidth(viewportWidth, mode: mode);
     if (follow <= 0.0001) return halfwayY;
     final lead = ballVy.clamp(-20.0, 20.0) * yLeadSeconds;
     final raw = halfwayY + ((ballY + lead) - halfwayY) * follow;

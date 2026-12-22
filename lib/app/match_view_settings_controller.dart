@@ -26,7 +26,12 @@ class MatchViewSettingsController extends ChangeNotifier {
   Pitch3DCameraMode _cameraMode = Pitch3DCameraMode.auto;
   MatchEffectQuality _effectQuality = MatchEffectQuality.auto;
   bool _autoReplay = false;
+  double _zoom = 1.0;
   bool _loaded = false;
+
+  /// Allowed user zoom range for the 3D match camera.
+  static const double minZoom = 1.0;
+  static const double maxZoom = 2.5;
 
   /// Whether the live match opens in the 3D view (2D stays the fallback).
   bool get use3D => _use3D;
@@ -39,6 +44,9 @@ class MatchViewSettingsController extends ChangeNotifier {
 
   /// Show a short automatic mini-replay after every goal.
   bool get autoReplay => _autoReplay;
+
+  /// User telephoto zoom for the 3D match camera (1.0 = default framing).
+  double get zoom => _zoom;
 
   Future<void> load() async {
     if (_loaded) return;
@@ -63,16 +71,22 @@ class MatchViewSettingsController extends ChangeNotifier {
         orElse: () => MatchEffectQuality.auto,
       );
       final nextAutoReplay = map['autoReplay'] != false;
+      final rawZoom = map['zoom'];
+      final nextZoom = rawZoom is num
+          ? rawZoom.toDouble().clamp(minZoom, maxZoom).toDouble()
+          : 1.0;
       if (next3D == _use3D &&
           nextMode == _cameraMode &&
           nextEffects == _effectQuality &&
-          nextAutoReplay == _autoReplay) {
+          nextAutoReplay == _autoReplay &&
+          (nextZoom - _zoom).abs() < 1e-6) {
         return;
       }
       _use3D = next3D;
       _cameraMode = nextMode;
       _effectQuality = nextEffects;
       _autoReplay = nextAutoReplay;
+      _zoom = nextZoom;
       notifyListeners();
     } catch (_) {
       // Broken or missing file: keep defaults.
@@ -107,6 +121,15 @@ class MatchViewSettingsController extends ChangeNotifier {
     await _persist();
   }
 
+  Future<void> setZoom(double value) async {
+    final next = ((value.clamp(minZoom, maxZoom) * 100).round() / 100)
+        .toDouble();
+    if ((_zoom - next).abs() < 1e-6) return;
+    _zoom = next;
+    notifyListeners();
+    await _persist();
+  }
+
   Future<void> _persist() async {
     try {
       final directory = await _baseDirectory();
@@ -117,6 +140,7 @@ class MatchViewSettingsController extends ChangeNotifier {
           'cameraMode': _cameraMode.name,
           'effects': _effectQuality.name,
           'autoReplay': _autoReplay,
+          'zoom': _zoom,
         }),
         flush: true,
       );

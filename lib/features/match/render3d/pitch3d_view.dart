@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/match_view_settings_controller.dart';
 import '../../../app/theme.dart';
+import '../../../l10n/arb_consts.dart';
 import '../match_flow_controller.dart';
 import '../match_replay.dart';
 import '../pitch_view.dart'
@@ -65,6 +66,10 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   bool _cameraYReady = false;
   double _lastViewportWidth = 0;
   Size _viewportSize = const Size(320, 200);
+  double _userZoom = 1.0;
+  double _zoomAtScaleStart = 1.0;
+  bool _zoomPersistPending = false;
+  static const double _zoomStep = 0.25;
   double _ballVx = 0;
   Offset? _prevBall;
   final List<Vec3> _trail = <Vec3>[];
@@ -162,6 +167,12 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     if (controller is MatchFlowController) {
       _seenFeedCount = controller.feedCount;
     }
+    _userZoom = MatchViewSettingsController.instance.zoom
+        .clamp(
+          MatchViewSettingsController.minZoom,
+          MatchViewSettingsController.maxZoom,
+        )
+        .toDouble();
     controller.addListener(_onControllerSignal);
     _syncTimer();
   }
@@ -205,6 +216,24 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     _frameTimer = null;
     _frameTick.dispose();
     super.dispose();
+  }
+
+  void _setUserZoom(double value, {bool persist = false}) {
+    final next = value
+        .clamp(
+          MatchViewSettingsController.minZoom,
+          MatchViewSettingsController.maxZoom,
+        )
+        .toDouble();
+    if ((next - _userZoom).abs() > 0.0001) {
+      setState(() {
+        _userZoom = next;
+        _sceneDirty = true;
+      });
+    }
+    if (persist) {
+      unawaited(MatchViewSettingsController.instance.setZoom(next));
+    }
   }
 
   void _syncTimer() {
@@ -388,7 +417,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
             }
             // Off-screen ball direction indicator for the zoomed camera.
             Widget? ballIndicator;
-            if (camera.distanceScale < 0.98) {
+            if (camera.distanceScale < 0.98 || _userZoom > 1.02) {
               final q = proj.project(
                 Vec3(frame.ball.x, frame.ball.y, frame.ball.z),
               );
@@ -449,6 +478,23 @@ class _Pitch3DViewState extends State<Pitch3DView> {
                   onTapUp: widget.minimal
                       ? null
                       : (details) => _handleTap(details.localPosition, size),
+                  onScaleStart: (_) {
+                    _zoomAtScaleStart = _userZoom;
+                    _zoomPersistPending = false;
+                  },
+                  onScaleUpdate: (details) {
+                    if (details.pointerCount < 2) return;
+                    _setUserZoom(_zoomAtScaleStart * details.scale);
+                    _zoomPersistPending = true;
+                  },
+                  onScaleEnd: (_) {
+                    if (_zoomPersistPending) {
+                      _zoomPersistPending = false;
+                      unawaited(
+                        MatchViewSettingsController.instance.setZoom(_userZoom),
+                      );
+                    }
+                  },
                   child: RepaintBoundary(
                     child: CustomPaint(
                       painter: Pitch3DPainter(
@@ -597,6 +643,12 @@ class _Pitch3DViewState extends State<Pitch3DView> {
                       ),
                     ),
                   ),
+                if (!widget.minimal)
+                  Positioned(
+                    right: 8,
+                    bottom: 8,
+                    child: _buildZoomControls(),
+                  ),
                 if (selected != null)
                   Positioned(
                     left: 8,
@@ -613,6 +665,97 @@ class _Pitch3DViewState extends State<Pitch3DView> {
           },
         );
       },
+    );
+  }
+
+  Widget _buildZoomControls() {
+    Widget zoomButton({
+      required Key key,
+      required String tooltip,
+      required Widget child,
+      required VoidCallback onTap,
+      bool enabled = true,
+    }) {
+      return Tooltip(
+        message: tooltip,
+        child: InkWell(
+          key: key,
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: Opacity(
+            opacity: enabled ? 1.0 : 0.35,
+            child: SizedBox(
+              width: 34,
+              height: 28,
+              child: Center(child: child),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          zoomButton(
+            key: const ValueKey('pitch-zoom-in'),
+            tooltip: ArbStrings.matchZoomIn,
+            enabled: _userZoom < MatchViewSettingsController.maxZoom - 0.001,
+            onTap: () =>
+                _setUserZoom(_userZoom + _zoomStep, persist: true),
+            child: const Icon(
+              Icons.add_rounded,
+              size: 17,
+              color: Colors.white,
+            ),
+          ),
+          InkWell(
+            key: const ValueKey('pitch-zoom-reset'),
+            onTap: () => _setUserZoom(1.0, persist: true),
+            child: Tooltip(
+              message: ArbStrings.matchZoomReset,
+              child: Container(
+                width: 34,
+                height: 22,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  border: Border.symmetric(
+                    horizontal: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.16),
+                    ),
+                  ),
+                ),
+                child: Text(
+                  '${_userZoom.toStringAsFixed(2)}x',
+                  style: const TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          zoomButton(
+            key: const ValueKey('pitch-zoom-out'),
+            tooltip: ArbStrings.matchZoomOut,
+            enabled: _userZoom > MatchViewSettingsController.minZoom + 0.001,
+            onTap: () =>
+                _setUserZoom(_userZoom - _zoomStep, persist: true),
+            child: const Icon(
+              Icons.remove_rounded,
+              size: 17,
+              color: Colors.white,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -677,6 +820,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       );
     }
     _lastCamera = _resolveCamera(realDt, size, frame, speedScale);
+    _sceneDirty = false;
   }
 
   /// Primary path: full engine render frame in meters (positions, velocities,
@@ -1062,12 +1206,18 @@ class _Pitch3DViewState extends State<Pitch3DView> {
           (targetDanger - _dangerBlend) *
           (1 - math.exp(-2.6 * dt * speedScale));
     }
-    final follow = Pitch3DCamera.followFactorForWidth(size.width, mode: mode);
+    final baseFollow = Pitch3DCamera.followFactorForWidth(
+      size.width,
+      mode: mode,
+    );
+    final zoomFollow = ((_userZoom - 1.0) / 0.75).clamp(0.0, 1.0).toDouble();
+    final follow = math.max(baseFollow, zoomFollow);
     final desiredY = Pitch3DCamera.desiredTargetY(
       viewportWidth: size.width,
       ballY: ballY,
       ballVy: ballVy,
       mode: mode,
+      followOverride: follow,
     );
     if (!_cameraYReady || follow <= 0.0001) {
       _cameraY = desiredY;
@@ -1100,9 +1250,10 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         ? 0.0
         : (_goalShakeRemaining / _goalShakeTotal).clamp(0.0, 1.0).toDouble();
     final shakeAmp = shakeT * math.min(4.5, size.height * 0.012);
-    final zoom = mode == Pitch3DCameraMode.behindGoal
+    final baseZoom = mode == Pitch3DCameraMode.behindGoal
         ? 1.45 + 0.35 * _dangerBlend
         : 1.0 + 0.06 * _goalZoom;
+    final zoom = baseZoom * _userZoom;
     final rawCamera = Pitch3DCamera.forViewport(
       viewportWidth: size.width,
       viewportHeight: size.height,

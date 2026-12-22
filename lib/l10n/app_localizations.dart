@@ -9414,6 +9414,36 @@ abstract class AppLocalizations {
   /// **'Авто — весь матч на широком экране и приближение на телефоне.'**
   String get matchCameraHint;
 
+  /// No description provided for @matchZoomTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Приближение 3D'**
+  String get matchZoomTitle;
+
+  /// No description provided for @matchZoomHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Крупнее игроки в 3D-матче. Камеру также можно приблизить щипком двумя пальцами и кнопками на поле.'**
+  String get matchZoomHint;
+
+  /// No description provided for @matchZoomIn.
+  ///
+  /// In ru, this message translates to:
+  /// **'Приблизить'**
+  String get matchZoomIn;
+
+  /// No description provided for @matchZoomOut.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отдалить'**
+  String get matchZoomOut;
+
+  /// No description provided for @matchZoomReset.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сбросить приближение'**
+  String get matchZoomReset;
+
   /// No description provided for @matchViewSwitchTo3D.
   ///
   /// In ru, this message translates to:

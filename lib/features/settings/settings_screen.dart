@@ -527,6 +527,30 @@ class SettingsScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
+                                  l10n.matchZoomTitle,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.text,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                _MatchZoomRow(
+                                  selected: MatchViewSettingsController.instance.zoom,
+                                  enabled: MatchViewSettingsController.instance.use3D,
+                                  onSelected: MatchViewSettingsController.instance.setZoom,
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  l10n.matchZoomHint,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: AppColors.textMuted,
+                                    height: 1.25,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
                                   l10n.matchEffectsTitle,
                                   style: TextStyle(
                                     fontSize: 11.5,
@@ -669,6 +693,70 @@ class _MatchCameraModeRow extends StatelessWidget {
                             ? AppColors.onAccent
                             : AppColors.text,
                       ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _MatchZoomRow extends StatelessWidget {
+  const _MatchZoomRow({
+    required this.selected,
+    required this.enabled,
+    required this.onSelected,
+  });
+
+  final double selected;
+  final bool enabled;
+  final ValueChanged<double> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final options = <(double, String, String)>[
+      (1.0, '1x', 'settings-match-zoom-1'),
+      (1.3, '1.3x', 'settings-match-zoom-13'),
+      (1.6, '1.6x', 'settings-match-zoom-16'),
+      (2.0, '2x', 'settings-match-zoom-2'),
+    ];
+    return Row(
+      children: [
+        for (var i = 0; i < options.length; i++) ...[
+          if (i > 0) const SizedBox(width: 5),
+          Expanded(
+            child: Opacity(
+              opacity: enabled ? 1.0 : 0.55,
+              child: InkWell(
+                key: ValueKey(options[i].$3),
+                onTap: enabled ? () => onSelected(options[i].$1) : null,
+                borderRadius: BorderRadius.circular(9),
+                child: Container(
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: (selected - options[i].$1).abs() < 0.02
+                        ? AppColors.accent
+                        : AppColors.surfaceHigh,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                      color: (selected - options[i].$1).abs() < 0.02
+                          ? AppColors.accent
+                          : AppColors.border,
+                    ),
+                  ),
+                  child: Text(
+                    options[i].$2,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: (selected - options[i].$1).abs() < 0.02
+                          ? AppColors.onAccent
+                          : AppColors.text,
                     ),
                   ),
                 ),

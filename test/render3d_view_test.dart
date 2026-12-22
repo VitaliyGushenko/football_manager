@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:footballmanager/app/match_view_settings_controller.dart';
 import 'package:footballmanager/features/match/match_flow_controller.dart';
 import 'package:footballmanager/features/match/render3d/match_camera.dart';
+import 'package:footballmanager/features/match/render3d/pitch3d_painter.dart';
 import 'package:footballmanager/features/match/render3d/pitch3d_view.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
@@ -189,6 +191,77 @@ void main() {
       }
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('Pitch3DView zoom buttons and pinch change camera zoom and persist', (
+    tester,
+  ) async {
+    await MatchViewSettingsController.instance.setZoom(1.0);
+    addTearDown(() => MatchViewSettingsController.instance.setZoom(1.0));
+    final controller = MatchFlowController(
+      data: data,
+      career: _newCareer(data),
+      fixture: _nextFixture(data),
+      forceContinuous: true,
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 700,
+            height: 400,
+            child: Pitch3DView(
+              controller: controller,
+              homeClub: controller.session.homeClub,
+              awayClub: controller.session.awayClub,
+            ),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 32));
+    }
+    Pitch3DPainter painter() {
+      final paints = tester
+          .widgetList<CustomPaint>(
+            find.descendant(
+              of: find.byType(Pitch3DView),
+              matching: find.byType(CustomPaint),
+            ),
+          )
+          .where((w) => w.painter is Pitch3DPainter);
+      return paints.first.painter! as Pitch3DPainter;
+    }
+
+    expect(painter().camera.zoom, closeTo(1.0, 0.02));
+    await tester.tap(find.byKey(const ValueKey('pitch-zoom-in')));
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(painter().camera.zoom, greaterThan(1.1));
+    expect(MatchViewSettingsController.instance.zoom, greaterThan(1.0));
+
+    await tester.tap(find.byKey(const ValueKey('pitch-zoom-reset')));
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(painter().camera.zoom, closeTo(1.0, 0.02));
+    expect(MatchViewSettingsController.instance.zoom, 1.0);
+
+    // Two-finger spread zooms in; a single tap still works for player select.
+    final center = tester.getCenter(find.byType(Pitch3DView));
+    final g1 = await tester.startGesture(center - const Offset(30, 0), pointer: 1);
+    final g2 = await tester.startGesture(center + const Offset(30, 0), pointer: 2);
+    await tester.pump();
+    await g1.moveTo(center - const Offset(90, 0));
+    await g2.moveTo(center + const Offset(90, 0));
+    await tester.pump(const Duration(milliseconds: 32));
+    await g1.up();
+    await g2.up();
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(painter().camera.zoom, greaterThan(1.2));
+    await tester.tapAt(const Offset(350, 200));
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Pitch3DView renders zoomed phone framing without exceptions', (

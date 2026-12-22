@@ -14,6 +14,7 @@ Future<void> _resetDefaults() async {
     MatchEffectQuality.auto,
   );
   await MatchViewSettingsController.instance.setAutoReplay(false);
+  await MatchViewSettingsController.instance.setZoom(1.0);
 }
 
 void main() {
@@ -62,11 +63,20 @@ void main() {
     expect(controller.autoReplay, isTrue);
     await controller.setAutoReplay(false);
 
+    expect(controller.zoom, 1.0);
+    await controller.setZoom(1.6);
+    expect(controller.zoom, 1.6);
+    await controller.setZoom(9.0);
+    expect(controller.zoom, MatchViewSettingsController.maxZoom);
+    await controller.setZoom(0.1);
+    expect(controller.zoom, MatchViewSettingsController.minZoom);
+
     await _resetDefaults();
     expect(controller.use3D, isTrue);
     expect(controller.cameraMode, Pitch3DCameraMode.auto);
     expect(controller.effectQuality, MatchEffectQuality.auto);
     expect(controller.autoReplay, isFalse);
+    expect(controller.zoom, 1.0);
   });
 
   testWidgets('settings screen: 3D match toggle and camera mode chips', (
@@ -121,7 +131,17 @@ void main() {
       find.byKey(const ValueKey('settings-match-auto-replay-toggle')),
       findsOneWidget,
     );
+    final zoom16Chip = find.byKey(const ValueKey('settings-match-zoom-16'));
+    expect(zoom16Chip, findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-match-zoom-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-match-zoom-2')), findsOneWidget);
     expect(MatchViewSettingsController.instance.use3D, isTrue);
+
+    await tester.ensureVisible(zoom16Chip);
+    await tester.pumpAndSettle();
+    await tester.tap(zoom16Chip);
+    await tester.pumpAndSettle();
+    expect(MatchViewSettingsController.instance.zoom, 1.6);
 
     await tester.ensureVisible(followChip);
     await tester.pumpAndSettle();

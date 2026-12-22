@@ -385,5 +385,50 @@ void main() {
       final rightProjection = right.projection(1100, 650);
       expect(rightProjection.project(left.target), isNotNull);
     });
+
+    test('user telephoto zoom magnifies figures and enables vertical follow', () {
+      final normal = Pitch3DCamera.forViewport(
+        viewportWidth: 1100,
+        viewportHeight: 650,
+        targetX: 52.5,
+        targetY: 34,
+        mode: Pitch3DCameraMode.wide,
+      );
+      final zoomed = Pitch3DCamera.forViewport(
+        viewportWidth: 1100,
+        viewportHeight: 650,
+        targetX: 52.5,
+        targetY: 34,
+        mode: Pitch3DCameraMode.wide,
+        zoom: 2.0,
+      );
+      final normalScale = normal
+          .projection(1100, 650)
+          .project(const Vec3(52.5, 34, 0))!
+          .pixelsPerMeter;
+      final zoomedScale = zoomed
+          .projection(1100, 650)
+          .project(const Vec3(52.5, 34, 0))!
+          .pixelsPerMeter;
+      expect(zoomedScale / normalScale, closeTo(2.08, 0.05));
+      expect(zoomed.effectiveFovY, closeTo(Pitch3DCamera.fovYDegrees / 2.0, 1e-6));
+      expect(
+        Pitch3DCamera.desiredTargetY(
+          viewportWidth: 1100,
+          ballY: 60,
+          mode: Pitch3DCameraMode.wide,
+        ),
+        Pitch3DCamera.halfwayY,
+      );
+      expect(
+        Pitch3DCamera.desiredTargetY(
+          viewportWidth: 1100,
+          ballY: 60,
+          mode: Pitch3DCameraMode.wide,
+          followOverride: 1.0,
+        ),
+        Pitch3DCamera.maxTargetY,
+      );
+    });
   });
 }
