@@ -20,19 +20,139 @@ on:
         required: false
         default: 'Автоматическая сборка.'
         type: string
+      skip_tests:
+        description: 'Пропустить проверки (только сборка и публикация)'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  analyze:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_tests != true }}
     runs-on: ubuntu-latest
-
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
-          # Полная история и теги: сообщение аннотированного тега попадает в changelog.
-          fetch-depth: 0
+          fetch-depth: 1
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: ${{ runner.os }}-pub-${{ hashFiles('pubspec.lock', 'packages/sim/pubspec.lock') }}
+          restore-keys: ${{ runner.os }}-pub-
+
+      - name: Install dependencies
+        run: |
+          flutter pub get
+          (cd packages/sim && dart pub get)
+
+      - name: Analyze app
+        shell: bash
+        run: |
+          set +e
+          flutter analyze lib test > analyze.log 2>&1
+          code=$?
+          cat analyze.log
+          lines=$(grep -E ' (error|warning|info) ' analyze.log | head -n 40)
+          if [ -z "$lines" ]; then
+            lines=$(tail -n 40 analyze.log)
+          fi
+          escaped=$(printf '%s' "$lines" | sed ':a;N;$!ba;s/\n/%0A/g')
+          if [ -n "$escaped" ]; then
+            echo "::error title=flutter-analyze::$escaped"
+          fi
+          exit $code
+
+      - name: Analyze simulation package
+        working-directory: packages/sim
+        run: dart analyze
+
+  app-tests:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_tests != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: ${{ runner.os }}-pub-${{ hashFiles('pubspec.lock', 'packages/sim/pubspec.lock') }}
+          restore-keys: ${{ runner.os }}-pub-
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Flutter tests (shard ${{ matrix.shard }}/4)
+        run: |
+          flutter test --no-pub --reporter=expanded \
+            --total-shards=4 --shard-index=${{ matrix.shard }}
+
+  sim-tests:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_tests != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: ${{ runner.os }}-pub-${{ hashFiles('pubspec.lock', 'packages/sim/pubspec.lock') }}
+          restore-keys: ${{ runner.os }}-pub-
+
+      - name: Simulation tests (shard ${{ matrix.shard }}/4)
+        working-directory: packages/sim
+        run: |
+          dart pub get
+          dart test --total-shards=4 --shard-index=${{ matrix.shard }}
+
+  android-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Достаточно последнего коммита и точечной подкачки тега ниже.
+          fetch-depth: 1
 
       - uses: actions/setup-java@v4
         with:
@@ -48,6 +168,12 @@ jobs:
           flutter-version: '3.50.1'
           channel: stable
           cache: true
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: ${{ runner.os }}-pub-${{ hashFiles('pubspec.lock', 'packages/sim/pubspec.lock') }}
+          restore-keys: ${{ runner.os }}-pub-
 
       - name: Resolve version
         id: version
@@ -116,52 +242,6 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Analyze app
-        shell: bash
-        run: |
-          set +e
-          flutter analyze lib test > analyze.log 2>&1
-          code=$?
-          cat analyze.log
-          lines=$(grep -E ' (error|warning|info) ' analyze.log | head -n 40)
-          if [ -z "$lines" ]; then
-            lines=$(tail -n 40 analyze.log)
-          fi
-          escaped=$(printf '%s' "$lines" | sed ':a;N;$!ba;s/\n/%0A/g')
-          if [ -n "$escaped" ]; then
-            echo "::error title=flutter-analyze::$escaped"
-          fi
-          exit $code
-
-      - name: Test app
-        shell: bash
-        run: |
-          set +e
-          status=0
-          for file in test/*_test.dart; do
-            name=$(basename "$file")
-            timeout 90s flutter test --no-pub --reporter=expanded "$file" > test.log 2>&1
-            code=$?
-            if [ $code -ne 0 ]; then
-              echo "FILE $name failed ($code)"
-              tail -n 100 test.log
-              lines=$(head -n 120 test.log)
-              escaped=$(printf '%s' "$lines" | sed ':a;N;$!ba;s/\n/%0A/g')
-              echo "::error title=flutter-test $name::$escaped"
-              status=$code
-              break
-            fi
-            echo "OK $name"
-          done
-          exit $status
-
-      - name: Test simulation package
-        working-directory: packages/sim
-        run: |
-          dart pub get
-          dart analyze
-          dart test
-
       - name: Configure Gradle mirrors
         shell: bash
         run: |
@@ -171,16 +251,20 @@ jobs:
       - name: Build release APK
         shell: bash
         run: |
-          for attempt in 1 2 3; do
+          set -o pipefail
+          for attempt in 1 2; do
             if flutter build apk --release \
               --build-name="${{ steps.version.outputs.version }}" \
               --build-number="${{ steps.version.outputs.code }}" \
               --obfuscate \
-              --split-debug-info=build/symbols; then
+              --split-debug-info=build/symbols 2>&1 | tee build.log; then
               exit 0
             fi
-            echo "Сборка не удалась (попытка $attempt), повтор через 15 секунд..."
-            sleep 15
+            if [ "$attempt" -ge 2 ] || ! grep -Eiq 'Could not (resolve|download|GET)|Connection (timed out|reset|refused)|Read timed out|UnknownHost|SocketTimeout|Temporary failure in name resolution|TLS handshake|429 Too Many Requests' build.log; then
+              exit 1
+            fi
+            echo "Сетевая ошибка сборки (попытка $attempt), повтор через 10 секунд..."
+            sleep 10
           done
           exit 1
 
@@ -208,13 +292,51 @@ jobs:
             echo "$CHANGELOG"
           } > release/notes.md
 
+      - name: Upload release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: release
+          if-no-files-found: error
+
+      - name: Upload symbols
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: symbols-${{ steps.version.outputs.version }}
+          path: build/symbols
+          if-no-files-found: ignore
+
+  publish:
+    needs: [analyze, app-tests, sim-tests, android-build]
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.android-build.result == 'success' &&
+        (
+          (github.event_name == 'workflow_dispatch' && inputs.skip_tests == true) ||
+          (
+            needs.analyze.result == 'success' &&
+            needs.app-tests.result == 'success' &&
+            needs.sim-tests.result == 'success'
+          )
+        )
+      }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release
+
       - name: Publish GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.version.outputs.version }}
-          TAG: ${{ steps.version.outputs.tag }}
-          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          VERSION: ${{ needs.android-build.outputs.version }}
+          TAG: ${{ needs.android-build.outputs.tag }}
+          PRERELEASE: ${{ needs.android-build.outputs.prerelease }}
         run: |
           FLAGS=()
           if [ "$PRERELEASE" = "true" ]; then
@@ -227,11 +349,3 @@ jobs:
             --title "Coach Career $VERSION" \
             --notes-file release/notes.md \
             "${FLAGS[@]}"
-
-      - name: Upload symbols
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: symbols-${{ steps.version.outputs.version }}
-          path: build/symbols
-          if-no-files-found: ignore
