@@ -384,21 +384,28 @@ void main() {
     expect(okState.season, '2026/27');
     expect(okState.objectiveText, isNotEmpty);
     expect(okState.boardConfidence, greaterThan(65));
-    // Сезонная статистика и счётчики развития обнулены, матчи клубов — с нуля.
+    // Сезонная статистика обнулена; у молодых до 23 лет сохраняется
+    // недобранный тренировочный прогресс, у остальных счётчики развития с нуля.
     expect(
-      okState.players.values.every((ps) =>
-          ps.appearances == 0 &&
-          ps.minutesPlayed == 0 &&
-          ps.ratingCount == 0 &&
-          ps.ratingSum == 0 &&
-          ps.goals == 0 &&
-          ps.assists == 0 &&
-          ps.yellowCards == 0 &&
-          ps.redCards == 0 &&
-          ps.trainingProgress == 0 &&
-          ps.trainingAttributeGains == 0 &&
-          ps.declineProgress == 0 &&
-          ps.declineAttributeLosses == 0),
+      okState.players.entries.every((entry) {
+        final ps = entry.value;
+        final player = okData.playerById(entry.key);
+        final young = player != null && player.age <= 23;
+        final progressOk = young
+            ? ps.trainingProgress <= 9.5 && ps.trainingAttributeGains <= 2
+            : ps.trainingProgress == 0 && ps.trainingAttributeGains == 0;
+        return ps.appearances == 0 &&
+            ps.minutesPlayed == 0 &&
+            ps.ratingCount == 0 &&
+            ps.ratingSum == 0 &&
+            ps.goals == 0 &&
+            ps.assists == 0 &&
+            ps.yellowCards == 0 &&
+            ps.redCards == 0 &&
+            progressOk &&
+            ps.declineProgress == 0 &&
+            ps.declineAttributeLosses == 0;
+      }),
       isTrue,
     );
     expect(okState.clubs.values.every((cs) => cs.matchesPlayed == 0), isTrue);

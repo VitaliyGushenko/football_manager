@@ -480,4 +480,88 @@ void main() {
       expect(count('FWD'), greaterThanOrEqualTo(3), reason: '${club.name} FWD');
     }
   });
+
+  test('пользователь может выкупить топ-вратаря из клуба с тремя вратарями', () {
+    final gameData = data.cloneForCareer();
+    final state = CareerState.create(
+      data: gameData,
+      clubId: 'club:fra_paris_saint_germain',
+      coachName: 'Тестовый тренер',
+      coachNationality: 'Россия',
+      coachAge: 38,
+      careerSeed: 555,
+    );
+    state.clubState(state.clubId)!
+      ..transferBudgetEur = 500000000
+      ..balanceEur = 500000000
+      ..wageBudgetEurPerWeek = 10000000;
+
+    Player? target;
+    for (final player in gameData.allPlayers) {
+      if (player.positionGroup != 'GK' || player.overall < 85 || player.age > 32) continue;
+      final ps = state.players[player.id];
+      if (ps == null || ps.clubId == null || ps.clubId == state.clubId) continue;
+      var gkCount = 0;
+      for (final entry in state.players.entries) {
+        if (entry.value.clubId != ps.clubId) continue;
+        final other = gameData.playerById(entry.key);
+        if (other != null && other.positionGroup == 'GK') gkCount++;
+      }
+      if (gkCount == 3) {
+        target = player;
+        break;
+      }
+    }
+    expect(target, isNotNull);
+    final fee = TransferEngine.askingPrice(gameData, state, target!.id);
+    final wage = TransferEngine.wageDemand(gameData, state, target.id, state.clubId);
+    final result = TransferEngine.bidForPlayer(
+      data: gameData,
+      state: state,
+      playerId: target.id,
+      feeEur: fee,
+      wageEur: wage,
+      years: 4,
+      rolePromise: 'key_player',
+    );
+    expect(result.accepted, isTrue, reason: result.message);
+    expect(state.players[target.id]!.clubId, state.clubId);
+  });
+
+  test('клуб ИИ с двумя вратарями подписывает третьего даже при полной заявке', () {
+    final gameData = data.cloneForCareer();
+    const targetClub = 'club:ita_lazio';
+    final state = CareerState.create(
+      data: gameData,
+      clubId: 'club:eng_wrexham',
+      coachName: 'Тестовый тренер',
+      coachNationality: 'Россия',
+      coachAge: 35,
+      careerSeed: 777,
+    );
+    final clubState = state.clubState(targetClub)!;
+    clubState
+      ..transferBudgetEur = 300000000
+      ..balanceEur = 300000000
+      ..wageBudgetEurPerWeek = 5000000;
+
+    int gkCount() {
+      var count = 0;
+      for (final entry in state.players.entries) {
+        if (entry.value.clubId != targetClub) continue;
+        final p = gameData.playerById(entry.key);
+        if (p != null && p.positionGroup == 'GK') count++;
+      }
+      return count;
+    }
+
+    expect(gkCount(), 2);
+    expect(TransferEngine.squadSize(state, targetClub), 30);
+    for (var day = 0; day < 62; day++) {
+      state.date = DateTime(2025, 7, 1).add(Duration(days: day));
+      TransferEngine.processDailyAI(gameData, state);
+    }
+    expect(gkCount(), greaterThanOrEqualTo(3));
+    expect(TransferEngine.squadSize(state, targetClub), lessThanOrEqualTo(30));
+  });
 }

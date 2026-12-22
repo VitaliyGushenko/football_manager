@@ -432,6 +432,10 @@ class TransferEngine {
         groupCount ?? rosterSorted.where((p) => p.positionGroup == group).length;
     if (groupCountForRoster <= (groupMin[group] ?? 0)) {
       multiplier *= 1.6;
+    } else if (group == 'GK' && groupCountForRoster == 3) {
+      // Первый/второй вратарь из тройки — дорогой актив: клуб расстанется
+      // с ним только за существенную компенсацию.
+      multiplier *= 1.25;
     }
 
     final raw = market * multiplier;
@@ -2320,8 +2324,14 @@ class TransferEngine {
       for (final need in needs.take(1)) {
         if (aiTransfersToday >= 6) break;
         if (totalSignings >= maxSigningsPerWindowAI) break;
-        if (squadSize(state, club.id) >= maxSquadSize) break;
         if ((signings[need.slot] ?? 0) >= maxPerSlotPerWindow) continue;
+        if (squadSize(state, club.id) >= maxSquadSize) {
+          if (need.slot != 'GK') break;
+          // Клубу с двумя вратарями нужно освободить место под третьего даже
+          // при полной заявке, иначе вратарский рынок снова замрёт.
+          if (!_maybeReleaseSurplus(data, state, club.id, rng, ctx, force: true)) break;
+          ctx = _MarketContext.build(data, state);
+        }
         final candidate = _findAICandidate(
           data,
           state,
@@ -3058,6 +3068,10 @@ class TransferEngine {
       final inSlot = sortedRoster.where((p) => _slotOf(p) == slot).toList();
       final count = inSlot.length;
       if (count > targetCount + 1) continue;
+      // Вратарей в клубе должно быть не меньше трёх: при двух голкиперах
+      // клуб обязан искать третьего, даже если оба основных достаточно сильны.
+      // Иначе рынок вратарей замерзает: такой клуб не может ни продать, ни купить.
+      if (slot == 'GK' && count >= targetCount) continue;
       final topCount = min(2, count);
       final topQuality = topCount == 0
           ? 40.0
@@ -3071,8 +3085,12 @@ class TransferEngine {
       } else if (count > 0 && inSlot.first.age >= 31) {
         ageNeed = 1.0;
       }
-      final score = depthNeed + qualityNeed + ageNeed;
-      if (score >= 2.5) needs.add(_Need(slot, score));
+      final score = max(
+        depthNeed + qualityNeed + ageNeed,
+        slot == 'GK' && count < targetCount ? 6.0 : 0.0,
+      );
+      final needThreshold = slot == 'GK' ? 2.0 : 2.5;
+      if (score >= needThreshold) needs.add(_Need(slot, score));
     }
     needs.sort((a, b) => b.score.compareTo(a.score));
     return needs;
@@ -3094,17 +3112,32 @@ class TransferEngine {
     final currentWageBill = ctx.wageBill(club.id);
     final candidates = <_AICandidate>[];
     final pool = ctx.slotCandidates[need.slot] ?? const <Player>[];
-    final minOverall = max(50.0, teamLevel - 8);
-    final maxOverall = teamLevel + 6;
+    final regularMinOverall = need.slot == 'GK'
+        ? max(45.0, teamLevel - 24)
+        : max(50.0, teamLevel - 8);
+    // Перспективных молодых клуб может подписывать и чуть ниже уровнем,
+    // если у них высокий потенциал: это вложения в будущее, а не в текущий сезон.
+    final prospectMinOverall = need.slot == 'GK'
+        ? max(45.0, teamLevel - 22)
+        : max(50.0, teamLevel - 14);
+    final regularMaxOverall = teamLevel + 6;
+    final prospectMaxOverall = teamLevel + 11;
 
     // Пул отсортирован по overall: лучшие по силе варианты находятся в начале
     // диапазона. Ограничиваем число дорогих проверок за один запрос, чтобы
     // ежедневная активность ИИ не перебирала сотни игроков на каждую нужду.
     var checked = 0;
+    var prospectChecked = 0;
     for (final player in pool) {
       // Пул отсортирован по overall по убыванию.
+      if (player.overall < prospectMinOverall) break;
+      final isProspect = player.age <= 23 &&
+          player.potential >= teamLevel + 3 &&
+          player.potential - player.overall >= 4;
+      final maxOverall = isProspect ? prospectMaxOverall : regularMaxOverall;
+      final minOverall = isProspect ? prospectMinOverall : regularMinOverall;
       if (player.overall > maxOverall) continue;
-      if (player.overall < minOverall) break;
+      if (player.overall < minOverall) continue;
       final playerId = player.id;
       if (movedToday.contains(playerId) || movedThisWindow.contains(playerId)) continue;
       final ps = state.players[playerId];
@@ -3113,8 +3146,6 @@ class TransferEngine {
       if (ps.clubId == state.clubId) continue; // игроков пользователя покупаем только через предложения
       if (ps.loanParentClubId != null) continue;
       if (player.age > 34) continue;
-      if (checked >= 55) break;
-      checked++;
 
       final isFreeAgent = ps.clubId == null;
       final fee = isFreeAgent ? 0 : ctx.askingPrice(playerId);
@@ -3125,9 +3156,24 @@ class TransferEngine {
       if (!isFreeAgent && fee > max(0, clubState.balanceEur)) continue;
       if (!isFreeAgent && fee > (budgetRoom * 0.75).round() && fee > 2000000) continue;
       if (!isFreeAgent && !ctx.canSell(ps.clubId!, playerId)) continue;
+      if (need.slot == 'GK' && !isFreeAgent) {
+        final sellerGkCount = ctx.groupCounts[ps.clubId!]?['GK'] ?? 0;
+        // ИИ-клубы не разбирают вратарскую тройку ради ещё одного вратаря:
+        // продажа вратаря ИИ возможна только из запаса (4+ голкиперов) или
+        // если игрок выставлен на трансфер. Пользователь при этом может
+        // выкупить вратаря даже из клуба с тремя вратарями.
+        if (sellerGkCount <= 3 && !state.transferListed.contains(playerId)) continue;
+      }
 
       final demand = wageDemand(data, state, playerId, club.id);
       if (currentWageBill + demand > clubState.wageBudgetEurPerWeek) continue;
+      if (isProspect) {
+        if (prospectChecked >= 20) continue;
+        prospectChecked++;
+      } else {
+        if (checked >= 55) break;
+        checked++;
+      }
       final role = player.overall >= teamLevel - 1
           ? 'key_player'
           : (player.overall >= teamLevel - 5 ? 'first_team' : 'rotation');
@@ -3156,7 +3202,14 @@ class TransferEngine {
       var score = (player.overall - (teamLevel - 4)) * 1.5;
       score -= (fee / value - 1.0) * 4.0;
       score -= max(0, player.age - 27) * 0.3;
-      score += (player.potential - player.overall) * 0.15;
+      if (player.age <= 23) {
+        final double upside = max(0.0, player.potential - max(player.overall.toDouble(), teamLevel));
+        score += upside * 1.2 +
+            (player.potential - player.overall) * 0.25 +
+            (23 - player.age) * 0.35;
+      } else {
+        score += (player.potential - player.overall) * 0.15;
+      }
       // Стиль клуба влияет на приоритеты: владение ценит технику и пас,
       // контратака — скорость и завершение.
       final attrs = player.attributes;
@@ -3344,21 +3397,25 @@ class TransferEngine {
     CareerState state,
     String clubId,
     Random rng,
-    _MarketContext ctx,
-  ) {
+    _MarketContext ctx, {
+    bool force = false,
+  }) {
     final roster = ctx.roster(clubId);
     // Освобождаем место только при переполненной заявке и редко: иначе ИИ
     // сам создаёт поток свободных агентов, заполняющий рынок.
     if (roster.length < maxSquadSize) return false;
-    if (rng.nextDouble() > 0.05) return false;
+    if (!force && rng.nextDouble() > 0.05) return false;
     final sorted = [...roster]..sort((a, b) => a.overall.compareTo(b.overall));
     for (final player in sorted) {
       final ps = state.players[player.id];
       if (ps == null) continue;
       if (ps.loanParentClubId != null) continue;
+      // Молодёжь и свежие выпускники академии — не балласт для расчистки места.
+      if (ps.isYouth || player.age < 21) continue;
       final group = player.positionGroup;
       final groupCount = roster.where((p) => p.positionGroup == group).length;
-      if (groupCount <= (groupMin[group] ?? 0)) continue;
+      final minKeep = group == 'GK' ? 3 : (groupMin[group] ?? 0);
+      if (groupCount <= minKeep) continue;
       if (roster.length <= minSquadSize + 2) continue;
       ps.clubId = null;
       ps.squadNumber = null;

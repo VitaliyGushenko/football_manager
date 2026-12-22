@@ -110,6 +110,16 @@ class TrainingEngine {
     return (ps.minutesPlayed / (clubMatches * 90)).clamp(0.0, 1.0);
   }
 
+  /// Молодые игроки, не попавшие в основу, всё равно набирают опыт в
+  /// молодёжной команде и на тренировках. Возвращает эффективную долю
+  /// игрового времени с учётом этого резерва.
+  static double effectivePlayingTimeShare(int age, double share) {
+    if (age <= 19) return max(share, 0.55);
+    if (age <= 21) return max(share, 0.48);
+    if (age <= 23) return max(share, 0.36);
+    return share;
+  }
+
   /// Вес результативности (голы + 0.6 ассиста) по позиции для оценки статистики.
   static double positionStatsWeight(String positionGroup) {
     switch (positionGroup) {
@@ -196,8 +206,9 @@ class TrainingEngine {
         final individualFocus = individualRaw != null && isValidFocus(individualRaw) ? individualRaw : null;
         final playerFocus = individualFocus ?? focusKey;
         final share = playingTimeShare(ps, clubMatches);
-        // Игроки до 19 лет дополнительно набираются опыта в молодёжной команде.
-        final effectiveShare = player.age <= 19 ? max(share, 0.5) : share;
+        // Молодые игроки получают опыт в молодёжной команде, даже если ещё
+        // не выходят в основе.
+        final effectiveShare = effectivePlayingTimeShare(player.age, share);
         final averageRating = ps.ratingCount > 0 ? ps.ratingSum / ps.ratingCount : 6.5;
         final ratingFactor = (1 + (averageRating - 6.5) * 0.10).clamp(0.8, 1.3).toDouble();
         final apps = max(1, ps.appearances);

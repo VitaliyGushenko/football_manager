@@ -523,8 +523,8 @@ void main() {
     expect(SaveCodec.decodeMap(json).individualPrograms, isEmpty);
   });
 
-  test('игроки до 19 лет получают опыт молодёжной команды, даже не выходя в основе', () {
-    // Сравниваем одного и того же молодого игрока в 19 и 20 лет без матчей за основу.
+  test('молодые игроки до 23 лет получают опыт молодёжной команды, даже не выходя в основе', () {
+    // Сравниваем одного и того же молодого игрока в 19 и 24 года без матчей за основу.
     final dataYoung = baseData.cloneForCareer();
     final stateYoung = newCareer(dataYoung, seed: 5);
     final dataOlder = baseData.cloneForCareer();
@@ -541,7 +541,7 @@ void main() {
     }
     expect(youngster, isNotNull);
     final older = dataOlder.playerById(youngster!.id)!;
-    older.age = 20;
+    older.age = 24;
     for (final state in [stateYoung, stateOlder]) {
       final ps = state.players[youngster.id]!;
       ps.minutesPlayed = 0;
@@ -575,7 +575,7 @@ void main() {
     }
     expect(aiYoungster, isNotNull);
     final aiOlder = dataAiOlder.playerById(aiYoungster!.id)!;
-    aiOlder.age = 20;
+    aiOlder.age = 24;
     final clubStateYoung = stateAiYoung.clubState(aiYoungster.clubId!)!;
     final clubStateOlder = stateAiOlder.clubState(aiYoungster.clubId!)!;
     clubStateYoung.matchesPlayed = 10;

@@ -519,7 +519,9 @@ class SeasonEngine {
       final clubState = state.clubState(clubId);
       final demand = _renewalWage(ps.weeklyWageEur, player.overall, player.age);
       final groupCount = roster.where((p) => p.positionGroup == player.positionGroup).length;
-      final minGroup = TransferEngine.groupMin[player.positionGroup] ?? 0;
+      final minGroup = player.positionGroup == 'GK'
+          ? max(TransferEngine.groupMin[player.positionGroup] ?? 0, 3)
+          : (TransferEngine.groupMin[player.positionGroup] ?? 0);
       // ИИ продлевает не только звёзд, но и глубину состава: иначе каждый
       // сезон клубы массово отпускали игроков ротации и рынок свободных
       // агентов разрастался быстрее, чем его успевал поглощать.
@@ -668,8 +670,15 @@ class SeasonEngine {
       ps.promisedRole = null;
       ps.unfulfilledPromiseMatches = 0;
       ps.lastTalkDate = null;
-      ps.trainingProgress = 0;
-      ps.trainingAttributeGains = 0;
+      // Молодые сохраняют недобранный прогресс до следующего сезона,
+      // чтобы низкий годовой прирост не сгорал впустую.
+      if (player.age > 23) {
+        ps.trainingProgress = 0;
+        ps.trainingAttributeGains = 0;
+      } else {
+        ps.trainingProgress = min(ps.trainingProgress, 9.5);
+        ps.trainingAttributeGains = min(ps.trainingAttributeGains, 2);
+      }
       ps.minutesPlayed = 0;
       ps.ratingSum = 0;
       ps.ratingCount = 0;
@@ -1161,7 +1170,10 @@ class SeasonEngine {
         final ps = state.players[player.id];
         if (ps == null || ps.loanParentClubId != null) continue;
         final groupCount = roster.where((p) => p.positionGroup == player.positionGroup).length;
-        if (groupCount > (TransferEngine.groupMin[player.positionGroup] ?? 0)) {
+        final minKeep = player.positionGroup == 'GK'
+            ? 3
+            : (TransferEngine.groupMin[player.positionGroup] ?? 0);
+        if (groupCount > minKeep) {
           candidate = player;
           break;
         }

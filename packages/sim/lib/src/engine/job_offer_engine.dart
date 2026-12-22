@@ -38,14 +38,17 @@ class JobOfferEngine {
     final minReputation = center - (afterDismissal ? 14 : 10);
     final maxReputation = center + (afterDismissal ? 2 : 8);
 
-    var eligible = data.clubs
+    final activeClubs = data.clubs
+        .where((club) => data.leagues.any((league) => league.clubIds.contains(club.id)))
+        .toList(growable: false);
+    var eligible = activeClubs
         .where((club) => club.id != currentClubId && club.reputation <= maxReputation && club.reputation >= minReputation)
         .toList();
     // Если клубов в диапазоне мало — расширяем его (вниз и немного вверх).
     for (var widen = 6; eligible.length < maxOffers && widen <= 30; widen += 6) {
       final low = minReputation - widen;
       final high = maxReputation + (afterDismissal ? (widen >= 18 ? 2 : 0) : widen);
-      eligible = data.clubs
+      eligible = activeClubs
           .where((club) => club.id != currentClubId && club.reputation <= high && club.reputation >= low)
           .toList();
     }

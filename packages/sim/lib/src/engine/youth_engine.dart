@@ -133,34 +133,60 @@ class YouthEngine {
     final seasonCode = season.replaceAll('/', '');
     for (final club in data.clubs) {
       final rng = Random(stableHash('youth|${club.id}|$season|${state.careerSeed}'));
-      var freeSlots = max(0, TransferEngine.maxSquadSize - (squadSizes[club.id] ?? 0));
-      // Академия выпускает игрока даже при полной заявке: для него
-      // освобождается место за счёт наименее нужного игрока роста.
-      if (freeSlots == 0 && _makeRoomForGraduate(data, state, club.id, rng)) {
-        freeSlots = 1;
-      }
-      if (freeSlots == 0) continue;
       final academyLevel = state.clubState(club.id)?.academyLevel ?? 1;
       final academyBonus = academyLevel - 1;
-      var count = 1;
-      if (club.reputation >= 78 &&
-          rng.nextDouble() < 0.12 + 0.05 * academyBonus) {
-        count = 2;
+      var desired = 2;
+      if (club.reputation >= 65) {
+        final thirdChance = (club.reputation >= 78 ? 0.20 : 0.08) + 0.03 * academyBonus;
+        if (rng.nextDouble() < thirdChance) desired = 3;
       }
-      count = min(count, freeSlots);
+      var freeSlots = max(0, TransferEngine.maxSquadSize - (squadSizes[club.id] ?? 0));
+      // Академия выпускает 2–3 игрока за сезон; под них освобождаются места
+      // за счёт наименее нужных игроков роста (21+), не входящих в минимум.
+      while (freeSlots < desired) {
+        if (!_makeRoomForGraduate(data, state, club.id, rng)) break;
+        freeSlots++;
+      }
+      final count = min(desired, freeSlots);
+      if (count <= 0) continue;
 
       for (var i = 0; i < count; i++) {
         final groups = groupCounts.putIfAbsent(club.id, () => <String, int>{});
         final group = _pickGroup(rng, groups);
         final primaryPosition = _pickPosition(rng, group);
         final age = 16 + rng.nextInt(3);
-        final overall =
-            (45 + (club.reputation - 48) * 0.30 + rng.nextInt(8) + academyBonus * 0.7).round().clamp(42, 72);
-        final potentialCap = min(92, 89 + academyBonus * 2);
-        final potential = min(
-          potentialCap,
-          overall + 6 + rng.nextInt(20) + (club.reputation >= 82 ? 2 : 0) + academyBonus * 2,
+        final baseOverall = (45 + (club.reputation - 48) * 0.30 + rng.nextInt(8) + academyBonus * 0.7)
+            .round()
+            .clamp(42, 72);
+        final basePotentialCap = min(92, 89 + academyBonus * 2);
+        final basePotential = min(
+          basePotentialCap,
+          baseOverall + 6 + rng.nextInt(20) + (club.reputation >= 82 ? 2 : 0) + academyBonus * 2,
         );
+
+        // Редкие вундеркинды топ-академий: сразу близки к основе и способны
+        // выйти на 85+ в 18–20 лет. Обычные таланты — чуть выше среднего.
+        final wonderChance = club.reputation < 72
+            ? 0.0
+            : (0.005 + max(0, club.reputation - 72) * 0.0009 + academyBonus * 0.003).clamp(0.0, 0.035);
+        final isWonderkid = rng.nextDouble() < wonderChance;
+        final highlightChance = club.reputation < 62
+            ? 0.015
+            : (0.02 + max(0, club.reputation - 62) * 0.0008 + academyBonus * 0.008).clamp(0.015, 0.08);
+        final isHighlight = !isWonderkid && rng.nextDouble() < highlightChance;
+
+        final int overall;
+        final int potential;
+        if (isWonderkid) {
+          overall = (79 + rng.nextInt(6) + (academyBonus >= 3 ? 1 : 0)).clamp(79, 86);
+          potential = max(overall + 4, 90 + rng.nextInt(6)).clamp(90, 97);
+        } else if (isHighlight) {
+          overall = min(80, baseOverall + 3 + rng.nextInt(4) + (academyBonus >= 2 ? 1 : 0));
+          potential = min(94, basePotential + 3 + rng.nextInt(4));
+        } else {
+          overall = baseOverall;
+          potential = basePotential;
+        }
         final positionGroup = _groupOf(primaryPosition);
         final attributes = _buildAttributes(rng, primaryPosition, overall);
         final goalkeeping = positionGroup == 'GK' ? _buildGoalkeeping(rng, overall) : <String, int>{};
@@ -360,7 +386,8 @@ class YouthEngine {
       if (player.age < 21) continue;
       final group = player.positionGroup;
       final groupCount = roster.where((p) => p.positionGroup == group).length;
-      if (groupCount <= (TransferEngine.groupMin[group] ?? 0)) continue;
+      final minKeep = group == 'GK' ? 3 : (TransferEngine.groupMin[group] ?? 0);
+      if (groupCount <= minKeep) continue;
       ps.clubId = null;
       ps.squadNumber = null;
       ps.contractUntil = isoDate(state.date);
@@ -390,9 +417,17 @@ class YouthEngine {
       if ((groups[entry.key] ?? 0) < entry.value) return entry.key;
     }
     final roll = rng.nextDouble();
-    if (roll < 0.08 && (groups['GK'] ?? 0) < 3) return 'GK';
-    if (roll < 0.42) return 'DEF';
-    if (roll < 0.78) return 'MID';
+    final gkCount = groups['GK'] ?? 0;
+    // Вратарей нужно держать в запасе глубже: 3 на клуб. Поэтому при двух
+    // вратарях шанс выпуска голкипера заметно выше, чем у полевого.
+    if (gkCount < 3) {
+      if (roll < 0.14) return 'GK';
+      if (roll < 0.48) return 'DEF';
+      if (roll < 0.80) return 'MID';
+      return 'FWD';
+    }
+    if (roll < 0.36) return 'DEF';
+    if (roll < 0.72) return 'MID';
     return 'FWD';
   }
 

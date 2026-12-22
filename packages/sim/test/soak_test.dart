@@ -95,13 +95,13 @@ void main() {
     // Клубы с заполненной заявкой (30 игроков) выпуск не получают.
     // Клубы с заполненной заявкой (30 игроков) выпуск не получают.
     expect(created.length, greaterThanOrEqualTo(60));
-    expect(created.length, lessThanOrEqualTo(data.clubs.length * 2));
+    expect(created.length, lessThanOrEqualTo(data.clubs.length * 3));
     expect(data.allPlayers.length, teamsBefore + created.length);
     expect(state.newPlayers, hasLength(created.length));
     expect(state.newPlayers.every((p) => p.id.startsWith('player:youth_202627_')), isTrue);
     expect(created.every((p) => p.age >= 16 && p.age <= 18), isTrue);
     expect(created.every((p) => p.isGenerated && p.overall <= p.potential), isTrue);
-    expect(created.every((p) => p.potential <= 92), isTrue);
+    expect(created.every((p) => p.potential <= 97), isTrue);
     expect(created.where((p) => p.isGoalkeeper).every((p) => p.goalkeeping.length == 9), isTrue);
     expect(created.where((p) => !p.isGoalkeeper).every((p) => p.attributes.length == 25 && p.goalkeeping.isEmpty), isTrue);
     expect(created.every((p) => p.contractUntil == '2029-06-30' || p.contractUntil == '2030-06-30'), isTrue);
@@ -122,6 +122,46 @@ void main() {
     expect(restored!.overall, created.first.overall);
     expect(restored.shortName, created.first.shortName);
     expect(restored.clubId, loaded.players[created.first.id]!.clubId);
+  });
+
+  test('академии: 2–3 выпускника в клуб за сезон и редкие вундеркинды 79+/90+', () {
+    final data = baseData.cloneForCareer();
+    final state = newCareer(data, seed: 505);
+    final created = <Player>[];
+    for (var i = 0; i < 5; i++) {
+      final startYear = 2026 + i;
+      final season = '$startYear/${((startYear + 1) % 100).toString().padLeft(2, '0')}';
+      created.addAll(
+        YouthEngine.conductIntake(
+          data: data,
+          state: state,
+          season: season,
+          startYear: startYear,
+        ),
+      );
+    }
+    expect(created.length, greaterThan(data.clubs.length * 3));
+    expect(created.every((p) => p.potential <= 97), isTrue);
+    expect(created.where((p) => p.potential >= 90).length, greaterThan(0));
+    expect(
+      created.any((p) => p.overall >= 79 && p.potential >= 90),
+      isTrue,
+      reason: 'среди выпускников должны встречаться готовые топ-таланты 79+ с потенциалом 90+',
+    );
+    for (final club in data.clubs) {
+      final roster = <Player>[];
+      for (final entry in state.players.entries) {
+        if (entry.value.clubId != club.id) continue;
+        final player = data.playerById(entry.key);
+        if (player != null) roster.add(player);
+      }
+      expect(roster.length, lessThanOrEqualTo(30), reason: club.name);
+      int count(String group) => roster.where((p) => p.positionGroup == group).length;
+      expect(count('GK'), greaterThanOrEqualTo(2), reason: '${club.name} GK');
+      expect(count('DEF'), greaterThanOrEqualTo(7), reason: '${club.name} DEF');
+      expect(count('MID'), greaterThanOrEqualTo(7), reason: '${club.name} MID');
+      expect(count('FWD'), greaterThanOrEqualTo(3), reason: '${club.name} FWD');
+    }
   });
 
   test('страховка заявок: applyLoadedState возвращает минимальных игроков из свободных агентов', () {
