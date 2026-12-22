@@ -5623,4 +5623,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get matchTacticalToggle => 'Тактические подсказки';
+
+  @override
+  String get matchPenaltyShootout => 'Серия пенальти';
 }

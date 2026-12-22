@@ -60,6 +60,9 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
     final review = report.review;
     final userIsHome = report.homeClubId == userClubId;
     final userLineup = userIsHome ? report.homeLineup : report.awayLineup;
+    final shootoutSuffix = report.decidedOnPenalties
+        ? ArbStrings.ui_954(report.shootoutHome, report.shootoutAway)
+        : '';
     // В отчёт попадают и вышедшие на замену игроки, а не только стартовый состав.
     final userSubIds = <String>[
       for (final event in report.events)
@@ -123,8 +126,13 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
                       border: Border.all(color: AppColors.border),
                     ),
                     child: Text(
-                      '${report.homeScore} : ${report.awayScore}',
-                      style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, height: 1.1),
+                      '${report.homeScore} : ${report.awayScore}$shootoutSuffix',
+                      key: const ValueKey('report-score'),
+                      style: TextStyle(
+                        fontSize: report.decidedOnPenalties ? 20 : 26,
+                        fontWeight: FontWeight.w900,
+                        height: 1.1,
+                      ),
                     ),
                   ),
                   Expanded(

@@ -40,6 +40,7 @@ export 'src/news/press_news_text_bank_expanded.dart';
 export 'src/news/transfer_news_engine.dart';
 export 'src/news/transfer_opinions_engine.dart';
 export 'src/news/world_snapshot.dart';
+export 'src/engine/penalty_shootout.dart';
 export 'src/engine/player_stats_engine.dart';
 export 'src/engine/progression_engine.dart';
 export 'src/engine/retrain_engine.dart';

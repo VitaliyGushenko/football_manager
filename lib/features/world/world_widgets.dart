@@ -374,7 +374,11 @@ class WorldFixtureTile extends StatelessWidget {
     final away = data.clubById(fixture.awayClubId);
     final date = DateTime.tryParse(fixture.date);
     final dateLabel = date == null ? fixture.date : formatShortDate(date);
-    final scoreLabel = result == null ? (fixture.time ?? '—') : '${result.homeScore}:${result.awayScore}';
+    final decidedOnPenalties = result?.decidedOnPenalties ?? false;
+    final scoreLabel = result == null
+        ? (fixture.time ?? '—')
+        : '${result.homeScore}:${result.awayScore}'
+            '${decidedOnPenalties ? ArbStrings.ui_954(result.shootoutHome, result.shootoutAway) : ''}';
     return Container(
       margin: const EdgeInsets.only(bottom: 3),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -444,7 +448,7 @@ class WorldFixtureTile extends StatelessWidget {
             borderRadius: BorderRadius.circular(6),
             onTap: played ? onMatchTap : null,
             child: Container(
-              width: 52,
+              width: decidedOnPenalties ? 86 : 52,
               padding: const EdgeInsets.symmetric(vertical: 3),
               alignment: Alignment.center,
               decoration: BoxDecoration(
@@ -454,9 +458,12 @@ class WorldFixtureTile extends StatelessWidget {
               ),
               child: Text(
                 scoreLabel,
+                key: ValueKey('fixture-score-${fixture.id}'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: played ? 11.5 : 9.5,
+                  fontSize: decidedOnPenalties ? 9.5 : (played ? 11.5 : 9.5),
                   fontWeight: played ? FontWeight.w900 : FontWeight.w600,
                   color: played ? AppColors.text : AppColors.textMuted,
                 ),

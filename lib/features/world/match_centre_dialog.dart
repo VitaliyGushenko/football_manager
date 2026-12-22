@@ -95,8 +95,16 @@ class _MatchCentreDialog extends StatelessWidget {
                   border: Border.all(color: AppColors.border),
                 ),
                 child: Text(
-                  played ? '$homeScore : $awayScore' : '— : —',
-                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, height: 1.1),
+                  played
+                      ? '$homeScore : $awayScore'
+                          '${shootoutHome != null && shootoutAway != null ? ArbStrings.ui_954(shootoutHome, shootoutAway) : ''}'
+                      : '— : —',
+                  key: const ValueKey('match-centre-score'),
+                  style: TextStyle(
+                    fontSize: shootoutHome != null && shootoutAway != null ? 18 : 22,
+                    fontWeight: FontWeight.w900,
+                    height: 1.1,
+                  ),
                 ),
               ),
               Expanded(
@@ -110,7 +118,6 @@ class _MatchCentreDialog extends StatelessWidget {
               competition?.name ?? fixture.leagueId,
               formatDateRu(fixture.date),
               if (fixture.roundLabel.isNotEmpty) fixture.roundLabel,
-              if (shootoutHome != null && shootoutAway != null) ArbStrings.ui_1176((shootoutHome), (shootoutAway)),
               if (attendance > 0) ArbStrings.matchAttendance(formatNumber(attendance)),
             ].join(' · '),
             textAlign: TextAlign.center,

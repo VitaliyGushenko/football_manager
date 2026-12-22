@@ -261,6 +261,16 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
   int get homeScore => _displayHomeScore;
   int get awayScore => _displayAwayScore;
 
+  bool get inShootout =>
+      _continuous?.inShootout ??
+      (session.report?.decidedOnPenalties == true);
+
+  int? get shootoutHome =>
+      _continuous?.shootoutHome ?? session.report?.shootoutHome;
+
+  int? get shootoutAway =>
+      _continuous?.shootoutAway ?? session.report?.shootoutAway;
+
   @override
   MatchPhase get phase => session.phase;
 

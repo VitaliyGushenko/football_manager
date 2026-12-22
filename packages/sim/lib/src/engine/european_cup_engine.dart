@@ -973,13 +973,13 @@ class EuropeanCupEngine {
     final awayName = data.clubById(fixture.awayClubId)?.name ?? fixture.awayClubId;
     final winnerName = data.clubById(winnerId)?.name ?? winnerId;
     final penaltyNote = result.decidedOnPenalties
-        ? ' По пенальти: ${result.shootoutHome}:${result.shootoutAway}.'
+        ? ' (пен. ${result.shootoutHome}:${result.shootoutAway})'
         : '';
     final date = parseIsoDate(fixture.date);
 
     if (fixture.stage == 'final') {
       final userWon = winnerId == state.clubId;
-      final body = '$homeName $result.homeScore:${result.awayScore} $awayName.$penaltyNote '
+      final body = '$homeName $result.homeScore:${result.awayScore} $awayName$penaltyNote. '
           'Победитель — $winnerName.'
           '${userWon ? ' Клуб получает призовые €${(comp.finalPrizeEur / 1000000).toStringAsFixed(2)} млн.' : ''}';
       TrophyEngine.addFinalWinNews(
@@ -1057,7 +1057,7 @@ class EuropeanCupEngine {
       headline: userWon
           ? '${comp.shortName}: $userName проходит дальше'
           : '${comp.shortName}: $userName выбывает',
-      body: '$homeName $result.homeScore:${result.awayScore} $awayName.$penaltyNote$aggregateNote',
+      body: '$homeName $result.homeScore:${result.awayScore} $awayName$penaltyNote.$aggregateNote',
       date: date,
     );
   }

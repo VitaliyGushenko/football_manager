@@ -46,6 +46,8 @@ class PlayerMatchLogEntry {
     this.assists = 0,
     this.yellowCards = 0,
     this.redCards = 0,
+    this.shootoutHome,
+    this.shootoutAway,
   });
 
   final String fixtureId;
@@ -59,6 +61,10 @@ class PlayerMatchLogEntry {
   final int assists;
   final int yellowCards;
   final int redCards;
+  final int? shootoutHome;
+  final int? shootoutAway;
+
+  bool get decidedOnPenalties => shootoutHome != null && shootoutAway != null;
 }
 
 /// Сводные показатели клуба за сезон (или за соревнование).
@@ -259,6 +265,8 @@ class StatisticsEngine {
         assists: assists,
         yellowCards: yellow,
         redCards: red,
+        shootoutHome: summary.shootoutHome,
+        shootoutAway: summary.shootoutAway,
       ));
     }
     result.sort((a, b) {

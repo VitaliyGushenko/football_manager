@@ -94,9 +94,9 @@ class CupEngine {
     final awayName = data.clubById(fixture.awayClubId)?.name ?? fixture.awayClubId;
     final winnerName = data.clubById(winnerId)?.name ?? winnerId;
     final penaltyNote = result.decidedOnPenalties
-        ? ' По пенальти: ${result.shootoutHome}:${result.shootoutAway}.'
+        ? ' (пен. ${result.shootoutHome}:${result.shootoutAway})'
         : '';
-    final scoreLine = '$homeName ${result.homeScore}:${result.awayScore} $awayName.$penaltyNote';
+    final scoreLine = '$homeName ${result.homeScore}:${result.awayScore} $awayName$penaltyNote.';
     final userInvolved = fixture.homeClubId == state.clubId || fixture.awayClubId == state.clubId;
     final isFinal = fixture.roundLabel == 'Финал';
 

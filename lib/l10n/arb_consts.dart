@@ -1564,4 +1564,5 @@ class ArbStrings {
   static const String matchMiniReplay = 'Повтор эпизода';
   static const String matchMiniReplayClose = 'Закрыть повтор';
   static const String matchTacticalToggle = 'Тактические подсказки';
+  static const String matchPenaltyShootout = 'Серия пенальти';
 }

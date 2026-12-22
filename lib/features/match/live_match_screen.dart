@@ -312,8 +312,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   Club get _homeClub => _controller.session.homeClub;
   Club get _awayClub => _controller.session.awayClub;
 
-  String _phaseLabel(MatchPhase phase) {
-    switch (phase) {
+  String _phaseLabel(MatchFlowController c) {
+    if (c.inShootout) return ArbStrings.matchPenaltyShootout;
+    switch (c.phase) {
       case MatchPhase.firstHalf:
         return ArbStrings.ui_274;
       case MatchPhase.halfTime:
@@ -326,6 +327,12 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   }
 
   String _speedLabel(double speed) => speed == speed.roundToDouble() ? speed.toInt().toString() : speed.toString();
+
+  String _scoreWithShootout(int home, int away, int? shootoutHome, int? shootoutAway) {
+    final base = '$home : $away';
+    if (shootoutHome == null || shootoutAway == null) return base;
+    return '$base${ArbStrings.ui_954(shootoutHome, shootoutAway)}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -634,7 +641,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
                 ),
                 const SizedBox(height: 1),
                 Text(
-                  _phaseLabel(c.phase),
+                  _phaseLabel(c),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -672,14 +679,30 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
             borderRadius: BorderRadius.circular(9),
             border: Border.all(color: AppColors.border),
           ),
-          child: Text(
-            '${c.homeScore} : ${c.awayScore}',
-            style: TextStyle(
-              fontSize: narrow ? 15 : 17,
-              fontWeight: FontWeight.w900,
-              height: 1.05,
-              letterSpacing: 0.4,
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${c.homeScore} : ${c.awayScore}',
+                style: TextStyle(
+                  fontSize: narrow ? 15 : 17,
+                  fontWeight: FontWeight.w900,
+                  height: 1.05,
+                  letterSpacing: 0.4,
+                ),
+              ),
+              if (c.shootoutHome != null && c.shootoutAway != null)
+                Text(
+                  ArbStrings.ui_954(c.shootoutHome, c.shootoutAway).trim(),
+                  key: const ValueKey('live-scoreboard-shootout'),
+                  style: TextStyle(
+                    fontSize: narrow ? 9 : 10,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.accent,
+                    height: 1.0,
+                  ),
+                ),
+            ],
           ),
         ),
         SizedBox(width: narrow ? 3 : 6),
@@ -2207,6 +2230,10 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   Widget _buildFullTimePanel(MatchFlowController c, MatchSnapshot snap) {
     final report = c.session.report;
     final changes = c.session.changes.length;
+    final homeScore = report?.homeScore ?? c.homeScore;
+    final awayScore = report?.awayScore ?? c.awayScore;
+    final shootoutHome = report?.shootoutHome ?? c.shootoutHome;
+    final shootoutAway = report?.shootoutAway ?? c.shootoutAway;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2222,7 +2249,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
         const SizedBox(height: 5),
         Center(
           child: Text(
-            '${_homeClub.shortName}  ${c.homeScore} — ${c.awayScore}  ${_awayClub.shortName}',
+            '${_homeClub.shortName}  ${_scoreWithShootout(homeScore, awayScore, shootoutHome, shootoutAway)}  ${_awayClub.shortName}',
+            key: const ValueKey('fulltime-score'),
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900),
           ),

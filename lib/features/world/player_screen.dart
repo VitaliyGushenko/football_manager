@@ -782,7 +782,9 @@ class _MatchLogTile extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        '$home ${entry.homeScore}:${entry.awayScore} $away',
+                        '$home ${entry.homeScore}:${entry.awayScore}'
+                        '${entry.decidedOnPenalties ? ArbStrings.ui_954(entry.shootoutHome, entry.shootoutAway) : ''} $away',
+                        key: ValueKey('player-match-log-score-${entry.fixtureId}'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),

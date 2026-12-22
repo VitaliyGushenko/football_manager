@@ -1163,7 +1163,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     double dt, {
     RenderPenalty? penalty,
   }) {
-    final penaltyActive = penalty != null;
+    final penaltyActive = penalty != null && !penalty.isShootout;
     final rawRef = penaltyActive
         ? (
             penalty.spotX - penalty.attackDirection * 3.4,

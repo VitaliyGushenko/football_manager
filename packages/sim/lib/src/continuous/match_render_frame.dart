@@ -129,6 +129,7 @@ class RenderPenalty {
     required this.takerId,
     this.keeperId,
     this.victimId,
+    this.isShootout = false,
   });
 
   /// foul | referee | setup | runUp | kick
@@ -144,6 +145,9 @@ class RenderPenalty {
   final String takerId;
   final String? keeperId;
   final String? victimId;
+
+  /// True during the post-match penalty shootout.
+  final bool isShootout;
 }
 
 /// Complete render snapshot of the continuous simulation at the current step.

@@ -78,6 +78,23 @@ class PenaltyShootout {
     );
   }
 
+  /// Whether a shootout is already decided after the latest kick. Covers the
+  /// best-of-five early clinch and the sudden-death rounds (one kick each).
+  static bool isDecided({
+    required int homeScore,
+    required int awayScore,
+    required int homeKicks,
+    required int awayKicks,
+  }) {
+    if (homeKicks < 5 || awayKicks < 5) {
+      final remainingHome = max(0, 5 - homeKicks);
+      final remainingAway = max(0, 5 - awayKicks);
+      return homeScore > awayScore + remainingAway ||
+          awayScore > homeScore + remainingHome;
+    }
+    return homeKicks == awayKicks && homeScore != awayScore;
+  }
+
   /// Возвращает счёт серии (голы хозяев, голы гостей). Ничья невозможна.
   static (int home, int away) simulate({
     required GameData data,

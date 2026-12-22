@@ -9557,6 +9557,12 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Тактические подсказки'**
   String get matchTacticalToggle;
+
+  /// No description provided for @matchPenaltyShootout.
+  ///
+  /// In ru, this message translates to:
+  /// **'Серия пенальти'**
+  String get matchPenaltyShootout;
 }
 
 class _AppLocalizationsDelegate

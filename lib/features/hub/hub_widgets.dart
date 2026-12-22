@@ -458,7 +458,8 @@ class _LastMatchCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${report.homeClubName} ${report.homeScore}:${report.awayScore} ${report.awayClubName}',
+                    '${report.homeClubName} ${report.homeScore}:${report.awayScore}${report.decidedOnPenalties ? ArbStrings.ui_954(report.shootoutHome, report.shootoutAway) : ''} ${report.awayClubName}',
+                    key: const ValueKey('last-match-score'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),

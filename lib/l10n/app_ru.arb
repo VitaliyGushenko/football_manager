@@ -4850,5 +4850,6 @@
   "matchReplayCamera": "Камера повтора",
   "matchMiniReplay": "Повтор эпизода",
   "matchMiniReplayClose": "Закрыть повтор",
-  "matchTacticalToggle": "Тактические подсказки"
+  "matchTacticalToggle": "Тактические подсказки",
+  "matchPenaltyShootout": "Серия пенальти"
 }
