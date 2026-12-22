@@ -290,6 +290,18 @@ void main() {
     }
   });
 
+  test('figure and ball scale keep realistic pitch proportions', () {
+    expect(Pitch3DPainter.playerVisualHeight, inInclusiveRange(2.0, 2.4));
+    expect(Pitch3DPainter.ballVisualRadius, inInclusiveRange(0.25, 0.35));
+    // Wide panels use world scale; tiny panels clamp to a readable minimum.
+    final wide = Pitch3DPainter.figureHeightPixels(9.0, 0);
+    expect(wide, greaterThan(Pitch3DPainter.minFigurePixels));
+    expect(
+      Pitch3DPainter.figureHeightPixels(3.0, 0),
+      Pitch3DPainter.minFigurePixels,
+    );
+  });
+
   test('appearance seed is deterministic and distinct per player', () {
     expect(playerAppearanceSeed('player:1'), playerAppearanceSeed('player:1'));
     expect(

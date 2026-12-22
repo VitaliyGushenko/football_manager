@@ -205,10 +205,15 @@ class _Pitch3DViewState extends State<Pitch3DView> {
             if (effectiveSelectedId != null) {
               for (final p in frame.players) {
                 if (p.id != effectiveSelectedId) continue;
-                final q = proj.project(
-                  Vec3(p.x, p.y, Pitch3DPainter.playerVisualHeight * 0.98),
-                );
-                if (q != null) tagAnchor = Offset(q.x, q.y);
+                final ground = proj.project(Vec3(p.x, p.y, 0));
+                if (ground != null) {
+                  final h = Pitch3DPainter.figureHeightPixels(
+                    ground.pixelsPerMeter,
+                    p.appearanceSeed,
+                    energy: p.energy,
+                  );
+                  tagAnchor = Offset(ground.x, ground.y - h * 0.98);
+                }
                 break;
               }
             }
@@ -219,10 +224,15 @@ class _Pitch3DViewState extends State<Pitch3DView> {
               for (final p in frame.players) {
                 if (!p.isOwner) continue;
                 ownerPlayer = p;
-                final q = proj.project(
-                  Vec3(p.x, p.y, Pitch3DPainter.playerVisualHeight * 0.92),
-                );
-                if (q != null) ownerAnchor = Offset(q.x, q.y);
+                final ground = proj.project(Vec3(p.x, p.y, 0));
+                if (ground != null) {
+                  final h = Pitch3DPainter.figureHeightPixels(
+                    ground.pixelsPerMeter,
+                    p.appearanceSeed,
+                    energy: p.energy,
+                  );
+                  ownerAnchor = Offset(ground.x, ground.y - h * 0.92);
+                }
                 break;
               }
             }
@@ -484,9 +494,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         final dx = rp.x - prev.x;
         final dy = rp.y - prev.y;
         final dist = math.sqrt(dx * dx + dy * dy);
-        final sprint = math.min(1.0, speed / 8.0);
         stride = prev.stride +
-            (dist < 35 ? dist * (3.4 + 2.4 * sprint) : 0.0);
+            (dist < 35 ? runStrideIncrement(dist, speed) : 0.0);
       }
       final facing = speed > 0.6
           ? math.atan2(rp.vy, rp.vx).toDouble()
@@ -647,8 +656,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
           vx = dx / dt;
           vy = dy / dt;
           final speed = math.sqrt(vx * vx + vy * vy);
-          final sprint = math.min(1.0, speed / 8.0);
-          stride = prev.stride + dist * (3.4 + 2.4 * sprint);
+          stride = prev.stride + runStrideIncrement(dist, speed);
           if (speed > 0.5) facing = math.atan2(vy, vx).toDouble();
         } else {
           stride = prev.stride;
@@ -1051,7 +1059,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
             vy = dy / dt;
             final speed = math.sqrt(vx * vx + vy * vy);
             if (speed > 0.8) facing = math.atan2(vy, vx).toDouble();
-            stride = prev.stride + dist * 4.4;
+            stride = prev.stride + runStrideIncrement(dist, speed);
           } else {
             stride = prev.stride;
           }
@@ -1585,11 +1593,15 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     String? nearest;
     var best = double.infinity;
     for (final p in frame.players) {
-      final q = proj.project(
-        Vec3(p.x, p.y, Pitch3DPainter.playerVisualHeight * 0.5),
+      final ground = proj.project(Vec3(p.x, p.y, 0));
+      if (ground == null) continue;
+      final h = Pitch3DPainter.figureHeightPixels(
+        ground.pixelsPerMeter,
+        p.appearanceSeed,
+        energy: p.energy,
       );
-      if (q == null) continue;
-      final d = (Offset(q.x, q.y) - local).distance;
+      final q = Offset(ground.x, ground.y - h * 0.5);
+      final d = (q - local).distance;
       if (d < best) {
         best = d;
         nearest = p.id;

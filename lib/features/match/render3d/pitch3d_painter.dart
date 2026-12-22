@@ -40,10 +40,32 @@ class Pitch3DPainter extends CustomPainter {
   final double flashIntensity;
   final double flashPhase;
 
-  /// Visual height of a player figure in meters. Exaggerated (1.8 m * 2) so
-  /// that figures stay readable in small phone pitch panels.
-  static const double playerVisualHeight = 3.6;
-  static const double ballVisualRadius = 0.55;
+  /// Visual height of a player figure in meters (~1.25x real height) so the
+  /// pitch keeps realistic proportions while figures stay readable.
+  static const double playerVisualHeight = 2.25;
+  static const double ballVisualRadius = 0.29;
+
+  /// Minimum on-screen figure height in logical pixels for tiny phone panels.
+  static const double minFigurePixels = 14.0;
+
+  /// Deterministic height variation from a player's appearance seed.
+  static double heightScaleForSeed(int seed) => 0.95 + 0.10 * _hash(seed + 17);
+
+  /// Effective on-screen figure height in logical pixels, clamped so figures
+  /// stay readable on small panels without distorting wide-panel proportions.
+  static double figureHeightPixels(
+    double pixelsPerMeter,
+    int seed, {
+    double energy = 100.0,
+  }) {
+    final tired = 1.0 - (energy.clamp(0.0, 100.0) / 100.0);
+    final raw =
+        playerVisualHeight *
+        heightScaleForSeed(seed) *
+        pixelsPerMeter *
+        (1.0 - 0.025 * tired);
+    return math.max(raw, minFigurePixels);
+  }
 
   static const Color _lineColor = Color(0xCCE9F3EC);
 
@@ -1084,26 +1106,29 @@ class Pitch3DPainter extends CustomPainter {
     CameraProjection proj,
     Pitch3DPlayer p,
   ) {
-    final bottom = proj.project(Vec3(p.x, p.y, 2.35));
-    final top = proj.project(Vec3(p.x, p.y, 3.55));
-    if (bottom == null || top == null) return;
+    final ground = proj.project(Vec3(p.x, p.y, 0));
+    if (ground == null) return;
+    final h = figureHeightPixels(
+      ground.pixelsPerMeter,
+      p.appearanceSeed,
+      energy: p.energy,
+    );
+    final top = Offset(ground.x, ground.y - h * 1.02);
+    final bottom = Offset(ground.x, ground.y - h * 0.68);
     canvas.drawLine(
-      Offset(bottom.x, bottom.y),
-      Offset(top.x, top.y),
+      bottom,
+      top,
       Paint()
         ..color = Colors.white.withValues(alpha: 0.85)
         ..strokeWidth = 1.4
         ..strokeCap = StrokeCap.round,
     );
     final flag = Path()
-      ..moveTo(top.x, top.y)
-      ..lineTo(top.x + 8.0, top.y + 1.8)
-      ..lineTo(top.x + 6.5, top.y + 6.5)
+      ..moveTo(top.dx, top.dy)
+      ..lineTo(top.dx + 8.0, top.dy + 1.8)
+      ..lineTo(top.dx + 6.5, top.dy + 6.5)
       ..close();
-    canvas.drawPath(
-      flag,
-      Paint()..color = const Color(0xFFF2D13A),
-    );
+    canvas.drawPath(flag, Paint()..color = const Color(0xFFF2D13A));
   }
 
   void _paintTactical(Canvas canvas, CameraProjection proj) {
@@ -1291,7 +1316,6 @@ class Pitch3DPainter extends CustomPainter {
     final fx = foot.x;
     final fy = foot.y;
     final seed = p.appearanceSeed;
-    final heightScale = 0.95 + 0.10 * _hash(seed + 17);
     final build = 0.92 + 0.16 * _hash(seed + 31);
     final skin = _skinPalette[(_hash(seed + 53) * _skinPalette.length)
         .floor()
@@ -1306,11 +1330,11 @@ class Pitch3DPainter extends CustomPainter {
     final pattern = seed == 0 ? 0 : (seed ~/ 29).abs() % 4;
     final energy = (p.energy.clamp(0.0, 100.0) / 100.0).toDouble();
     final tired = 1.0 - energy;
-    final h =
-        playerVisualHeight *
-        heightScale *
-        foot.pixelsPerMeter *
-        (1.0 - 0.025 * tired);
+    final h = figureHeightPixels(
+      foot.pixelsPerMeter,
+      seed,
+      energy: p.energy,
+    );
     if (h < 5) return;
 
     // Ground shadow.

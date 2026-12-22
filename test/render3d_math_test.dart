@@ -1,8 +1,28 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:footballmanager/features/match/render3d/match_3d_frame.dart';
 import 'package:footballmanager/features/match/render3d/match_camera.dart';
 import 'package:footballmanager/features/match/render3d/math3d.dart';
 
 void main() {
+  group('run cycle cadence', () {
+    test('jog and sprint stay within realistic step frequency', () {
+      // Full cycles per second = stride radians / (2 * pi).
+      final jogCycles = runStrideIncrement(4.0, 4.0) / (2 * math.pi);
+      expect(jogCycles, inInclusiveRange(1.0, 1.5));
+      final sprintCycles = runStrideIncrement(8.0, 8.0) / (2 * math.pi);
+      expect(sprintCycles, inInclusiveRange(2.0, 2.5));
+    });
+
+    test('fan-out grows with distance and does not depend on frame rate', () {
+      final oneStep = runStrideIncrement(4.0, 6.0);
+      final twoSteps = runStrideIncrement(2.0, 6.0) * 2;
+      expect(oneStep, closeTo(twoSteps, 1e-9));
+      expect(runStrideIncrement(0.0, 8.0), 0.0);
+    });
+  });
+
   group('Vec3', () {
     test('basic arithmetic', () {
       const a = Vec3(1, 2, 3);

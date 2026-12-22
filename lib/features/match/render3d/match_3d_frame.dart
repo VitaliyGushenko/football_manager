@@ -197,6 +197,14 @@ class Pitch3DTacticalData {
   final List<double> heat;
 }
 
+/// Run-cycle phase increment (radians) for [distance] metres travelled at
+/// [speed] m/s. Tuned to realistic cadence: ~1.3 cycles/s at 4 m/s and
+/// ~2.3 cycles/s at 8 m/s.
+double runStrideIncrement(double distance, double speed) {
+  final sprint = (speed / 8.0).clamp(0.0, 1.0).toDouble();
+  return distance * (2.15 - 0.35 * sprint);
+}
+
 /// Deterministic referee position following the play diagonally.
 (double, double) refereePositionForBall(double ballX, double ballY) {
   final x = (ballX - 6 + math.sin(ballY * 0.13) * 4.0)
