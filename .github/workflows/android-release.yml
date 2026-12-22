@@ -334,6 +334,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.android-build.outputs.version }}
           TAG: ${{ needs.android-build.outputs.tag }}
           PRERELEASE: ${{ needs.android-build.outputs.prerelease }}
@@ -346,6 +347,7 @@ jobs:
             "release/coach-career-$VERSION.apk" \
             release/update.json \
             release/checksums.txt \
+            --repo "$GITHUB_REPOSITORY" \
             --title "Coach Career $VERSION" \
             --notes-file release/notes.md \
             "${FLAGS[@]}"
