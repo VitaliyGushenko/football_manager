@@ -5217,4 +5217,36 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get newsVerdictUnclear => 'Непонятный трансфер';
+
+  @override
+  String get ui_1324 => 'Фильтры рынка';
+
+  @override
+  String get ui_1325 => 'Любой диапазон';
+
+  @override
+  String get ui_1326 => 'Сбросить';
+
+  @override
+  String get ui_1327 => 'Пришли';
+
+  @override
+  String get ui_1328 => 'Ушли';
+
+  @override
+  String get ui_1329 => 'Летнее окно';
+
+  @override
+  String get ui_1330 => 'Зимнее окно';
+
+  @override
+  String get ui_1331 => 'Вне окна';
+
+  @override
+  String get ui_1332 => 'Фильтры';
+
+  @override
+  String ui_1333(String p0) {
+    return 'до $p0';
+  }
 }

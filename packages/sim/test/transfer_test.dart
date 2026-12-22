@@ -481,6 +481,94 @@ void main() {
     }
   });
 
+  test('минимальный срок в клубе: новичка ИИ нельзя выкупить или арендовать раньше двух лет', () {
+    final gameData = data.cloneForCareer();
+    final state = CareerState.create(
+      data: gameData,
+      clubId: arsenalId,
+      coachName: 'Тестовый тренер',
+      coachNationality: 'Россия',
+      coachAge: 35,
+      careerSeed: 901,
+    );
+    state.clubState(arsenalId)!
+      ..transferBudgetEur = 500000000
+      ..balanceEur = 500000000
+      ..wageBudgetEurPerWeek = 10000000;
+    Player? target;
+    for (final player in gameData.allPlayers) {
+      final ps = state.players[player.id]!;
+      if (ps.clubId == null || ps.clubId == arsenalId) continue;
+      final club = gameData.clubById(ps.clubId!);
+      if (club == null || club.reputation > 80) continue;
+      if (player.age < 21 || player.age > 27 || player.overall < 78 || player.overall > 84) continue;
+      final roster = <Player>[];
+      for (final entry in state.players.entries) {
+        if (entry.value.clubId != ps.clubId) continue;
+        final p = gameData.playerById(entry.key);
+        if (p != null) roster.add(p);
+      }
+      final groupCount = roster.where((p) => p.positionGroup == player.positionGroup).length;
+      if (groupCount <= (TransferEngine.groupMin[player.positionGroup] ?? 0)) continue;
+      target = player;
+      break;
+    }
+    expect(target, isNotNull);
+    final sellerId = state.players[target!.id]!.clubId!;
+    state.transferHistory.add(TransferRecord(
+      id: 'transfer:recent-test',
+      date: isoDate(DateTime(state.date.year, 1, 15)),
+      playerId: target.id,
+      fromClubId: null,
+      toClubId: sellerId,
+      feeEur: 1000000,
+      wageEur: state.players[target.id]!.weeklyWageEur,
+      years: 3,
+      isLoan: false,
+    ));
+    expect(TransferEngine.hasCompletedMinimumStay(state, target.id), isFalse);
+
+    final fee = TransferEngine.askingPrice(gameData, state, target.id);
+    final wage = TransferEngine.wageDemand(gameData, state, target.id, arsenalId);
+    final rejected = TransferEngine.bidForPlayer(
+      data: gameData,
+      state: state,
+      playerId: target.id,
+      feeEur: fee,
+      wageEur: wage,
+      years: 3,
+      rolePromise: 'key_player',
+    );
+    expect(rejected.accepted, isFalse);
+    expect(rejected.message, contains('менее двух лет'));
+
+    final loanRejected = TransferEngine.loanRequest(
+      data: gameData,
+      state: state,
+      playerId: target.id,
+      loanWageSharePct: 50,
+      rolePromise: 'first_team',
+    );
+    expect(loanRejected.accepted, isFalse);
+    expect(loanRejected.message, contains('менее двух лет'));
+
+    state.date = DateTime(2027, 7, 1);
+    expect(TransferEngine.hasCompletedMinimumStay(state, target.id), isTrue);
+    final newFee = TransferEngine.askingPrice(gameData, state, target.id);
+    final newWage = TransferEngine.wageDemand(gameData, state, target.id, arsenalId);
+    final accepted = TransferEngine.bidForPlayer(
+      data: gameData,
+      state: state,
+      playerId: target.id,
+      feeEur: newFee,
+      wageEur: newWage,
+      years: 3,
+      rolePromise: 'key_player',
+    );
+    expect(accepted.accepted, isTrue, reason: accepted.message);
+    expect(state.players[target.id]!.clubId, arsenalId);
+  });
+
   test('пользователь может выкупить топ-вратаря из клуба с тремя вратарями', () {
     final gameData = data.cloneForCareer();
     final state = CareerState.create(

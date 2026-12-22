@@ -1488,6 +1488,16 @@ class ArbStrings {
   static const String ui_1321 = 'Нельзя начать матч: исправьте состав.';
   static const String ui_1322 = 'Исправить состав';
   static const String ui_1323 = 'Травма: игрок не может продолжать — сделайте замену вручную.';
+  static const String ui_1324 = 'Фильтры рынка';
+  static const String ui_1325 = 'Любой диапазон';
+  static const String ui_1326 = 'Сбросить';
+  static const String ui_1327 = 'Пришли';
+  static const String ui_1328 = 'Ушли';
+  static const String ui_1329 = 'Летнее окно';
+  static const String ui_1330 = 'Зимнее окно';
+  static const String ui_1331 = 'Вне окна';
+  static const String ui_1332 = 'Фильтры';
+  static String ui_1333(Object? p0) => 'до $p0';
   static const String teamTalkReactionsTitle = 'РЕАКЦИЯ КОМАНДЫ';
   static const String teamTalkEffectsTitle = 'ЧТО ИЗМЕНИЛОСЬ';
   static const String teamTalkPreparationTitle = 'НАСТРОЙ КОМАНДЫ';

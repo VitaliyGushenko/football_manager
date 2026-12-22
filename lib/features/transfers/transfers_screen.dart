@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,11 +8,18 @@ import '../../app/debounce.dart';
 import '../../app/theme.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
+import '../world/club_screen.dart';
 import '../world/player_screen.dart';
+import 'transfer_history_view.dart';
 import 'transfer_offer_dialog.dart';
 
 import '../../l10n/arb_consts.dart';
 part 'transfers_widgets.dart';
+
+const int _marketAgeFloor = 15;
+const int _marketAgeCeil = 45;
+const int _marketOverallFloor = 40;
+const int _marketOverallCeil = 99;
 
 class TransfersScreen extends StatefulWidget {
   const TransfersScreen({
@@ -41,6 +49,10 @@ class _TransfersScreenState extends State<TransfersScreen> {
   late int _tab;
   String _search = '';
   String _positionFilter = 'ALL';
+  int? _minAge;
+  int? _maxAge;
+  int? _minOverall;
+  int? _maxOverall;
   String? _marketSelectedId;
   String? _squadSelectedId;
   bool _phoneDetail = false;
@@ -61,6 +73,63 @@ class _TransfersScreenState extends State<TransfersScreen> {
   Club? get _club => widget.data.clubById(widget.career.clubId);
   ClubState? get _clubState => widget.career.clubState(widget.career.clubId);
   bool get _windowOpen => TransferCalendar.isOpen(widget.career.date);
+  bool get _hasAgeFilter => _minAge != null || _maxAge != null;
+  bool get _hasOverallFilter => _minOverall != null || _maxOverall != null;
+  int get _activeMarketFilters => (_hasAgeFilter ? 1 : 0) + (_hasOverallFilter ? 1 : 0);
+
+  String _filterRangeLabel(int? min, int? max) {
+    if (min != null && max != null) return '$min–$max';
+    if (min != null) return ArbStrings.newsTransferMinFrom('$min');
+    if (max != null) return ArbStrings.ui_1333('$max');
+    return ArbStrings.ui_1325;
+  }
+
+  Future<void> _openMarketFilters() async {
+    final result = await showDialog<_MarketFilterResult>(
+      context: context,
+      builder: (_) => _MarketFilterDialog(
+        minAge: _minAge,
+        maxAge: _maxAge,
+        minOverall: _minOverall,
+        maxOverall: _maxOverall,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      _minAge = result.minAge;
+      _maxAge = result.maxAge;
+      _minOverall = result.minOverall;
+      _maxOverall = result.maxOverall;
+      _phoneDetail = false;
+    });
+  }
+
+  void _clearMarketFilters() {
+    setState(() {
+      _minAge = null;
+      _maxAge = null;
+      _minOverall = null;
+      _maxOverall = null;
+      _phoneDetail = false;
+    });
+  }
+
+  Future<void> _openClubProfile(String clubId) async {
+    if (clubId == widget.career.clubId) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ClubScreen(
+          data: widget.data,
+          career: widget.career,
+          clubId: clubId,
+          onChanged: _notify,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await _notify();
+    if (mounted) setState(() {});
+  }
 
   Future<void> _notify() async {
     final callback = widget.onChanged;
@@ -107,6 +176,10 @@ class _TransfersScreenState extends State<TransfersScreen> {
           !player.name.toLowerCase().contains(query)) {
         continue;
       }
+      if (_minAge != null && player.age < _minAge!) continue;
+      if (_maxAge != null && player.age > _maxAge!) continue;
+      if (_minOverall != null && player.overall < _minOverall!) continue;
+      if (_maxOverall != null && player.overall > _maxOverall!) continue;
       result.add(player);
     }
     result.sort((a, b) {
@@ -471,6 +544,10 @@ class _TransfersScreenState extends State<TransfersScreen> {
     setState(() {
       _search = '';
       _positionFilter = 'ALL';
+      _minAge = null;
+      _maxAge = null;
+      _minOverall = null;
+      _maxOverall = null;
       _marketSelectedId = rec.playerId;
       _tab = 0;
     });
@@ -640,21 +717,29 @@ class _TransfersScreenState extends State<TransfersScreen> {
         children: [
           SectionTitle(ArbStrings.ui_1115((players.length)), icon: Icons.public_rounded),
           SizedBox(height: phone ? 5 : 5),
-          SizedBox(
-            height: phone ? 38 : 34,
-            child: TextField(
-              controller: _searchController,
-              onChanged: (value) => _searchDebouncer.run(() {
-                if (mounted) setState(() => _search = value);
-              }),
-              style: TextStyle(fontSize: phone ? 13 : 12),
-              decoration: InputDecoration(
-                hintText: ArbStrings.ui_523,
-                prefixIcon: Icon(Icons.search, size: 15, color: AppColors.textMuted),
-                prefixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: phone ? 38 : 34,
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (value) => _searchDebouncer.run(() {
+                      if (mounted) setState(() => _search = value);
+                    }),
+                    style: TextStyle(fontSize: phone ? 13 : 12),
+                    decoration: InputDecoration(
+                      hintText: ArbStrings.ui_523,
+                      prefixIcon: Icon(Icons.search, size: 15, color: AppColors.textMuted),
+                      prefixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    ),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 5),
+              _marketFilterButton(phone),
+            ],
           ),
           SizedBox(height: phone ? 5 : 4),
           SizedBox(
@@ -662,6 +747,26 @@ class _TransfersScreenState extends State<TransfersScreen> {
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
+                if (_hasAgeFilter) ...[
+                  _activeFilterChip(
+                    key: const ValueKey('market-filter-age-chip'),
+                    label: '${ArbStrings.ui_755}: ${_filterRangeLabel(_minAge, _maxAge)}',
+                    onTap: _openMarketFilters,
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                if (_hasOverallFilter) ...[
+                  _activeFilterChip(
+                    key: const ValueKey('market-filter-overall-chip'),
+                    label: '${ArbStrings.ui_700}: ${_filterRangeLabel(_minOverall, _maxOverall)}',
+                    onTap: _openMarketFilters,
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                if (_activeMarketFilters > 0) ...[
+                  _clearFiltersChip(),
+                  const SizedBox(width: 4),
+                ],
                 _filterChip('ALL', ArbStrings.ui_407),
                 const SizedBox(width: 4),
                 _filterChip('GK', ArbStrings.ui_691),
@@ -705,6 +810,78 @@ class _TransfersScreenState extends State<TransfersScreen> {
                   ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _marketFilterButton(bool phone) {
+    final active = _activeMarketFilters;
+    return SizedBox(
+      height: phone ? 38 : 34,
+      child: OutlinedButton.icon(
+        key: const ValueKey('market-filters-button'),
+        onPressed: _openMarketFilters,
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 7),
+          minimumSize: Size(0, phone ? 38 : 34),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          side: BorderSide(
+            color: active > 0 ? AppColors.accent.withValues(alpha: 0.65) : AppColors.border,
+          ),
+          backgroundColor: active > 0
+              ? AppColors.accent.withValues(alpha: 0.10)
+              : AppColors.surfaceHigh,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          textStyle: TextStyle(fontSize: phone ? 10.5 : 10, fontWeight: FontWeight.w700),
+        ),
+        icon: Icon(
+          Icons.tune_rounded,
+          size: 14,
+          color: active > 0 ? AppColors.accent : AppColors.textMuted,
+        ),
+        label: Text(active > 0 ? '${ArbStrings.ui_1332} · $active' : ArbStrings.ui_1332),
+      ),
+    );
+  }
+
+  Widget _activeFilterChip({Key? key, required String label, required VoidCallback onTap}) {
+    final phone = usePhoneLayout(context);
+    return ActionChip(
+      key: key,
+      label: Text(label),
+      onPressed: onTap,
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: phone ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap,
+      padding: EdgeInsets.symmetric(horizontal: phone ? 6 : 3),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 1),
+      backgroundColor: AppColors.accent.withValues(alpha: 0.15),
+      side: BorderSide(color: AppColors.accent.withValues(alpha: 0.65)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      labelStyle: TextStyle(
+        fontSize: phone ? 11.5 : 10.5,
+        fontWeight: FontWeight.w800,
+        color: AppColors.accent,
+      ),
+    );
+  }
+
+  Widget _clearFiltersChip() {
+    final phone = usePhoneLayout(context);
+    return ActionChip(
+      key: const ValueKey('market-filters-clear'),
+      label: Text(ArbStrings.ui_1326),
+      onPressed: _clearMarketFilters,
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: phone ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap,
+      padding: EdgeInsets.symmetric(horizontal: phone ? 6 : 3),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 1),
+      backgroundColor: AppColors.surfaceHigh,
+      side: BorderSide(color: AppColors.border),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      labelStyle: TextStyle(
+        fontSize: phone ? 11.5 : 10.5,
+        fontWeight: FontWeight.w700,
+        color: AppColors.textMuted,
       ),
     );
   }
@@ -1312,8 +1489,6 @@ class _TransfersScreenState extends State<TransfersScreen> {
     final clubId = widget.career.clubId;
     final records = widget.career.transferHistory
         .where((record) => record.fromClubId == clubId || record.toClubId == clubId)
-        .toList()
-        .reversed
         .toList();
     return Panel(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
@@ -1327,113 +1502,17 @@ class _TransfersScreenState extends State<TransfersScreen> {
                 ? Center(
                     child: Text(ArbStrings.ui_733, style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                   )
-                : ListView.separated(
-                    padding: EdgeInsets.zero,
-                    itemCount: records.length,
-                    separatorBuilder: (_, index) => Divider(height: 10, color: AppColors.border),
-                    itemBuilder: (context, index) {
-                      final record = records[index];
-                      final player = widget.data.playerById(record.playerId);
-                      final incoming = record.toClubId == clubId;
-                      final fromName = record.fromClubId == null
-                          ? ArbStrings.ui_684
-                          : (widget.data.clubById(record.fromClubId!)?.name ?? '—');
-                      final toName = widget.data.clubById(record.toClubId)?.name ?? '—';
-                      return InkWell(
-                        key: ValueKey('transfer-history-${record.id}'),
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: player == null ? null : () => _openPlayerProfile(record.playerId),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Row(
-                        children: [
-                          SizedBox(
-                            width: 60,
-                            child: Text(
-                              _shortDate(record.date),
-                              style: TextStyle(fontSize: 10, color: AppColors.textMuted),
-                            ),
-                          ),
-                          Icon(
-                            record.isLoan || record.isSwap
-                                ? Icons.swap_horiz_rounded
-                                : (incoming ? Icons.login_rounded : Icons.logout_rounded),
-                            size: 15,
-                            color: record.isLoan || record.isSwap
-                                ? AppColors.info
-                                : (incoming ? AppColors.accent : AppColors.danger),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  player?.shortName ?? ArbStrings.ui_531,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-                                ),
-                                Text(
-                                  record.isSwap ? '$fromName ↔ $toName' : '$fromName → $toName',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                record.isSwap
-                                    ? ArbStrings.ui_710
-                                    : record.isLoan
-                                        ? ArbStrings.ui_734
-                                        : (record.fromClubId == null ? ArbStrings.ui_684 : formatEuro(record.feeEur)),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: record.isSwap
-                                      ? AppColors.info
-                                      : (record.isLoan ? AppColors.info : AppColors.accent),
-                                ),
-                              ),
-                              Text(
-                                record.isSwap
-                                    ? (record.feeEur == 0
-                                        ? ArbStrings.ui_735
-                                        : ArbStrings.ui_1127((formatEuro(record.feeEur.abs()))))
-                                    : record.isLoan
-                                        ? ArbStrings.ui_1128((record.loanWageSharePct))
-                                        : (record.fromClubId == null ? ArbStrings.ui_736 : ArbStrings.ui_1051((record.years))),
-                                style: TextStyle(fontSize: 9.5, color: AppColors.textDim),
-                              ),
-                            ],
-                          ),
-                        ],
-                          ),
-                        ),
-                      );
-                    },
+                : TransferHistoryView(
+                    data: widget.data,
+                    clubId: clubId,
+                    records: records,
+                    onOpenPlayer: _openPlayerProfile,
+                    onOpenClub: _openClubProfile,
                   ),
           ),
         ],
       ),
     );
-  }
-
-  String _shortDate(String iso) {
-    final date = DateTime.tryParse(iso);
-    if (date == null) return iso;
-    final dd = date.day.toString().padLeft(2, '0');
-    final mm = date.month.toString().padLeft(2, '0');
-    final yy = (date.year % 100).toString().padLeft(2, '0');
-    return '$dd.$mm.$yy';
   }
 }
 

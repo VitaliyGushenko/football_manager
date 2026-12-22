@@ -397,3 +397,208 @@ class _NoteBox extends StatelessWidget {
     );
   }
 }
+
+class _MarketFilterResult {
+  const _MarketFilterResult({
+    this.minAge,
+    this.maxAge,
+    this.minOverall,
+    this.maxOverall,
+  });
+
+  final int? minAge;
+  final int? maxAge;
+  final int? minOverall;
+  final int? maxOverall;
+}
+
+class _MarketFilterDialog extends StatefulWidget {
+  const _MarketFilterDialog({
+    required this.minAge,
+    required this.maxAge,
+    required this.minOverall,
+    required this.maxOverall,
+  });
+
+  final int? minAge;
+  final int? maxAge;
+  final int? minOverall;
+  final int? maxOverall;
+
+  @override
+  State<_MarketFilterDialog> createState() => _MarketFilterDialogState();
+}
+
+class _MarketFilterDialogState extends State<_MarketFilterDialog> {
+  late RangeValues _ageRange;
+  late RangeValues _overallRange;
+
+  @override
+  void initState() {
+    super.initState();
+    final ageStart = (widget.minAge ?? _marketAgeFloor).clamp(_marketAgeFloor, _marketAgeCeil).toDouble();
+    final ageEnd = (widget.maxAge ?? _marketAgeCeil).clamp(_marketAgeFloor, _marketAgeCeil).toDouble();
+    _ageRange = RangeValues(min(ageStart, ageEnd), max(ageStart, ageEnd));
+    final overallStart =
+        (widget.minOverall ?? _marketOverallFloor).clamp(_marketOverallFloor, _marketOverallCeil).toDouble();
+    final overallEnd = (widget.maxOverall ?? _marketOverallCeil)
+        .clamp(_marketOverallFloor, _marketOverallCeil)
+        .toDouble();
+    _overallRange = RangeValues(min(overallStart, overallEnd), max(overallStart, overallEnd));
+  }
+
+  String _rangeText(RangeValues values, double floor, double ceil) {
+    final minValue = values.start.round();
+    final maxValue = values.end.round();
+    if (minValue <= floor.round() && maxValue >= ceil.round()) {
+      return ArbStrings.ui_1325;
+    }
+    return '$minValue–$maxValue';
+  }
+
+  void _apply() {
+    final minAge = _ageRange.start.round();
+    final maxAge = _ageRange.end.round();
+    final minOverall = _overallRange.start.round();
+    final maxOverall = _overallRange.end.round();
+    Navigator.of(context).pop(
+      _MarketFilterResult(
+        minAge: minAge <= _marketAgeFloor ? null : minAge,
+        maxAge: maxAge >= _marketAgeCeil ? null : maxAge,
+        minOverall: minOverall <= _marketOverallFloor ? null : minOverall,
+        maxOverall: maxOverall >= _marketOverallCeil ? null : maxOverall,
+      ),
+    );
+  }
+
+  Widget _sliderBlock({
+    required Key sliderKey,
+    required String label,
+    required RangeValues values,
+    required double floor,
+    required double ceil,
+    required ValueChanged<RangeValues> onChanged,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+              ),
+            ),
+            Text(
+              _rangeText(values, floor, ceil),
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.accent),
+            ),
+          ],
+        ),
+        RangeSlider(
+          key: sliderKey,
+          values: values,
+          min: floor,
+          max: ceil,
+          divisions: (ceil - floor).round(),
+          labels: RangeLabels('${values.start.round()}', '${values.end.round()}'),
+          activeColor: AppColors.accent,
+          inactiveColor: AppColors.border,
+          onChanged: onChanged,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = usePhoneLayout(context);
+    return Dialog(
+      key: const ValueKey('market-filter-dialog'),
+      backgroundColor: AppColors.surface,
+      insetPadding: EdgeInsets.symmetric(horizontal: phone ? 16 : 40, vertical: 16),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: AppColors.border),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 430),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.tune_rounded, size: 17, color: AppColors.accent),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      ArbStrings.ui_1324,
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    tooltip: ArbStrings.back,
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              _sliderBlock(
+                sliderKey: const ValueKey('market-filter-age-slider'),
+                label: ArbStrings.ui_755,
+                values: _ageRange,
+                floor: _marketAgeFloor.toDouble(),
+                ceil: _marketAgeCeil.toDouble(),
+                onChanged: (values) => setState(() => _ageRange = values),
+              ),
+              const SizedBox(height: 2),
+              _sliderBlock(
+                sliderKey: const ValueKey('market-filter-overall-slider'),
+                label: ArbStrings.ui_700,
+                values: _overallRange,
+                floor: _marketOverallFloor.toDouble(),
+                ceil: _marketOverallCeil.toDouble(),
+                onChanged: (values) => setState(() => _overallRange = values),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  OutlinedButton(
+                    key: const ValueKey('market-filter-reset'),
+                    onPressed: () => Navigator.of(context).pop(const _MarketFilterResult()),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 34),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                    ),
+                    child: const Text(ArbStrings.ui_1326),
+                  ),
+                  const Spacer(),
+                  FilledButton(
+                    key: const ValueKey('market-filter-apply'),
+                    onPressed: _apply,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 34),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                    ),
+                    child: const Text(ArbStrings.ui_287),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

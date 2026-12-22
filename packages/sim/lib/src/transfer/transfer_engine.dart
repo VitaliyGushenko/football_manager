@@ -114,6 +114,15 @@ class _MarketContext {
       pool.sort((a, b) => b.overall.compareTo(a.overall));
     }
     final clubIds = <String>{...ctx.rosters.keys, ...data.clubs.map((c) => c.id)};
+    for (final record in state.transferHistory) {
+      if (record.isLoan) continue;
+      final arrival = parseIsoDate(record.date);
+      final key = '${record.playerId}|${record.toClubId}';
+      final existing = ctx._permanentArrivals[key];
+      if (existing == null || arrival.isAfter(existing)) {
+        ctx._permanentArrivals[key] = arrival;
+      }
+    }
     for (final clubId in clubIds) {
       final roster = ctx.rosters[clubId] ?? const <Player>[];
       final counts = <String, int>{};
@@ -144,6 +153,7 @@ class _MarketContext {
   final Map<String, List<_Need>> _needsCache = {};
   final Map<String, int> _rosterRank = {};
   final Map<String, double> _leagueStrengthCache = {};
+  final Map<String, DateTime> _permanentArrivals = {};
 
   double leagueStrengthOf(String leagueId) => _leagueStrengthCache.putIfAbsent(
         leagueId,
@@ -161,6 +171,14 @@ class _MarketContext {
     if (squadSize(clubId) <= TransferEngine.minSquadSize) return false;
     final count = groupCounts[clubId]?[player.positionGroup] ?? 0;
     return count > (TransferEngine.groupMin[player.positionGroup] ?? 0);
+  }
+
+  /// Игрок провёл в текущем клубе не меньше двух лет (или истории перехода нет).
+  bool completedMinimumStay(String playerId) {
+    final clubId = state.playerState(playerId)?.clubId;
+    if (clubId == null) return true;
+    final arrival = _permanentArrivals['$playerId|$clubId'];
+    return TransferEngine.minimumStayCompleted(arrival: arrival, now: state.date);
   }
 
   int askingPrice(String playerId) {
@@ -329,6 +347,56 @@ class TransferEngine {
     final group = player.positionGroup;
     final groupCount = roster.where((p) => p.positionGroup == group).length;
     return groupCount > (groupMin[group] ?? 0);
+  }
+
+  /// Минимальный срок пребывания игрока в клубе ИИ перед новым переходом.
+  static const int minStayYearsAtClub = 2;
+
+  /// Проверяет, прошло ли [now] не меньше двух лет с момента [arrival].
+  static bool minimumStayCompleted({required DateTime? arrival, required DateTime now}) {
+    if (arrival == null) return true;
+    final threshold = DateTime(
+      arrival.year + minStayYearsAtClub,
+      arrival.month,
+      arrival.day,
+    );
+    return !now.isBefore(threshold);
+  }
+
+  /// Последняя дата постоянного перехода игрока в клуб [clubId].
+  static DateTime? permanentArrivalDate(CareerState state, String playerId, String clubId) {
+    DateTime? latest;
+    for (final record in state.transferHistory) {
+      if (record.isLoan || record.playerId != playerId || record.toClubId != clubId) continue;
+      final date = parseIsoDate(record.date);
+      if (latest == null || date.isAfter(latest)) latest = date;
+    }
+    return latest;
+  }
+
+  /// Индекс последних постоянных переходов: ключ `playerId|clubId` -> дата.
+  static Map<String, DateTime> permanentArrivalIndex(CareerState state) {
+    final result = <String, DateTime>{};
+    for (final record in state.transferHistory) {
+      if (record.isLoan) continue;
+      final date = parseIsoDate(record.date);
+      final key = '${record.playerId}|${record.toClubId}';
+      final existing = result[key];
+      if (existing == null || date.isAfter(existing)) result[key] = date;
+    }
+    return result;
+  }
+
+  /// Игрок уже провёл в текущем клубе минимум два года.
+  static bool hasCompletedMinimumStay(
+    CareerState state,
+    String playerId, {
+    DateTime? date,
+  }) {
+    final clubId = state.playerState(playerId)?.clubId;
+    if (clubId == null) return true;
+    final arrival = permanentArrivalDate(state, playerId, clubId);
+    return minimumStayCompleted(arrival: arrival, now: date ?? state.date);
   }
 
   /// Игрок уже менял клуб (полный переход, аренда или обмен) в текущем
@@ -1494,6 +1562,12 @@ class TransferEngine {
       );
     }
     final sellerId = targetPs.clubId!;
+    if (!hasCompletedMinimumStay(state, targetPlayerId)) {
+      return TransferNegotiationResult(
+        accepted: false,
+        message: '${target.shortName} перешёл в ${_clubName(data, sellerId)} менее двух лет назад — клуб не готов его отпускать.',
+      );
+    }
     final buyerState = state.clubState(buyingClubId);
     final sellerState = state.clubState(sellerId);
     if (buyerState == null || sellerState == null) {
@@ -1787,6 +1861,13 @@ class TransferEngine {
     int? asking;
     if (!isFreeAgent) {
       asking = askingPrice(data, state, playerId);
+      if (!hasCompletedMinimumStay(state, playerId)) {
+        return TransferNegotiationResult(
+          accepted: false,
+          message: '${player.shortName} перешёл в ${_clubName(data, sellerId)} менее двух лет назад — клуб не готов его отпускать.',
+          askingPriceEur: asking,
+        );
+      }
       if (!_canSellFromClub(data, state, sellerId!, playerId)) {
         return TransferNegotiationResult(
           accepted: false,
@@ -1973,6 +2054,13 @@ class TransferEngine {
       );
     }
     final sellerId = ps.clubId!;
+    if (!hasCompletedMinimumStay(state, playerId)) {
+      return TransferNegotiationResult(
+        accepted: false,
+        message: '${player.shortName} перешёл в ${_clubName(data, sellerId)} менее двух лет назад — клуб не отдаёт его в аренду.',
+        askingPriceEur: 0,
+      );
+    }
     final sellerRoster = _rosterPlayers(data, state, sellerId)..sort((a, b) => b.overall.compareTo(a.overall));
     final rank = sellerRoster.indexWhere((p) => p.id == playerId);
     final isKey = rank >= 0 && rank < 3 && player.overall >= 80;
@@ -2470,6 +2558,9 @@ class TransferEngine {
       }
       if (hasMovedThisWindow(state, entry.key)) continue;
       if (!ctx.canSell(userClubId, entry.key)) continue;
+      // Свежих новичков пользователя ИИ не выдёргивает сам: только по
+      // инициативе пользователя (трансфер/аренда-лист) или при недовольстве.
+      if (!ctx.completedMinimumStay(entry.key)) continue;
       final corePlayer = player.overall >= max(52.0, userTeamLevel - 4);
       final prospect = player.age <= 23 &&
           player.potential >= userTeamLevel &&
@@ -2812,6 +2903,7 @@ class TransferEngine {
           if (candidate.id == player.id) return false;
           if (candidate.age < 20 || candidate.age > 31) return false;
           if (hasMovedThisWindow(state, candidate.id)) return false;
+          if (!ctx.completedMinimumStay(candidate.id)) return false;
           final ps = state.playerState(candidate.id);
           return ps != null && ps.clubId == buyerClubId && ps.loanParentClubId == null;
         })
@@ -2938,6 +3030,7 @@ class TransferEngine {
           if (targetPs == null || targetPs.clubId == null || targetPs.loanParentClubId != null) continue;
           final sellerId = targetPs.clubId!;
           if (sellerId == buyer.id || sellerId == state.clubId) continue;
+          if (!ctx.completedMinimumStay(target.id)) continue;
           final seller = data.clubById(sellerId);
           final sellerState = state.clubState(sellerId);
           if (seller == null || sellerState == null) continue;
@@ -2958,6 +3051,7 @@ class TransferEngine {
             if (out.age < 20 || out.age > 32) continue;
             final outPs = state.playerState(out.id);
             if (outPs == null || outPs.clubId != buyer.id || outPs.loanParentClubId != null) continue;
+            if (!ctx.completedMinimumStay(out.id)) continue;
             final outSlot = _slotOf(out);
             if ((sellerSigningsMap[outSlot] ?? 0) >= maxPerSlotPerWindow) continue;
             if (!sellerNeeds.any((sellerNeed) => sellerNeed.slot == outSlot)) continue;
@@ -3146,6 +3240,7 @@ class TransferEngine {
       if (ps.clubId == state.clubId) continue; // игроков пользователя покупаем только через предложения
       if (ps.loanParentClubId != null) continue;
       if (player.age > 34) continue;
+      if (!ctx.completedMinimumStay(playerId)) continue;
 
       final isFreeAgent = ps.clubId == null;
       final fee = isFreeAgent ? 0 : ctx.askingPrice(playerId);
@@ -3368,6 +3463,7 @@ class TransferEngine {
       if (share >= 0.35 || ps.morale >= 58) continue;
       final club = data.clubById(clubId);
       if (club == null) continue;
+      if (!hasCompletedMinimumStay(state, entry.key, date: date)) continue;
       final rng = Random(stableHash('ai_unhappy|${entry.key}|$todayIso|${state.careerSeed}'));
       if (rng.nextDouble() > 0.35) continue;
       state.transferListed.add(entry.key);
@@ -3406,28 +3502,33 @@ class TransferEngine {
     if (roster.length < maxSquadSize) return false;
     if (!force && rng.nextDouble() > 0.05) return false;
     final sorted = [...roster]..sort((a, b) => a.overall.compareTo(b.overall));
-    for (final player in sorted) {
-      final ps = state.players[player.id];
-      if (ps == null) continue;
-      if (ps.loanParentClubId != null) continue;
-      // Молодёжь и свежие выпускники академии — не балласт для расчистки места.
-      if (ps.isYouth || player.age < 21) continue;
-      final group = player.positionGroup;
-      final groupCount = roster.where((p) => p.positionGroup == group).length;
-      final minKeep = group == 'GK' ? 3 : (groupMin[group] ?? 0);
-      if (groupCount <= minKeep) continue;
-      if (roster.length <= minSquadSize + 2) continue;
-      ps.clubId = null;
-      ps.squadNumber = null;
-      ps.contractUntil = isoDate(state.date);
-      ps.loanParentClubId = null;
-      ps.loanWageSharePct = 50;
-      ps.loanEndDate = null;
-      ps.morale = 60;
-      ps.promisedRole = null;
-      ps.unfulfilledPromiseMatches = 0;
-      ps.lastTalkDate = null;
-      return true;
+    // Сначала пытаемся сохранить новичков клуба (меньше двух лет), и только
+    // если иных вариантов нет — освобождаем защищённого игрока.
+    for (var pass = 0; pass < 2; pass++) {
+      for (final player in sorted) {
+        final ps = state.players[player.id];
+        if (ps == null) continue;
+        if (ps.loanParentClubId != null) continue;
+        // Молодёжь и свежие выпускники академии — не балласт для расчистки места.
+        if (ps.isYouth || player.age < 21) continue;
+        if (pass == 0 && !ctx.completedMinimumStay(player.id)) continue;
+        final group = player.positionGroup;
+        final groupCount = roster.where((p) => p.positionGroup == group).length;
+        final minKeep = group == 'GK' ? 3 : (groupMin[group] ?? 0);
+        if (groupCount <= minKeep) continue;
+        if (roster.length <= minSquadSize + 2) continue;
+        ps.clubId = null;
+        ps.squadNumber = null;
+        ps.contractUntil = isoDate(state.date);
+        ps.loanParentClubId = null;
+        ps.loanWageSharePct = 50;
+        ps.loanEndDate = null;
+        ps.morale = 60;
+        ps.promisedRole = null;
+        ps.unfulfilledPromiseMatches = 0;
+        ps.lastTalkDate = null;
+        return true;
+      }
     }
     return false;
   }

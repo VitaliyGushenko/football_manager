@@ -8871,6 +8871,16 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Непонятный трансфер'**
   String get newsVerdictUnclear;
+  String get ui_1324;
+  String get ui_1325;
+  String get ui_1326;
+  String get ui_1327;
+  String get ui_1328;
+  String get ui_1329;
+  String get ui_1330;
+  String get ui_1331;
+  String get ui_1332;
+  String ui_1333(String p0);
 }
 
 class _AppLocalizationsDelegate

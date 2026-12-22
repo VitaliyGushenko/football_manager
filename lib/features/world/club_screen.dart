@@ -11,6 +11,7 @@ import '../squad/squad_screen.dart';
 import '../start/coach_profile.dart';
 import '../tactics/tactics_screen.dart';
 import '../training/training_screen.dart';
+import '../transfers/transfer_history_view.dart';
 import '../transfers/transfers_screen.dart';
 import '../trophy/trophy_room_screen.dart';
 import 'match_centre_dialog.dart';
@@ -690,8 +691,6 @@ class _ClubScreenState extends State<ClubScreen> {
     final career = widget.career;
     final records = career.transferHistory
         .where((record) => record.fromClubId == club.id || record.toClubId == club.id)
-        .toList()
-        .reversed
         .toList();
     return Panel(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
@@ -705,85 +704,15 @@ class _ClubScreenState extends State<ClubScreen> {
                 ? Center(
                     child: Text(ArbStrings.ui_825, style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                   )
-                : ListView.builder(
-                    padding: EdgeInsets.zero,
-                    itemCount: records.length,
-                    itemBuilder: (context, index) {
-                      final record = records[index];
-                      final player = data.playerById(record.playerId);
-                      final incoming = record.toClubId == club.id;
-                      final fromName = record.fromClubId == null
-                          ? ArbStrings.ui_684
-                          : (data.clubById(record.fromClubId!)?.shortName ?? '—');
-                      final toName = data.clubById(record.toClubId)?.shortName ?? '—';
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 3),
-                        child: Material(
-                          color: AppColors.surfaceHigh,
-                          borderRadius: BorderRadius.circular(8),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: player == null ? null : () => _openPlayer(context, player.id),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: AppColors.border),
-                              ),
-                              child: Row(
-                                children: [
-                                  SizedBox(
-                                    width: 64,
-                                    child: Text(
-                                      formatDateRu(record.date),
-                                      style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
-                                    ),
-                                  ),
-                                  Icon(
-                                    record.isLoan
-                                        ? Icons.swap_horiz_rounded
-                                        : (incoming ? Icons.login_rounded : Icons.logout_rounded),
-                                    size: 15,
-                                    color: record.isLoan ? AppColors.info : (incoming ? AppColors.accent : AppColors.danger),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          player?.shortName ?? ArbStrings.ui_531,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
-                                        ),
-                                        Text(
-                                          '$fromName → $toName',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    record.isLoan
-                                        ? ArbStrings.ui_734
-                                        : (record.fromClubId == null ? ArbStrings.ui_684 : formatEuro(record.feeEur)),
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: record.isLoan ? AppColors.info : AppColors.accent,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
+                : TransferHistoryView(
+                    data: data,
+                    clubId: club.id,
+                    records: records,
+                    onOpenPlayer: (playerId) {
+                      _openPlayer(context, playerId);
+                    },
+                    onOpenClub: (clubId) {
+                      _openClub(context, clubId);
                     },
                   ),
           ),

@@ -1161,21 +1161,33 @@ class SeasonEngine {
   }
 
   static void _enforceSquadLimit(GameData data, CareerState state, String clubId, DateTime date) {
+    final arrivals = TransferEngine.permanentArrivalIndex(state);
     var guard = 0;
     while (TransferEngine.squadSize(state, clubId) > TransferEngine.maxSquadSize && guard < 40) {
       guard++;
       final roster = _roster(data, state, clubId)..sort((a, b) => a.overall.compareTo(b.overall));
       Player? candidate;
-      for (final player in roster) {
-        final ps = state.players[player.id];
-        if (ps == null || ps.loanParentClubId != null) continue;
-        final groupCount = roster.where((p) => p.positionGroup == player.positionGroup).length;
-        final minKeep = player.positionGroup == 'GK'
-            ? 3
-            : (TransferEngine.groupMin[player.positionGroup] ?? 0);
-        if (groupCount > minKeep) {
-          candidate = player;
-          break;
+      // Сначала сохраняем недавних новичков (меньше двух лет в клубе);
+      // если иных вариантов нет — освобождаем и их ради лимита заявки.
+      for (var pass = 0; pass < 2 && candidate == null; pass++) {
+        for (final player in roster) {
+          final ps = state.players[player.id];
+          if (ps == null || ps.loanParentClubId != null) continue;
+          if (pass == 0 &&
+              !TransferEngine.minimumStayCompleted(
+                arrival: arrivals['${player.id}|$clubId'],
+                now: date,
+              )) {
+            continue;
+          }
+          final groupCount = roster.where((p) => p.positionGroup == player.positionGroup).length;
+          final minKeep = player.positionGroup == 'GK'
+              ? 3
+              : (TransferEngine.groupMin[player.positionGroup] ?? 0);
+          if (groupCount > minKeep) {
+            candidate = player;
+            break;
+          }
         }
       }
       if (candidate == null) break;

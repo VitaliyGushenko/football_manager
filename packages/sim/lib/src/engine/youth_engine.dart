@@ -130,6 +130,7 @@ class YouthEngine {
       groups[player.positionGroup] = (groups[player.positionGroup] ?? 0) + 1;
     }
 
+    final arrivalIndex = TransferEngine.permanentArrivalIndex(state);
     final seasonCode = season.replaceAll('/', '');
     for (final club in data.clubs) {
       final rng = Random(stableHash('youth|${club.id}|$season|${state.careerSeed}'));
@@ -144,7 +145,7 @@ class YouthEngine {
       // Академия выпускает 2–3 игрока за сезон; под них освобождаются места
       // за счёт наименее нужных игроков роста (21+), не входящих в минимум.
       while (freeSlots < desired) {
-        if (!_makeRoomForGraduate(data, state, club.id, rng)) break;
+        if (!_makeRoomForGraduate(data, state, club.id, rng, arrivalIndex)) break;
         freeSlots++;
       }
       final count = min(desired, freeSlots);
@@ -371,6 +372,7 @@ class YouthEngine {
     CareerState state,
     String clubId,
     Random rng,
+    Map<String, DateTime> arrivalIndex,
   ) {
     final roster = <Player>[];
     for (final entry in state.players.entries) {
@@ -380,34 +382,43 @@ class YouthEngine {
     }
     if (roster.isEmpty) return false;
     roster.sort((a, b) => a.overall.compareTo(b.overall));
-    for (final player in roster) {
-      final ps = state.players[player.id]!;
-      if (ps.loanParentClubId != null || ps.isYouth) continue;
-      if (player.age < 21) continue;
-      final group = player.positionGroup;
-      final groupCount = roster.where((p) => p.positionGroup == group).length;
-      final minKeep = group == 'GK' ? 3 : (TransferEngine.groupMin[group] ?? 0);
-      if (groupCount <= minKeep) continue;
-      ps.clubId = null;
-      ps.squadNumber = null;
-      ps.contractUntil = isoDate(state.date);
-      ps.loanParentClubId = null;
-      ps.loanEndDate = null;
-      ps.promisedRole = null;
-      ps.unfulfilledPromiseMatches = 0;
-      state.individualPrograms.remove(player.id);
-      state.pairCohesion.removeWhere(
-        (key, _) =>
-            key.startsWith('${player.id}|') || key.endsWith('|${player.id}'),
-      );
-      state.forgetPlayerTactics(player.id);
-      state.transferListed.remove(player.id);
-      state.loanListed.remove(player.id);
-      state.incomingOffers.removeWhere(
-        (offer) =>
-            offer.playerId == player.id || offer.incomingPlayerId == player.id,
-      );
-      return true;
+    for (var pass = 0; pass < 2; pass++) {
+      for (final player in roster) {
+        final ps = state.players[player.id]!;
+        if (ps.loanParentClubId != null || ps.isYouth) continue;
+        if (player.age < 21) continue;
+        if (pass == 0 &&
+            !TransferEngine.minimumStayCompleted(
+              arrival: arrivalIndex['${player.id}|$clubId'],
+              now: state.date,
+            )) {
+          continue;
+        }
+        final group = player.positionGroup;
+        final groupCount = roster.where((p) => p.positionGroup == group).length;
+        final minKeep = group == 'GK' ? 3 : (TransferEngine.groupMin[group] ?? 0);
+        if (groupCount <= minKeep) continue;
+        ps.clubId = null;
+        ps.squadNumber = null;
+        ps.contractUntil = isoDate(state.date);
+        ps.loanParentClubId = null;
+        ps.loanEndDate = null;
+        ps.promisedRole = null;
+        ps.unfulfilledPromiseMatches = 0;
+        state.individualPrograms.remove(player.id);
+        state.pairCohesion.removeWhere(
+          (key, _) =>
+              key.startsWith('${player.id}|') || key.endsWith('|${player.id}'),
+        );
+        state.forgetPlayerTactics(player.id);
+        state.transferListed.remove(player.id);
+        state.loanListed.remove(player.id);
+        state.incomingOffers.removeWhere(
+          (offer) =>
+              offer.playerId == player.id || offer.incomingPlayerId == player.id,
+        );
+        return true;
+      }
     }
     return false;
   }
