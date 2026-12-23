@@ -148,17 +148,17 @@ void main() {
 
     void expectOwnHalf(MatchRenderFrame frame) {
       for (final p in frame.players) {
-        if (p.isHome) {
+        if (p.isUser) {
           expect(
             p.x,
             lessThanOrEqualTo(52.5),
-            reason: 'home ${p.slot} must start on own half',
+            reason: 'user ${p.slot} must start on own half',
           );
         } else {
           expect(
             p.x,
             greaterThanOrEqualTo(52.5),
-            reason: 'away ${p.slot} must start on own half',
+            reason: 'opponent ${p.slot} must start on own half',
           );
         }
       }
