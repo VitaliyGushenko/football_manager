@@ -1053,6 +1053,9 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       setPieceSpotY: render.setPiece?.spotY ?? render.ball.y,
       setPieceAttackDirection: render.setPiece?.attackDirection ?? 1.0,
       setPieceTakerId: render.setPiece?.takerId,
+      penaltyActive:
+          render.penalty != null && !render.penalty!.isShootout,
+      penaltyGoalX: render.penalty?.goalX ?? 0.0,
       crowdFill: render.capacity > 0
           ? (render.attendance / render.capacity).clamp(0.25, 1.0).toDouble()
           : 0.85,
@@ -1429,10 +1432,10 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         directorGoal = true;
         mode = Pitch3DCameraMode.behindGoal;
         _behindGoalSide = ballX > 52.5 ? 1 : 0;
-      } else if (frame.penalty != null) {
+      } else if (frame.penaltyActive) {
         directorGoal = true;
         mode = Pitch3DCameraMode.behindGoal;
-        _behindGoalSide = frame.penalty!.goalX > 52.5 ? 1 : 0;
+        _behindGoalSide = frame.penaltyGoalX > 52.5 ? 1 : 0;
       } else if (frame.setPiecePhase.isNotEmpty &&
           frame.setPiecePhase != 'kick' &&
           (frame.setPieceType == 'corner' ||

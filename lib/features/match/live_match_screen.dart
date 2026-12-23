@@ -465,7 +465,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
                     children: [
                       Text(
                         bannerEvent.clockLabel,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w900,
                           color: AppColors.accent,
@@ -599,7 +599,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
             const SizedBox(width: 8),
             Text(
               shootout,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.w800,
                 color: AppColors.accent,

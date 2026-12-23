@@ -313,6 +313,8 @@ class Pitch3DFrame {
     this.setPieceSpotY = 0.0,
     this.setPieceAttackDirection = 1.0,
     this.setPieceTakerId,
+    this.penaltyActive = false,
+    this.penaltyGoalX = 0.0,
     this.crowdFill = 1.0,
     this.stadiumTier = 1,
     this.stadiumName = '',
@@ -362,6 +364,10 @@ class Pitch3DFrame {
   final double setPieceSpotY;
   final double setPieceAttackDirection;
   final String? setPieceTakerId;
+
+  /// True while a non-shootout penalty sequence is on screen.
+  final bool penaltyActive;
+  final double penaltyGoalX;
 
   /// Fixture context: 0..1 attendance fill and 0/1/2 stadium tier.
   final double crowdFill;
