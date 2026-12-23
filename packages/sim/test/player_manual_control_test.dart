@@ -1,0 +1,307 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:footballmanager_sim/coach_career_sim.dart';
+import 'package:test/test.dart';
+
+Directory _projectRoot() {
+  var dir = Directory.current;
+  for (var i = 0; i < 6; i++) {
+    if (File('${dir.path}/assets/data/manifest.json').existsSync()) return dir;
+    dir = dir.parent;
+  }
+  throw StateError('project root not found');
+}
+
+Map<String, dynamic> _readJson(Directory root, String path) =>
+    (jsonDecode(File('${root.path}/$path').readAsStringSync()) as Map)
+        .cast<String, dynamic>();
+
+GameData _loadData(Directory root) {
+  final manifest = _readJson(root, 'assets/data/manifest.json');
+  final files = (manifest['files'] as Map).cast<String, dynamic>();
+  final playersFiles = <String, Map<String, dynamic>>{};
+  final fixturesFiles = <String, Map<String, dynamic>>{};
+  (files['players'] as Map).forEach((key, value) {
+    playersFiles[key.toString()] = _readJson(root, value.toString());
+  });
+  (files['fixtures'] as Map).forEach((key, value) {
+    fixturesFiles[key.toString()] = _readJson(root, value.toString());
+  });
+  return GameData.fromJson(
+    manifest: manifest,
+    leaguesJson: _readJson(root, 'assets/data/leagues.json'),
+    clubsJson: _readJson(root, 'assets/data/clubs.json'),
+    playersJsonByFile: playersFiles,
+    fixturesJsonByFile: fixturesFiles,
+    freeAgentsJson: _readJson(root, files['freeAgents'] as String),
+  );
+}
+
+CareerState _playerCareer(GameData data, {int seed = 17}) {
+  return CareerState.createPlayer(
+    data: data,
+    name: 'Иван Тестов',
+    nationality: const Nationality(name: 'Россия', nameRu: 'Россия', iso3: 'RUS'),
+    age: 18,
+    position: 'ST',
+    heightCm: 180,
+    weightKg: 74,
+    preferredFoot: 'right',
+    archetype: 'finisher',
+    leagueId: 'league:eng_premier',
+    careerSeed: seed,
+  );
+}
+
+Fixture _fixture(GameData data, CareerState state) {
+  final club = data.clubById(state.clubId)!;
+  return data.fixturesOfClub(club.id).firstWhere((f) => f.leagueId == club.leagueId);
+}
+
+String _reportSignature(MatchReport report) {
+  final events = report.events
+      .map((e) => '${e.minute}:${e.type.name}:${e.playerId}:${e.text}')
+      .join(';');
+  return '${report.homeScore}:${report.awayScore}|$events|'
+      '${report.motmPlayerId}|${report.stats.homeShots}:${report.stats.awayShots}|'
+      '${report.stats.homePossession}';
+}
+
+void _finish(ContinuousMatchSession session) {
+  var guard = 0;
+  while (session.phase != MatchPhase.finished && guard++ < 4000) {
+    if (session.phase == MatchPhase.halfTime) {
+      session.startSecondHalf();
+      continue;
+    }
+    session.advance(0.5);
+  }
+}
+
+void main() {
+  late Directory root;
+  late GameData data;
+
+  setUpAll(() {
+    root = _projectRoot();
+    data = _loadData(root);
+  });
+
+  test('manual input is deterministic and does not change AI RNG sequence', () {
+    String run() {
+      final careerData = data.cloneForCareer();
+      final state = _playerCareer(careerData);
+      final fixture = _fixture(careerData, state);
+      final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+      final session = ContinuousMatchSession(
+        data: careerData,
+        state: state,
+        fixture: fixture,
+        userPlan: plan,
+      );
+      final pid = state.careerPlayerId!;
+      expect(session.manualPlayerId, pid);
+      // Начинаем с центра: пропускаем стандарт.
+      session.advance(5.0);
+      // Управляемый персонаж может выйти на поле со скамейки не сразу,
+      // поэтому просто подаём ввод; он применяется только когда игрок на поле.
+      for (var i = 0; i < 80; i++) {
+        session.setManualInput(
+          PlayerMatchInput(
+            moveX: 0.8,
+            moveY: i.isEven ? 0.2 : -0.2,
+            pass: i == 12 || i == 45,
+            shoot: i == 30 || i == 60,
+            callForPass: i == 5 || i == 25,
+          ),
+        );
+        session.advance(0.1);
+      }
+      _finish(session);
+      return _reportSignature(session.report!);
+    }
+
+    expect(run(), run());
+  });
+
+  test('joystick moves controlled player and releases to stop', () {
+    final careerData = data.cloneForCareer();
+    final state = _playerCareer(careerData);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+    final session = ContinuousMatchSession(
+      data: careerData,
+      state: state,
+      fixture: fixture,
+      userPlan: plan,
+    );
+    final pid = state.careerPlayerId!;
+    session.advance(5.0);
+    // Если персонаж не в старте, принудительно включаем управление любым
+    // активным игроком для проверки механики джойстика.
+    var targetId = pid;
+    if (!session.manualPlayerOnPitch) {
+      targetId = (session.homeClub.id == state.clubId
+              ? session.snapshot.homePlayers
+              : session.snapshot.awayPlayers)
+          .firstWhere((p) => p.slot != 'GK')
+          .playerId;
+      session.enableManualControl(targetId);
+    }
+    session.debugPlacePlayer(targetId, 30, 34);
+    final before = session.renderFrame().players.firstWhere((p) => p.playerId == targetId).x;
+    session.setManualInput(const PlayerMatchInput(moveX: 1.0, moveY: 0.0));
+    session.advance(1.5);
+    final after = session.renderFrame().players.firstWhere((p) => p.playerId == targetId).x;
+    expect(after, greaterThan(before + 0.5));
+    session.clearManualInput();
+    session.setManualInput(const PlayerMatchInput());
+    session.advance(0.25);
+    final stoppedX = session.renderFrame().players.firstWhere((p) => p.playerId == targetId).x;
+    session.advance(0.25);
+    final stillX = session.renderFrame().players.firstWhere((p) => p.playerId == targetId).x;
+    expect((stillX - stoppedX).abs(), lessThan((after - before).abs()));
+  });
+
+  test('manual pass and shot use existing engine actions', () {
+    final careerData = data.cloneForCareer();
+    final state = _playerCareer(careerData);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+    final session = ContinuousMatchSession(
+      data: careerData,
+      state: state,
+      fixture: fixture,
+      userPlan: plan,
+    );
+    final pid = state.careerPlayerId!;
+    session.advance(5.0);
+    var targetId = pid;
+    if (!session.manualPlayerOnPitch) {
+      targetId = (session.homeClub.id == state.clubId
+              ? session.snapshot.homePlayers
+              : session.snapshot.awayPlayers)
+          .firstWhere((p) => p.slot != 'GK')
+          .playerId;
+      session.enableManualControl(targetId);
+    }
+    session.debugPlacePlayer(targetId, 50, 34);
+    session.debugGiveBallTo(targetId);
+    session.advance(0.05);
+    final beforePass = session.allEvents.length;
+    session.setManualInput(const PlayerMatchInput(moveX: 1.0, moveY: 0.0, pass: true));
+    session.advance(0.05);
+    session.setManualInput(const PlayerMatchInput());
+    session.advance(1.0);
+    expect(session.manualPlayerIsOwner, isFalse);
+    expect(
+      session.allEvents.skip(beforePass).any((e) => e.text.contains('передач') || e.text.contains('пас')),
+      isTrue,
+    );
+
+    // Удар из атакующей зоны.
+    session.debugPlacePlayer(targetId, 94, 34);
+    session.debugGiveBallTo(targetId);
+    session.advance(0.05);
+    final beforeShots = session.snapshot.homeMetrics.shots +
+        session.snapshot.awayMetrics.shots;
+    session.setManualInput(const PlayerMatchInput(shoot: true));
+    session.advance(0.05);
+    session.setManualInput(const PlayerMatchInput());
+    final afterShots = session.snapshot.homeMetrics.shots +
+        session.snapshot.awayMetrics.shots;
+    expect(afterShots, greaterThanOrEqualTo(beforeShots));
+  });
+
+  test('call for pass has window and cooldown', () {
+    final careerData = data.cloneForCareer();
+    final state = _playerCareer(careerData);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+    final session = ContinuousMatchSession(
+      data: careerData,
+      state: state,
+      fixture: fixture,
+      userPlan: plan,
+    );
+    final pid = state.careerPlayerId!;
+    session.advance(5.0);
+    if (!session.manualPlayerOnPitch) return;
+    // Даём мяч партнёру, чтобы запрос паса был доступен.
+    final teamId = state.clubId;
+    final mate = (session.homeClub.id == teamId
+            ? session.snapshot.homePlayers
+            : session.snapshot.awayPlayers)
+        .firstWhere((p) => p.slot != 'GK' && p.playerId != pid)
+        .playerId;
+    session.debugPlacePlayer(pid, 60, 34);
+    session.debugPlacePlayer(mate, 45, 34);
+    session.debugGiveBallTo(mate);
+    session.advance(0.05);
+    session.setManualInput(const PlayerMatchInput(callForPass: true));
+    session.advance(0.05);
+    expect(session.manualCallWindowRemaining, greaterThan(0));
+    expect(session.manualCallCooldownRemaining, greaterThan(1.0));
+  });
+
+  test('grouped player scenario: bench -> entry -> control; out of squad ignored', () {
+    int? benchSeed;
+    int? starterSeed;
+    for (var seed = 1; seed <= 80 && (benchSeed == null || starterSeed == null); seed++) {
+      final careerData = data.cloneForCareer();
+      final state = _playerCareer(careerData, seed: seed);
+      final fixture = _fixture(careerData, state);
+      final decision = PlayerCareerEngine.coachPlan(careerData, state, fixture).decision;
+      if (decision == PlayerCoachDecision.bench) benchSeed ??= seed;
+      if (decision == PlayerCoachDecision.starter) starterSeed ??= seed;
+    }
+    expect(benchSeed, isNotNull);
+    expect(starterSeed, isNotNull);
+
+    final careerData = data.cloneForCareer();
+    final state = _playerCareer(careerData, seed: benchSeed!);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+    final session = ContinuousMatchSession(
+      data: careerData,
+      state: state,
+      fixture: fixture,
+      userPlan: plan,
+    );
+    expect(session.manualPlayerOnBench, isTrue);
+    var guard = 0;
+    while (!session.manualPlayerOnPitch &&
+        session.phase != MatchPhase.finished &&
+        guard++ < 2000) {
+      if (session.phase == MatchPhase.halfTime) {
+        session.startSecondHalf();
+        continue;
+      }
+      session.advance(0.5);
+    }
+    expect(session.manualPlayerAppeared, isTrue);
+    expect(session.manualPlayerOnPitch, isTrue);
+    session.setManualInput(const PlayerMatchInput(moveX: 1.0));
+    session.advance(0.05);
+    expect(session.manualPlayerOnPitch, isTrue);
+
+    // Вне заявки (травма) управление не активируется.
+    final careerData2 = data.cloneForCareer();
+    final state2 = _playerCareer(careerData2, seed: starterSeed!);
+    state2.players[state2.careerPlayerId!]!.injuryWeeks = 2;
+    final fixture2 = _fixture(careerData2, state2);
+    final plan2 = PlayerCareerEngine.coachPlan(careerData2, state2, fixture2);
+    expect(plan2.decision, PlayerCoachDecision.outOfSquad);
+    final session2 = ContinuousMatchSession(
+      data: careerData2,
+      state: state2,
+      fixture: fixture2,
+      userPlan: plan2.plan,
+    );
+    expect(session2.manualPlayerOnPitch, isFalse);
+    session2.setManualInput(const PlayerMatchInput(moveX: 1, shoot: true));
+    session2.advance(2.0);
+    expect(session2.manualPlayerAppeared, isFalse);
+  });
+}

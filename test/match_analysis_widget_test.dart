@@ -60,7 +60,6 @@ void main() {
       data: data,
       career: state,
       fixture: fixture,
-      forceContinuous: true,
     );
     addTearDown(controller.dispose);
     final beforeBeat = controller.currentBeat;

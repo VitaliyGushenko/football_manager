@@ -9,6 +9,7 @@ import '../../services/save/save_repository.dart';
 import '../common/widgets.dart';
 import '../help/help_screen.dart';
 import '../hub/hub_screen.dart';
+import '../player/player_hub_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../saves/save_slots_screen.dart';
 import '../settings/settings_screen.dart';
@@ -156,12 +157,19 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
       SeasonEngine.applyLoadedState(careerData, state);
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => HubScreen(
-            data: careerData,
-            baseData: widget.data,
-            initialCareer: state,
-            repository: _repository,
-          ),
+          builder: (_) => state.mode == CareerMode.player
+              ? PlayerHubScreen(
+                  data: careerData,
+                  baseData: widget.data,
+                  initialCareer: state,
+                  repository: _repository,
+                )
+              : HubScreen(
+                  data: careerData,
+                  baseData: widget.data,
+                  initialCareer: state,
+                  repository: _repository,
+                ),
         ),
       );
       await _refreshLatestSave();
@@ -192,12 +200,19 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     SeasonEngine.applyLoadedState(careerData, state);
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => HubScreen(
-          data: careerData,
-          baseData: widget.data,
-          initialCareer: state,
-          repository: _repository,
-        ),
+        builder: (_) => state.mode == CareerMode.player
+            ? PlayerHubScreen(
+                data: careerData,
+                baseData: widget.data,
+                initialCareer: state,
+                repository: _repository,
+              )
+            : HubScreen(
+                data: careerData,
+                baseData: widget.data,
+                initialCareer: state,
+                repository: _repository,
+              ),
       ),
     );
   }

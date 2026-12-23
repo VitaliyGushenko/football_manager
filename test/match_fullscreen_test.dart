@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:footballmanager/app/match_view_settings_controller.dart';
 import 'package:footballmanager/features/match/live_match_screen.dart';
 import 'package:footballmanager/features/match/match_flow_controller.dart';
 import 'package:footballmanager/features/match/render3d/pitch3d_view.dart';
@@ -70,14 +69,10 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    MatchViewSettingsController.instance.setUse3D(true);
-    addTearDown(() => MatchViewSettingsController.instance.setUse3D(true));
-
     final controller = MatchFlowController(
       data: data,
       career: _newCareer(data),
       fixture: _nextFixture(data),
-      forceContinuous: true,
     );
     addTearDown(controller.dispose);
     await tester.pumpWidget(
@@ -101,7 +96,8 @@ void main() {
 
     expect(find.byKey(const ValueKey('pitch-fullscreen-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('transport-skip-match')), findsOneWidget);
-    expect(find.byKey(const ValueKey('pitch-3d-toggle')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pitch-3d-toggle')), findsNothing);
+    expect(find.byType(Pitch3DView), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('pitch-fullscreen-button')));
     await tester.pump();
@@ -209,16 +205,15 @@ void main() {
     expect(controller.isPaused, isFalse);
   });
 
-  testWidgets('2D fullscreen hides possession label and legend', (tester) async {
+  testWidgets('fullscreen renders 2.5D pitch without 2D toggle', (tester) async {
     final controller = await pumpMatch(tester);
-    await tester.tap(find.byKey(const ValueKey('pitch-3d-toggle')));
-    await tester.pump();
-    expect(find.byKey(const ValueKey('pitch-legend-button')), findsOneWidget);
+    expect(find.byType(Pitch3DView), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('pitch-fullscreen-button')));
     await tester.pump();
     expect(find.byKey(const ValueKey('match-fullscreen')), findsOneWidget);
-    expect(find.byKey(const ValueKey('pitch-legend-button')), findsNothing);
+    expect(find.byType(Pitch3DView), findsOneWidget);
+    expect(find.byKey(const ValueKey('pitch-3d-toggle')), findsNothing);
     expect(controller.isPaused, isFalse);
   });
 }

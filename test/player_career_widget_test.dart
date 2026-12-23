@@ -1,0 +1,316 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:footballmanager/app/theme.dart';
+import 'package:footballmanager/features/match/live_match_screen.dart';
+import 'package:footballmanager/features/match/match_flow_controller.dart';
+import 'package:footballmanager/features/match/render3d/pitch3d_view.dart';
+import 'package:footballmanager/features/player/player_press_dialog.dart';
+import 'package:footballmanager/features/start/new_game_screen.dart';
+import 'package:footballmanager/services/save/save_repository.dart';
+import 'package:footballmanager_sim/coach_career_sim.dart';
+import 'package:material_ui/material_ui.dart';
+
+Map<String, dynamic> _readJson(String path) {
+  final file = File('${Directory.current.path}/$path');
+  return (jsonDecode(file.readAsStringSync()) as Map).cast<String, dynamic>();
+}
+
+GameData _loadDataset() {
+  final manifest = _readJson('assets/data/manifest.json');
+  final files = (manifest['files'] as Map).cast<String, dynamic>();
+  final playersFiles = <String, Map<String, dynamic>>{};
+  final fixturesFiles = <String, Map<String, dynamic>>{};
+  (files['players'] as Map).forEach((key, value) {
+    playersFiles[key.toString()] = _readJson(value.toString());
+  });
+  (files['fixtures'] as Map).forEach((key, value) {
+    fixturesFiles[key.toString()] = _readJson(value.toString());
+  });
+  return GameData.fromJson(
+    manifest: manifest,
+    leaguesJson: _readJson('assets/data/leagues.json'),
+    clubsJson: _readJson('assets/data/clubs.json'),
+    playersJsonByFile: playersFiles,
+    fixturesJsonByFile: fixturesFiles,
+    freeAgentsJson: files['freeAgents'] == null ? null : _readJson(files['freeAgents'] as String),
+  );
+}
+
+CareerState _createPlayerCareer(GameData data, {int seed = 17}) => CareerState.createPlayer(
+      data: data,
+      name: 'Иван Тестов',
+      nationality: const Nationality(name: 'Россия', nameRu: 'Россия', iso3: 'RUS'),
+      age: 18,
+      position: 'ST',
+      heightCm: 180,
+      weightKg: 74,
+      preferredFoot: 'right',
+      archetype: 'finisher',
+      leagueId: 'league:eng_premier',
+      careerSeed: seed,
+    );
+
+Fixture _fixture(GameData data, CareerState state) {
+  final club = data.clubById(state.clubId)!;
+  return data.fixturesOfClub(club.id).firstWhere((f) => f.leagueId == club.leagueId);
+}
+
+void main() {
+  late GameData baseData;
+
+  setUpAll(() {
+    baseData = _loadDataset();
+  });
+
+  testWidgets('player career: mode select -> form validation -> random club -> hub', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final tempDir = Directory.systemTemp.createTempSync('player_career_widget_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+    final repository = SaveRepository(directoryOverride: tempDir, data: baseData);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: NewGameScreen(data: baseData, repository: repository),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('new-game-mode-coach')), findsOneWidget);
+    expect(find.byKey(const ValueKey('new-game-mode-player')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('new-game-mode-player')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('player-create-screen')), findsOneWidget);
+
+    // Валидация имени.
+    await tester.enterText(find.byKey(const ValueKey('player-create-name')), 'A');
+    await tester.tap(find.byKey(const ValueKey('player-create-next')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('player-create-error')), findsOneWidget);
+    expect(find.byKey(const ValueKey('player-create-screen')), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('player-create-name')), 'Иван Тестов');
+    await tester.tap(find.byKey(const ValueKey('player-create-next')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('globe-country-ENG')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('globe-country-ENG')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('globe-league-league:eng_premier')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('player-club-confirm-screen')), findsOneWidget);
+    expect(find.byKey(const ValueKey('player-club-confirm-club')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('player-club-confirm-start')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('player-hub-screen')), findsOneWidget);
+    expect(find.byKey(const ValueKey('player-hub-card')), findsOneWidget);
+    // Тренерские разделы недоступны в хабе игрока.
+    expect(find.byKey(const ValueKey('hub-press-conference')), findsNothing);
+    expect(find.byKey(const ValueKey('player-hub-team')), findsOneWidget);
+
+    // Профиль и команда открываются.
+    await tester.tap(find.byKey(const ValueKey('player-hub-profile')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('player-profile-screen')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('player-profile-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('player-hub-screen')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('player-hub-team')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('player-team-screen')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('player-team-back')));
+    await tester.pumpAndSettle();
+
+    // Созданный игрок и режим сохраняются и восстанавливаются.
+    final saved = await repository.load(SaveRepository.autosaveSlot);
+    expect(saved, isNotNull);
+    expect(saved!.mode, CareerMode.player);
+    final restored = baseData.cloneForCareer();
+    SeasonEngine.applyLoadedState(restored, saved);
+    expect(restored.playerById(saved.careerPlayerId!), isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('player live match: 2.5D, joystick + three buttons, no speed/skip controls', (tester) async {
+    tester.view.physicalSize = const Size(1100, 760);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    int? starterSeed;
+    for (var seed = 1; seed <= 80 && starterSeed == null; seed++) {
+      final careerData = baseData.cloneForCareer();
+      final state = _createPlayerCareer(careerData, seed: seed);
+      final fixture = _fixture(careerData, state);
+      final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture);
+      if (plan.decision == PlayerCoachDecision.starter) starterSeed = seed;
+    }
+    expect(starterSeed, isNotNull);
+
+    final careerData = baseData.cloneForCareer();
+    final state = _createPlayerCareer(careerData, seed: starterSeed!);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+    final controller = MatchFlowController(
+      data: careerData,
+      career: state,
+      fixture: fixture,
+      userPlan: plan,
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: LiveMatchScreen(
+          data: careerData,
+          career: state,
+          fixture: fixture,
+          controller: controller,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 160));
+
+    expect(find.byType(Pitch3DView), findsOneWidget);
+    expect(find.byKey(const ValueKey('pitch-3d-toggle')), findsNothing);
+    expect(find.byKey(const ValueKey('transport-skip-match')), findsNothing);
+    expect(find.text('0.5×'), findsNothing);
+    expect(find.text('2×'), findsNothing);
+    expect(find.byKey(const ValueKey('player-control-joystick')), findsOneWidget);
+    expect(find.byKey(const ValueKey('player-control-pass')), findsOneWidget);
+    expect(find.byKey(const ValueKey('player-control-shoot')), findsOneWidget);
+    expect(find.byKey(const ValueKey('player-control-call')), findsOneWidget);
+    expect(find.byKey(const ValueKey('player-match-hud')), findsOneWidget);
+    expect(controller.isPlayerMatch, isTrue);
+    expect(controller.manualPlayerOnPitch, isTrue);
+
+    // Джойстик двигает ввод, отпускание сбрасывает оси.
+    final joystick = find.byKey(const ValueKey('player-control-joystick'));
+    final rect = tester.getRect(joystick);
+    final gesture = await tester.startGesture(rect.center);
+    await gesture.moveBy(const Offset(36, 0));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(controller.manualMoveX, greaterThan(0.1));
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(controller.manualMoveX, 0.0);
+
+    // Пауза доступна и сбрасывает ввод.
+    await tester.tap(find.byKey(const ValueKey('player-transport-pause')));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(controller.isPaused, isTrue);
+    expect(controller.manualMoveX, 0.0);
+    await tester.tap(find.byKey(const ValueKey('player-transport-pause')));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(controller.isPaused, isFalse);
+
+    // Кнопка паса/удара нажимается без исключений.
+    await tester.tap(find.byKey(const ValueKey('player-control-shoot')));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('player press dialog: answer -> outcome, skip records, no coach fields change', (tester) async {
+    tester.view.physicalSize = const Size(900, 760);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final careerData = baseData.cloneForCareer();
+    final state = _createPlayerCareer(careerData);
+    final pc = state.playerCareer!;
+    final boardBefore = state.boardConfidence;
+    final question = PlayerPressQuestionBank.build(
+      topic: 'goal',
+      clubName: careerData.clubById(state.clubId)!.name,
+      playerName: 'Иван',
+      opponentName: 'Соперник',
+      score: '2:0',
+      rating: '7.8',
+    );
+    final conference = PlayerPressConference(
+      fixtureId: 'fx:test',
+      date: '2025-08-10',
+      opponentClubId: 'club:eng_arsenal',
+      questions: [question],
+    );
+    Future<void> openDialog(PlayerPressConference c) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  key: const ValueKey('open-player-press'),
+                  onPressed: () => showPlayerPressConferenceDialog(
+                    context,
+                    data: careerData,
+                    career: state,
+                    conference: c,
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('open-player-press')));
+      await tester.pumpAndSettle();
+    }
+
+    await openDialog(conference);
+    expect(find.byKey(const ValueKey('player-press-dialog')), findsOneWidget);
+    expect(find.byKey(const ValueKey('player-press-question')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('player-press-answer-team')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('player-press-next')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('player-press-outcome')), findsOneWidget);
+    expect(find.textContaining('Доверие тренера'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('player-press-finish')));
+    await tester.pumpAndSettle();
+
+    expect(pc.coachTrust, greaterThan(50));
+    expect(state.boardConfidence, boardBefore);
+    expect(state.pressMemory.promises, isEmpty);
+    expect(state.jobOffers, isEmpty);
+    expect(pc.pressHistory, hasLength(1));
+    expect(pc.pressHistory.first.skipped, isFalse);
+    expect(
+      state.newsFeed.where((a) => a.storyId == 'player-press:fx:test'),
+      hasLength(1),
+    );
+
+    // Пропуск второго интервью фиксируется и не создаёт новость.
+    final newsCount = state.newsFeed.length;
+    final conference2 = PlayerPressConference(
+      fixtureId: 'fx:test2',
+      date: '2025-08-17',
+      opponentClubId: 'club:eng_arsenal',
+      questions: [question],
+    );
+    await openDialog(conference2);
+    await tester.tap(find.byKey(const ValueKey('player-press-skip')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('player-press-outcome')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('player-press-finish')));
+    await tester.pumpAndSettle();
+    expect(state.newsFeed.length, newsCount);
+    expect(
+      pc.pressHistory.where((r) => r.fixtureId == 'fx:test2').single.skipped,
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+  });
+}

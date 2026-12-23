@@ -4,6 +4,7 @@ import '../models/career_state.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/player.dart';
+import '../models/player_career.dart';
 import '../models/player_traits.dart';
 import 'value_estimator.dart';
 
@@ -90,6 +91,10 @@ class TrainingEngine {
     'defense': ['tackling', 'marking', 'positioning', 'anticipation', 'concentration', 'strength', 'heading'],
     'possession': ['passing', 'vision', 'firstTouch', 'technique', 'decisions', 'teamwork', 'composure', 'crossing'],
     'physical': ['pace', 'acceleration', 'stamina', 'strength', 'agility', 'balance'],
+    'finishing': ['finishing', 'longShots', 'composure', 'offTheBall', 'firstTouch', 'heading'],
+    'passing': ['passing', 'vision', 'firstTouch', 'technique', 'decisions', 'teamwork', 'crossing'],
+    'dribbling': ['dribbling', 'agility', 'balance', 'technique', 'acceleration', 'firstTouch'],
+    'tactical': ['positioning', 'anticipation', 'concentration', 'decisions', 'offTheBall', 'teamwork'],
     'goalkeeping': _goalkeepingKeys,
   };
 
@@ -103,6 +108,17 @@ class TrainingEngine {
   static String focusLabel(String key) => focusInfo(key).label;
 
   static bool isValidFocus(String key) => focuses.any((focus) => focus.key == key);
+
+  /// Дополнительные индивидуальные фокусы карьеры игрока.
+  static const Set<String> personalFocusKeys = {
+    'finishing',
+    'passing',
+    'dribbling',
+    'tactical',
+  };
+
+  static bool isValidIndividualFocus(String key) =>
+      isValidFocus(key) || personalFocusKeys.contains(key);
 
   /// Доля сыгранных минут от возможных (0..1) с учётом всех матчей клуба в сезоне.
   static double playingTimeShare(PlayerState ps, int clubMatches) {
@@ -164,7 +180,17 @@ class TrainingEngine {
       final ps = state.players[player.id];
       if (ps == null) continue;
 
-      ps.addFitness(fitnessDelta + (focusKey == 'recovery' ? 4.0 : 0.0));
+      // Индивидуальный фокус персонажа влияет на утомляемость.
+      var personalFitness = fitnessDelta;
+      if (state.mode == CareerMode.player && player.id == state.careerPlayerId) {
+        final focus = state.playerCareer?.trainingFocus;
+        if (focus == 'physical') {
+          personalFitness -= 1.5;
+        } else if (focus == 'tactical' || focus == 'passing') {
+          personalFitness += 0.5;
+        }
+      }
+      ps.addFitness(personalFitness + (focusKey == 'recovery' ? 4.0 : 0.0));
       final rng = Random(stableHash('training|${player.id}|${isoDate(date)}|${state.season}|${state.careerSeed}'));
       var changed = false;
 
@@ -203,7 +229,7 @@ class TrainingEngine {
 
       if (ps.injuryWeeks <= 0) {
         final individualRaw = state.individualPrograms[player.id];
-        final individualFocus = individualRaw != null && isValidFocus(individualRaw) ? individualRaw : null;
+        final individualFocus = individualRaw != null && isValidIndividualFocus(individualRaw) ? individualRaw : null;
         final playerFocus = individualFocus ?? focusKey;
         final share = playingTimeShare(ps, clubMatches);
         // Молодые игроки получают опыт в молодёжной команде, даже если ещё
@@ -377,6 +403,14 @@ class TrainingEngine {
         return group == 'MID' ? 1.35 : (group == 'DEF' ? 1.05 : (group == 'FWD' ? 1.0 : 0.55));
       case 'physical':
         return group == 'GK' ? 0.9 : (group == 'DEF' ? 1.15 : 1.1);
+      case 'finishing':
+        return group == 'FWD' ? 1.35 : (group == 'MID' ? 1.0 : 0.7);
+      case 'passing':
+        return group == 'MID' ? 1.35 : (group == 'DEF' ? 1.1 : 1.05);
+      case 'dribbling':
+        return group == 'FWD' ? 1.3 : (group == 'MID' ? 1.15 : 0.85);
+      case 'tactical':
+        return group == 'DEF' || group == 'MID' ? 1.15 : 1.05;
       case 'goalkeeping':
         return group == 'GK' ? 1.7 : 0.3;
       case 'recovery':

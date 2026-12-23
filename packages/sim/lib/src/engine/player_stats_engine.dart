@@ -6,8 +6,10 @@ import '../models/fixture.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/news_models.dart';
+import '../models/player_career.dart';
 import '../models/statistics.dart';
 import 'cohesion_engine.dart';
+import 'player_career_engine.dart';
 
 /// Послематчевые последствия для игроков обеих команд (пользователя и ИИ):
 /// статистика (выходы, старты, минуты, голы, ассисты, карточки, рейтинг),
@@ -73,6 +75,9 @@ class PlayerStatsEngine {
     );
     if (fixture != null && (state.clubId == report.homeClubId || state.clubId == report.awayClubId)) {
       CohesionEngine.recordTacticUse(state);
+      if (state.mode == CareerMode.player) {
+        PlayerCareerEngine.recordMatch(data, state, report, fixture);
+      }
     }
   }
 

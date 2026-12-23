@@ -92,7 +92,7 @@ void main() {
     await audio.setAmbienceEnabled(true);
   });
 
-  test('матчевый движок: continuous по умолчанию, legacy только явным флагом', () {
+  test('матчевый движок: всегда continuous', () {
     final base = _loadDatasetFromFiles();
     final data = base.cloneForCareer();
     final state = _newCareer(data);
@@ -102,14 +102,6 @@ void main() {
     final continuous = MatchFlowController(data: data, career: state, fixture: fixture);
     addTearDown(continuous.dispose);
     expect(continuous.session, isA<ContinuousMatchSession>());
-    final legacy = MatchFlowController(
-      data: data,
-      career: state,
-      fixture: fixture,
-      forceContinuous: false,
-    );
-    addTearDown(legacy.dispose);
-    expect(legacy.session, isA<MatchSession>());
   });
 
   testWidgets('финансы: источник события в леджере и расшифровка прогноза', (tester) async {

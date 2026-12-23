@@ -11,8 +11,8 @@ import '../../../services/audio/audio_service.dart';
 import '../frame_clock.dart';
 import '../match_flow_controller.dart';
 import '../match_replay.dart';
-import '../pitch_view.dart'
-    show LivePitchPainter, LivePitchVisuals, MatchPlayerChip;
+import '../match_pitch_shared.dart'
+    show LivePitchVisuals, MatchPlayerChip;
 import 'match_3d_frame.dart';
 import 'match_camera.dart';
 import 'math3d.dart';
@@ -40,6 +40,8 @@ class Pitch3DView extends StatefulWidget {
     this.sceneSeed,
     this.showTactical = false,
     this.showDiagnostics = false,
+    this.focusPlayerId,
+    this.disableGestures = false,
   });
 
   final MatchPlayback controller;
@@ -60,6 +62,14 @@ class Pitch3DView extends StatefulWidget {
   /// Debug-only performance overlay (FPS and effect tier).
   final bool showDiagnostics;
 
+  /// Режим карьеры игрока: камера следит за смесью персонажа и мяча, персонаж
+  /// визуально выделен.
+  final String? focusPlayerId;
+
+  /// Отключить конфликтующие жесты поля (тап-выбор и пинч-зум), пока активно
+  /// ручное управление джойстиком.
+  final bool disableGestures;
+
   @override
   State<Pitch3DView> createState() => _Pitch3DViewState();
 }
@@ -77,7 +87,6 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   bool _zoomPersistPending = false;
   static const double _zoomStep = 0.25;
   double _ballVx = 0;
-  Offset? _prevBall;
   final List<Vec3> _trail = <Vec3>[];
   final Map<String, _PlayerAnim> _anims = <String, _PlayerAnim>{};
   final Map<String, _ActionPoseSample> _actionPoses =
@@ -100,7 +109,6 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   double _smoothedFrameMs = 16.0;
   final ValueNotifier<int> _frameTick = ValueNotifier<int>(0);
   double _lastSimTime = -1;
-  bool _frameFromEngine = false;
   bool _sceneDirty = false;
   bool _skipRenderFrame = false;
   bool _wasPaused = false;
@@ -494,26 +502,32 @@ class _Pitch3DViewState extends State<Pitch3DView> {
               children: [
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTapUp: widget.minimal
+                  onTapUp: (widget.minimal || widget.disableGestures)
                       ? null
                       : (details) => _handleTap(details.localPosition, size),
-                  onScaleStart: (_) {
-                    _zoomAtScaleStart = _userZoom;
-                    _zoomPersistPending = false;
-                  },
-                  onScaleUpdate: (details) {
-                    if (details.pointerCount < 2) return;
-                    _setUserZoom(_zoomAtScaleStart * details.scale);
-                    _zoomPersistPending = true;
-                  },
-                  onScaleEnd: (_) {
-                    if (_zoomPersistPending) {
-                      _zoomPersistPending = false;
-                      unawaited(
-                        MatchViewSettingsController.instance.setZoom(_userZoom),
-                      );
-                    }
-                  },
+                  onScaleStart: widget.disableGestures
+                      ? null
+                      : (_) {
+                          _zoomAtScaleStart = _userZoom;
+                          _zoomPersistPending = false;
+                        },
+                  onScaleUpdate: widget.disableGestures
+                      ? null
+                      : (details) {
+                          if (details.pointerCount < 2) return;
+                          _setUserZoom(_zoomAtScaleStart * details.scale);
+                          _zoomPersistPending = true;
+                        },
+                  onScaleEnd: widget.disableGestures
+                      ? null
+                      : (_) {
+                          if (_zoomPersistPending) {
+                            _zoomPersistPending = false;
+                            unawaited(
+                              MatchViewSettingsController.instance.setZoom(_userZoom),
+                            );
+                          }
+                        },
                   child: RepaintBoundary(
                     child: CustomPaint(
                       painter: Pitch3DPainter(
@@ -803,32 +817,31 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         }
       }
       _lastSimTime = render.simTime;
-      _frameFromEngine = true;
-    } else {
-      _frameFromEngine = false;
     }
     final frame = render != null
         ? _buildFrameFromEngine(render, realDt: realDt, simDt: simDt)
-        : _buildFrame(
-            controller.currentBeat,
-            controller.snapshot,
-            controller.progress,
-            <String>{
-              ...controller.snapshot.homePlayers.map((p) => p.playerId),
-              ...controller.snapshot.awayPlayers.map((p) => p.playerId),
-            },
-            realDt: realDt,
-            simDt: simDt,
-          );
+        : _emptyFrame();
     _lastFrame = frame;
 
     final speed = _controllerSpeed(controller);
     final speedScale = math.sqrt(speed.clamp(0.5, 4.0)).toDouble();
-    final desired = Pitch3DCamera.desiredTargetX(
-      ballX: frame.ball.x,
-      ballVx: _ballVx,
-      leadSeconds: _leadSeconds(),
-    );
+    Pitch3DPlayer? focus;
+    final focusId = widget.focusPlayerId;
+    if (focusId != null) {
+      for (final p in frame.players) {
+        if (p.id == focusId) {
+          focus = p;
+          break;
+        }
+      }
+    }
+    final desired = focus == null
+        ? Pitch3DCamera.desiredTargetX(
+            ballX: frame.ball.x,
+            ballVx: _ballVx,
+            leadSeconds: _leadSeconds(),
+          )
+        : frame.ball.x * 0.35 + focus.x * 0.65;
     if (!_cameraReady) {
       _cameraX = desired;
       _cameraReady = true;
@@ -843,6 +856,22 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     _sceneDirty = false;
   }
 
+  Pitch3DFrame _emptyFrame() {
+    final homePrimary = colorFromHex(widget.homeClub.colors.primary);
+    final homeSecondary = colorFromHex(widget.homeClub.colors.secondary);
+    return Pitch3DFrame(
+      players: const <Pitch3DPlayer>[],
+      ball: const Pitch3DBall(
+        x: Pitch3DCamera.fieldLength / 2,
+        y: Pitch3DCamera.halfwayY,
+      ),
+      homeColor: homePrimary,
+      awayColor: colorFromHex(widget.awayClub.colors.primary),
+      homeTrim: homeSecondary,
+      awayTrim: colorFromHex(widget.awayClub.colors.secondary),
+    );
+  }
+
   Pitch3DWeather _weatherFromName(String weather) => switch (weather) {
     'evening' => Pitch3DWeather.evening,
     'rain' => Pitch3DWeather.rain,
@@ -850,7 +879,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   };
 
   /// Primary path: full engine render frame in meters (positions, velocities,
-  /// ball height and flight kind). Falls back to [_buildFrame] for legacy.
+  /// ball height and flight kind).
   Pitch3DFrame _buildFrameFromEngine(
     MatchRenderFrame render, {
     required double realDt,
@@ -998,7 +1027,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
           pose: poseSample.pose,
           posePhase: poseSample.phase,
           isOwner: rp.playerId == render.ball.ownerId,
-          selected: rp.playerId == _selectedId,
+          selected: rp.playerId == _selectedId || rp.playerId == widget.focusPlayerId,
           isGoalkeeper: gk,
           energy: rp.energy,
           appearanceSeed: playerAppearanceSeed(rp.playerId),
@@ -1424,6 +1453,17 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     final ballY = ball.y;
     final ballX = ball.x;
     final ballVy = ball.vy;
+    Pitch3DPlayer? focus;
+    final focusId = widget.focusPlayerId;
+    if (focusId != null) {
+      for (final p in frame.players) {
+        if (p.id == focusId) {
+          focus = p;
+          break;
+        }
+      }
+    }
+    final followY = focus == null ? ballY : ballY * 0.35 + focus.y * 0.65;
     final reduceMotion = MatchViewSettingsController.instance.reduceMotion;
     var mode = widget.cameraMode;
     var directorGoal = false;
@@ -1451,9 +1491,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       _directorMode = mode;
     }
     final dt = realDt.clamp(0.0, 0.1).toDouble();
-    final targetDanger = _frameFromEngine
-        ? frame.dangerLevel.clamp(0.0, 1.0).toDouble()
-        : ((ballX > 78 || ballX < 27) && ballY > 14 && ballY < 54 ? 1.0 : 0.0);
+    final targetDanger = frame.dangerLevel.clamp(0.0, 1.0).toDouble();
     if (dt > 0) {
       _dangerBlend +=
           (targetDanger - _dangerBlend) *
@@ -1467,7 +1505,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     final follow = math.max(baseFollow, zoomFollow);
     final desiredY = Pitch3DCamera.desiredTargetY(
       viewportWidth: size.width,
-      ballY: ballY,
+      ballY: followY,
       ballVy: ballVy,
       mode: mode,
       followOverride: follow,
@@ -1785,180 +1823,6 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     _heatCache = heat;
     _heatKey = key;
     return heat;
-  }
-
-  /// Legacy/beat fallback: derives positions and motion from MatchBeat.
-  Pitch3DFrame _buildFrame(
-    MatchBeat? beat,
-    MatchSnapshot snapshot,
-    double progress,
-    Set<String> activeIds, {
-    required double realDt,
-    required double simDt,
-  }) {
-    final dt = realDt;
-    _advanceEffects(realDt: realDt, simDt: simDt);
-    _syncReplayEffects();
-
-    final homePrimary = colorFromHex(widget.homeClub.colors.primary);
-    final homeSecondary = colorFromHex(widget.homeClub.colors.secondary);
-    final awayRaw = colorFromHex(widget.awayClub.colors.primary);
-    final awaySecondaryRaw = colorFromHex(widget.awayClub.colors.secondary);
-    final awayPrimary = _distinctColor(homePrimary, awayRaw, awaySecondaryRaw);
-    final homeTrim = _readableTrim(homePrimary, homeSecondary);
-    final awayTrim = _readableTrim(awayPrimary, awaySecondaryRaw);
-    final homeShorts = _shortsColor(homePrimary, homePrimary, homeSecondary);
-    final awayShorts = _shortsColor(homePrimary, awayPrimary, awaySecondaryRaw);
-
-    final anchors = beat == null
-        ? const <String, Offset>{}
-        : LivePitchPainter.anchorsAt(beat, progress);
-    final ballNorm = beat == null
-        ? null
-        : LivePitchPainter.ballAt(beat, progress);
-    final ballX = (ballNorm?.dx ?? 0.5) * Pitch3DCamera.fieldLength;
-    final ballY = (ballNorm?.dy ?? 0.5) * Pitch3DCamera.fieldWidth;
-
-    var ballVxRaw = 0.0;
-    if (_prevBall != null && dt > 0.001) {
-      final dx = ballX - _prevBall!.dx;
-      final dy = ballY - _prevBall!.dy;
-      // Ignore set-piece teleports.
-      if (dx.abs() < 35 && dy.abs() < 35) {
-        ballVxRaw = dx / dt;
-      }
-    }
-    _prevBall = Offset(ballX, ballY);
-    _ballVx = _ballVx + (ballVxRaw - _ballVx) * 0.35;
-    final ballSpeed = ballVxRaw.abs();
-
-    if (dt > 0.001) {
-      if (ballSpeed > 9 && ballSpeed < 45) {
-        _trail.add(Vec3(ballX, ballY, 0));
-        if (_trail.length > 10) _trail.removeAt(0);
-      } else if (_trail.isNotEmpty) {
-        _trail.removeAt(0);
-      }
-    }
-
-    // Ball owner: nearest active player to a slow ball.
-    String? ownerId;
-    if (ballSpeed < 10) {
-      var best = 1.3;
-      anchors.forEach((id, anchor) {
-        if (!activeIds.contains(id)) return;
-        final dx = anchor.dx * Pitch3DCamera.fieldLength - ballX;
-        final dy = anchor.dy * Pitch3DCamera.fieldWidth - ballY;
-        final d = math.sqrt(dx * dx + dy * dy);
-        if (d < best) {
-          best = d;
-          ownerId = id;
-        }
-      });
-    }
-
-    final players = <Pitch3DPlayer>[];
-    void addTeam(
-      List<MatchPlayerInfo> infos,
-      bool isHome,
-      Color shirt,
-      Color shorts,
-      Color trim,
-    ) {
-      for (final info in infos) {
-        final anchor = anchors[info.playerId];
-        if (anchor == null) continue;
-        final x = anchor.dx * Pitch3DCamera.fieldLength;
-        final y = anchor.dy * Pitch3DCamera.fieldWidth;
-        final prev = _anims[info.playerId];
-        var stride = 0.0;
-        var facing = math.atan2(ballY - y, ballX - x);
-        var vx = 0.0;
-        var vy = 0.0;
-        if (prev != null && dt > 0.001) {
-          final dx = x - prev.x;
-          final dy = y - prev.y;
-          final dist = math.sqrt(dx * dx + dy * dy);
-          if (dist < 35) {
-            vx = dx / dt;
-            vy = dy / dt;
-            final speed = math.sqrt(vx * vx + vy * vy);
-            if (speed > 0.8) facing = math.atan2(vy, vx).toDouble();
-            stride = prev.stride + runStrideIncrement(dist, speed);
-          } else {
-            stride = prev.stride;
-          }
-        }
-        _anims[info.playerId] = _PlayerAnim(x, y, stride, facing);
-        final gk = info.slot == 'GK';
-        final shirtColor = gk
-            ? (isHome ? const Color(0xFFF2A900) : const Color(0xFF6EE07A))
-            : shirt;
-        final shortsColor = gk ? const Color(0xFF1C1C1C) : shorts;
-        final trimColor = gk ? const Color(0xFF1C1C1C) : trim;
-        final poseSample = _poseFor(info.playerId, isHome);
-        players.add(
-          Pitch3DPlayer(
-            id: info.playerId,
-            name: info.shortName,
-            number: info.squadNumber,
-            slot: info.slot,
-            isHome: isHome,
-            x: x,
-            y: y,
-            vx: vx,
-            vy: vy,
-            facing: facing,
-            stride: stride,
-            shirtColor: shirtColor,
-            shortsColor: shortsColor,
-            trimColor: trimColor,
-            yellowCards: info.yellowCards,
-            pose: poseSample.pose,
-            posePhase: poseSample.phase,
-            isOwner: info.playerId == ownerId,
-            selected: info.playerId == _selectedId,
-            isGoalkeeper: gk,
-            energy: info.energy,
-            appearanceSeed: playerAppearanceSeed(info.playerId),
-            previousPose: poseSample.previousPose,
-            previousPosePhase: poseSample.previousPhase,
-            poseBlend: poseSample.blend,
-          ),
-        );
-      }
-    }
-
-    addTeam(snapshot.homePlayers, true, homePrimary, homeShorts, homeTrim);
-    addTeam(snapshot.awayPlayers, false, awayPrimary, awayShorts, awayTrim);
-
-    final alive = <String>{for (final p in players) p.id};
-    _anims.removeWhere((id, _) => !alive.contains(id));
-    _celebrateBlend.removeWhere((id, _) => !alive.contains(id));
-    final officials = _buildOfficials(ballX, ballY, dt);
-
-    return Pitch3DFrame(
-      players: players,
-      ball: Pitch3DBall(
-        x: ballX,
-        y: ballY,
-        vx: ballVxRaw,
-        trail: _trailFrame(),
-        spin: _ballSpin,
-      ),
-      homeColor: homePrimary,
-      awayColor: awayPrimary,
-      homeTrim: homeSecondary,
-      awayTrim: awaySecondaryRaw,
-      particles: _frameParticles(),
-      weather: _weather,
-      time: _fxTime,
-      ownerId: ownerId,
-      referee: officials.$1,
-      linesman: officials.$2,
-      homeScore: snapshot.homeScore,
-      awayScore: snapshot.awayScore,
-    );
   }
 
   // ---------------------------------------------------------------------------

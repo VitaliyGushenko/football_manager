@@ -9,6 +9,7 @@ import '../models/hash.dart';
 import '../models/job_offer.dart';
 import '../models/league.dart';
 import '../models/player.dart';
+import '../models/player_career.dart';
 import '../models/season_archive.dart';
 import '../transfer/transfer_engine.dart';
 import 'archive_engine.dart';
@@ -20,6 +21,7 @@ import 'european_coefficients.dart';
 import 'european_cup_engine.dart';
 import 'job_offer_engine.dart';
 import 'league_table.dart';
+import 'player_career_engine.dart';
 import 'pyramid_engine.dart';
 import 'press_promise_engine.dart';
 import 'sponsor_engine.dart';
@@ -94,6 +96,7 @@ class SeasonEngine {
         message: 'Сезон ещё не завершён: остались несыгранные матчи.',
       );
     }
+    final isPlayerMode = state.mode == CareerMode.player;
     final seasonStartYear = int.tryParse(state.season.split('/').first) ?? state.date.year;
     final endYear = seasonStartYear + 1;
     final newSeason = '$endYear/${((endYear + 1) % 100).toString().padLeft(2, '0')}';
@@ -144,7 +147,7 @@ class SeasonEngine {
 
     // 1b. Оценка совета директоров: цель сезона, доверие и возможное увольнение.
     BoardSeasonEvaluation? boardEvaluation;
-    if (userLeague != null && userFinalPosition != null) {
+    if (!isPlayerMode && userLeague != null && userFinalPosition != null) {
       boardEvaluation = BoardEngine.evaluateSeason(
         data,
         state,
@@ -160,7 +163,7 @@ class SeasonEngine {
         date: newDate,
       );
     }
-    final dismissed = boardEvaluation?.dismissed ?? false;
+    final dismissed = isPlayerMode ? false : (boardEvaluation?.dismissed ?? false);
 
     // 1c. Архив сезона: фиксируем таблицы, победителей, бомбардиров и награды
     // до изменения составов лиг и сброса статистики.
@@ -317,7 +320,7 @@ class SeasonEngine {
       relegatedIds: relegatedIds.toSet(),
     );
     final userRepChange = state.clubReputationChange[previousClubId] ?? 0;
-    if (userRepChange != 0) {
+    if (!isPlayerMode && userRepChange != 0) {
       final newRep = state.getReputation(previousClubId);
       state.addInboxMessage(
         category: 'board',
@@ -341,7 +344,7 @@ class SeasonEngine {
     );
 
     // Репутация тренера меняется по итогам сезона и влияет на предложения клубов.
-    if (boardEvaluation != null && userFinalPosition != null) {
+    if (!isPlayerMode && boardEvaluation != null && userFinalPosition != null) {
       _updateCoachReputation(
         state,
         boardEvaluation,
@@ -477,6 +480,7 @@ class SeasonEngine {
       final ps = entry.value;
       final clubId = ps.clubId;
       if (clubId == null) continue;
+      if (isPlayerMode && entry.key == state.careerPlayerId) continue;
       final contractEnd = parseIsoDate(ps.contractUntil);
       if (contractEnd.isAfter(DateTime(endYear, 6, 30))) continue;
       final player = data.playerById(entry.key);
@@ -580,6 +584,7 @@ class SeasonEngine {
       final ps = entry.value;
       final player = data.playerById(entry.key);
       if (player == null || player.age < 36) continue;
+      if (isPlayerMode && entry.key == state.careerPlayerId) continue;
       retireIds.add(entry.key);
       if (ps.clubId == state.clubId) retiredUser.add('${player.shortName} (${player.age})');
     }
@@ -770,6 +775,9 @@ class SeasonEngine {
     state.loanListed.clear();
     state.lineup = <String>[];
     state.bench = <String>[];
+    if (isPlayerMode) {
+      PlayerCareerEngine.onSeasonStart(data, state, newDate, endYear);
+    }
 
     state.addArticle(
       category: 'season',
@@ -816,6 +824,34 @@ class SeasonEngine {
         objectiveMet: boardEvaluation?.objectiveMet,
         boardVerdict: boardEvaluation?.verdict,
         jobOffers: state.jobOffers,
+      );
+    }
+
+    if (isPlayerMode) {
+      state.objectiveType = '';
+      state.objectiveText = '';
+      state.objectiveTarget = 0;
+      state.cupObjectiveText = '';
+      state.cupObjectiveTargetRound = 0;
+      state.euroObjectiveText = '';
+      state.euroObjectiveTargetStage = '';
+      state.boardConfidence = 65;
+      state.jobOffers.clear();
+      final pc = state.playerCareer;
+      final freeAgent = state.clubId.isEmpty;
+      final message = StringBuffer(
+        'Сезон $newSeason начался. ${freeAgent ? 'Вы свободный агент — выберите новый клуб.' : 'Ваш клуб: ${data.clubById(state.clubId)?.name ?? state.clubId}.'}',
+      );
+      if (pc != null && pc.offers.isNotEmpty) {
+        message.write('\nПредложений клубов: ${pc.offers.length}.');
+      }
+      return SeasonTransitionResult(
+        success: true,
+        message: message.toString(),
+        newSeason: newSeason,
+        promoted: promotedNames,
+        relegated: relegatedNames,
+        userFinalPosition: userFinalPosition,
       );
     }
 
@@ -1116,7 +1152,10 @@ class SeasonEngine {
     const maxFreeAgents = 360;
     final freeIds = <String>[
       for (final entry in state.players.entries)
-        if (entry.value.clubId == null && entry.value.loanParentClubId == null) entry.key,
+        if (entry.value.clubId == null &&
+            entry.value.loanParentClubId == null &&
+            !(state.mode == CareerMode.player && entry.key == state.careerPlayerId))
+          entry.key,
     ];
     if (freeIds.length <= maxFreeAgents) return;
     freeIds.sort((a, b) {
@@ -1176,6 +1215,9 @@ class SeasonEngine {
         for (final player in roster) {
           final ps = state.players[player.id];
           if (ps == null || ps.loanParentClubId != null) continue;
+          if (state.mode == CareerMode.player && player.id == state.careerPlayerId) {
+            continue;
+          }
           if (pass == 0 &&
               !TransferEngine.minimumStayCompleted(
                 arrival: arrivals['${player.id}|$clubId'],

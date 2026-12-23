@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:footballmanager/app/match_view_settings_controller.dart';
 import 'package:footballmanager/features/match/match_replay.dart';
 import 'package:footballmanager/features/match/match_replay_screen.dart';
 import 'package:footballmanager/features/match/render3d/match_camera.dart';
@@ -174,18 +173,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('MatchReplayScreen supports 3D replay toggle when tracks exist', (
+  testWidgets('MatchReplayScreen always renders 2.5D without view toggle', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1000, 700);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    // Fire-and-forget: the state flips synchronously, persistence is async.
-    MatchViewSettingsController.instance.setUse3D(true);
-    addTearDown(() {
-      MatchViewSettingsController.instance.setUse3D(true);
-    });
 
     final session = buildSession();
     final frames = framesOf(session);
@@ -203,12 +197,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 32));
     expect(tester.takeException(), isNull);
     final toggle = find.byKey(const ValueKey('replay-3d-toggle'));
-    expect(toggle, findsOneWidget);
-    // Setting is on, so replay opens in 3D and shows the switch back to 2D.
-    expect(find.text('2D'), findsOneWidget);
-    await tester.tap(toggle);
-    await tester.pump(const Duration(milliseconds: 32));
-    expect(find.text('3D'), findsOneWidget);
+    expect(toggle, findsNothing);
+    expect(find.byType(Pitch3DView), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tap(find.byKey(const ValueKey('replay-play-pause')));
     await tester.pump(const Duration(milliseconds: 64));

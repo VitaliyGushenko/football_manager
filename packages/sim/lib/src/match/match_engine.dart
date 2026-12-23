@@ -8,8 +8,10 @@ import '../analysis/match_review.dart';
 import '../analysis/pre_match_analysis.dart';
 import '../engine/cohesion_engine.dart';
 import '../engine/matchday_engine.dart';
+import '../engine/player_career_engine.dart';
 import '../models/hash.dart';
 import '../models/player.dart';
+import '../models/player_career.dart';
 import '../models/player_traits.dart';
 import '../tactics/opponent_plan.dart';
 import '../tactics/tactical_model.dart';
@@ -388,18 +390,27 @@ class MatchEngine {
 
     // Фоновый движок использует ту же тактическую модель, что и живой матч:
     // составы, роли, указания и установки влияют на ожидаемые голы и статистику.
+    // В карьере игрока состав и тактику клуба определяет AI-тренер.
+    CoachPlanResult? playerCoachPlan;
+    if (state.mode == CareerMode.player && (homeIsUser || awayIsUser)) {
+      playerCoachPlan = PlayerCareerEngine.coachPlan(data, state, fixture);
+    }
     final homeResolved = ResolvedTacticalPlan.resolve(
       data: data,
       state: state,
       clubId: homeClub.id,
-      plan: homeIsUser ? state.tacticalPlan : OpponentPlanBuilder.forClub(homeClub),
+      plan: homeIsUser
+          ? (playerCoachPlan?.plan ?? state.tacticalPlan)
+          : OpponentPlanBuilder.forClub(homeClub),
       useUserSelection: homeIsUser,
     );
     final awayResolved = ResolvedTacticalPlan.resolve(
       data: data,
       state: state,
       clubId: awayClub.id,
-      plan: awayIsUser ? state.tacticalPlan : OpponentPlanBuilder.forClub(awayClub),
+      plan: awayIsUser
+          ? (playerCoachPlan?.plan ?? state.tacticalPlan)
+          : OpponentPlanBuilder.forClub(awayClub),
       useUserSelection: awayIsUser,
     );
     final homeCohesion = CohesionEngine.teamCohesion(

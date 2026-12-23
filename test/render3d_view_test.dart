@@ -68,7 +68,6 @@ void main() {
       data: data,
       career: _newCareer(data),
       fixture: _nextFixture(data),
-      forceContinuous: true,
     );
     addTearDown(controller.dispose);
 
@@ -126,7 +125,6 @@ void main() {
       data: data,
       career: _newCareer(data),
       fixture: _nextFixture(data),
-      forceContinuous: true,
     );
     addTearDown(controller.dispose);
     for (var i = 0; i < 240; i++) {
@@ -158,7 +156,6 @@ void main() {
       data: data,
       career: _newCareer(data),
       fixture: _nextFixture(data),
-      forceContinuous: true,
     );
     addTearDown(controller.dispose);
     controller.setSpeed(4.0);
@@ -202,7 +199,6 @@ void main() {
       data: data,
       career: _newCareer(data),
       fixture: _nextFixture(data),
-      forceContinuous: true,
     );
     addTearDown(controller.dispose);
 
@@ -276,7 +272,6 @@ void main() {
       data: data,
       career: _newCareer(data),
       fixture: _nextFixture(data),
-      forceContinuous: true,
     );
     addTearDown(controller.dispose);
 

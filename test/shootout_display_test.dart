@@ -139,7 +139,6 @@ CareerState _newCareer(GameData data, {int seed = 1}) {
       data: data,
       career: state,
       fixture: fixture,
-      forceContinuous: true,
     );
     final session = controller.session as ContinuousMatchSession;
     var guard = 0;

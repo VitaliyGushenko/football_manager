@@ -486,21 +486,6 @@ class SettingsScreen extends StatelessWidget {
                                     height: 1.25,
                                   ),
                                 ),
-                                const SizedBox(height: 4),
-                                _AudioToggleRow(
-                                  label: l10n.matchView3DTitle,
-                                  value: MatchViewSettingsController.instance.use3D,
-                                  onChanged: MatchViewSettingsController.instance.setUse3D,
-                                  toggleKey: const ValueKey('settings-match-3d-toggle'),
-                                ),
-                                Text(
-                                  l10n.matchView3DHint,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: AppColors.textMuted,
-                                    height: 1.25,
-                                  ),
-                                ),
                                 const SizedBox(height: 6),
                                 Text(
                                   l10n.matchCameraTitle,
@@ -513,7 +498,7 @@ class SettingsScreen extends StatelessWidget {
                                 const SizedBox(height: 4),
                                 _MatchCameraModeRow(
                                   selected: MatchViewSettingsController.instance.cameraMode,
-                                  enabled: MatchViewSettingsController.instance.use3D,
+                                  enabled: true,
                                   onSelected: MatchViewSettingsController.instance.setCameraMode,
                                 ),
                                 const SizedBox(height: 3),
@@ -537,7 +522,7 @@ class SettingsScreen extends StatelessWidget {
                                 const SizedBox(height: 4),
                                 _MatchZoomRow(
                                   selected: MatchViewSettingsController.instance.zoom,
-                                  enabled: MatchViewSettingsController.instance.use3D,
+                                  enabled: true,
                                   onSelected: MatchViewSettingsController.instance.setZoom,
                                 ),
                                 const SizedBox(height: 3),
@@ -561,7 +546,7 @@ class SettingsScreen extends StatelessWidget {
                                 const SizedBox(height: 4),
                                 _MatchEffectQualityRow(
                                   selected: MatchViewSettingsController.instance.effectQuality,
-                                  enabled: MatchViewSettingsController.instance.use3D,
+                                  enabled: true,
                                   onSelected: MatchViewSettingsController.instance.setEffectQuality,
                                 ),
                                 const SizedBox(height: 3),

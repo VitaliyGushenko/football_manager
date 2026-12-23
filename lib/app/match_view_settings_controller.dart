@@ -9,9 +9,9 @@ import '../features/match/render3d/match_camera.dart';
 /// 3D visual effect quality: automatic by FPS, always high or always low.
 enum MatchEffectQuality { auto, high, low }
 
-/// Persistent match presentation preferences: 2D/3D live match view, the
-/// 3D camera mode and effect quality. Stored in `match_view.json` in the app
-/// files directory.
+/// Persistent match presentation preferences: the 3D camera mode, zoom and
+/// effect quality. Stored in `match_view.json` in the app files directory.
+/// Старое поле выбора вида из прежних файлов игнорируется.
 class MatchViewSettingsController extends ChangeNotifier {
   MatchViewSettingsController._();
 
@@ -20,9 +20,6 @@ class MatchViewSettingsController extends ChangeNotifier {
 
   static const MethodChannel _channel = MethodChannel('coachcareer/storage');
 
-  // 3D is the default live match view since 0.30.0; 2D stays one tap away and
-  // can be persisted as the user's choice in settings.
-  bool _use3D = true;
   Pitch3DCameraMode _cameraMode = Pitch3DCameraMode.auto;
   MatchEffectQuality _effectQuality = MatchEffectQuality.auto;
   bool _autoReplay = false;
@@ -34,10 +31,7 @@ class MatchViewSettingsController extends ChangeNotifier {
   static const double minZoom = 1.0;
   static const double maxZoom = 2.5;
 
-  /// Whether the live match opens in the 3D view (2D stays the fallback).
-  bool get use3D => _use3D;
-
-  /// Camera framing preference for the 3D view.
+  /// Camera framing preference for the 2.5D view.
   Pitch3DCameraMode get cameraMode => _cameraMode;
 
   /// Visual effects quality preference for the 3D view.
@@ -63,7 +57,6 @@ class MatchViewSettingsController extends ChangeNotifier {
       final decoded = jsonDecode(await file.readAsString());
       if (decoded is! Map) return;
       final map = decoded.cast<String, dynamic>();
-      final next3D = map['use3D'] == true;
       final rawMode = map['cameraMode']?.toString();
       final nextMode = Pitch3DCameraMode.values.firstWhere(
         (mode) => mode.name == rawMode,
@@ -80,15 +73,13 @@ class MatchViewSettingsController extends ChangeNotifier {
       final nextZoom = rawZoom is num
           ? rawZoom.toDouble().clamp(minZoom, maxZoom).toDouble()
           : 1.0;
-      if (next3D == _use3D &&
-          nextMode == _cameraMode &&
+      if (nextMode == _cameraMode &&
           nextEffects == _effectQuality &&
           nextAutoReplay == _autoReplay &&
           nextReduceMotion == _reduceMotion &&
           (nextZoom - _zoom).abs() < 1e-6) {
         return;
       }
-      _use3D = next3D;
       _cameraMode = nextMode;
       _effectQuality = nextEffects;
       _autoReplay = nextAutoReplay;
@@ -98,13 +89,6 @@ class MatchViewSettingsController extends ChangeNotifier {
     } catch (_) {
       // Broken or missing file: keep defaults.
     }
-  }
-
-  Future<void> setUse3D(bool value) async {
-    if (_use3D == value) return;
-    _use3D = value;
-    notifyListeners();
-    await _persist();
   }
 
   Future<void> setCameraMode(Pitch3DCameraMode mode) async {
@@ -150,7 +134,6 @@ class MatchViewSettingsController extends ChangeNotifier {
       final file = File('$directory${Platform.pathSeparator}match_view.json');
       await file.writeAsString(
         jsonEncode({
-          'use3D': _use3D,
           'cameraMode': _cameraMode.name,
           'effects': _effectQuality.name,
           'autoReplay': _autoReplay,

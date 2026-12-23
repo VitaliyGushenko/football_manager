@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:footballmanager/app/match_view_settings_controller.dart';
 import 'package:footballmanager/app/theme.dart';
@@ -6,7 +9,6 @@ import 'package:footballmanager/features/settings/settings_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<void> _resetDefaults() async {
-  await MatchViewSettingsController.instance.setUse3D(true);
   await MatchViewSettingsController.instance.setCameraMode(
     Pitch3DCameraMode.auto,
   );
@@ -22,7 +24,6 @@ void main() {
   test('match view settings: defaults, setters and notifications', () async {
     await _resetDefaults();
     final controller = MatchViewSettingsController.instance;
-    expect(controller.use3D, isTrue);
     expect(controller.cameraMode, Pitch3DCameraMode.auto);
     expect(controller.effectQuality, MatchEffectQuality.auto);
 
@@ -31,25 +32,13 @@ void main() {
     controller.addListener(listener);
     addTearDown(() => controller.removeListener(listener));
 
-    await controller.setUse3D(false);
-    expect(controller.use3D, isFalse);
-    expect(notifications, 1);
-
-    // Same value does not notify again.
-    await controller.setUse3D(false);
-    expect(notifications, 1);
-
-    await controller.setUse3D(true);
-    expect(controller.use3D, isTrue);
-    expect(notifications, 2);
-
     await controller.setCameraMode(Pitch3DCameraMode.follow);
     expect(controller.cameraMode, Pitch3DCameraMode.follow);
-    expect(notifications, 3);
+    expect(notifications, 1);
 
     await controller.setCameraMode(Pitch3DCameraMode.wide);
     expect(controller.cameraMode, Pitch3DCameraMode.wide);
-    expect(notifications, 4);
+    expect(notifications, 2);
 
     await controller.setCameraMode(Pitch3DCameraMode.behindGoal);
     expect(controller.cameraMode, Pitch3DCameraMode.behindGoal);
@@ -77,7 +66,6 @@ void main() {
     expect(controller.zoom, MatchViewSettingsController.minZoom);
 
     await _resetDefaults();
-    expect(controller.use3D, isTrue);
     expect(controller.cameraMode, Pitch3DCameraMode.auto);
     expect(controller.effectQuality, MatchEffectQuality.auto);
     expect(controller.autoReplay, isFalse);
@@ -85,7 +73,7 @@ void main() {
     expect(controller.zoom, 1.0);
   });
 
-  testWidgets('settings screen: 3D match toggle and camera mode chips', (
+  testWidgets('settings screen: camera mode chips without 2D/3D toggle', (
     tester,
   ) async {
     await _resetDefaults();
@@ -109,7 +97,7 @@ void main() {
       const ValueKey('settings-match-camera-follow'),
     );
     final wideChip = find.byKey(const ValueKey('settings-match-camera-wide'));
-    expect(toggle3D, findsOneWidget);
+    expect(toggle3D, findsNothing);
     expect(autoChip, findsOneWidget);
     expect(followChip, findsOneWidget);
     expect(wideChip, findsOneWidget);
@@ -145,7 +133,6 @@ void main() {
     expect(zoom16Chip, findsOneWidget);
     expect(find.byKey(const ValueKey('settings-match-zoom-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-match-zoom-2')), findsOneWidget);
-    expect(MatchViewSettingsController.instance.use3D, isTrue);
 
     await tester.ensureVisible(zoom16Chip);
     await tester.pumpAndSettle();
@@ -176,15 +163,34 @@ void main() {
       Pitch3DCameraMode.auto,
     );
 
-    await tester.ensureVisible(toggle3D);
-    await tester.pumpAndSettle();
-    await tester.tap(toggle3D);
-    await tester.pumpAndSettle();
-    expect(MatchViewSettingsController.instance.use3D, isFalse);
-    await tester.tap(toggle3D);
-    await tester.pumpAndSettle();
-    expect(MatchViewSettingsController.instance.use3D, isTrue);
-
     expect(tester.takeException(), isNull);
+  });
+
+  test('old match_view.json with use3D loads without errors and is ignored', () async {
+    final dir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}coach_career');
+    dir.createSync(recursive: true);
+    final file = File('${dir.path}${Platform.pathSeparator}match_view.json');
+    await file.writeAsString(
+      jsonEncode({
+        'use3D': false,
+        'cameraMode': 'wide',
+        'effects': 'low',
+        'autoReplay': true,
+        'reduceMotion': true,
+        'zoom': 1.6,
+      }),
+      flush: true,
+    );
+    addTearDown(() async {
+      await _resetDefaults();
+      if (await file.exists()) await file.delete();
+    });
+    final controller = MatchViewSettingsController.instance;
+    await controller.load();
+    expect(controller.cameraMode, Pitch3DCameraMode.wide);
+    expect(controller.effectQuality, MatchEffectQuality.low);
+    expect(controller.autoReplay, isTrue);
+    expect(controller.reduceMotion, isTrue);
+    expect(controller.zoom, 1.6);
   });
 }

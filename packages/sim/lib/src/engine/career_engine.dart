@@ -7,6 +7,7 @@ import '../models/fixture.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/news_models.dart';
+import '../models/player_career.dart';
 import '../news/news_engine.dart';
 import '../transfer/transfer_engine.dart';
 import 'board_engine.dart';
@@ -18,6 +19,7 @@ import 'european_cup_engine.dart';
 import 'job_offer_engine.dart';
 import 'league_table.dart';
 import 'media_engine.dart';
+import 'player_career_engine.dart';
 import 'player_stats_engine.dart';
 import 'press_promise_engine.dart';
 import 'progression_engine.dart';
@@ -299,8 +301,10 @@ class CareerEngine {
       ProgressionEngine.monthly(data, state, date);
       ContractEngine.monthlyReminder(data, state, date);
       ContractEngine.monthlyPlayerRenewalRequests(data, state, date);
-      final midSeasonOffers = JobOfferEngine.maybeMidSeasonOffers(data, state, date);
-      if (midSeasonOffers.isNotEmpty) state.jobOffers.addAll(midSeasonOffers);
+      if (state.mode != CareerMode.player) {
+        final midSeasonOffers = JobOfferEngine.maybeMidSeasonOffers(data, state, date);
+        if (midSeasonOffers.isNotEmpty) state.jobOffers.addAll(midSeasonOffers);
+      }
       ClubStrategyEngine.processMonthlyAI(data, state, date);
     }
 
@@ -320,13 +324,17 @@ class CareerEngine {
     // остальных клубов его лиги и еженедельный обзор совета директоров.
     if (date.weekday == DateTime.monday) {
       ProgressionEngine.weekly(data, state, date);
-      BoardEngine.weeklyReview(data, state, date);
+      if (state.mode != CareerMode.player) {
+        BoardEngine.weeklyReview(data, state, date);
+      }
       MediaEngine.weekly(data, state, date);
       PressPromiseEngine.evaluate(data, state, date);
       _applyMediaPressure(state, date);
       _checkPlayerUnhappiness(data, state, date);
       TransferEngine.processAIUnhappiness(data, state, date);
     }
+
+    PlayerCareerEngine.processDay(data, state, date);
 
     // События клубной жизни и настроение болельщиков.
     ClubEventEngine.processDaily(data, state, date);
@@ -643,7 +651,9 @@ class CareerEngine {
     // Статистика, усталость, травмы, дисквалификации, мораль и форма всех
     // игроков уже применены в PlayerStatsEngine.applyMatch. Здесь — только
     // специфика пользователя: совет директоров, обещания и новости.
-    BoardEngine.onUserMatch(state, report);
+    if (state.mode != CareerMode.player) {
+      BoardEngine.onUserMatch(state, report);
+    }
     ClubEventEngine.onUserMatch(data, state, report);
 
     // Обещания по игровому времени: три матча вне старта при доступности — мораль падает.

@@ -18,6 +18,7 @@ class SaveSlotInfo {
     required this.season,
     required this.savedAt,
     required this.isAutosave,
+    this.mode = CareerMode.coach,
   });
 
   final int slot;
@@ -28,6 +29,7 @@ class SaveSlotInfo {
   final String season;
   final DateTime savedAt;
   final bool isAutosave;
+  final CareerMode mode;
 }
 
 /// Локальные сохранения карьеры: JSON + gzip, атомарная запись, .bak и 4 слота.
@@ -98,6 +100,7 @@ class SaveRepository {
       'coachName': state.coachName,
       'date': isoDate(state.date),
       'season': state.season,
+      'mode': state.mode.name,
       'savedAt': savedAt.toIso8601String(),
     };
   }
@@ -202,6 +205,7 @@ class SaveRepository {
             season: decoded['season']?.toString() ?? '',
             savedAt: savedAt,
             isAutosave: slot == autosaveSlot,
+            mode: decoded['mode'] == 'player' ? CareerMode.player : CareerMode.coach,
           );
         }
       } catch (_) {
@@ -223,6 +227,7 @@ class SaveRepository {
       season: state.season,
       savedAt: savedAt,
       isAutosave: slot == autosaveSlot,
+      mode: state.mode,
     );
   }
 

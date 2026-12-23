@@ -481,7 +481,9 @@ class _SlotRow extends StatelessWidget {
           Text(context.l10n.emptySlot, style: TextStyle(fontSize: 12, color: AppColors.textMuted))
         else ...[
           Text(
-            '${info!.clubName} · ${info!.coachName}',
+            info!.mode == CareerMode.player
+                ? '${info!.clubName} · ${info!.coachName} (${ArbStrings.playerModeShort})'
+                : '${info!.clubName} · ${info!.coachName}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),

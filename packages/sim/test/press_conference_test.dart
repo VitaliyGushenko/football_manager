@@ -451,7 +451,7 @@ void main() {
 
     final encoded = SaveCodec.encode(state);
     final raw = (jsonDecode(encoded) as Map).cast<String, dynamic>();
-    expect(raw['schemaVersion'], 21);
+    expect(raw['schemaVersion'], 22);
     expect(raw['pressHistory'], isA<List>());
     expect(raw['pressMemory'], isA<Map>());
     final restored = SaveCodec.decode(encoded);

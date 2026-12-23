@@ -9366,23 +9366,17 @@ abstract class AppLocalizations {
   /// **'Вид матча'**
   String get matchViewSection;
 
+  /// No description provided for @replayUnavailable.
+  ///
+  /// In ru, this message translates to:
+  /// **'Повтор недоступен'**
+  String get replayUnavailable;
+
   /// No description provided for @matchViewHint.
   ///
   /// In ru, this message translates to:
-  /// **'Как показывать живой матч. Вид можно переключить кнопкой 3D/2D на панели поля.'**
+  /// **'Вид поля и камера. Матч всегда идёт в 2.5D: камера, зум и качество эффектов.'**
   String get matchViewHint;
-
-  /// No description provided for @matchView3DTitle.
-  ///
-  /// In ru, this message translates to:
-  /// **'3D-вид матча'**
-  String get matchView3DTitle;
-
-  /// No description provided for @matchView3DHint.
-  ///
-  /// In ru, this message translates to:
-  /// **'Перспективное поле, объёмные игроки и камера, следящая за мячом. 2D остаётся запасным вариантом.'**
-  String get matchView3DHint;
 
   /// No description provided for @matchCameraTitle.
   ///
@@ -9455,18 +9449,6 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Сбросить приближение'**
   String get matchZoomReset;
-
-  /// No description provided for @matchViewSwitchTo3D.
-  ///
-  /// In ru, this message translates to:
-  /// **'Включить 3D-вид'**
-  String get matchViewSwitchTo3D;
-
-  /// No description provided for @matchViewSwitchTo2D.
-  ///
-  /// In ru, this message translates to:
-  /// **'Включить 2D-вид'**
-  String get matchViewSwitchTo2D;
 
   /// No description provided for @matchFullscreenEnter.
   ///
@@ -9575,6 +9557,1014 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Серия пенальти'**
   String get matchPenaltyShootout;
+
+  /// No description provided for @playerModeShort.
+  ///
+  /// In ru, this message translates to:
+  /// **'Игрок'**
+  String get playerModeShort;
+
+  /// No description provided for @playerModeSelectTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выберите режим карьеры'**
+  String get playerModeSelectTitle;
+
+  /// No description provided for @playerModeSelectSubtitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Можно начать карьеру главного тренера или создать собственного футболиста.'**
+  String get playerModeSelectSubtitle;
+
+  /// No description provided for @playerModeCoachTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Карьера тренера'**
+  String get playerModeCoachTitle;
+
+  /// No description provided for @playerModeCoachBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выберите страну, лигу и клуб, руководите составом, тактикой и трансферами.'**
+  String get playerModeCoachBody;
+
+  /// No description provided for @playerModePlayerTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Карьера игрока'**
+  String get playerModePlayerTitle;
+
+  /// No description provided for @playerModePlayerBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Создайте футболиста, получите слабый клуб лиги и играйте матчи в 2.5D.'**
+  String get playerModePlayerBody;
+
+  /// No description provided for @playerCreateTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Создание игрока'**
+  String get playerCreateTitle;
+
+  /// No description provided for @playerCreateSubtitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Задайте данные футболиста. Случайный слабый клуб выбранной лиги будет назначен на следующем шаге.'**
+  String get playerCreateSubtitle;
+
+  /// No description provided for @playerCreateName.
+  ///
+  /// In ru, this message translates to:
+  /// **'Имя и фамилия'**
+  String get playerCreateName;
+
+  /// No description provided for @playerCreateNationality.
+  ///
+  /// In ru, this message translates to:
+  /// **'Национальность'**
+  String get playerCreateNationality;
+
+  /// No description provided for @playerCreateAge.
+  ///
+  /// In ru, this message translates to:
+  /// **'Возраст'**
+  String get playerCreateAge;
+
+  /// No description provided for @playerCreatePosition.
+  ///
+  /// In ru, this message translates to:
+  /// **'Позиция'**
+  String get playerCreatePosition;
+
+  /// No description provided for @playerCreateHeight.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рост, см'**
+  String get playerCreateHeight;
+
+  /// No description provided for @playerCreateWeight.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вес, кг'**
+  String get playerCreateWeight;
+
+  /// No description provided for @playerCreateFoot.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рабочая нога'**
+  String get playerCreateFoot;
+
+  /// No description provided for @playerCreateArchetype.
+  ///
+  /// In ru, this message translates to:
+  /// **'Архетип'**
+  String get playerCreateArchetype;
+
+  /// No description provided for @playerCreateNumber.
+  ///
+  /// In ru, this message translates to:
+  /// **'Желаемый номер (необязательно)'**
+  String get playerCreateNumber;
+
+  /// No description provided for @playerCreateNext.
+  ///
+  /// In ru, this message translates to:
+  /// **'Далее'**
+  String get playerCreateNext;
+
+  /// No description provided for @playerCreateBack.
+  ///
+  /// In ru, this message translates to:
+  /// **'Назад'**
+  String get playerCreateBack;
+
+  /// No description provided for @playerCreateInvalidName.
+  ///
+  /// In ru, this message translates to:
+  /// **'Введите имя длиной от 2 до 24 символов'**
+  String get playerCreateInvalidName;
+
+  /// No description provided for @playerCreateInvalidAge.
+  ///
+  /// In ru, this message translates to:
+  /// **'Возраст должен быть от 16 до 21 года'**
+  String get playerCreateInvalidAge;
+
+  /// No description provided for @playerCreateInvalidHeight.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рост должен быть от 155 до 205 см'**
+  String get playerCreateInvalidHeight;
+
+  /// No description provided for @playerCreateInvalidWeight.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вес должен быть от 45 до 110 кг'**
+  String get playerCreateInvalidWeight;
+
+  /// No description provided for @playerCreateInvalidPosition.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выберите полевую позицию'**
+  String get playerCreateInvalidPosition;
+
+  /// No description provided for @playerCreateInvalidFoot.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выберите рабочую ногу'**
+  String get playerCreateInvalidFoot;
+
+  /// No description provided for @playerCreateInvalidArchetype.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выберите архетип'**
+  String get playerCreateInvalidArchetype;
+
+  /// No description provided for @playerFootRight.
+  ///
+  /// In ru, this message translates to:
+  /// **'Правая'**
+  String get playerFootRight;
+
+  /// No description provided for @playerFootLeft.
+  ///
+  /// In ru, this message translates to:
+  /// **'Левая'**
+  String get playerFootLeft;
+
+  /// No description provided for @playerFootBoth.
+  ///
+  /// In ru, this message translates to:
+  /// **'Обе'**
+  String get playerFootBoth;
+
+  /// No description provided for @playerArchetypeFinisher.
+  ///
+  /// In ru, this message translates to:
+  /// **'Нападающий-завершитель'**
+  String get playerArchetypeFinisher;
+
+  /// No description provided for @playerArchetypePlaymaker.
+  ///
+  /// In ru, this message translates to:
+  /// **'Плеймейкер'**
+  String get playerArchetypePlaymaker;
+
+  /// No description provided for @playerArchetypeWinger.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вингер'**
+  String get playerArchetypeWinger;
+
+  /// No description provided for @playerArchetypeDestroyer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Разрушитель'**
+  String get playerArchetypeDestroyer;
+
+  /// No description provided for @playerArchetypeUniversal.
+  ///
+  /// In ru, this message translates to:
+  /// **'Универсал'**
+  String get playerArchetypeUniversal;
+
+  /// No description provided for @playerClubConfirmTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ваш клуб'**
+  String get playerClubConfirmTitle;
+
+  /// No description provided for @playerClubConfirmSubtitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Клуб выбран случайно из слабейших команд лиги по сиду карьеры.'**
+  String get playerClubConfirmSubtitle;
+
+  /// No description provided for @playerClubConfirmClub.
+  ///
+  /// In ru, this message translates to:
+  /// **'Клуб'**
+  String get playerClubConfirmClub;
+
+  /// No description provided for @playerClubConfirmLeague.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лига'**
+  String get playerClubConfirmLeague;
+
+  /// No description provided for @playerClubConfirmPosition.
+  ///
+  /// In ru, this message translates to:
+  /// **'Позиция'**
+  String get playerClubConfirmPosition;
+
+  /// No description provided for @playerClubConfirmNumber.
+  ///
+  /// In ru, this message translates to:
+  /// **'Номер'**
+  String get playerClubConfirmNumber;
+
+  /// No description provided for @playerClubConfirmOverall.
+  ///
+  /// In ru, this message translates to:
+  /// **'Стартовый overall'**
+  String get playerClubConfirmOverall;
+
+  /// No description provided for @playerClubConfirmContract.
+  ///
+  /// In ru, this message translates to:
+  /// **'Контракт до'**
+  String get playerClubConfirmContract;
+
+  /// No description provided for @playerClubConfirmStart.
+  ///
+  /// In ru, this message translates to:
+  /// **'Начать карьеру игрока'**
+  String get playerClubConfirmStart;
+
+  /// No description provided for @playerClubConfirmRegenerateHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Повторный вход в лигу даст другой случайный клуб.'**
+  String get playerClubConfirmRegenerateHint;
+
+  /// No description provided for @playerHubNextMatch.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ближайший матч'**
+  String get playerHubNextMatch;
+
+  /// No description provided for @playerHubNoNextMatch.
+  ///
+  /// In ru, this message translates to:
+  /// **'Матчей больше нет'**
+  String get playerHubNoNextMatch;
+
+  /// No description provided for @playerHubCoachDecision.
+  ///
+  /// In ru, this message translates to:
+  /// **'Решение тренера'**
+  String get playerHubCoachDecision;
+
+  /// No description provided for @playerHubDecisionStarter.
+  ///
+  /// In ru, this message translates to:
+  /// **'В стартовом составе'**
+  String get playerHubDecisionStarter;
+
+  /// No description provided for @playerHubDecisionBench.
+  ///
+  /// In ru, this message translates to:
+  /// **'На скамейке'**
+  String get playerHubDecisionBench;
+
+  /// No description provided for @playerHubDecisionOut.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вне заявки'**
+  String get playerHubDecisionOut;
+
+  /// No description provided for @playerHubLastMatch.
+  ///
+  /// In ru, this message translates to:
+  /// **'Последний матч'**
+  String get playerHubLastMatch;
+
+  /// No description provided for @playerHubNoLastMatch.
+  ///
+  /// In ru, this message translates to:
+  /// **'Матчей ещё не было'**
+  String get playerHubNoLastMatch;
+
+  /// No description provided for @playerHubSeasonStats.
+  ///
+  /// In ru, this message translates to:
+  /// **'Статистика сезона'**
+  String get playerHubSeasonStats;
+
+  /// No description provided for @playerHubProfile.
+  ///
+  /// In ru, this message translates to:
+  /// **'Профиль'**
+  String get playerHubProfile;
+
+  /// No description provided for @playerHubTeam.
+  ///
+  /// In ru, this message translates to:
+  /// **'Команда'**
+  String get playerHubTeam;
+
+  /// No description provided for @playerHubCalendar.
+  ///
+  /// In ru, this message translates to:
+  /// **'Турниры'**
+  String get playerHubCalendar;
+
+  /// No description provided for @playerHubNews.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новости'**
+  String get playerHubNews;
+
+  /// No description provided for @playerHubPlay.
+  ///
+  /// In ru, this message translates to:
+  /// **'Играть'**
+  String get playerHubPlay;
+
+  /// No description provided for @playerHubSimulate.
+  ///
+  /// In ru, this message translates to:
+  /// **'Симулировать'**
+  String get playerHubSimulate;
+
+  /// No description provided for @playerHubPress.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дать интервью'**
+  String get playerHubPress;
+
+  /// No description provided for @playerHubEndSeason.
+  ///
+  /// In ru, this message translates to:
+  /// **'Завершить сезон'**
+  String get playerHubEndSeason;
+
+  /// No description provided for @playerHubStartNextSeason.
+  ///
+  /// In ru, this message translates to:
+  /// **'Следующий сезон'**
+  String get playerHubStartNextSeason;
+
+  /// No description provided for @playerHubNoDecision.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тренер ещё не определил состав'**
+  String get playerHubNoDecision;
+
+  /// No description provided for @playerProfileTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Профиль игрока'**
+  String get playerProfileTitle;
+
+  /// No description provided for @playerProfileBio.
+  ///
+  /// In ru, this message translates to:
+  /// **'Биография'**
+  String get playerProfileBio;
+
+  /// No description provided for @playerProfileAttributes.
+  ///
+  /// In ru, this message translates to:
+  /// **'Атрибуты'**
+  String get playerProfileAttributes;
+
+  /// No description provided for @playerProfileStats.
+  ///
+  /// In ru, this message translates to:
+  /// **'Статистика'**
+  String get playerProfileStats;
+
+  /// No description provided for @playerProfileContract.
+  ///
+  /// In ru, this message translates to:
+  /// **'Контракт и стоимость'**
+  String get playerProfileContract;
+
+  /// No description provided for @playerProfileAge.
+  ///
+  /// In ru, this message translates to:
+  /// **'Возраст'**
+  String get playerProfileAge;
+
+  /// No description provided for @playerProfileHeight.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рост'**
+  String get playerProfileHeight;
+
+  /// No description provided for @playerProfileWeight.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вес'**
+  String get playerProfileWeight;
+
+  /// No description provided for @playerProfileFoot.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рабочая нога'**
+  String get playerProfileFoot;
+
+  /// No description provided for @playerProfileBirth.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дата рождения'**
+  String get playerProfileBirth;
+
+  /// No description provided for @playerProfileNationality.
+  ///
+  /// In ru, this message translates to:
+  /// **'Национальность'**
+  String get playerProfileNationality;
+
+  /// No description provided for @playerProfileClub.
+  ///
+  /// In ru, this message translates to:
+  /// **'Клуб'**
+  String get playerProfileClub;
+
+  /// No description provided for @playerProfileNumber.
+  ///
+  /// In ru, this message translates to:
+  /// **'Номер'**
+  String get playerProfileNumber;
+
+  /// No description provided for @playerProfileOverall.
+  ///
+  /// In ru, this message translates to:
+  /// **'Overall'**
+  String get playerProfileOverall;
+
+  /// No description provided for @playerProfilePotential.
+  ///
+  /// In ru, this message translates to:
+  /// **'Потенциал'**
+  String get playerProfilePotential;
+
+  /// No description provided for @playerProfileMarketValue.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рыночная стоимость'**
+  String get playerProfileMarketValue;
+
+  /// No description provided for @playerProfileContractUntil.
+  ///
+  /// In ru, this message translates to:
+  /// **'Контракт до'**
+  String get playerProfileContractUntil;
+
+  /// No description provided for @playerProfileWage.
+  ///
+  /// In ru, this message translates to:
+  /// **'Зарплата'**
+  String get playerProfileWage;
+
+  /// No description provided for @playerProfileTrust.
+  ///
+  /// In ru, this message translates to:
+  /// **'Доверие тренера'**
+  String get playerProfileTrust;
+
+  /// No description provided for @playerProfileFans.
+  ///
+  /// In ru, this message translates to:
+  /// **'Болельщики'**
+  String get playerProfileFans;
+
+  /// No description provided for @playerProfileMedia.
+  ///
+  /// In ru, this message translates to:
+  /// **'Медиа'**
+  String get playerProfileMedia;
+
+  /// No description provided for @playerProfileAppearances.
+  ///
+  /// In ru, this message translates to:
+  /// **'Матчи'**
+  String get playerProfileAppearances;
+
+  /// No description provided for @playerProfileGoals.
+  ///
+  /// In ru, this message translates to:
+  /// **'Голы'**
+  String get playerProfileGoals;
+
+  /// No description provided for @playerProfileAssists.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ассисты'**
+  String get playerProfileAssists;
+
+  /// No description provided for @playerProfileMinutes.
+  ///
+  /// In ru, this message translates to:
+  /// **'Минуты'**
+  String get playerProfileMinutes;
+
+  /// No description provided for @playerProfileAverageRating.
+  ///
+  /// In ru, this message translates to:
+  /// **'Средняя оценка'**
+  String get playerProfileAverageRating;
+
+  /// No description provided for @playerProfileAchievements.
+  ///
+  /// In ru, this message translates to:
+  /// **'Достижения'**
+  String get playerProfileAchievements;
+
+  /// No description provided for @playerProfileMatchHistory.
+  ///
+  /// In ru, this message translates to:
+  /// **'История матчей'**
+  String get playerProfileMatchHistory;
+
+  /// No description provided for @playerProfileNoHistory.
+  ///
+  /// In ru, this message translates to:
+  /// **'Истории пока нет'**
+  String get playerProfileNoHistory;
+
+  /// No description provided for @playerProfileAgent.
+  ///
+  /// In ru, this message translates to:
+  /// **'Агент'**
+  String get playerProfileAgent;
+
+  /// No description provided for @playerTeamTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Команда'**
+  String get playerTeamTitle;
+
+  /// No description provided for @playerTeamSquad.
+  ///
+  /// In ru, this message translates to:
+  /// **'Состав'**
+  String get playerTeamSquad;
+
+  /// No description provided for @playerTeamTable.
+  ///
+  /// In ru, this message translates to:
+  /// **'Таблица'**
+  String get playerTeamTable;
+
+  /// No description provided for @playerTrainingTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тренировки'**
+  String get playerTrainingTitle;
+
+  /// No description provided for @playerTrainingFocus.
+  ///
+  /// In ru, this message translates to:
+  /// **'Индивидуальный фокус'**
+  String get playerTrainingFocus;
+
+  /// No description provided for @playerTrainingBalanced.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сбалансированный'**
+  String get playerTrainingBalanced;
+
+  /// No description provided for @playerTrainingFinishing.
+  ///
+  /// In ru, this message translates to:
+  /// **'Завершение'**
+  String get playerTrainingFinishing;
+
+  /// No description provided for @playerTrainingPassing.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пас и видение'**
+  String get playerTrainingPassing;
+
+  /// No description provided for @playerTrainingDribbling.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дриблинг'**
+  String get playerTrainingDribbling;
+
+  /// No description provided for @playerTrainingPhysical.
+  ///
+  /// In ru, this message translates to:
+  /// **'Физика'**
+  String get playerTrainingPhysical;
+
+  /// No description provided for @playerTrainingTactical.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тактика и позиционирование'**
+  String get playerTrainingTactical;
+
+  /// No description provided for @playerTrainingSaved.
+  ///
+  /// In ru, this message translates to:
+  /// **'Фокус тренировок сохранён'**
+  String get playerTrainingSaved;
+
+  /// No description provided for @playerPressTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пресс-конференция'**
+  String get playerPressTitle;
+
+  /// No description provided for @playerPressGiveInterview.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дать интервью'**
+  String get playerPressGiveInterview;
+
+  /// No description provided for @playerPressSkip.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пропустить'**
+  String get playerPressSkip;
+
+  /// No description provided for @playerPressFinish.
+  ///
+  /// In ru, this message translates to:
+  /// **'Готово'**
+  String get playerPressFinish;
+
+  /// No description provided for @playerPressQuestionCount.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вопрос {current} из {total}'**
+  String playerPressQuestionCount(Object current, Object total);
+
+  /// No description provided for @playerPressJournalist.
+  ///
+  /// In ru, this message translates to:
+  /// **'{outlet}'**
+  String playerPressJournalist(Object outlet);
+
+  /// No description provided for @playerPressOutcomeTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Итог интервью'**
+  String get playerPressOutcomeTitle;
+
+  /// No description provided for @playerPressHeadline.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заголовок'**
+  String get playerPressHeadline;
+
+  /// No description provided for @playerPressTrustDelta.
+  ///
+  /// In ru, this message translates to:
+  /// **'Доверие тренера: {delta}'**
+  String playerPressTrustDelta(Object delta);
+
+  /// No description provided for @playerPressFansDelta.
+  ///
+  /// In ru, this message translates to:
+  /// **'Болельщики: {delta}'**
+  String playerPressFansDelta(Object delta);
+
+  /// No description provided for @playerPressMediaDelta.
+  ///
+  /// In ru, this message translates to:
+  /// **'Медиа: {delta}'**
+  String playerPressMediaDelta(Object delta);
+
+  /// No description provided for @playerPressMoraleDelta.
+  ///
+  /// In ru, this message translates to:
+  /// **'Мораль: {delta}'**
+  String playerPressMoraleDelta(Object delta);
+
+  /// No description provided for @playerPressSkipped.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вы отказались от интервью'**
+  String get playerPressSkipped;
+
+  /// No description provided for @playerPressNoQuestions.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вопросов нет'**
+  String get playerPressNoQuestions;
+
+  /// No description provided for @playerPressOfferTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пресса ждёт вас'**
+  String get playerPressOfferTitle;
+
+  /// No description provided for @playerPressOfferBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дайте интервью после матча или пропустите его.'**
+  String get playerPressOfferBody;
+
+  /// No description provided for @playerPressRecorded.
+  ///
+  /// In ru, this message translates to:
+  /// **'Интервью записано'**
+  String get playerPressRecorded;
+
+  /// No description provided for @playerMatchPlay.
+  ///
+  /// In ru, this message translates to:
+  /// **'Играть'**
+  String get playerMatchPlay;
+
+  /// No description provided for @playerMatchSimulate.
+  ///
+  /// In ru, this message translates to:
+  /// **'Симулировать'**
+  String get playerMatchSimulate;
+
+  /// No description provided for @playerMatchControlPass.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пас'**
+  String get playerMatchControlPass;
+
+  /// No description provided for @playerMatchControlShoot.
+  ///
+  /// In ru, this message translates to:
+  /// **'Удар'**
+  String get playerMatchControlShoot;
+
+  /// No description provided for @playerMatchControlTackle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отбор'**
+  String get playerMatchControlTackle;
+
+  /// No description provided for @playerMatchControlCall.
+  ///
+  /// In ru, this message translates to:
+  /// **'Попросить пас'**
+  String get playerMatchControlCall;
+
+  /// No description provided for @playerMatchSubbedOff.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тренер заменил вас'**
+  String get playerMatchSubbedOff;
+
+  /// No description provided for @playerMatchRedCard.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вы удалены с поля'**
+  String get playerMatchRedCard;
+
+  /// No description provided for @playerMatchInjured.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вы получили травму'**
+  String get playerMatchInjured;
+
+  /// No description provided for @playerMatchFinish.
+  ///
+  /// In ru, this message translates to:
+  /// **'Доиграть матч'**
+  String get playerMatchFinish;
+
+  /// No description provided for @playerMatchWatch.
+  ///
+  /// In ru, this message translates to:
+  /// **'Смотреть без управления'**
+  String get playerMatchWatch;
+
+  /// No description provided for @playerMatchBenchWaiting.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ожидание выхода на поле…'**
+  String get playerMatchBenchWaiting;
+
+  /// No description provided for @playerMatchBenchNotUsed.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вы не вышли на поле в этом матче'**
+  String get playerMatchBenchNotUsed;
+
+  /// No description provided for @playerMatchOnPitch.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вы на поле'**
+  String get playerMatchOnPitch;
+
+  /// No description provided for @playerMatchOutOfSquad.
+  ///
+  /// In ru, this message translates to:
+  /// **'Игрок вне заявки — матч будет симулирован'**
+  String get playerMatchOutOfSquad;
+
+  /// No description provided for @playerMatchSeasonOver.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сезон завершён'**
+  String get playerMatchSeasonOver;
+
+  /// No description provided for @playerMatchCareerEnded.
+  ///
+  /// In ru, this message translates to:
+  /// **'Карьера завершена'**
+  String get playerMatchCareerEnded;
+
+  /// No description provided for @playerContractTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Контракт и агент'**
+  String get playerContractTitle;
+
+  /// No description provided for @playerContractRenew.
+  ///
+  /// In ru, this message translates to:
+  /// **'Продлить контракт'**
+  String get playerContractRenew;
+
+  /// No description provided for @playerContractRequestTransfer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Запросить трансфер'**
+  String get playerContractRequestTransfer;
+
+  /// No description provided for @playerContractOffers.
+  ///
+  /// In ru, this message translates to:
+  /// **'Предложения'**
+  String get playerContractOffers;
+
+  /// No description provided for @playerContractNoOffers.
+  ///
+  /// In ru, this message translates to:
+  /// **'Предложений пока нет'**
+  String get playerContractNoOffers;
+
+  /// No description provided for @playerContractAccept.
+  ///
+  /// In ru, this message translates to:
+  /// **'Принять'**
+  String get playerContractAccept;
+
+  /// No description provided for @playerContractDecline.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отклонить'**
+  String get playerContractDecline;
+
+  /// No description provided for @playerContractAccepted.
+  ///
+  /// In ru, this message translates to:
+  /// **'Предложение принято'**
+  String get playerContractAccepted;
+
+  /// No description provided for @playerContractDeclined.
+  ///
+  /// In ru, this message translates to:
+  /// **'Предложение отклонено'**
+  String get playerContractDeclined;
+
+  /// No description provided for @playerContractTransferRequested.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вы запросили трансфер'**
+  String get playerContractTransferRequested;
+
+  /// No description provided for @playerContractFreeAgent.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вы свободный агент'**
+  String get playerContractFreeAgent;
+
+  /// No description provided for @playerContractWait.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ждать предложения'**
+  String get playerContractWait;
+
+  /// No description provided for @playerCareerEnd.
+  ///
+  /// In ru, this message translates to:
+  /// **'Завершить карьеру'**
+  String get playerCareerEnd;
+
+  /// No description provided for @playerCareerEndConfirm.
+  ///
+  /// In ru, this message translates to:
+  /// **'Завершить карьеру игрока?'**
+  String get playerCareerEndConfirm;
+
+  /// No description provided for @playerCareerEnded.
+  ///
+  /// In ru, this message translates to:
+  /// **'Карьера завершена'**
+  String get playerCareerEnded;
+
+  /// No description provided for @playerCareerEndReasonRetired.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вы решили завершить карьеру'**
+  String get playerCareerEndReasonRetired;
+
+  /// No description provided for @playerCareerAgeOffer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вам 38 лет. Можно завершить карьеру или продолжить.'**
+  String get playerCareerAgeOffer;
+
+  /// No description provided for @playerCareerSummary.
+  ///
+  /// In ru, this message translates to:
+  /// **'Итоги карьеры'**
+  String get playerCareerSummary;
+
+  /// No description provided for @playerCareerBestSeason.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лучший сезон'**
+  String get playerCareerBestSeason;
+
+  /// No description provided for @playerCareerTrophies.
+  ///
+  /// In ru, this message translates to:
+  /// **'Трофеи'**
+  String get playerCareerTrophies;
+
+  /// No description provided for @playerCareerClubs.
+  ///
+  /// In ru, this message translates to:
+  /// **'Клубы'**
+  String get playerCareerClubs;
+
+  /// No description provided for @playerHubAutoAdvance.
+  ///
+  /// In ru, this message translates to:
+  /// **'Идёт автопрогон до следующего матча…'**
+  String get playerHubAutoAdvance;
+
+  /// No description provided for @playerHubForm.
+  ///
+  /// In ru, this message translates to:
+  /// **'Форма'**
+  String get playerHubForm;
+
+  /// No description provided for @playerHubBackToMenu.
+  ///
+  /// In ru, this message translates to:
+  /// **'В главное меню'**
+  String get playerHubBackToMenu;
+
+  /// No description provided for @playerMatchHome.
+  ///
+  /// In ru, this message translates to:
+  /// **'Домашний матч'**
+  String get playerMatchHome;
+
+  /// No description provided for @playerMatchAway.
+  ///
+  /// In ru, this message translates to:
+  /// **'Гостевой матч'**
+  String get playerMatchAway;
+
+  /// No description provided for @playerMatchStamina.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выносливость / фитнес'**
+  String get playerMatchStamina;
+
+  /// No description provided for @playerMatchMorale.
+  ///
+  /// In ru, this message translates to:
+  /// **'Мораль'**
+  String get playerMatchMorale;
 }
 
 class _AppLocalizationsDelegate

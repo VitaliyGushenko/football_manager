@@ -12,7 +12,7 @@ import 'match_flow_controller.dart';
 import 'match_replay.dart';
 import 'match_replay_screen.dart';
 import 'match_report_dialog.dart';
-import 'pitch_view.dart';
+import 'player_match_controls.dart';
 
 import '../../l10n/arb_consts.dart';
 import '../../app/match_view_settings_controller.dart';
@@ -102,6 +102,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   double _lastDangerLevel = 0;
   String? _lastAutoAlertId;
   EvaluationMetric? _analysisHighlight;
+  bool _benchWaiting = false;
 
   @override
   void initState() {
@@ -123,6 +124,19 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
         );
     _lastReplayAutoCount = _controller.replayFrameCount;
     _controller.addListener(_onControllerChanged);
+    if (_controller.isPlayerMatch &&
+        !_controller.manualPlayerOnPitch &&
+        _controller.manualPlayerOnBench) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _waitForBenchEntry());
+    }
+  }
+
+  Future<void> _waitForBenchEntry() async {
+    if (_benchWaiting || !mounted) return;
+    setState(() => _benchWaiting = true);
+    await _controller.fastForwardToPlayerEntry();
+    if (!mounted) return;
+    setState(() => _benchWaiting = false);
   }
 
   bool get _ownsController => widget.controller == null;
@@ -272,6 +286,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     final from = _lastReplayAutoCount;
     _lastReplayAutoCount = count;
     if (!MatchViewSettingsController.instance.autoReplay) return;
+    // Во время ручного управления персонажем авто-повтор отключается.
+    if (_controller.isPlayerMatch && _controller.manualPlayerOnPitch) return;
     if (_fullscreen || _dialogOpen || _miniReplay != null) return;
     var hasHighlight = false;
     for (var i = from; i < count; i++) {
@@ -397,6 +413,10 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
       fit: StackFit.expand,
       children: [
         _buildPitchView(c, minimal: true),
+        if (widget.career.isPlayerCareer)
+          Positioned.fill(
+            child: SafeArea(child: _buildPlayerControls(c)),
+          ),
         Positioned(
           left: 0,
           right: 0,
@@ -894,26 +914,42 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   // ---------------------------------------------------------------------------
 
   Widget _buildPitchView(MatchPlayback c, {required bool minimal}) {
-    final use3D = MatchViewSettingsController.instance.use3D;
     final zones = minimal ? false : _showZones;
-    if (use3D) {
-      return Pitch3DView(
-        controller: c,
-        homeClub: _homeClub,
-        awayClub: _awayClub,
-        showZones: zones,
-        cameraMode: MatchViewSettingsController.instance.cameraMode,
-        minimal: minimal,
-        sceneSeed: widget.fixture.id,
-        showTactical: !minimal && _showTactical,
-      );
-    }
-    return LivePitchView(
+    final followingPlayer = c is MatchFlowController && c.isPlayerMatch;
+    return Pitch3DView(
       controller: c,
       homeClub: _homeClub,
       awayClub: _awayClub,
       showZones: zones,
+      cameraMode: MatchViewSettingsController.instance.cameraMode,
       minimal: minimal,
+      sceneSeed: widget.fixture.id,
+      showTactical: !minimal && _showTactical,
+      focusPlayerId: followingPlayer ? c.career.careerPlayerId : null,
+      disableGestures: followingPlayer && c.manualPlayerOnPitch,
+    );
+  }
+
+  bool _playerControlsEnabled(MatchFlowController c) {
+    return widget.career.isPlayerCareer &&
+        !_benchWaiting &&
+        !_controller.isPaused &&
+        !_controller.isWaitingForUser &&
+        _controller.phase != MatchPhase.halfTime &&
+        _controller.phase != MatchPhase.finished &&
+        !_dialogOpen &&
+        _miniReplay == null &&
+        _controller.manualPlayerOnPitch;
+  }
+
+  Widget _buildPlayerControls(MatchFlowController c) {
+    if (!widget.career.isPlayerCareer) return const SizedBox.shrink();
+    return PlayerMatchControls(
+      controller: c,
+      enabled: _playerControlsEnabled(c),
+      disabledMessage: _benchWaiting ? ArbStrings.playerMatchBenchWaiting : null,
+      onFinishMatch: c.manualPlayerOnPitch ? null : () => c.skipToEnd(),
+      onWatch: () => c.resume(),
     );
   }
 
@@ -1055,7 +1091,6 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
 
   Widget _buildPitchPanel(MatchFlowController c) {
     final phone = usePhoneLayout(context);
-    final use3D = MatchViewSettingsController.instance.use3D;
     return Padding(
       padding: phone ? const EdgeInsets.fromLTRB(5, 5, 5, 3) : const EdgeInsets.fromLTRB(6, 6, 3, 6),
       child: Container(
@@ -1070,8 +1105,11 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
           children: [
             if (_miniReplay != null)
               _buildMiniReplayOverlay(_miniReplay!)
-            else
+            else ...[
               _buildPitchView(c, minimal: false),
+              if (widget.career.isPlayerCareer)
+                Positioned.fill(child: _buildPlayerControls(c)),
+            ],
             if (_miniReplay == null)
               Positioned(
                 right: 6,
@@ -1079,37 +1117,6 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                  Tooltip(
-                    message: use3D
-                        ? ArbStrings.matchViewSwitchTo2D
-                        : ArbStrings.matchViewSwitchTo3D,
-                    child: InkWell(
-                      key: const ValueKey('pitch-3d-toggle'),
-                      onTap: () {
-                        setState(() {});
-                        MatchViewSettingsController.instance.setUse3D(!use3D);
-                      },
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        width: 28,
-                        height: 26,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: use3D ? AppColors.accent : Colors.black.withValues(alpha: 0.36),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          use3D ? '2D' : '3D',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w900,
-                            color: use3D ? AppColors.onAccent : Colors.white70,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 5),
                   Tooltip(
                     message: ArbStrings.ui_279,
                     child: InkWell(
@@ -1225,35 +1232,37 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final buttonWidth = math.max(1.0, (constraints.maxWidth - 6) / 2);
-              return Row(
-                children: [
-                  SizedBox(
-                    width: buttonWidth,
-                    child: _SideActionButton(
-                      label: ArbStrings.ui_280,
-                      icon: Icons.tune_rounded,
-                      onTap: _openTactics,
+          if (!widget.career.isPlayerCareer) ...[
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final buttonWidth = math.max(1.0, (constraints.maxWidth - 6) / 2);
+                return Row(
+                  children: [
+                    SizedBox(
+                      width: buttonWidth,
+                      child: _SideActionButton(
+                        label: ArbStrings.ui_280,
+                        icon: Icons.tune_rounded,
+                        onTap: _openTactics,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  SizedBox(
-                    width: buttonWidth,
-                    child: _SideActionButton(
-                      label: ArbStrings.ui_281,
-                      icon: Icons.swap_horiz_rounded,
-                      onTap: snap.userSubsRemaining > 0 && (c.userIsHome ? snap.homeBench : snap.awayBench).isNotEmpty
-                          ? _openSubstitutions
-                          : null,
+                    const SizedBox(width: 6),
+                    SizedBox(
+                      width: buttonWidth,
+                      child: _SideActionButton(
+                        label: ArbStrings.ui_281,
+                        icon: Icons.swap_horiz_rounded,
+                        onTap: snap.userSubsRemaining > 0 && (c.userIsHome ? snap.homeBench : snap.awayBench).isNotEmpty
+                            ? _openSubstitutions
+                            : null,
+                      ),
                     ),
-                  ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 5),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 5),
+          ],
           if (c.activeAssistantAlert != null && _tab != 3) ...[
             _buildAssistantBanner(c, c.activeAssistantAlert!),
             const SizedBox(height: 4),
@@ -2535,6 +2544,36 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   // ---------------------------------------------------------------------------
 
   Widget _buildTransportBar(MatchFlowController c) {
+    if (c.isPlayerMatch) {
+      return Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          border: Border(top: BorderSide(color: AppColors.border)),
+        ),
+        child: Row(
+          children: [
+            _TransportButton(
+              key: const ValueKey('player-transport-pause'),
+              icon: c.isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+              label: c.isPaused ? ArbStrings.continueGame : ArbStrings.ui_313,
+              onTap: c.togglePause,
+              highlight: true,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                ArbStrings.playerMatchOnPitch,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Container(
       height: 40,
       padding: const EdgeInsets.symmetric(horizontal: 6),

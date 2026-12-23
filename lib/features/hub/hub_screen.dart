@@ -14,6 +14,7 @@ import '../world/player_screen.dart';
 import '../match/live_match_screen.dart';
 import '../match/match_report_dialog.dart';
 import '../match/team_talk_dialog.dart';
+import '../player/player_hub_screen.dart';
 import '../common/choice_reaction_dialog.dart';
 import '../news/news_screen.dart';
 import '../pre_match/pre_match_analysis_screen.dart';
@@ -455,12 +456,19 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) => HubScreen(
-          data: freshData,
-          baseData: widget.baseData,
-          initialCareer: loaded,
-          repository: widget.repository,
-        ),
+        builder: (_) => loaded.mode == CareerMode.player
+            ? PlayerHubScreen(
+                data: freshData,
+                baseData: widget.baseData,
+                initialCareer: loaded,
+                repository: widget.repository,
+              )
+            : HubScreen(
+                data: freshData,
+                baseData: widget.baseData,
+                initialCareer: loaded,
+                repository: widget.repository,
+              ),
       ),
     );
   }
@@ -1002,6 +1010,14 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (_controller.state.isPlayerCareer) {
+      return PlayerHubScreen(
+        data: _controller.data,
+        baseData: widget.baseData,
+        initialCareer: _controller.state,
+        repository: widget.repository,
+      );
+    }
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {

@@ -7,6 +7,7 @@ import '../analysis/pre_match_analysis.dart';
 import '../engine/cohesion_engine.dart';
 import '../engine/matchday_engine.dart';
 import '../engine/penalty_shootout.dart';
+import '../engine/player_career_engine.dart';
 import '../engine/team_talk_engine.dart';
 import '../models/career_state.dart';
 import '../models/club.dart';
@@ -15,6 +16,7 @@ import '../models/formations.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/player.dart';
+import '../models/player_career.dart';
 import '../models/player_traits.dart';
 import '../tactics/opponent_plan.dart';
 import '../tactics/pitch_zones.dart';
@@ -28,6 +30,7 @@ import '../match/match_engine.dart';
 import '../match/session_port.dart';
 import 'match_render_frame.dart';
 import 'ball_physics.dart';
+import 'player_match_input.dart';
 
 part 'continuous_match_models.dart';
 
@@ -60,7 +63,10 @@ class ContinuousMatchSession implements MatchSessionPort {
       data: data,
       state: state,
       clubId: userTeam.id,
-      plan: userPlan ?? state.tacticalPlan,
+      plan: userPlan ??
+          (state.mode == CareerMode.player
+              ? PlayerCareerEngine.coachPlan(data, state, fixture).plan
+              : state.tacticalPlan),
       useUserSelection: true,
     );
     final resolvedOpponent = ResolvedTacticalPlan.resolve(
@@ -95,6 +101,12 @@ class ContinuousMatchSession implements MatchSessionPort {
       isUser: !homeIsUser,
       resolved: homeIsUser ? resolvedOpponent : resolvedUser,
     );
+    final careerPid = state.mode == CareerMode.player ? state.playerCareer?.playerId : null;
+    if (careerPid != null) {
+      _careerPlayerId = careerPid;
+      _manualCoachSubMinute = 55 + (stableHash('coach_sub|${fixture.id}|$careerPid|${state.careerSeed}') % 16);
+      enableManualControl(careerPid);
+    }
     assistant = AssistantEngine(data: data, state: state, fixture: fixture);
     _stadiumCapacity = MatchdayEngine.effectiveCapacity(data, state, home.id);
     _attendance = MatchdayEngine.attendanceFor(
@@ -186,6 +198,23 @@ class ContinuousMatchSession implements MatchSessionPort {
   _PendingSetPiece? _pendingSetPiece;
   _CTeam? _lastTouchTeam;
   _ShootoutState? _shootout;
+
+  // Ручное управление персонажем в карьере игрока.
+  String? _manualPlayerId;
+  String? _careerPlayerId;
+  int? _manualCoachSubMinute;
+  bool _manualEnabled = false;
+  double _manualMoveX = 0;
+  double _manualMoveY = 0;
+  bool _manualPassQueued = false;
+  bool _manualShootQueued = false;
+  bool _manualCallQueued = false;
+  double _manualCallUntil = -99;
+  double _manualCallCooldownUntil = -99;
+  bool _manualPlayerAppeared = false;
+  String _manualPlayerExitReason = '';
+  bool _manualSubbedIn = false;
+
   double _simTime = 0;
   double _acc = 0;
   MatchRenderFrame? _prevRenderFrame;
@@ -305,6 +334,242 @@ class ContinuousMatchSession implements MatchSessionPort {
   List<MatchChangeRecord> get changes => List.unmodifiable(_changes);
   @override
   TacticalPlan get userCurrentPlan => _userTeam.plan;
+
+  // ---------------------------------------------------------------------------
+  // Ручное управление персонажем
+  // ---------------------------------------------------------------------------
+
+  void enableManualControl(String playerId) {
+    _manualPlayerId = playerId;
+    _manualEnabled = true;
+    _manualMoveX = 0;
+    _manualMoveY = 0;
+    _manualPassQueued = false;
+    _manualShootQueued = false;
+    _manualCallQueued = false;
+  }
+
+  void disableManualControl() {
+    _manualEnabled = false;
+    clearManualInput();
+  }
+
+  void setManualInput(PlayerMatchInput input) {
+    if (!_manualEnabled) return;
+    _manualMoveX = PlayerMatchInput.clampAxis(input.moveX);
+    _manualMoveY = PlayerMatchInput.clampAxis(input.moveY);
+    final mag = math.sqrt(_manualMoveX * _manualMoveX + _manualMoveY * _manualMoveY);
+    if (mag > 1.0) {
+      _manualMoveX /= mag;
+      _manualMoveY /= mag;
+    }
+    if (input.pass) _manualPassQueued = true;
+    if (input.shoot) _manualShootQueued = true;
+    if (input.callForPass) _manualCallQueued = true;
+  }
+
+  void clearManualInput() {
+    _manualMoveX = 0;
+    _manualMoveY = 0;
+    _manualPassQueued = false;
+    _manualShootQueued = false;
+    _manualCallQueued = false;
+  }
+
+  String? get manualPlayerId => _manualPlayerId;
+  bool get manualControlEnabled => _manualEnabled;
+  double get manualMoveX => _manualMoveX;
+  double get manualMoveY => _manualMoveY;
+  bool get manualPlayerAppeared => _manualPlayerAppeared;
+  String get manualPlayerExitReason => _manualPlayerExitReason;
+  bool get manualPlayerIsOwner =>
+      _manualPlayerId != null && _ownerId == _manualPlayerId && _ownerTeam == _userTeam;
+  bool get manualPlayerOnPitch {
+    final id = _manualPlayerId;
+    if (id == null) return false;
+    for (final p in _userTeam.players) {
+      if (p.id == id) return p.active;
+    }
+    return false;
+  }
+
+  bool get manualPlayerOnBench {
+    final id = _manualPlayerId;
+    if (id == null) return false;
+    return _userTeam.bench.any((b) => !b.used && b.player.id == id);
+  }
+
+  double get manualCallCooldownRemaining =>
+      math.max(0.0, _manualCallCooldownUntil - _simTime);
+  double get manualCallWindowRemaining =>
+      math.max(0.0, _manualCallUntil - _simTime);
+  bool get manualCanShoot {
+    final id = _manualPlayerId;
+    if (id == null || _ownerId != id || _ownerTeam != _userTeam) return false;
+    final p = _findPlayer(id);
+    if (p == null) return false;
+    final ownX = _ownX(p.team, p.x);
+    final dist = _dist(p.x, p.y, p.team.goalX, 34.0);
+    return ownX >= 50.0 && dist <= 35.0;
+  }
+
+  _CPlayer? _manualPlayer() {
+    final id = _manualPlayerId;
+    if (id == null) return null;
+    for (final p in _userTeam.players) {
+      if (p.id == id && p.active) return p;
+    }
+    return null;
+  }
+
+  void _processManualInput(double dt) {
+    if (!_manualEnabled || _manualPlayerId == null) return;
+    final p = _manualPlayer();
+    final passQueued = _manualPassQueued;
+    final shootQueued = _manualShootQueued;
+    final callQueued = _manualCallQueued;
+    _manualPassQueued = false;
+    _manualShootQueued = false;
+    _manualCallQueued = false;
+    if (p == null) return;
+    _manualPlayerAppeared = true;
+    if (_phase != MatchPhase.firstHalf && _phase != MatchPhase.secondHalf) return;
+    if (_ownerId == p.id) _manualPlayerExitReason = _manualPlayerExitReason;
+    final team = _userTeam;
+    final opp = _oppTeam;
+    final owner = _ownerId == null ? null : _findPlayer(_ownerId!);
+
+    if (callQueued &&
+        owner != null &&
+        owner.team == team &&
+        owner.id != p.id &&
+        _simTime >= _manualCallCooldownUntil) {
+      _manualCallUntil = _simTime + 1.5;
+      _manualCallCooldownUntil = _simTime + 2.5;
+      _startAction(p, 'call', 0.45);
+    }
+
+    if (owner != null && owner.id == p.id) {
+      if (passQueued) {
+        final target = _manualPassTarget(p, team, opp);
+        if (target != null) {
+          final dist = _dist(p.x, p.y, target.x, target.y);
+          _pass(p, team, target, dist > 25.0);
+        }
+      }
+      if (shootQueued && manualCanShoot) {
+        final goalDist = _dist(p.x, p.y, team.goalX, 34.0);
+        final defenders = opp.activePlayers.where((q) => q.slot != 'GK').toList();
+        var nearestOpp = double.infinity;
+        for (final d in defenders) {
+          final dd = _dist(p.x, p.y, d.x, d.y);
+          if (dd < nearestOpp) nearestOpp = dd;
+        }
+        final laneClear = defenders.isEmpty
+            ? 99.0
+            : defenders
+                .map((d) => _pointSegmentDistance(d.x, d.y, p.x, p.y, team.goalX, 34.0))
+                .reduce(math.min);
+        _shoot(p, team, opp, goalDist, laneClear, nearestOpp);
+      }
+    } else if (shootQueued && owner != null && owner.team == opp && p.tackleCooldown <= 0) {
+      _manualTackle(p, team, owner);
+    }
+  }
+
+  void _manualMove(_CPlayer p, _CTeam team, _CTeam opp, _CPlayer? owner) {
+    final mag = math.sqrt(_manualMoveX * _manualMoveX + _manualMoveY * _manualMoveY);
+    if (mag < 0.05) {
+      p.tx = p.x;
+      p.ty = p.y;
+    } else {
+      // Мёртвая зона и плавная интенсивность: цель задаёт направление бега.
+      final intensity = ((mag - 0.15) / 0.85).clamp(0.0, 1.0);
+      p.tx = (p.x + _manualMoveX * intensity * 12.0).clamp(2.0, 103.0).toDouble();
+      p.ty = (p.y + _manualMoveY * intensity * 12.0).clamp(2.0, 66.0).toDouble();
+    }
+    p.intent = owner != null && owner.id == p.id ? 'manualCarry' : 'manualRun';
+  }
+
+  _CPlayer? _manualPassTarget(_CPlayer from, _CTeam team, _CTeam opp) {
+    final mag = math.sqrt(_manualMoveX * _manualMoveX + _manualMoveY * _manualMoveY);
+    final hasDir = mag > 0.25;
+    final dirX = hasDir ? _manualMoveX / mag : 0.0;
+    final dirY = hasDir ? _manualMoveY / mag : 0.0;
+    final offsideLine = _offsideLineOwn(team, ballOwnX: _ownX(team, from.x));
+    final opponents = _opponentForPassSafety(team);
+    _CPlayer? best;
+    var bestScore = double.negativeInfinity;
+    for (final r in team.activePlayers) {
+      if (r.id == from.id || r.slot == 'GK') continue;
+      final dx = r.x - from.x;
+      final dy = r.y - from.y;
+      final d = math.sqrt(dx * dx + dy * dy);
+      if (d < 4.0 || d > 48.0) continue;
+      if (_ownX(team, r.x) > offsideLine + 0.8) continue;
+      var alignment = 0.0;
+      if (hasDir) {
+        alignment = (dx * dirX + dy * dirY) / d;
+        if (alignment < 0.15) continue;
+      }
+      var lane = 99.0;
+      var open = 99.0;
+      for (final o in opponents) {
+        lane = math.min(lane, _pointSegmentDistance(o.x, o.y, from.x, from.y, r.x, r.y));
+        open = math.min(open, _dist(o.x, o.y, r.x, r.y));
+      }
+      final safe = lane >= 1.1 && open >= 1.4;
+      final forward = team.attackSign * (r.x - from.x);
+      final toOwnX = _ownX(team, r.x);
+      var score = alignment * 6.0 +
+          forward * 0.12 +
+          math.min(open, 8.0) * 0.20 +
+          math.min(lane, 8.0) * 0.15 -
+          d * 0.05;
+      if (forward > 0) score += (from.attr('vision') - 0.6) * 1.5;
+      if (toOwnX > 70) score += 0.8;
+      if (toOwnX > 78) score += 1.2;
+      if (!safe) {
+        score -= (1.1 - math.min(lane, 1.1)) * 2.5 + (1.4 - math.min(open, 1.4)) * 2.5;
+      } else if (!hasDir) {
+        score += 1.0;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = r;
+      }
+    }
+    return best;
+  }
+
+  void _manualTackle(_CPlayer p, _CTeam team, _CPlayer carrier) {
+    final dist = _dist(p.x, p.y, carrier.x, carrier.y);
+    if (dist > 2.4) return;
+    p.tackleCooldown = 0.7;
+    final qualityEdge = ((team.averageOverall - carrier.team.averageOverall) / 35.0)
+        .clamp(-0.30, 0.30);
+    final tackleChance = (0.20 +
+            (p.attr('tackling') * 0.75 +
+                    p.attr('strength') * 0.25 -
+                    carrier.attr('dribbling') * 0.75 -
+                    carrier.attr('balance') * 0.25) *
+                0.85 +
+            qualityEdge)
+        .clamp(0.05, 0.85);
+    final roll = _stableNoise('manualTackle:${p.id}:${carrier.id}', _simTime);
+    _startAction(p, 'tackle', 0.42);
+    if (roll < tackleChance) {
+      team.interceptions++;
+      _turnover(p, team, carrier);
+      _emit(
+        BeatEventType.turnover,
+        '${p.player.shortName} (${team.club.shortName}) отбирает мяч у ${carrier.player.shortName} (${carrier.team.club.shortName}).',
+        clubId: team.club.id,
+        playerId: p.id,
+        playerName: p.player.shortName,
+      );
+    }
+  }
   @override
   MatchReport? get report => _report;
 
@@ -2350,6 +2615,14 @@ class ContinuousMatchSession implements MatchSessionPort {
     newPlayer.intent = 'shape';
     newPlayer.energy = _startEnergy(newPlayer.id);
     out.onPitch = false;
+    if (out.id == _manualPlayerId) {
+      _manualPlayerExitReason = out.injured ? 'injured' : 'substituted';
+      clearManualInput();
+    }
+    if (newPlayer.id == _manualPlayerId) {
+      _manualSubbedIn = true;
+      _manualPlayerExitReason = '';
+    }
     // The outgoing player walks to the nearest touchline before disappearing;
     // the incoming player starts on that touchline and runs to the slot.
     out.tx = out.x.clamp(4.0, 101.0).toDouble();
@@ -2447,6 +2720,10 @@ class ContinuousMatchSession implements MatchSessionPort {
     if (_rng.nextDouble() >= chance) return;
     final victim = active[_rng.nextInt(active.length)];
     victim.injured = true;
+    if (victim.id == _manualPlayerId) {
+      _manualPlayerExitReason = 'injured';
+      clearManualInput();
+    }
     team.injuries++;
     final prone = PlayerTraits.has(victim.player, PlayerTrait.injuryProne);
     var weeks = 1 + _rng.nextInt(4);
@@ -2476,9 +2753,9 @@ class ContinuousMatchSession implements MatchSessionPort {
         text: "$_minute' Травма: ${victim.player.shortName} (${team.club.name}) — $weeks нед.",
       ),
     );
-    // Для команды пользователя травма не заменяется автоматически:
-    // матч встаёт на паузу, тренер делает замену вручную.
-    if (!team.isUser) {
+    // В карьере игрока тренер клуба — ИИ и сам делает вынужденную замену.
+    // В тренерской карьере травма пользовательской команды ставит паузу.
+    if (!team.isUser || _careerPlayerId != null) {
       _forceSubstitute(team, victim);
     }
     if (_ownerId == victim.id) {
@@ -2491,6 +2768,10 @@ class ContinuousMatchSession implements MatchSessionPort {
   void _sendOff(_CPlayer p, _CTeam team, {required bool secondYellow}) {
     if (p.sentOff) return;
     p.sentOff = true;
+    if (p.id == _manualPlayerId) {
+      _manualPlayerExitReason = 'red';
+      clearManualInput();
+    }
     team.red++;
     _emit(
       BeatEventType.redCard,
@@ -2595,12 +2876,49 @@ class ContinuousMatchSession implements MatchSessionPort {
     _snapshotDirty = true;
   }
 
+  void _maybeCoachPlayerSub(int minute) {
+    final pid = _careerPlayerId;
+    if (pid == null) return;
+    final team = _userTeam;
+    if (team.subsMade >= 5) return;
+    final benchIdx = team.bench.indexWhere((b) => !b.used && b.player.id == pid);
+    if (benchIdx >= 0 && minute >= (_manualCoachSubMinute ?? 62)) {
+      final incoming = team.bench[benchIdx];
+      final candidates = team.activePlayers
+          .where((p) => p.slot != 'GK' && !p.sentOff && !p.injured)
+          .toList(growable: false);
+      if (candidates.isEmpty) return;
+      candidates.sort((a, b) => a.energy.compareTo(b.energy));
+      if (_makeSubstitution(team, candidates.first, incoming)) {
+        _manualSubbedIn = true;
+        _snapshotDirty = true;
+      }
+      return;
+    }
+    _CPlayer? onPitch;
+    for (final p in team.players) {
+      if (p.id == pid && p.active) {
+        onPitch = p;
+        break;
+      }
+    }
+    if (onPitch == null || minute < 72 || onPitch.slot == 'GK') return;
+    final threshold = _manualSubbedIn ? 38.0 : 50.0;
+    if (onPitch.energy > threshold) return;
+    final incoming = _bestBenchFor(team, onPitch);
+    if (incoming == null || incoming.player.id == pid) return;
+    if (_makeSubstitution(team, onPitch, incoming)) {
+      team.lastAiSubMinute = minute;
+    }
+  }
+
   void _processMinute(int minute) {
     _maybeInjury(_home, minute);
     _maybeInjury(_away, minute);
     final opp = _oppTeam;
     _maybeAdaptOpponent(opp, minute);
     _maybeAiSubstitute(opp, minute);
+    if (_careerPlayerId != null) _maybeCoachPlayerSub(minute);
   }
 
   // ---------------------------------------------------------------------------
@@ -2712,6 +3030,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     }
 
     _drainEnergy(dt);
+    _processManualInput(dt);
 
     if (_goalCelebrationRemaining > 0) {
       _stepGoalCelebration(dt);
@@ -2992,6 +3311,11 @@ class ContinuousMatchSession implements MatchSessionPort {
 
   void _decide(_CPlayer p, _CTeam team, _CTeam opp) {
     final owner = _ownerId == null ? null : _findPlayer(_ownerId!);
+
+    if (_manualEnabled && p.id == _manualPlayerId) {
+      _manualMove(p, team, opp, owner);
+      return;
+    }
 
     if (owner == null) {
       if (_flight != null) {
@@ -4444,6 +4768,22 @@ class ContinuousMatchSession implements MatchSessionPort {
       if (from.duty == PlayerDuty.defend && !safe) score -= 0.35;
       // Сыгранные партнёры чуть чаще ищут друг друга.
       score += CohesionEngine.pairLevel(state, from.id, r.id) * 0.35;
+      // «Попросить пас»: мягкий приоритет только при открытой позиции,
+      // прогрессе вперёд и отсутствии офсайда.
+      if (r.id == _manualPlayerId &&
+          _simTime <= _manualCallUntil &&
+          lane >= 1.1 &&
+          open >= 1.4 &&
+          forward > 0.0 &&
+          d <= 36.0) {
+        final offsideLine = _offsideLineOwn(
+          team,
+          ballOwnX: _ownX(team, from.x),
+        );
+        if (_ownX(team, r.x) <= offsideLine + 0.8) {
+          score += 3.0;
+        }
+      }
       if (score > bestScore) {
         bestScore = score;
         best = r;

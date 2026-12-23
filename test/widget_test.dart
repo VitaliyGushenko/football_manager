@@ -86,10 +86,13 @@ void main() {
     expect(find.byKey(const ValueKey('main-menu-load')), findsOneWidget);
     expect(find.byKey(const ValueKey('main-menu-settings')), findsOneWidget);
 
-    // Новая игра: глобус → Англия → АПЛ → выбор клуба.
+    // Новая игра: выбор режима → тренер → глобус → Англия → АПЛ → клуб.
     await tester.tap(find.byKey(const ValueKey('main-menu-new-game')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('new-game-screen')), findsOneWidget);
+    expect(find.byKey(const ValueKey('new-game-mode-coach')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('new-game-mode-coach')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('globe-country-ENG')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('globe-country-ENG')));
     await tester.pumpAndSettle();

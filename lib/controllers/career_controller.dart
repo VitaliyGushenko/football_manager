@@ -371,15 +371,17 @@ class CareerController extends ChangeNotifier {
       _notify();
       return null;
     }
-    final lineupCheck = ResolvedTacticalPlan.validateUserLineup(
-      data: data,
-      state: _state,
-      plan: _state.tacticalPlan,
-    );
-    if (!lineupCheck.isValid) {
-      _error = lineupCheck.hasUnavailable ? ArbStrings.ui_619 : ArbStrings.ui_616;
-      _notify();
-      return null;
+    if (!_state.isPlayerCareer) {
+      final lineupCheck = ResolvedTacticalPlan.validateUserLineup(
+        data: data,
+        state: _state,
+        plan: _state.tacticalPlan,
+      );
+      if (!lineupCheck.isValid) {
+        _error = lineupCheck.hasUnavailable ? ArbStrings.ui_619 : ArbStrings.ui_616;
+        _notify();
+        return null;
+      }
     }
     _setBusy(true);
     try {

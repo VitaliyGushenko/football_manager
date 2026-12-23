@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/match_view_settings_controller.dart';
 import '../../app/theme.dart';
 import 'match_replay.dart';
-import 'pitch_view.dart';
 import 'render3d/match_camera.dart';
 import 'render3d/pitch3d_view.dart';
 
@@ -57,16 +56,12 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
   late final MatchReplayController _controller;
   bool _showZones = false;
   bool _showTactical = true;
-  bool _has3DTrack = false;
-  bool _use3D = false;
   bool _fullscreen = false;
   Pitch3DCameraMode _replayCameraMode = Pitch3DCameraMode.auto;
 
   @override
   void initState() {
     super.initState();
-    _has3DTrack = widget.frames.any((f) => f.renderTrack != null);
-    _use3D = _has3DTrack && MatchViewSettingsController.instance.use3D;
     _replayCameraMode = MatchViewSettingsController.instance.cameraMode;
     _controller = MatchReplayController(
       frames: widget.frames,
@@ -349,24 +344,31 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
 
   Widget _buildPitchView(MatchReplayController c, {required bool minimal}) {
     final zones = minimal ? false : _showZones;
-    if (_use3D && c.renderFrame != null) {
-      return Pitch3DView(
-        controller: c,
-        homeClub: widget.homeClub,
-        awayClub: widget.awayClub,
-        showZones: zones,
-        cameraMode: _replayCameraMode,
-        minimal: minimal,
-        sceneSeed: '${widget.homeClub.id}|${widget.awayClub.id}',
-        showTactical: !minimal && _showTactical,
+    if (c.renderFrame == null) {
+      return ColoredBox(
+        key: const ValueKey('replay-unavailable'),
+        color: const Color(0xFF0E1F16),
+        child: Center(
+          child: Text(
+            ArbStrings.replayUnavailable,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Colors.white70,
+            ),
+          ),
+        ),
       );
     }
-    return LivePitchView(
+    return Pitch3DView(
       controller: c,
       homeClub: widget.homeClub,
       awayClub: widget.awayClub,
       showZones: zones,
+      cameraMode: _replayCameraMode,
       minimal: minimal,
+      sceneSeed: '${widget.homeClub.id}|${widget.awayClub.id}',
+      showTactical: !minimal && _showTactical,
     );
   }
 
@@ -390,36 +392,6 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (_has3DTrack) ...[
-                    Tooltip(
-                      message: _use3D
-                          ? ArbStrings.matchViewSwitchTo2D
-                          : ArbStrings.matchViewSwitchTo3D,
-                      child: InkWell(
-                        key: const ValueKey('replay-3d-toggle'),
-                        onTap: () => setState(() => _use3D = !_use3D),
-                        borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          width: 28,
-                          height: 26,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: _use3D ? AppColors.accent : Colors.black.withValues(alpha: 0.36),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            _use3D ? '2D' : '3D',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w900,
-                              color: _use3D ? AppColors.onAccent : Colors.white70,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                  ],
                   Tooltip(
                     message: ArbStrings.ui_279,
                     child: InkWell(

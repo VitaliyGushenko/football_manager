@@ -3,6 +3,7 @@ import 'dart:math';
 import '../engine/board_engine.dart';
 import '../engine/club_strategy_engine.dart';
 import '../engine/european_cup_engine.dart';
+import '../engine/player_career_engine.dart';
 import '../engine/sponsor_engine.dart';
 import '../match/match_engine.dart';
 import '../press/press_models.dart';
@@ -19,8 +20,10 @@ import 'fixture.dart';
 import 'formations.dart';
 import 'game_data.dart';
 import 'job_offer.dart';
+import 'nationality.dart';
 import 'news_models.dart';
 import 'player.dart';
+import 'player_career.dart';
 import 'saved_plan.dart';
 import 'scouting_models.dart';
 import 'season_archive.dart';
@@ -591,6 +594,8 @@ class CareerState {
     List<Club>? newClubs,
     ClubEventState? clubEvents,
     this.fanMood = 60,
+    this.mode = CareerMode.coach,
+    this.playerCareer,
   })  : newsFeed = newsFeed ?? <NewsArticle>[],
         newsPreferences = newsPreferences ?? const NewsPreferences(),
         mediaMemory = mediaMemory ?? MediaMemory(),
@@ -634,13 +639,22 @@ class CareerState {
         newClubs = newClubs ?? <Club>[],
         clubEvents = clubEvents ?? ClubEventState();
 
-  static const int schemaVersion = 21;
+  static const int schemaVersion = 22;
   static const int maxPressHistory = 20;
   static const int maxSeasonHistory = 30;
   static const int maxBoardConfidenceLog = 50;
   static const int maxSavedPlans = 10;
   static const int maxTalkHistory = 120;
   static const int maxTalkMemory = 5;
+
+  /// Режим карьеры: тренер или игрок. Старые сохранения — тренерская карьера.
+  CareerMode mode;
+
+  /// Персональное состояние карьеры игрока (только при mode == player).
+  PlayerCareerState? playerCareer;
+
+  bool get isPlayerCareer => mode == CareerMode.player;
+  String? get careerPlayerId => playerCareer?.playerId;
 
   /// Индивидуальный сид карьеры: от него зависят исходы матчей, жеребьёвки,
   /// трансферы и развитие игроков. Разные карьеры дают разные результаты.
@@ -964,6 +978,61 @@ class CareerState {
 
   /// Индивидуальные тренировочные программы игроков: playerId → ключ фокуса.
   final Map<String, String> individualPrograms;
+
+  /// Создаёт новую карьеру игрока на 1 июля 2025 года.
+  /// Обёртка над [PlayerCareerEngine.createPlayerCareer].
+  static CareerState createPlayer({
+    required GameData data,
+    required String name,
+    required Nationality nationality,
+    required int age,
+    required String position,
+    required int heightCm,
+    required int weightKg,
+    required String preferredFoot,
+    required String archetype,
+    required String leagueId,
+    int? careerSeed,
+    DateTime? startDate,
+    int? preferredNumber,
+  }) {
+    return PlayerCareerEngine.createPlayerCareer(
+      data: data,
+      name: name,
+      nationality: nationality,
+      age: age,
+      position: position,
+      heightCm: heightCm,
+      weightKg: weightKg,
+      preferredFoot: preferredFoot,
+      archetype: archetype,
+      leagueId: leagueId,
+      careerSeed: careerSeed,
+      startDate: startDate,
+      preferredNumber: preferredNumber,
+    );
+  }
+
+  /// Создаёт новую карьеру тренера на 1 июля 2025 года.
+  factory CareerState.createCoach({
+    required GameData data,
+    required String clubId,
+    required String coachName,
+    required String coachNationality,
+    required int coachAge,
+    DateTime? startDate,
+    int? careerSeed,
+  }) {
+    return CareerState.create(
+      data: data,
+      clubId: clubId,
+      coachName: coachName,
+      coachNationality: coachNationality,
+      coachAge: coachAge,
+      startDate: startDate,
+      careerSeed: careerSeed,
+    );
+  }
 
   /// Создаёт новую карьеру на 1 июля 2025 года.
   factory CareerState.create({
@@ -1651,11 +1720,19 @@ class CareerState {
           ? ClubEventState.fromJson((json['clubEvents'] as Map).cast<String, dynamic>())
           : ClubEventState(),
       fanMood: ((json['fanMood'] as num?)?.toInt() ?? 60).clamp(0, 100),
+      mode: json['mode'] == 'player' ? CareerMode.player : CareerMode.coach,
+      playerCareer: json['playerCareer'] is Map
+          ? PlayerCareerState.fromJson(
+              (json['playerCareer'] as Map).cast<String, dynamic>(),
+            )
+          : null,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'schemaVersion': schemaVersion,
+        'mode': mode.name,
+        if (playerCareer != null) 'playerCareer': playerCareer!.toJson(),
         'coach': {
           'name': coachName,
           'nationality': coachNationality,

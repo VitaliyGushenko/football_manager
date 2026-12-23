@@ -5521,15 +5521,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get matchViewSection => 'Вид матча';
 
   @override
+  String get replayUnavailable => 'Повтор недоступен';
+
+  @override
   String get matchViewHint =>
-      'Как показывать живой матч. Вид можно переключить кнопкой 3D/2D на панели поля.';
-
-  @override
-  String get matchView3DTitle => '3D-вид матча';
-
-  @override
-  String get matchView3DHint =>
-      'Перспективное поле, объёмные игроки и камера, следящая за мячом. 2D остаётся запасным вариантом.';
+      'Вид поля и камера. Матч всегда идёт в 2.5D: камера, зум и качество эффектов.';
 
   @override
   String get matchCameraTitle => 'Камера в 3D';
@@ -5569,12 +5565,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get matchZoomReset => 'Сбросить приближение';
-
-  @override
-  String get matchViewSwitchTo3D => 'Включить 3D-вид';
-
-  @override
-  String get matchViewSwitchTo2D => 'Включить 2D-вид';
 
   @override
   String get matchFullscreenEnter => 'Во весь экран';
@@ -5633,4 +5623,530 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get matchPenaltyShootout => 'Серия пенальти';
+
+  @override
+  String get playerModeShort => 'Игрок';
+
+  @override
+  String get playerModeSelectTitle => 'Выберите режим карьеры';
+
+  @override
+  String get playerModeSelectSubtitle =>
+      'Можно начать карьеру главного тренера или создать собственного футболиста.';
+
+  @override
+  String get playerModeCoachTitle => 'Карьера тренера';
+
+  @override
+  String get playerModeCoachBody =>
+      'Выберите страну, лигу и клуб, руководите составом, тактикой и трансферами.';
+
+  @override
+  String get playerModePlayerTitle => 'Карьера игрока';
+
+  @override
+  String get playerModePlayerBody =>
+      'Создайте футболиста, получите слабый клуб лиги и играйте матчи в 2.5D.';
+
+  @override
+  String get playerCreateTitle => 'Создание игрока';
+
+  @override
+  String get playerCreateSubtitle =>
+      'Задайте данные футболиста. Случайный слабый клуб выбранной лиги будет назначен на следующем шаге.';
+
+  @override
+  String get playerCreateName => 'Имя и фамилия';
+
+  @override
+  String get playerCreateNationality => 'Национальность';
+
+  @override
+  String get playerCreateAge => 'Возраст';
+
+  @override
+  String get playerCreatePosition => 'Позиция';
+
+  @override
+  String get playerCreateHeight => 'Рост, см';
+
+  @override
+  String get playerCreateWeight => 'Вес, кг';
+
+  @override
+  String get playerCreateFoot => 'Рабочая нога';
+
+  @override
+  String get playerCreateArchetype => 'Архетип';
+
+  @override
+  String get playerCreateNumber => 'Желаемый номер (необязательно)';
+
+  @override
+  String get playerCreateNext => 'Далее';
+
+  @override
+  String get playerCreateBack => 'Назад';
+
+  @override
+  String get playerCreateInvalidName =>
+      'Введите имя длиной от 2 до 24 символов';
+
+  @override
+  String get playerCreateInvalidAge => 'Возраст должен быть от 16 до 21 года';
+
+  @override
+  String get playerCreateInvalidHeight => 'Рост должен быть от 155 до 205 см';
+
+  @override
+  String get playerCreateInvalidWeight => 'Вес должен быть от 45 до 110 кг';
+
+  @override
+  String get playerCreateInvalidPosition => 'Выберите полевую позицию';
+
+  @override
+  String get playerCreateInvalidFoot => 'Выберите рабочую ногу';
+
+  @override
+  String get playerCreateInvalidArchetype => 'Выберите архетип';
+
+  @override
+  String get playerFootRight => 'Правая';
+
+  @override
+  String get playerFootLeft => 'Левая';
+
+  @override
+  String get playerFootBoth => 'Обе';
+
+  @override
+  String get playerArchetypeFinisher => 'Нападающий-завершитель';
+
+  @override
+  String get playerArchetypePlaymaker => 'Плеймейкер';
+
+  @override
+  String get playerArchetypeWinger => 'Вингер';
+
+  @override
+  String get playerArchetypeDestroyer => 'Разрушитель';
+
+  @override
+  String get playerArchetypeUniversal => 'Универсал';
+
+  @override
+  String get playerClubConfirmTitle => 'Ваш клуб';
+
+  @override
+  String get playerClubConfirmSubtitle =>
+      'Клуб выбран случайно из слабейших команд лиги по сиду карьеры.';
+
+  @override
+  String get playerClubConfirmClub => 'Клуб';
+
+  @override
+  String get playerClubConfirmLeague => 'Лига';
+
+  @override
+  String get playerClubConfirmPosition => 'Позиция';
+
+  @override
+  String get playerClubConfirmNumber => 'Номер';
+
+  @override
+  String get playerClubConfirmOverall => 'Стартовый overall';
+
+  @override
+  String get playerClubConfirmContract => 'Контракт до';
+
+  @override
+  String get playerClubConfirmStart => 'Начать карьеру игрока';
+
+  @override
+  String get playerClubConfirmRegenerateHint =>
+      'Повторный вход в лигу даст другой случайный клуб.';
+
+  @override
+  String get playerHubNextMatch => 'Ближайший матч';
+
+  @override
+  String get playerHubNoNextMatch => 'Матчей больше нет';
+
+  @override
+  String get playerHubCoachDecision => 'Решение тренера';
+
+  @override
+  String get playerHubDecisionStarter => 'В стартовом составе';
+
+  @override
+  String get playerHubDecisionBench => 'На скамейке';
+
+  @override
+  String get playerHubDecisionOut => 'Вне заявки';
+
+  @override
+  String get playerHubLastMatch => 'Последний матч';
+
+  @override
+  String get playerHubNoLastMatch => 'Матчей ещё не было';
+
+  @override
+  String get playerHubSeasonStats => 'Статистика сезона';
+
+  @override
+  String get playerHubProfile => 'Профиль';
+
+  @override
+  String get playerHubTeam => 'Команда';
+
+  @override
+  String get playerHubCalendar => 'Турниры';
+
+  @override
+  String get playerHubNews => 'Новости';
+
+  @override
+  String get playerHubPlay => 'Играть';
+
+  @override
+  String get playerHubSimulate => 'Симулировать';
+
+  @override
+  String get playerHubPress => 'Дать интервью';
+
+  @override
+  String get playerHubEndSeason => 'Завершить сезон';
+
+  @override
+  String get playerHubStartNextSeason => 'Следующий сезон';
+
+  @override
+  String get playerHubNoDecision => 'Тренер ещё не определил состав';
+
+  @override
+  String get playerProfileTitle => 'Профиль игрока';
+
+  @override
+  String get playerProfileBio => 'Биография';
+
+  @override
+  String get playerProfileAttributes => 'Атрибуты';
+
+  @override
+  String get playerProfileStats => 'Статистика';
+
+  @override
+  String get playerProfileContract => 'Контракт и стоимость';
+
+  @override
+  String get playerProfileAge => 'Возраст';
+
+  @override
+  String get playerProfileHeight => 'Рост';
+
+  @override
+  String get playerProfileWeight => 'Вес';
+
+  @override
+  String get playerProfileFoot => 'Рабочая нога';
+
+  @override
+  String get playerProfileBirth => 'Дата рождения';
+
+  @override
+  String get playerProfileNationality => 'Национальность';
+
+  @override
+  String get playerProfileClub => 'Клуб';
+
+  @override
+  String get playerProfileNumber => 'Номер';
+
+  @override
+  String get playerProfileOverall => 'Overall';
+
+  @override
+  String get playerProfilePotential => 'Потенциал';
+
+  @override
+  String get playerProfileMarketValue => 'Рыночная стоимость';
+
+  @override
+  String get playerProfileContractUntil => 'Контракт до';
+
+  @override
+  String get playerProfileWage => 'Зарплата';
+
+  @override
+  String get playerProfileTrust => 'Доверие тренера';
+
+  @override
+  String get playerProfileFans => 'Болельщики';
+
+  @override
+  String get playerProfileMedia => 'Медиа';
+
+  @override
+  String get playerProfileAppearances => 'Матчи';
+
+  @override
+  String get playerProfileGoals => 'Голы';
+
+  @override
+  String get playerProfileAssists => 'Ассисты';
+
+  @override
+  String get playerProfileMinutes => 'Минуты';
+
+  @override
+  String get playerProfileAverageRating => 'Средняя оценка';
+
+  @override
+  String get playerProfileAchievements => 'Достижения';
+
+  @override
+  String get playerProfileMatchHistory => 'История матчей';
+
+  @override
+  String get playerProfileNoHistory => 'Истории пока нет';
+
+  @override
+  String get playerProfileAgent => 'Агент';
+
+  @override
+  String get playerTeamTitle => 'Команда';
+
+  @override
+  String get playerTeamSquad => 'Состав';
+
+  @override
+  String get playerTeamTable => 'Таблица';
+
+  @override
+  String get playerTrainingTitle => 'Тренировки';
+
+  @override
+  String get playerTrainingFocus => 'Индивидуальный фокус';
+
+  @override
+  String get playerTrainingBalanced => 'Сбалансированный';
+
+  @override
+  String get playerTrainingFinishing => 'Завершение';
+
+  @override
+  String get playerTrainingPassing => 'Пас и видение';
+
+  @override
+  String get playerTrainingDribbling => 'Дриблинг';
+
+  @override
+  String get playerTrainingPhysical => 'Физика';
+
+  @override
+  String get playerTrainingTactical => 'Тактика и позиционирование';
+
+  @override
+  String get playerTrainingSaved => 'Фокус тренировок сохранён';
+
+  @override
+  String get playerPressTitle => 'Пресс-конференция';
+
+  @override
+  String get playerPressGiveInterview => 'Дать интервью';
+
+  @override
+  String get playerPressSkip => 'Пропустить';
+
+  @override
+  String get playerPressFinish => 'Готово';
+
+  @override
+  String playerPressQuestionCount(Object current, Object total) {
+    return 'Вопрос $current из $total';
+  }
+
+  @override
+  String playerPressJournalist(Object outlet) {
+    return '$outlet';
+  }
+
+  @override
+  String get playerPressOutcomeTitle => 'Итог интервью';
+
+  @override
+  String get playerPressHeadline => 'Заголовок';
+
+  @override
+  String playerPressTrustDelta(Object delta) {
+    return 'Доверие тренера: $delta';
+  }
+
+  @override
+  String playerPressFansDelta(Object delta) {
+    return 'Болельщики: $delta';
+  }
+
+  @override
+  String playerPressMediaDelta(Object delta) {
+    return 'Медиа: $delta';
+  }
+
+  @override
+  String playerPressMoraleDelta(Object delta) {
+    return 'Мораль: $delta';
+  }
+
+  @override
+  String get playerPressSkipped => 'Вы отказались от интервью';
+
+  @override
+  String get playerPressNoQuestions => 'Вопросов нет';
+
+  @override
+  String get playerPressOfferTitle => 'Пресса ждёт вас';
+
+  @override
+  String get playerPressOfferBody =>
+      'Дайте интервью после матча или пропустите его.';
+
+  @override
+  String get playerPressRecorded => 'Интервью записано';
+
+  @override
+  String get playerMatchPlay => 'Играть';
+
+  @override
+  String get playerMatchSimulate => 'Симулировать';
+
+  @override
+  String get playerMatchControlPass => 'Пас';
+
+  @override
+  String get playerMatchControlShoot => 'Удар';
+
+  @override
+  String get playerMatchControlTackle => 'Отбор';
+
+  @override
+  String get playerMatchControlCall => 'Попросить пас';
+
+  @override
+  String get playerMatchSubbedOff => 'Тренер заменил вас';
+
+  @override
+  String get playerMatchRedCard => 'Вы удалены с поля';
+
+  @override
+  String get playerMatchInjured => 'Вы получили травму';
+
+  @override
+  String get playerMatchFinish => 'Доиграть матч';
+
+  @override
+  String get playerMatchWatch => 'Смотреть без управления';
+
+  @override
+  String get playerMatchBenchWaiting => 'Ожидание выхода на поле…';
+
+  @override
+  String get playerMatchBenchNotUsed => 'Вы не вышли на поле в этом матче';
+
+  @override
+  String get playerMatchOnPitch => 'Вы на поле';
+
+  @override
+  String get playerMatchOutOfSquad =>
+      'Игрок вне заявки — матч будет симулирован';
+
+  @override
+  String get playerMatchSeasonOver => 'Сезон завершён';
+
+  @override
+  String get playerMatchCareerEnded => 'Карьера завершена';
+
+  @override
+  String get playerContractTitle => 'Контракт и агент';
+
+  @override
+  String get playerContractRenew => 'Продлить контракт';
+
+  @override
+  String get playerContractRequestTransfer => 'Запросить трансфер';
+
+  @override
+  String get playerContractOffers => 'Предложения';
+
+  @override
+  String get playerContractNoOffers => 'Предложений пока нет';
+
+  @override
+  String get playerContractAccept => 'Принять';
+
+  @override
+  String get playerContractDecline => 'Отклонить';
+
+  @override
+  String get playerContractAccepted => 'Предложение принято';
+
+  @override
+  String get playerContractDeclined => 'Предложение отклонено';
+
+  @override
+  String get playerContractTransferRequested => 'Вы запросили трансфер';
+
+  @override
+  String get playerContractFreeAgent => 'Вы свободный агент';
+
+  @override
+  String get playerContractWait => 'Ждать предложения';
+
+  @override
+  String get playerCareerEnd => 'Завершить карьеру';
+
+  @override
+  String get playerCareerEndConfirm => 'Завершить карьеру игрока?';
+
+  @override
+  String get playerCareerEnded => 'Карьера завершена';
+
+  @override
+  String get playerCareerEndReasonRetired => 'Вы решили завершить карьеру';
+
+  @override
+  String get playerCareerAgeOffer =>
+      'Вам 38 лет. Можно завершить карьеру или продолжить.';
+
+  @override
+  String get playerCareerSummary => 'Итоги карьеры';
+
+  @override
+  String get playerCareerBestSeason => 'Лучший сезон';
+
+  @override
+  String get playerCareerTrophies => 'Трофеи';
+
+  @override
+  String get playerCareerClubs => 'Клубы';
+
+  @override
+  String get playerHubAutoAdvance => 'Идёт автопрогон до следующего матча…';
+
+  @override
+  String get playerHubForm => 'Форма';
+
+  @override
+  String get playerHubBackToMenu => 'В главное меню';
+
+  @override
+  String get playerMatchHome => 'Домашний матч';
+
+  @override
+  String get playerMatchAway => 'Гостевой матч';
+
+  @override
+  String get playerMatchStamina => 'Выносливость / фитнес';
+
+  @override
+  String get playerMatchMorale => 'Мораль';
 }

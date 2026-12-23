@@ -9,6 +9,7 @@ import '../../services/save/save_repository.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 import '../hub/hub_screen.dart';
+import '../player/player_hub_screen.dart';
 import '../saves/save_slots_screen.dart';
 import 'coach_profile.dart';
 
@@ -197,12 +198,19 @@ class _StartScreenState extends State<StartScreen> {
   void _openHub(CareerState state, GameData careerData) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => HubScreen(
-          data: careerData,
-          baseData: widget.data,
-          initialCareer: state,
-          repository: _repository,
-        ),
+        builder: (_) => state.mode == CareerMode.player
+            ? PlayerHubScreen(
+                data: careerData,
+                baseData: widget.data,
+                initialCareer: state,
+                repository: _repository,
+              )
+            : HubScreen(
+                data: careerData,
+                baseData: widget.data,
+                initialCareer: state,
+                repository: _repository,
+              ),
       ),
     );
   }
