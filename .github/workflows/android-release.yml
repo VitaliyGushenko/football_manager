@@ -81,13 +81,15 @@ jobs:
           dart analyze > analyze.log 2>&1
           code=$?
           cat analyze.log
-          echo "::notice title=sim-analyze-exit::exit=$code lines=$(wc -l < analyze.log)"
-          if [ "$code" -ne 0 ]; then
-            sed -n '1,40p' analyze.log | sed 's/%/%25/g' | while IFS= read -r line; do
-              echo "::error title=sim-analyze::$line"
-            done
+          lines=$(grep -E ' (error|warning|info) ' analyze.log | head -n 40)
+          if [ -z "$lines" ]; then
+            lines=$(tail -n 40 analyze.log)
           fi
-          exit "$code"
+          escaped=$(printf '%s' "$lines" | sed ':a;N;$!ba;s/\n/%0A/g')
+          if [ -n "$escaped" ]; then
+            echo "::error title=dart-analyze::$escaped"
+          fi
+          exit $code
 
   app-tests:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_tests != true }}
