@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 
 import '../../services/audio/audio_service.dart';
+import 'frame_clock.dart';
 import 'match_replay.dart';
 
 import '../../l10n/arb_consts.dart';
@@ -72,9 +73,8 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
       );
       _continuous = continuous;
       session = continuous;
-      _lastTick = DateTime.now();
       _refreshContinuousBeat();
-      _timer = Timer.periodic(const Duration(milliseconds: 16), (_) => _onTick());
+      _clock = MatchFrameClock(_onTick)..start();
     } else {
       final legacy = MatchSession(
         data: data,
@@ -86,9 +86,8 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
       );
       _legacy = legacy;
       session = legacy;
-      _lastTick = DateTime.now();
       _beginNextBeat(notify: false);
-      _timer = Timer.periodic(const Duration(milliseconds: 16), (_) => _onTick());
+      _clock = MatchFrameClock(_onTick)..start();
     }
   }
 
@@ -124,9 +123,8 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
   @override
   double get renderAlpha => _continuous?.renderAlpha ?? 1.0;
 
-  Timer? _timer;
+  MatchFrameClock? _clock;
   bool _disposed = false;
-  DateTime _lastTick = DateTime.now();
 
   MatchBeat? _currentBeat;
   double _progress = 0;
@@ -158,19 +156,28 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
 
   final List<FeedEntry> _feed = [];
   final List<MatchReplayFrame> _replayFrames = [];
+  List<MatchReplayFrame>? _continuousReplayCache;
+  int _continuousReplayCacheCount = -1;
 
-  /// Все сыгранные и пропущенные такты матча для повтора.
+  /// All played and skipped match chunks for replay. The converted list is
+  /// cached until new chunks arrive.
   List<MatchReplayFrame> get replayFrames {
     if (_continuous != null) {
-      return [
-        for (final f in _continuous!.replayFrames)
-          MatchReplayFrame(
-            beat: f.beat,
-            snapshotBefore: f.snapshotBefore,
-            phaseAfter: f.phaseAfter,
-            renderTrack: f.renderTrack,
-          ),
-      ];
+      final src = _continuous!.replayFrames;
+      if (_continuousReplayCache == null ||
+          _continuousReplayCacheCount != src.length) {
+        _continuousReplayCache = List<MatchReplayFrame>.unmodifiable([
+          for (final f in src)
+            MatchReplayFrame(
+              beat: f.beat,
+              snapshotBefore: f.snapshotBefore,
+              phaseAfter: f.phaseAfter,
+              renderTrack: f.renderTrack,
+            ),
+        ]);
+        _continuousReplayCacheCount = src.length;
+      }
+      return _continuousReplayCache!;
     }
     return List<MatchReplayFrame>.unmodifiable(_replayFrames);
   }
@@ -335,11 +342,8 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
   // Проигрывание
   // ---------------------------------------------------------------------------
 
-  void _onTick() {
+  void _onTick(double elapsedMs) {
     if (_disposed) return;
-    final now = DateTime.now();
-    final elapsedMs = now.difference(_lastTick).inMicroseconds / 1000.0;
-    _lastTick = now;
     if (_continuous != null) {
       _onContinuousTick(elapsedMs);
       return;
@@ -977,8 +981,8 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
   @override
   void dispose() {
     _disposed = true;
-    _timer?.cancel();
-    _timer = null;
+    _clock?.dispose();
+    _clock = null;
     _skipping = false;
     _cancelSkip = true;
     _progressNotifier.dispose();

@@ -1,0 +1,284 @@
+part of 'continuous_match.dart';
+
+/// Событие непрерывного матча с точным временем симуляции.
+class ContinuousEvent {
+  const ContinuousEvent({
+    required this.simTime,
+    required this.type,
+    required this.text,
+    this.clubId,
+    this.playerId,
+    this.playerName,
+  });
+
+  final double simTime;
+  final BeatEventType type;
+  final String text;
+  final String? clubId;
+  final String? playerId;
+  final String? playerName;
+}
+
+/// Сохранённый визуальный интервал для непрерывного повтора.
+class ContinuousReplayFrame {
+  const ContinuousReplayFrame({
+    required this.beat,
+    required this.snapshotBefore,
+    required this.phaseAfter,
+    this.renderTrack,
+  });
+
+  final MatchBeat beat;
+  final MatchSnapshot snapshotBefore;
+  final MatchPhase phaseAfter;
+
+  /// Dense render samples for 3D replay of this chunk (may be null).
+  final ReplayRenderTrack? renderTrack;
+}
+
+class _CPlayer {
+  _CPlayer({
+    required this.player,
+    required this.team,
+    required this.slot,
+    required this.slotIndex,
+    required this.duty,
+    required this.instructions,
+    this.familiarity = 1.0,
+    this.conditionFactor = 1.0,
+  });
+
+  final Player player;
+  final _CTeam team;
+  String slot;
+  int slotIndex;
+  PlayerDuty duty;
+  List<PlayerInstruction> instructions;
+  double familiarity;
+  final double conditionFactor;
+  double x = 52.5;
+  double y = 34;
+  double vx = 0;
+  double vy = 0;
+  double tx = 52.5;
+  double ty = 34;
+  double energy = 100;
+  double decisionTimer = 0;
+  double tackleCooldown = 0;
+  double dribbleTime = 0;
+  double wallUntil = -99;
+  String intent = 'shape';
+  bool onPitch = true;
+  bool sentOff = false;
+  bool injured = false;
+  int yellowCards = 0;
+  int goals = 0;
+  int assists = 0;
+
+  // Presentation-only action timeline (never read by simulation logic).
+  String action = '';
+  double actionStart = -99;
+  double actionEnd = -99;
+  String? actionTargetId;
+
+  bool get active => onPitch && !sentOff && !injured;
+  // Домашнее преимущество — небольшой, но реальный бонус в единоборствах и решениях.
+  double get effectiveness => (familiarity *
+          conditionFactor *
+          (team.isHome ? 1.035 : 1.0))
+      .clamp(0.72, 1.16);
+  double attr(String key) =>
+      ((player.attributes[key] ?? player.overall) / 100.0) * effectiveness;
+  String get id => player.id;
+}
+
+class _CBench {
+  _CBench(this.player, this.slot, {this.conditionFactor = 1.0});
+
+  final Player player;
+  final String slot;
+  final double conditionFactor;
+  bool used = false;
+}
+
+class _CTeam {
+  _CTeam({
+    required this.club,
+    required this.isHome,
+    required this.isUser,
+    required this.plan,
+    required this.players,
+    required this.bench,
+  });
+
+  final Club club;
+  final bool isHome;
+  final bool isUser;
+  TacticalPlan plan;
+  final List<_CPlayer> players;
+  final List<_CBench> bench;
+  int subsMade = 0;
+  int goals = 0;
+  double possessionSeconds = 0;
+  int possessions = 0;
+  int turnoversOwnThird = 0;
+  int passes = 0;
+  int completedPasses = 0;
+  int longPasses = 0;
+  int completedLongPasses = 0;
+  int dribbles = 0;
+  int successfulDribbles = 0;
+  int interceptions = 0;
+  int shots = 0;
+  int shotsOnTarget = 0;
+  int corners = 0;
+  int fouls = 0;
+  int yellow = 0;
+  int red = 0;
+  int injuries = 0;
+  int lastAiSubMinute = -99;
+  int lastAiAdaptMinute = -99;
+  String phase = 'transition';
+  double xg = 0;
+  double momentum = 0;
+  final Map<PitchChannel, int> entries = {};
+  final Map<PitchChannel, int> shotsByChannel = {};
+
+  double get attackSign => isUser ? 1.0 : -1.0;
+  double get goalX => isUser ? 105.0 : 0.0;
+  double get ownGoalX => isUser ? 0.0 : 105.0;
+  List<_CPlayer> get activePlayers =>
+      players.where((p) => p.active).toList(growable: false)
+        ..sort((a, b) => a.slotIndex.compareTo(b.slotIndex));
+  double get averageOverall {
+    final active = activePlayers;
+    if (active.isEmpty) return 60;
+    return active.fold<double>(0, (sum, p) => sum + p.player.overall) / active.length;
+  }
+}
+
+class _CFlight {
+  _CFlight({
+    required this.startX,
+    required this.startY,
+    required this.endX,
+    required this.endY,
+    required this.startTime,
+    required this.endTime,
+    required this.kind,
+    this.team,
+    this.receiver,
+    this.passer,
+    this.shooter,
+    this.outcome = 'none',
+    this.defender,
+    this.isLong = false,
+    this.offside = false,
+  });
+
+  final double startX, startY, endX, endY, startTime, endTime;
+  final String kind; // pass | shot | clear
+  final _CTeam? team;
+  final _CPlayer? receiver;
+  final _CPlayer? passer;
+  final _CPlayer? shooter;
+  final _CPlayer? defender;
+  final String outcome;
+
+  /// True for a lofted/long pass (render-only hint for the ball arc).
+  final bool isLong;
+
+  /// Pass was flagged offside at the moment it was played (presentation).
+  final bool offside;
+}
+
+/// Presentation-only penalty sequence state (foul -> referee -> setup ->
+/// run-up -> kick). The outcome is precomputed at award time so RNG and rules
+/// stay identical to the old instant penalty resolution.
+class _PendingPenalty {
+  _PendingPenalty({
+    required this.team,
+    required this.opp,
+    required this.shooter,
+    required this.keeper,
+    required this.victim,
+    required this.spotX,
+    required this.spotY,
+    required this.goalX,
+    required this.goalY,
+    required this.attackDirection,
+    required this.scored,
+    required this.ballFromX,
+    required this.ballFromY,
+    required this.awardMinute,
+    required this.startSim,
+    this.isShootout = false,
+    this.kickByHome = true,
+    this.foulDuration = 0.7,
+    this.refereeDuration = 1.4,
+    this.setupDuration = 1.7,
+    this.runUpDuration = 0.65,
+    this.kickDuration = 0.55,
+  });
+
+  final _CTeam team;
+  final _CTeam opp;
+  final _CPlayer shooter;
+  final _CPlayer? keeper;
+  final _CPlayer? victim;
+  final double spotX;
+  final double spotY;
+  final double goalX;
+  final double goalY;
+  final double attackDirection;
+  final bool scored;
+  final double ballFromX;
+  final double ballFromY;
+  final int awardMinute;
+  final double startSim;
+  final bool isShootout;
+  final bool kickByHome;
+  final double foulDuration;
+  final double refereeDuration;
+  final double setupDuration;
+  final double runUpDuration;
+  final double kickDuration;
+  double get totalDuration =>
+      foulDuration +
+      refereeDuration +
+      setupDuration +
+      runUpDuration +
+      kickDuration;
+  final Map<String, ({double x, double y})> waitTargets =
+      <String, ({double x, double y})>{};
+  bool setupPrepared = false;
+  bool runUpPrepared = false;
+  bool kickStarted = false;
+  double runUpFromX = 0;
+  double runUpFromY = 0;
+  double kickStartSim = 0;
+  double kickEndX = 0;
+  double kickEndY = 0;
+}
+
+/// Live penalty shootout: best-of-five followed by sudden death. Each kick
+/// reuses the visible penalty presentation sequence.
+class _ShootoutState {
+  _ShootoutState({
+    required this.homeTakers,
+    required this.awayTakers,
+    required this.homeKeeper,
+    required this.awayKeeper,
+  });
+
+  final List<_CPlayer> homeTakers;
+  final List<_CPlayer> awayTakers;
+  final _CPlayer? homeKeeper;
+  final _CPlayer? awayKeeper;
+  int homeScore = 0;
+  int awayScore = 0;
+  int homeKicks = 0;
+  int awayKicks = 0;
+  int nextTeam = 0;
+  double gapRemaining = 0.35;
+}

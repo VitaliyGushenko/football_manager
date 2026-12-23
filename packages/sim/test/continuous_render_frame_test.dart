@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:test/test.dart';
@@ -439,5 +440,131 @@ void main() {
     expect(frame.players, isNotEmpty);
     expect(frame.players.any((p) => p.energy < 100.0), isTrue);
     expect(track.playerData.length, greaterThan(0));
+  });
+
+  test('replay track decodes actions, hints, inactive players and penalties', () {
+    const roster = <RenderPlayerInfo>[
+      RenderPlayerInfo(
+        playerId: 'h1',
+        name: 'Home One',
+        shortName: 'H1',
+        squadNumber: 9,
+        slot: 'ST',
+        teamId: 'home',
+        isHome: true,
+        isUser: true,
+      ),
+      RenderPlayerInfo(
+        playerId: 'a1',
+        name: 'Away One',
+        shortName: 'A1',
+        squadNumber: 1,
+        slot: 'GK',
+        teamId: 'away',
+        isHome: false,
+        isUser: false,
+      ),
+    ];
+    final playerData = Float32List(
+      roster.length * ReplayRenderTrack.playerStride,
+    );
+    const p0 = 0;
+    playerData[p0] = 10.0;
+    playerData[p0 + 1] = 20.0;
+    playerData[p0 + 2] = 1.5;
+    playerData[p0 + 3] = -0.5;
+    playerData[p0 + 4] = 1.0;
+    playerData[p0 + 5] = 1.0;
+    playerData[p0 + 6] = renderIntentCode('shoot').toDouble();
+    playerData[p0 + 7] = 80.0;
+    playerData[p0 + 8] = renderActionCode('shot').toDouble();
+    playerData[p0 + 9] = 0.5;
+    playerData[p0 + 10] = 1.0;
+    playerData[p0 + 11] = 0.0;
+    const p1 = ReplayRenderTrack.playerStride;
+    playerData[p1] = 5.0;
+    playerData[p1 + 1] = 6.0;
+    playerData[p1 + 4] = 0.0;
+    playerData[p1 + 6] = renderIntentCode('shape').toDouble();
+    playerData[p1 + 7] = 50.0;
+    playerData[p1 + 10] = -1.0;
+    playerData[p1 + 11] = 1.0;
+
+    final ballData = Float32List(ReplayRenderTrack.ballStride);
+    ballData[0] = 50.0;
+    ballData[1] = 30.0;
+    ballData[2] = 1.2;
+    ballData[3] = 12.0;
+    ballData[4] = 0.5;
+    ballData[5] = -1.0;
+    ballData[6] = RenderBallFlight.shot.index.toDouble();
+    ballData[7] = 0.0;
+    ballData[8] = -1.0;
+    ballData[9] = 0.0;
+    final metaData = Float32List(ReplayRenderTrack.metaStride);
+    metaData[0] = 0.7;
+    metaData[1] = 0.0;
+    metaData[2] = renderSetPieceCode('penalty').toDouble();
+    metaData[3] = 1.0;
+    metaData[4] = -1.0;
+    final penaltyData = Float32List(ReplayRenderTrack.penaltyStride);
+    penaltyData[0] = renderPenaltyPhaseCode('kick').toDouble();
+    penaltyData[1] = 0.4;
+    penaltyData[2] = 90.0;
+    penaltyData[3] = 34.0;
+    penaltyData[4] = 105.0;
+    penaltyData[5] = 33.0;
+    penaltyData[6] = 1.0;
+    penaltyData[7] = 0.0;
+    penaltyData[8] = 1.0;
+    penaltyData[9] = -1.0;
+    penaltyData[10] = 0.0;
+
+    final track = ReplayRenderTrack(
+      roster: roster,
+      times: Float32List.fromList([3.0]),
+      playerData: playerData,
+      ballData: ballData,
+      metaData: metaData,
+      penaltyData: penaltyData,
+      sampleCount: 1,
+    );
+    final frame = track.frameAtSimTime(
+      3.0,
+      homeClubId: 'home',
+      awayClubId: 'away',
+      phase: MatchPhase.firstHalf,
+      homeScore: 2,
+      awayScore: 1,
+    )!;
+    expect(frame.players, hasLength(1));
+    final active = frame.players.single;
+    expect(active.playerId, 'h1');
+    expect(active.action, 'shot');
+    expect(active.actionProgress, closeTo(0.5, 1e-6));
+    expect(active.actionTargetId, 'a1');
+    expect(active.yellowCards, 1);
+    expect(active.energy, closeTo(80.0, 1e-6));
+    expect(active.intent, 'shoot');
+    expect(frame.inactivePlayers, hasLength(1));
+    final inactive = frame.inactivePlayers.single;
+    expect(inactive.playerId, 'a1');
+    expect(inactive.sentOff, isTrue);
+    expect(inactive.injured, isFalse);
+    expect(frame.dangerLevel, closeTo(0.7, 1e-6));
+    expect(frame.ballInPlay, isFalse);
+    expect(frame.setPieceType, 'penalty');
+    expect(frame.offsideFlag, isTrue);
+    expect(frame.homeAttackDirection, -1.0);
+    expect(frame.ball.flightKind, RenderBallFlight.shot);
+    expect(frame.ball.actorId, 'h1');
+    expect(frame.ball.ownerId, 'h1');
+    expect(frame.penalty, isNotNull);
+    expect(frame.penalty!.phase, 'kick');
+    expect(frame.penalty!.progress, closeTo(0.4, 1e-6));
+    expect(frame.penalty!.takerId, 'h1');
+    expect(frame.penalty!.keeperId, 'a1');
+    expect(frame.penalty!.victimId, isNull);
+    expect(frame.penalty!.isShootout, isFalse);
   });
 }

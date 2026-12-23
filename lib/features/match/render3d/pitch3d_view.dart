@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/match_view_settings_controller.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/arb_consts.dart';
+import '../frame_clock.dart';
 import '../match_flow_controller.dart';
 import '../match_replay.dart';
 import '../pitch_view.dart'
@@ -15,6 +16,10 @@ import 'match_3d_frame.dart';
 import 'match_camera.dart';
 import 'math3d.dart';
 import 'pitch3d_painter.dart';
+
+part 'pitch3d_view_state.dart';
+
+part 'pitch_kit_palette.dart';
 
 /// 3D match view (broadcast camera).
 ///
@@ -89,8 +94,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   double _lastOfficialBallX = 52.5;
   double _lastOfficialBallY = 34;
   final Map<String, double> _celebrateBlend = <String, double>{};
-  Timer? _frameTimer;
-  DateTime _lastTimerTick = DateTime.now();
+  MatchFrameClock? _frameClock;
   double _pendingRenderDt = 0;
   double _smoothedFrameMs = 16.0;
   final ValueNotifier<int> _frameTick = ValueNotifier<int>(0);
@@ -131,6 +135,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   double _goalShakeRemaining = 0;
   double _goalShakeTotal = 0.65;
   bool _autoLow = false;
+  int _slowFpsWindows = 0;
+  int _fastFpsWindows = 0;
   double _fpsAccum = 0;
   int _fpsFrames = 0;
   List<double>? _heatCache;
@@ -225,8 +231,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   @override
   void dispose() {
     widget.controller.removeListener(_onControllerSignal);
-    _frameTimer?.cancel();
-    _frameTimer = null;
+    _frameClock?.dispose();
+    _frameClock = null;
     _frameTick.dispose();
     super.dispose();
   }
@@ -254,14 +260,11 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     final paused = _isPaused(widget.controller);
     if (paused) {
       _wasPaused = true;
-      _frameTimer?.cancel();
-      _frameTimer = null;
-    } else if (_frameTimer == null) {
-      _lastTimerTick = DateTime.now();
+      _frameClock?.stop();
+    } else if (_frameClock == null || !_frameClock!.isRunning) {
       _pendingRenderDt = 0;
-      _frameTimer = Timer.periodic(const Duration(milliseconds: 16), (_) {
-        _onTimerTick();
-      });
+      _frameClock ??= MatchFrameClock(_onTimerTick);
+      _frameClock!.start();
     }
   }
 
@@ -296,11 +299,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     return false;
   }
 
-  void _onTimerTick() {
+  void _onTimerTick(double elapsedMs) {
     if (!mounted) return;
-    final now = DateTime.now();
-    final elapsedMs = now.difference(_lastTimerTick).inMicroseconds / 1000.0;
-    _lastTimerTick = now;
     final effectiveMs = elapsedMs < 12.0 ? 16.0 : elapsedMs.clamp(0.0, 120.0);
     if (elapsedMs >= 4.0 && elapsedMs < 250.0) {
       _smoothedFrameMs = _smoothedFrameMs * 0.9 + elapsedMs * 0.1;
@@ -1002,7 +1002,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         vx: ballVx,
         vy: ballVy,
         vz: ballVz,
-        trail: List<Vec3>.unmodifiable(_trail),
+        trail: _trailFrame(),
         spin: _ballSpin,
       ),
       homeColor: palette.homePrimary,
@@ -1021,6 +1021,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       setPieceType: render.setPieceType,
       homeAttackDirection: render.homeAttackDirection,
       offsideFlag: render.offsideFlag,
+      homeScore: render.homeScore,
+      awayScore: render.awayScore,
     );
   }
 
@@ -1820,7 +1822,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         x: ballX,
         y: ballY,
         vx: ballVxRaw,
-        trail: List<Vec3>.unmodifiable(_trail),
+        trail: _trailFrame(),
         spin: _ballSpin,
       ),
       homeColor: homePrimary,
@@ -1833,6 +1835,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       ownerId: ownerId,
       referee: officials.$1,
       linesman: officials.$2,
+      homeScore: snapshot.homeScore,
+      awayScore: snapshot.awayScore,
     );
   }
 
@@ -1963,21 +1967,26 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     _particles.removeWhere((p) => p.age >= p.life);
   }
 
-  List<Pitch3DParticle> _frameParticles() => [
-    for (final p in _particles)
-      Pitch3DParticle(
-        x: p.x,
-        y: p.y,
-        z: p.z,
-        vx: p.vx,
-        vy: p.vy,
-        vz: p.vz,
-        age: p.age,
-        life: p.life,
-        size: p.size,
-        color: p.color,
-      ),
-  ];
+  List<Vec3> _trailFrame() =>
+      _trail.isEmpty ? const <Vec3>[] : List<Vec3>.unmodifiable(_trail);
+
+  List<Pitch3DParticle> _frameParticles() => _particles.isEmpty
+      ? const <Pitch3DParticle>[]
+      : [
+          for (final p in _particles)
+            Pitch3DParticle(
+              x: p.x,
+              y: p.y,
+              z: p.z,
+              vx: p.vx,
+              vy: p.vy,
+              vz: p.vz,
+              age: p.age,
+              life: p.life,
+              size: p.size,
+              color: p.color,
+            ),
+        ];
 
   void _triggerFlash(Pitch3DFlashType type, double duration) {
     _flashType = type;
@@ -1999,10 +2008,19 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       _fpsFrames++;
       if (_fpsFrames >= 30) {
         final avg = _fpsAccum / _fpsFrames;
-        if (avg > 0.028) {
-          _autoLow = true;
-        } else if (avg < 0.020) {
-          _autoLow = false;
+        // Hysteresis: drop quality after two slow windows and recover only
+        // after four consistently fast windows, so the tier never flaps.
+        if (avg > 0.026) {
+          _slowFpsWindows++;
+          _fastFpsWindows = 0;
+          if (_slowFpsWindows >= 2) _autoLow = true;
+        } else if (avg < 0.019) {
+          _fastFpsWindows++;
+          _slowFpsWindows = 0;
+          if (_fastFpsWindows >= 4) _autoLow = false;
+        } else {
+          _slowFpsWindows = 0;
+          _fastFpsWindows = 0;
         }
         _fpsAccum = 0;
         _fpsFrames = 0;
@@ -2322,176 +2340,4 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       setState(() => _selectedId = null);
     }
   }
-}
-
-class _PoseState {
-  _PoseState({
-    required this.pose,
-    required double duration,
-    required this.fromPose,
-    required this.fromPhase,
-    double startPhase = 0.0,
-  }) : total = duration,
-       elapsed = duration * startPhase.clamp(0.0, 0.95),
-       blendTotal = 0.14;
-
-  final Pitch3DPose pose;
-  final double total;
-  final Pitch3DPose fromPose;
-  final double fromPhase;
-  final double blendTotal;
-  double elapsed;
-  double blendElapsed = 0.0;
-}
-
-class _ParticleState {
-  _ParticleState({
-    required this.x,
-    required this.y,
-    required this.z,
-    required this.vx,
-    required this.vy,
-    required this.vz,
-    required this.life,
-    required this.size,
-    required this.color,
-  });
-
-  double x;
-  double y;
-  double z;
-  double vx;
-  double vy;
-  double vz;
-  double age = 0.0;
-  final double life;
-  final double size;
-  final Color color;
-}
-
-class _PlayerAnim {
-  const _PlayerAnim(this.x, this.y, this.stride, this.facing);
-
-  final double x;
-  final double y;
-  final double stride;
-  final double facing;
-}
-
-class _ActionPoseSample {
-  _ActionPoseSample({
-    required this.action,
-    required this.pose,
-    required this.phase,
-    required this.blend,
-  });
-
-  final String action;
-  Pitch3DPose pose;
-  double phase;
-  double blend;
-  Pitch3DPose fromPose = Pitch3DPose.run;
-  double fromPhase = 0.0;
-}
-
-class _KitPalette {
-  const _KitPalette({
-    required this.homePrimary,
-    required this.awayPrimary,
-    required this.homeSecondaryRaw,
-    required this.awaySecondaryRaw,
-    required this.homeTrim,
-    required this.awayTrim,
-    required this.homeShorts,
-    required this.awayShorts,
-    required this.gkHome,
-    required this.gkAway,
-  });
-
-  final Color homePrimary;
-  final Color awayPrimary;
-  final Color homeSecondaryRaw;
-  final Color awaySecondaryRaw;
-  final Color homeTrim;
-  final Color awayTrim;
-  final Color homeShorts;
-  final Color awayShorts;
-  final Color gkHome;
-  final Color gkAway;
-}
-
-double _angleDelta(double from, double to) {
-  var delta = (to - from) % (math.pi * 2);
-  if (delta > math.pi) delta -= math.pi * 2;
-  if (delta < -math.pi) delta += math.pi * 2;
-  return delta;
-}
-
-Color _goalkeeperColor(List<Color> candidates, List<Color> avoid) {
-  for (final candidate in candidates) {
-    var distinct = true;
-    for (final other in avoid) {
-      if (_colorDistance(candidate, other) < 0.32) {
-        distinct = false;
-        break;
-      }
-    }
-    if (distinct) return candidate;
-  }
-  return candidates.first;
-}
-
-// -----------------------------------------------------------------------------
-// Kit colour helpers
-// -----------------------------------------------------------------------------
-
-double _distanceToSegment(
-  double px,
-  double py,
-  double ax,
-  double ay,
-  double bx,
-  double by,
-) {
-  final dx = bx - ax;
-  final dy = by - ay;
-  final lenSq = dx * dx + dy * dy;
-  if (lenSq <= 1e-9) {
-    return math.sqrt((px - ax) * (px - ax) + (py - ay) * (py - ay));
-  }
-  final t = (((px - ax) * dx + (py - ay) * dy) / lenSq).clamp(0.0, 1.0);
-  final cx = ax + dx * t;
-  final cy = ay + dy * t;
-  return math.sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
-}
-
-double _colorDistance(Color a, Color b) {
-  final dr = a.r - b.r;
-  final dg = a.g - b.g;
-  final db = a.b - b.b;
-  return math.sqrt(dr * dr + dg * dg + db * db);
-}
-
-Color _distinctColor(Color home, Color away, Color awaySecondary) {
-  if (_colorDistance(home, away) > 0.28) return away;
-  if (_colorDistance(home, awaySecondary) > 0.28) return awaySecondary;
-  return Colors.white;
-}
-
-Color _readableTrim(Color shirt, Color secondary) {
-  final lum = shirt.computeLuminance();
-  final edge = secondary.computeLuminance();
-  if ((lum - edge).abs() < 0.18) return lum > 0.5 ? Colors.black : Colors.white;
-  return secondary;
-}
-
-Color _shortsColor(Color homeShirt, Color shirt, Color secondary) {
-  // Keep the away shorts distinct from the home shirt as well.
-  if (_colorDistance(shirt, secondary) > 0.25 &&
-      _colorDistance(homeShirt, secondary) > 0.2) {
-    return secondary;
-  }
-  return shirt.computeLuminance() > 0.55
-      ? const Color(0xFF14231B)
-      : Colors.white;
 }

@@ -255,6 +255,81 @@ String renderIntentName(int code) =>
     ? kRenderIntentNames[code]
     : 'shape';
 
+/// Known presentation-only player actions, compactly encoded in replay tracks.
+const List<String> kRenderActionNames = <String>[
+  '',
+  'kickoff',
+  'pass',
+  'longPass',
+  'clear',
+  'shot',
+  'tackle',
+  'throwIn',
+  'cornerKick',
+  'freeKick',
+  'save',
+  'foul',
+  'card',
+  'injury',
+  'substitution',
+  'penaltyFoul',
+  'penaltyKick',
+  'celebrate',
+  'dejected',
+  'slide',
+];
+
+int renderActionCode(String action) {
+  final index = kRenderActionNames.indexOf(action);
+  return index < 0 ? 0 : index;
+}
+
+String renderActionName(int code) =>
+    code >= 0 && code < kRenderActionNames.length
+    ? kRenderActionNames[code]
+    : '';
+
+/// Known set-piece hints encoded in replay sample metadata.
+const List<String> kRenderSetPieceNames = <String>[
+  '',
+  'kickoff',
+  'corner',
+  'freeKick',
+  'throwIn',
+  'goalKick',
+  'penalty',
+];
+
+int renderSetPieceCode(String type) {
+  final index = kRenderSetPieceNames.indexOf(type);
+  return index < 0 ? 0 : index;
+}
+
+String renderSetPieceName(int code) =>
+    code >= 0 && code < kRenderSetPieceNames.length
+    ? kRenderSetPieceNames[code]
+    : '';
+
+/// Penalty presentation phases, with 0 meaning "no active penalty".
+const List<String> kRenderPenaltyPhases = <String>[
+  '',
+  'foul',
+  'referee',
+  'setup',
+  'runUp',
+  'kick',
+];
+
+int renderPenaltyPhaseCode(String phase) {
+  final index = kRenderPenaltyPhases.indexOf(phase);
+  return index < 0 ? 0 : index;
+}
+
+String renderPenaltyPhaseName(int code) =>
+    code >= 0 && code < kRenderPenaltyPhases.length
+    ? kRenderPenaltyPhases[code]
+    : '';
+
 /// Static player metadata stored once per replay chunk.
 class RenderPlayerInfo {
   const RenderPlayerInfo({
@@ -283,9 +358,17 @@ class RenderPlayerInfo {
 /// Layout:
 /// - [times]: absolute simulation time per sample;
 /// - [playerData]: sample-major, `roster.length * playerStride` floats per
-///   sample: x, y, vx, vy, active(0/1), yellowCards, intentCode, energy;
+///   sample: x, y, vx, vy, active(0/1), yellowCards, intentCode, energy,
+///   actionCode, actionProgress, actionTarget roster index (-1), flags
+///   (bit 0 sentOff, bit 1 injured);
 /// - [ballData]: `ballStride` floats per sample: x, y, z, vx, vy, vz,
-///   flightKind index, owner roster index (-1), target index, actor index.
+///   flightKind index, owner roster index (-1), target index, actor index;
+/// - [metaData]: `metaStride` floats per sample: dangerLevel, ballInPlay
+///   (0/1), setPiece code, offsideFlag (0/1), homeAttackDirection (+1/-1);
+///   optional for old tracks;
+/// - [penaltyData]: `penaltyStride` floats per sample: phase code,
+///   progress, spotX, spotY, goalX, goalY, attackDirection, taker index,
+///   keeper index, victim index, isShootout (0/1); optional.
 ///
 /// Replay frames are interpolated on demand, so the whole match takes only a
 /// few megabytes and seeking is deterministic.
@@ -296,16 +379,22 @@ class ReplayRenderTrack {
     required this.playerData,
     required this.ballData,
     required this.sampleCount,
+    this.metaData,
+    this.penaltyData,
   }) : roster = List<RenderPlayerInfo>.unmodifiable(roster);
 
-  static const int playerStride = 8;
+  static const int playerStride = 12;
   static const int ballStride = 10;
+  static const int metaStride = 5;
+  static const int penaltyStride = 11;
 
   final List<RenderPlayerInfo> roster;
   final Float32List times;
   final Float32List playerData;
   final Float32List ballData;
   final int sampleCount;
+  final Float32List? metaData;
+  final Float32List? penaltyData;
 
   double get startTime => sampleCount == 0 ? 0 : times[0];
   double get endTime => sampleCount == 0 ? 0 : times[sampleCount - 1];
@@ -363,10 +452,17 @@ class ReplayRenderTrack {
     final baseR = right * r * playerStride;
     final ref = alpha < 0.5 ? left : right;
     final baseRef = ref * r * playerStride;
+    String? rosterId(int idx) =>
+        idx >= 0 && idx < r ? roster[idx].playerId : null;
     final players = <RenderPlayer>[];
+    final inactive = <RenderPlayer>[];
     for (var i = 0; i < r; i++) {
       final offRef = baseRef + i * playerStride;
-      if (playerData[offRef + 4] < 0.5) continue;
+      final activeRef = playerData[offRef + 4] >= 0.5;
+      final flags = playerData[offRef + 11].round();
+      final sentOff = (flags & 1) != 0;
+      final injured = (flags & 2) != 0;
+      if (!activeRef && !sentOff && !injured) continue;
       final offL = baseL + i * playerStride;
       final offR = baseR + i * playerStride;
       final activeL = playerData[offL + 4] >= 0.5;
@@ -379,27 +475,90 @@ class ReplayRenderTrack {
       }
 
       final info = roster[i];
-      players.add(
-        RenderPlayer(
-          playerId: info.playerId,
-          name: info.name,
-          shortName: info.shortName,
-          squadNumber: info.squadNumber,
-          slot: info.slot,
-          teamId: info.teamId,
-          isHome: info.isHome,
-          isUser: info.isUser,
-          x: coord(0),
-          y: coord(1),
-          vx: coord(2),
-          vy: coord(3),
-          intent: renderIntentName(playerData[offRef + 6].round()),
-          energy: playerData[offRef + 7].clamp(0.0, 100.0).toDouble(),
-          yellowCards: playerData[offRef + 5].round(),
-          sentOff: false,
-          injured: false,
-        ),
+      final actionCode = playerData[offRef + 8].round();
+      final actionName = renderActionName(actionCode);
+      final actionTargetRaw = playerData[offRef + 10];
+      final actionTargetIdx = actionTargetRaw < -0.5
+          ? -1
+          : actionTargetRaw.round();
+      var actionProgress = playerData[offRef + 9].clamp(0.0, 1.0).toDouble();
+      if (actionName.isNotEmpty &&
+          playerData[offL + 8].round() == actionCode &&
+          playerData[offR + 8].round() == actionCode) {
+        final pL = playerData[offL + 9];
+        final pR = playerData[offR + 9];
+        actionProgress = (pL + (pR - pL) * alpha).clamp(0.0, 1.0).toDouble();
+      }
+      final rp = RenderPlayer(
+        playerId: info.playerId,
+        name: info.name,
+        shortName: info.shortName,
+        squadNumber: info.squadNumber,
+        slot: info.slot,
+        teamId: info.teamId,
+        isHome: info.isHome,
+        isUser: info.isUser,
+        x: coord(0),
+        y: coord(1),
+        vx: coord(2),
+        vy: coord(3),
+        intent: renderIntentName(playerData[offRef + 6].round()),
+        energy: playerData[offRef + 7].clamp(0.0, 100.0).toDouble(),
+        yellowCards: playerData[offRef + 5].round(),
+        sentOff: sentOff,
+        injured: injured,
+        action: actionName,
+        actionProgress: actionName.isEmpty ? 0.0 : actionProgress,
+        actionTargetId: actionName.isEmpty
+            ? null
+            : rosterId(actionTargetIdx),
       );
+      if (activeRef) {
+        players.add(rp);
+      } else {
+        inactive.add(rp);
+      }
+    }
+
+    var dangerLevel = 0.0;
+    var ballInPlay = true;
+    var setPieceType = '';
+    var offsideFlag = false;
+    var homeAttackDirection = 1.0;
+    final meta = metaData;
+    if (meta != null && meta.length >= sampleCount * metaStride) {
+      final m = ref * metaStride;
+      dangerLevel = meta[m].clamp(0.0, 1.0).toDouble();
+      ballInPlay = meta[m + 1] >= 0.5;
+      setPieceType = renderSetPieceName(meta[m + 2].round());
+      offsideFlag = meta[m + 3] >= 0.5;
+      homeAttackDirection = meta[m + 4] < 0 ? -1.0 : 1.0;
+    }
+
+    RenderPenalty? penalty;
+    final penaltyTrack = penaltyData;
+    if (penaltyTrack != null &&
+        penaltyTrack.length >= sampleCount * penaltyStride) {
+      final p = ref * penaltyStride;
+      final phaseName = renderPenaltyPhaseName(penaltyTrack[p].round());
+      if (phaseName.isNotEmpty) {
+        final takerId = rosterId(penaltyTrack[p + 7].round()) ?? '';
+        final keeperIdx = penaltyTrack[p + 8].round();
+        final victimIdx = penaltyTrack[p + 9].round();
+        penalty = RenderPenalty(
+          phase: phaseName,
+          progress: penaltyTrack[p + 1].clamp(0.0, 1.0).toDouble(),
+          spotX: penaltyTrack[p + 2],
+          spotY: penaltyTrack[p + 3],
+          goalX: penaltyTrack[p + 4],
+          goalY: penaltyTrack[p + 5],
+          attackDirection: penaltyTrack[p + 6] < 0 ? -1.0 : 1.0,
+          takerId: takerId,
+          keeperId: keeperIdx < 0 ? null : rosterId(keeperIdx),
+          victimId: victimIdx < 0 ? null : rosterId(victimIdx),
+          isShootout: penaltyTrack[p + 10] >= 0.5,
+        );
+      }
     }
 
     final bL = left * ballStride;
@@ -435,6 +594,13 @@ class ReplayRenderTrack {
       possessionClubId: null,
       ownerId: owner,
       players: List<RenderPlayer>.unmodifiable(players),
+      inactivePlayers: List<RenderPlayer>.unmodifiable(inactive),
+      dangerLevel: dangerLevel,
+      ballInPlay: ballInPlay,
+      setPieceType: setPieceType,
+      homeAttackDirection: homeAttackDirection,
+      offsideFlag: offsideFlag,
+      penalty: penalty,
       ball: RenderBall(
         x: ballLerp(0),
         y: ballLerp(1),

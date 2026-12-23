@@ -300,6 +300,8 @@ class Pitch3DFrame {
     this.setPieceType = '',
     this.homeAttackDirection = 1.0,
     this.offsideFlag = false,
+    this.homeScore = 0,
+    this.awayScore = 0,
   });
 
   final List<Pitch3DPlayer> players;
@@ -333,4 +335,8 @@ class Pitch3DFrame {
   final String setPieceType;
   final double homeAttackDirection;
   final bool offsideFlag;
+
+  /// Current score shown on the stadium video board.
+  final int homeScore;
+  final int awayScore;
 }

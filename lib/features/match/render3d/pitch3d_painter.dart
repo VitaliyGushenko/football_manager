@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -106,6 +107,54 @@ class Pitch3DPainter extends CustomPainter {
     return shader;
   }
 
+  // Deterministic per-row crowd attributes (jitter, colours, wave phases).
+  // Computed once per row salt/count and reused every frame, so dense stands
+  // do not re-hash thousands of fans on every paint.
+  static final Map<int, List<_CrowdFanSeed>> _crowdPlanCache =
+      <int, List<_CrowdFanSeed>>{};
+
+  static List<_CrowdFanSeed> _crowdPlan(int salt, int count) {
+    final key = salt * 1000 + count;
+    final cached = _crowdPlanCache[key];
+    if (cached != null && cached.length == count) return cached;
+    if (_crowdPlanCache.length > 256) _crowdPlanCache.clear();
+    final plan = List<_CrowdFanSeed>.generate(count, (i) {
+      final h1 = _hash(i * 13 + salt + 1);
+      final h2 = _hash(i * 13 + salt + 2);
+      final h3 = _hash(i * 13 + salt + 3);
+      final h4 = _hash(i * 13 + salt + 4);
+      final u = ((i + 0.18 + 0.64 * h1) / count)
+          .clamp(0.0, 1.0)
+          .toDouble();
+      final skin = _skinPalette[(_hash(i * 17 + salt + 5) * _skinPalette.length)
+          .floor()
+          .clamp(0, _skinPalette.length - 1)];
+      final hair = _hairPalette[(_hash(i * 17 + salt + 6) * _hairPalette.length)
+          .floor()
+          .clamp(0, _hairPalette.length - 1)];
+      final headColor = Color.lerp(
+        Colors.black,
+        h2 < 0.52 ? hair : skin,
+        0.72 + 0.28 * h4,
+      )!;
+      final armColor = Color.lerp(Colors.black, skin, 0.86)!;
+      return _CrowdFanSeed(
+        u: u,
+        h2: h2,
+        h3: h3,
+        h4: h4,
+        waveFreq: 5.2 + 4.2 * h3,
+        wavePhase: h2 * 9.0 + i * 0.17,
+        headColor: headColor,
+        armColor: armColor,
+        armRaise: h4 > 0.48,
+        lightRoll: _hash(i * 19 + salt + 7),
+      );
+    }, growable: false);
+    _crowdPlanCache[key] = plan;
+    return plan;
+  }
+
   static const Color _grassLight = Color(0xFF1F5237);
   static const Color _grassDark = Color(0xFF18422C);
   static const Color _grassSurround = Color(0xFF112B1E);
@@ -137,13 +186,15 @@ class Pitch3DPainter extends CustomPainter {
     _paintPitch(canvas, proj);
     _paintPitchShadows(canvas, proj);
     _paintMarkings(canvas, proj);
+    _paintSidelineCrew(canvas, proj);
     _paintGoals(canvas, proj);
+    _paintCornerFlags(canvas, proj);
     if (showZones) _paintZones(canvas, proj);
     if (tactical != null) _paintTactical(canvas, proj);
     _paintActors(canvas, proj);
     _paintParticles(canvas, proj);
     _paintFlash(canvas, size, proj);
-    _paintWeather(canvas, size);
+    _paintWeather(canvas, size, proj);
     if (shakeX != 0 || shakeY != 0) {
       canvas.restore();
     }
@@ -350,245 +401,1007 @@ class Pitch3DPainter extends CustomPainter {
   }
 
   void _paintStands(Canvas canvas, Size size, CameraProjection proj) {
-    final weatherDark = frame.weather == Pitch3DWeather.evening
-        ? 1.0
-        : (frame.weather == Pitch3DWeather.rain ? 0.88 : 0.72);
-    Color shade(Color base) => Color.lerp(Colors.black, base, weatherDark)!;
+    final evening = frame.weather == Pitch3DWeather.evening;
+    final rain = frame.weather == Pitch3DWeather.rain;
+    final ambient = evening ? 0.72 : (rain ? 0.84 : 0.96);
+    Color shade(Color base, [double factor = 1.0]) =>
+        Color.lerp(Colors.black, base, (ambient * factor).clamp(0.0, 1.0))!;
 
-    // Back wall of the far stand (wide enough to fill any viewport).
-    final wall = _quadPath(proj, const [
-      Vec3(-90, 99, 0),
-      Vec3(195, 99, 0),
-      Vec3(195, 99, 40),
-      Vec3(-90, 99, 40),
-    ]);
-    if (wall != null) {
-      canvas.drawPath(wall, Paint()..color = const Color(0xFF09140E));
-    }
-    // Lower tier behind the far touchline, split into club-coloured sectors.
-    final tier = _quadPath(proj, const [
-      Vec3(-90, 75, 0),
-      Vec3(195, 75, 0),
-      Vec3(195, 93, 14),
-      Vec3(-90, 93, 14),
-    ]);
-    if (tier != null) {
-      canvas.drawPath(tier, Paint()..color = shade(const Color(0xFF14261C)));
-    }
-    final homeSector = _quadPath(proj, const [
-      Vec3(-40, 75.2, 0.5),
-      Vec3(50, 75.2, 0.5),
-      Vec3(50, 92.8, 13.5),
-      Vec3(-40, 92.8, 13.5),
-    ]);
-    if (homeSector != null) {
-      canvas.drawPath(
-        homeSector,
-        Paint()
-          ..color = Color.lerp(frame.homeColor, const Color(0xFF0B1711), 0.42)!
-              .withValues(alpha: 0.34),
-      );
-    }
-    final awaySector = _quadPath(proj, const [
-      Vec3(55, 75.2, 0.5),
-      Vec3(145, 75.2, 0.5),
-      Vec3(145, 92.8, 13.5),
-      Vec3(55, 92.8, 13.5),
-    ]);
-    if (awaySector != null) {
-      canvas.drawPath(
-        awaySector,
-        Paint()
-          ..color = Color.lerp(frame.awayColor, const Color(0xFF0B1711), 0.42)!
-              .withValues(alpha: 0.34),
-      );
+    final concrete = shade(const Color(0xFF4A544E));
+    final concreteAlt = shade(const Color(0xFF3D4741));
+    final concreteDark = shade(const Color(0xFF1B231E));
+    final roofColor = shade(const Color(0xFF101814));
+    final steel = shade(const Color(0xFF5A6861), 0.90);
+    final steelDark = shade(const Color(0xFF26312B));
+    final rimLight = Colors.white.withValues(alpha: evening ? 0.20 : 0.12);
+    final homeTint = frame.homeColor;
+    final awayTint = frame.awayColor;
+    final qp = Paint();
+
+    void quad(List<Vec3> points, Color color) {
+      final path = _quadPath(proj, points);
+      if (path == null) return;
+      qp
+        ..color = color
+        ..style = PaintingStyle.fill
+        ..strokeCap = StrokeCap.butt;
+      canvas.drawPath(path, qp);
     }
 
-    // End stands behind both goals (visible in behind-goal and tactical views).
-    void endStand({
-      required double frontX,
-      required double backX,
+    void line(Vec3 a, Vec3 b, Color color, double width) {
+      final pa = proj.project(a);
+      final pb = proj.project(b);
+      if (pa == null || pb == null) return;
+      qp
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(Offset(pa.x, pa.y), Offset(pb.x, pb.y), qp);
+      qp
+        ..style = PaintingStyle.fill
+        ..strokeCap = StrokeCap.butt;
+    }
+
+    final pulse = flashIntensity.clamp(0.0, 1.0).toDouble();
+    final cheer = flashType == Pitch3DFlashType.goal ? pulse : 0.0;
+    final chance =
+        flashType == Pitch3DFlashType.save ||
+            flashType == Pitch3DFlashType.block ||
+            flashType == Pitch3DFlashType.foul
+        ? pulse * 0.55
+        : 0.0;
+    final danger = frame.dangerLevel.clamp(0.0, 1.0).toDouble();
+    final crowdMood = math.max(
+      math.max(cheer, chance),
+      danger * 0.18,
+    );
+    final lowDensity = lowEffects ? 0.38 : (size.width < 480 ? 0.55 : 0.80);
+
+    // World-space crowd rendered as batched round points: a darker torso
+    // cluster and lighter head cluster per stand row. This gives many more
+    // people than scattered dots while keeping draw calls low.
+    void crowdRow({
+      required Vec3 from,
+      required Vec3 to,
+      required int count,
+      required int salt,
       required Color tint,
+      required Color secondary,
     }) {
-      final wallQuad = _quadPath(proj, [
-        Vec3(backX, -4, 0),
-        Vec3(backX, 72, 0),
-        Vec3(backX, 72, 24),
-        Vec3(backX, -4, 24),
-      ]);
-      if (wallQuad != null) {
-        canvas.drawPath(
-          wallQuad,
-          Paint()..color = shade(const Color(0xFF09140E)),
+      if (count <= 0) return;
+      final mid = Vec3(
+        (from.x + to.x) * 0.5,
+        (from.y + to.y) * 0.5,
+        (from.z + to.z) * 0.5,
+      );
+      final midQ = proj.project(mid);
+      if (midQ == null) return;
+      final ppm = midQ.pixelsPerMeter;
+      final bodyWidth = (ppm * 0.56).clamp(1.25, 5.8).toDouble();
+      final headWidth = (bodyWidth * 0.72).clamp(0.9, 4.2).toDouble();
+      final bodyBuckets = <int, List<double>>{};
+      final headBuckets = <int, List<double>>{};
+      final armBuckets = <int, List<double>>{};
+      final lightPoints = <double>[];
+      final dx = to.x - from.x;
+      final dy = to.y - from.y;
+      final dz = to.z - from.z;
+      final alongY = dy.abs() > dx.abs();
+      final showLights = evening || rain || crowdMood > 0.12;
+
+      final plan = _crowdPlan(salt, count);
+      final lightThreshold = crowdMood > 0.15 ? 0.86 : 0.955;
+      for (final fan in plan) {
+        final h2 = fan.h2;
+        final h3 = fan.h3;
+        final h4 = fan.h4;
+        final u = fan.u;
+        final wave = crowdMood > 0.02
+            ? math.sin(frame.time * fan.waveFreq + fan.wavePhase) * crowdMood
+            : 0.0;
+        final jump = cheer > 0.02
+            ? (wave.abs() * (0.10 + 0.10 * h4)) * (h3 > 0.35 ? 1.0 : 0.45)
+            : crowdMood * wave * 0.05;
+        final sway = (h2 - 0.5) * 0.18 * (0.4 + crowdMood);
+        final baseZ = from.z + dz * u;
+        final baseX = from.x + dx * u + (alongY ? sway : 0.0);
+        final baseY = from.y + dy * u + (alongY ? 0.0 : sway);
+        final body = proj.project(Vec3(baseX, baseY, baseZ + 0.48 + jump));
+        final head = proj.project(Vec3(baseX, baseY, baseZ + 0.98 + jump));
+        if (body == null || head == null) continue;
+
+        final shirtRoll = h3;
+        Color shirt;
+        if (shirtRoll < 0.40) {
+          shirt = tint;
+        } else if (shirtRoll < 0.50) {
+          shirt = Color.lerp(tint, Colors.white, 0.42)!;
+        } else if (shirtRoll < 0.60) {
+          shirt = secondary;
+        } else if (shirtRoll < 0.72) {
+          const darks = <Color>[
+            Color(0xFF20242A),
+            Color(0xFF2E3138),
+            Color(0xFF3A3F47),
+            Color(0xFF1B2530),
+            Color(0xFF3B3026),
+          ];
+          shirt = darks[(h4 * darks.length).floor().clamp(0, darks.length - 1)];
+        } else if (shirtRoll < 0.82) {
+          const neutrals = <Color>[
+            Color(0xFFD9D6CE),
+            Color(0xFFECE8DF),
+            Color(0xFFB9B6AE),
+          ];
+          shirt = neutrals[(h4 * neutrals.length).floor().clamp(
+            0,
+            neutrals.length - 1,
+          )];
+        } else if (shirtRoll < 0.92) {
+          shirt = Color.lerp(tint, Colors.black, 0.38)!;
+        } else {
+          shirt = Color.lerp(secondary, Colors.black, 0.30)!;
+        }
+        shirt = Color.lerp(Colors.black, shirt, 0.66 + 0.34 * h4)!;
+        if (cheer > 0.02) {
+          shirt = Color.lerp(shirt, Colors.white, 0.10 * cheer)!;
+        }
+        bodyBuckets
+            .putIfAbsent(shirt.toARGB32(), () => <double>[])
+          ..add(body.x)
+          ..add(body.y);
+
+        headBuckets
+            .putIfAbsent(fan.headColor.toARGB32(), () => <double>[])
+          ..add(head.x)
+          ..add(head.y);
+
+        if (cheer > 0.12 && fan.armRaise) {
+          final armDx = bodyWidth * 0.72;
+          final armY = head.y - bodyWidth * 0.42;
+          armBuckets
+              .putIfAbsent(fan.armColor.toARGB32(), () => <double>[])
+            ..add(head.x - armDx)
+            ..add(armY)
+            ..add(head.x + armDx)
+            ..add(armY);
+        }
+
+        if (showLights && fan.lightRoll > lightThreshold) {
+          lightPoints
+            ..add(head.x + 1.0)
+            ..add(head.y - 0.5);
+        }
+      }
+
+      qp
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round;
+      for (final entry in bodyBuckets.entries) {
+        qp
+          ..color = Color(entry.key)
+          ..strokeWidth = bodyWidth;
+        canvas.drawRawPoints(
+          ui.PointMode.points,
+          Float32List.fromList(entry.value),
+          qp,
         );
       }
-      final tierQuad = _quadPath(proj, [
-        Vec3(frontX, -2, 0),
-        Vec3(frontX, 70, 0),
-        Vec3(backX, 70, 15),
-        Vec3(backX, -2, 15),
-      ]);
-      if (tierQuad != null) {
-        canvas.drawPath(
-          tierQuad,
-          Paint()..color = shade(const Color(0xFF14261C)),
+      for (final entry in headBuckets.entries) {
+        qp
+          ..color = Color(entry.key)
+          ..strokeWidth = headWidth;
+        canvas.drawRawPoints(
+          ui.PointMode.points,
+          Float32List.fromList(entry.value),
+          qp,
         );
       }
-      final sectorQuad = _quadPath(proj, [
-        Vec3(frontX + (backX - frontX) * 0.08, 2, 1.0),
-        Vec3(frontX + (backX - frontX) * 0.08, 66, 1.0),
-        Vec3(backX - (backX - frontX) * 0.08, 66, 13.6),
-        Vec3(backX - (backX - frontX) * 0.08, 2, 13.6),
-      ]);
-      if (sectorQuad != null) {
-        canvas.drawPath(
-          sectorQuad,
-          Paint()
-            ..color = Color.lerp(tint, const Color(0xFF0B1711), 0.42)!
-                .withValues(alpha: 0.30),
+      if (armBuckets.isNotEmpty) {
+        final armStroke = math.max(1.0, headWidth * 0.52);
+        for (final entry in armBuckets.entries) {
+          qp
+            ..color = Color(entry.key)
+            ..strokeWidth = armStroke;
+          canvas.drawRawPoints(
+            ui.PointMode.points,
+            Float32List.fromList(entry.value),
+            qp,
+          );
+        }
+      }
+      if (lightPoints.isNotEmpty) {
+        qp
+          ..color = Colors.white.withValues(
+            alpha: (0.40 + 0.48 * cheer).clamp(0.0, 1.0),
+          )
+          ..strokeWidth = math.max(1.0, headWidth * 0.78);
+        canvas.drawRawPoints(
+          ui.PointMode.points,
+          Float32List.fromList(lightPoints),
+          qp,
         );
       }
-      final roofQuad = _quadPath(proj, [
-        Vec3(frontX - (backX - frontX).sign * 0.5, -4, 17),
-        Vec3(frontX - (backX - frontX).sign * 0.5, 72, 17),
-        Vec3(backX, 72, 25),
-        Vec3(backX, -4, 25),
-      ]);
-      if (roofQuad != null) {
-        canvas.drawPath(
-          roofQuad,
-          Paint()..color = const Color(0xFF08120C).withValues(alpha: 0.9),
-        );
-      }
+      qp
+        ..style = PaintingStyle.fill
+        ..strokeCap = StrokeCap.butt;
     }
 
-    endStand(frontX: -18, backX: -30, tint: frame.homeColor);
-    endStand(frontX: 123, backX: 135, tint: frame.awayColor);
-
-    final roof = _quadPath(proj, const [
-      Vec3(-90, 93, 14),
-      Vec3(195, 93, 14),
-      Vec3(195, 99, 40),
-      Vec3(-90, 99, 40),
-    ]);
-    if (roof != null) {
-      canvas.drawPath(roof, Paint()..color = const Color(0xFF08120C));
+    void flag(
+      Vec3 base,
+      double dx,
+      double dy,
+      Color color,
+      double phase,
+      double height,
+    ) {
+      final top = Vec3(base.x, base.y, base.z + height);
+      line(base, top, rimLight, 1.0);
+      final wave = math.sin(frame.time * 5.4 + phase);
+      final tip = Vec3(top.x + dx * 1.55, top.y + dy * 1.55, top.z + wave * 0.24);
+      final lower = Vec3(
+        top.x + dx * 1.30,
+        top.y + dy * 1.30,
+        top.z - 0.78 + wave * 0.16,
+      );
+      final root = Vec3(top.x, top.y, top.z - 0.88);
+      final path = _quadPath(proj, [top, tip, lower, root]);
+      if (path == null) return;
+      qp
+        ..color = shade(color, 0.98)
+        ..style = PaintingStyle.fill;
+      canvas.drawPath(path, qp);
+      line(
+        Vec3(top.x + dx * 0.55, top.y + dy * 0.55, top.z - 0.18),
+        Vec3(lower.x + dx * 0.16, lower.y + dy * 0.16, lower.z + 0.16),
+        Colors.white.withValues(alpha: 0.30),
+        0.8,
+      );
     }
 
-    // Club banners hanging on the far stand.
-    for (var i = 0; i < 8; i++) {
-      final x0 = 14.0 + i * 10.0;
-      final x1 = x0 + 7.6;
-      final color = i.isEven
-          ? Color.lerp(frame.homeColor, Colors.white, 0.12)!
-          : Color.lerp(frame.awayColor, Colors.white, 0.12)!;
-      final banner = _quadPath(proj, [
-        Vec3(x0, 77.0, 3.2),
-        Vec3(x1, 77.0, 3.2),
-        Vec3(x1, 77.0, 6.4),
-        Vec3(x0, 77.0, 6.4),
-      ]);
-      if (banner != null) {
-        canvas.drawPath(
-          banner,
-          Paint()..color = shade(color).withValues(alpha: 0.92),
+    // ---------------------------------------------------------------------
+    // Far stand: two decks, glass loge band, roof trusses and floodlights.
+    // ---------------------------------------------------------------------
+    const farLeft = -58.0;
+    const farRight = 163.0;
+    const crowdLeft = -34.0;
+    const crowdRight = 139.0;
+    const lowerFrontY = 75.5;
+    const lowerBackY = 88.0;
+    const lowerFrontZ = 0.8;
+    const lowerBackZ = 11.0;
+    const upperFrontY = 90.0;
+    const upperBackY = 99.0;
+    const upperFrontZ = 12.8;
+    const upperBackZ = 23.5;
+    const midX = 52.5;
+
+    quad(
+      const [
+        Vec3(farLeft, 101, 0),
+        Vec3(farRight, 101, 0),
+        Vec3(farRight, 101, 34),
+        Vec3(farLeft, 101, 34),
+      ],
+      shade(const Color(0xFF0B1410)),
+    );
+
+    void farDeck({
+      required double frontY,
+      required double backY,
+      required double frontZ,
+      required double backZ,
+      required int rows,
+      required bool upper,
+    }) {
+      quad(
+        [
+          Vec3(farLeft, frontY, frontZ),
+          Vec3(farRight, frontY, frontZ),
+          Vec3(farRight, backY, backZ),
+          Vec3(farLeft, backY, backZ),
+        ],
+        concreteDark,
+      );
+      for (var r = 0; r < rows; r++) {
+        final t0 = r / rows;
+        final t1 = (r + 0.86) / rows;
+        final y0 = frontY + (backY - frontY) * t0;
+        final y1 = frontY + (backY - frontY) * t1;
+        final z0 = frontZ + (backZ - frontZ) * t0;
+        final z1 = frontZ + (backZ - frontZ) * t1;
+        quad(
+          [
+            Vec3(farLeft, y0, z0),
+            Vec3(farRight, y0, z0),
+            Vec3(farRight, y1, z1),
+            Vec3(farLeft, y1, z1),
+          ],
+          r.isEven ? concrete : concreteAlt,
         );
-        final stripe = _quadPath(proj, [
-          Vec3(x0, 76.9, 4.4),
-          Vec3(x1, 76.9, 4.4),
-          Vec3(x1, 76.9, 5.0),
-          Vec3(x0, 76.9, 5.0),
-        ]);
-        if (stripe != null) {
-          canvas.drawPath(
-            stripe,
-            Paint()..color = Colors.white.withValues(alpha: 0.22),
+        line(
+          Vec3(farLeft, y1, z1),
+          Vec3(farRight, y1, z1),
+          Colors.black.withValues(alpha: 0.16),
+          0.8,
+        );
+      }
+      // Club-coloured seating sectors over the concrete steps.
+      quad(
+        [
+          Vec3(farLeft, frontY, frontZ + 0.03),
+          Vec3(midX, frontY, frontZ + 0.03),
+          Vec3(midX, backY, backZ + 0.03),
+          Vec3(farLeft, backY, backZ + 0.03),
+        ],
+        homeTint.withValues(alpha: upper ? 0.16 : 0.19),
+      );
+      quad(
+        [
+          Vec3(midX, frontY, frontZ + 0.03),
+          Vec3(farRight, frontY, frontZ + 0.03),
+          Vec3(farRight, backY, backZ + 0.03),
+          Vec3(midX, backY, backZ + 0.03),
+        ],
+        awayTint.withValues(alpha: upper ? 0.16 : 0.19),
+      );
+      // Stair aisles break the bowl into believable seating blocks.
+      for (final ax in const [
+        -56.0,
+        -43.0,
+        -26.0,
+        -8.0,
+        10.0,
+        28.0,
+        46.0,
+        64.0,
+        82.0,
+        100.0,
+        118.0,
+        136.0,
+        149.0,
+        160.0,
+      ]) {
+        final ax1 = ax + 0.95;
+        quad(
+          [
+            Vec3(ax, frontY, frontZ + 0.05),
+            Vec3(ax1, frontY, frontZ + 0.05),
+            Vec3(ax1, backY, backZ + 0.05),
+            Vec3(ax, backY, backZ + 0.05),
+          ],
+          concreteDark.withValues(alpha: 0.56),
+        );
+        line(
+          Vec3(ax, frontY, frontZ + 0.45),
+          Vec3(ax, backY, backZ + 0.45),
+          rimLight,
+          0.8,
+        );
+      }
+      line(
+        Vec3(farLeft, frontY, frontZ + 0.55),
+        Vec3(farRight, frontY, frontZ + 0.55),
+        rimLight,
+        1.1,
+      );
+    }
+
+    farDeck(
+      frontY: lowerFrontY,
+      backY: lowerBackY,
+      frontZ: lowerFrontZ,
+      backZ: lowerBackZ,
+      rows: lowEffects ? 6 : 10,
+      upper: false,
+    );
+
+    // Front parapet / tunnel opening.
+    quad(
+      const [
+        Vec3(farLeft, 75.5, 0),
+        Vec3(farRight, 75.5, 0),
+        Vec3(farRight, 75.5, 0.85),
+        Vec3(farLeft, 75.5, 0.85),
+      ],
+      concreteDark,
+    );
+    quad(
+      const [
+        Vec3(50.4, 75.42, 0),
+        Vec3(54.6, 75.42, 0),
+        Vec3(54.2, 75.42, 2.5),
+        Vec3(50.8, 75.42, 2.5),
+      ],
+      shade(const Color(0xFF050A08)),
+    );
+    line(
+      const Vec3(50.6, 75.40, 0.05),
+      const Vec3(51.0, 75.40, 2.4),
+      steel,
+      1.1,
+    );
+    line(
+      const Vec3(54.4, 75.40, 0.05),
+      const Vec3(54.0, 75.40, 2.4),
+      steel,
+      1.1,
+    );
+
+    // Riser and glass executive loge between the two decks.
+    quad(
+      const [
+        Vec3(farLeft, 88.0, 10.8),
+        Vec3(farRight, 88.0, 10.8),
+        Vec3(farRight, 89.8, 12.6),
+        Vec3(farLeft, 89.8, 12.6),
+      ],
+      concreteDark,
+    );
+    quad(
+      const [
+        Vec3(37.0, 88.05, 10.95),
+        Vec3(68.0, 88.05, 10.95),
+        Vec3(68.0, 88.05, 12.45),
+        Vec3(37.0, 88.05, 12.45),
+      ],
+      const Color(0xFF7FA6B8).withValues(alpha: 0.25),
+    );
+    line(
+      const Vec3(37.0, 88.02, 12.45),
+      const Vec3(68.0, 88.02, 12.45),
+      AppColors.gold.withValues(alpha: 0.55),
+      1.0,
+    );
+    for (var x = 37.0; x <= 68.0; x += 3.1) {
+      line(
+        Vec3(x, 88.02, 10.95),
+        Vec3(x, 88.02, 12.45),
+        rimLight,
+        0.7,
+      );
+    }
+
+    farDeck(
+      frontY: upperFrontY,
+      backY: upperBackY,
+      frontZ: upperFrontZ,
+      backZ: upperBackZ,
+      rows: lowEffects ? 4 : 8,
+      upper: true,
+    );
+
+    // Club card-display (tifo) on the upper centre block, laid under the fans
+    // so the crowd still reads as a textured mosaic.
+    if (!lowEffects) {
+      const tifoCols = 9;
+      const tifoRows = 3;
+      const tifoX0 = 41.0;
+      const tifoX1 = 64.0;
+      const tifoY0 = 91.2;
+      const tifoY1 = 97.2;
+      final tifoColors = <Color>[
+        homeTint,
+        Colors.white,
+        awayTint,
+        const Color(0xFF15211B),
+      ];
+      double tifoZ(double y) =>
+          upperFrontZ +
+          (y - upperFrontY) /
+                  (upperBackY - upperFrontY) *
+                  (upperBackZ - upperFrontZ) +
+          0.07;
+      for (var r = 0; r < tifoRows; r++) {
+        final y0 = tifoY0 + (tifoY1 - tifoY0) * r / tifoRows;
+        final y1 = tifoY0 + (tifoY1 - tifoY0) * (r + 1) / tifoRows;
+        for (var c = 0; c < tifoCols; c++) {
+          final x0 = tifoX0 + (tifoX1 - tifoX0) * c / tifoCols;
+          final x1 = tifoX0 + (tifoX1 - tifoX0) * (c + 1) / tifoCols;
+          final colorIndex = ((c + r * 2) ~/ 3) % tifoColors.length;
+          quad(
+            [
+              Vec3(x0, y0, tifoZ(y0)),
+              Vec3(x1, y0, tifoZ(y0)),
+              Vec3(x1, y1, tifoZ(y1)),
+              Vec3(x0, y1, tifoZ(y1)),
+            ],
+            tifoColors[colorIndex].withValues(alpha: 0.38),
           );
         }
       }
     }
-    // VIP box in the centre of the far stand.
-    final vip = _quadPath(proj, const [
-      Vec3(45, 80.0, 8.0),
-      Vec3(60, 80.0, 8.0),
-      Vec3(60, 80.0, 12.0),
-      Vec3(45, 80.0, 12.0),
-    ]);
-    if (vip != null) {
-      canvas.drawPath(
-        vip,
-        Paint()..color = const Color(0xFF7FA6B8).withValues(alpha: 0.32),
+
+    // Roof canopy with visible steel structure.
+    quad(
+      const [
+        Vec3(farLeft - 4, 80.5, 27.4),
+        Vec3(farRight + 4, 80.5, 27.4),
+        Vec3(farRight + 4, 101, 32.4),
+        Vec3(farLeft - 4, 101, 32.4),
+      ],
+      roofColor,
+    );
+    quad(
+      const [
+        Vec3(farLeft - 4, 80.5, 27.0),
+        Vec3(farRight + 4, 80.5, 27.0),
+        Vec3(farRight + 4, 80.5, 28.5),
+        Vec3(farLeft - 4, 80.5, 28.5),
+      ],
+      steelDark,
+    );
+    line(
+      const Vec3(farLeft - 4, 80.45, 27.05),
+      const Vec3(farRight + 4, 80.45, 27.05),
+      rimLight,
+      1.1,
+    );
+    for (var x = -30.0; x <= 138.0; x += 14.0) {
+      line(
+        Vec3(x, 80.5, 28.0),
+        Vec3(x, 101.0, 32.0),
+        steelDark,
+        1.2,
       );
-      canvas.drawPath(
-        vip,
-        Paint()
-          ..color = AppColors.gold.withValues(alpha: 0.5)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.0,
+      line(
+        Vec3(x, 80.5, 28.0),
+        Vec3(x + 7.0, 101.0, 32.4),
+        steelDark.withValues(alpha: 0.45),
+        0.7,
+      );
+    }
+    for (final fx in const [-28.0, 4.0, 34.0, 64.0, 94.0, 124.0, 154.0]) {
+      final glow = proj.project(Vec3(fx, 80.2, 27.9));
+      if (glow != null && (evening || rain)) {
+        canvas.drawCircle(
+          Offset(glow.x, glow.y),
+          (glow.pixelsPerMeter * 3.4).clamp(4.0, 22.0),
+          Paint()
+            ..color = const Color(0xFFFFF2CC).withValues(
+              alpha: evening ? 0.055 : 0.035,
+            ),
+        );
+      }
+      quad(
+        [
+          Vec3(fx - 2.6, 80.15, 27.55),
+          Vec3(fx + 2.6, 80.15, 27.55),
+          Vec3(fx + 2.6, 80.15, 28.45),
+          Vec3(fx - 2.6, 80.15, 28.45),
+        ],
+        const Color(0xFFFFF4D6).withValues(
+          alpha: evening ? 0.88 : (rain ? 0.70 : 0.42),
+        ),
       );
     }
 
-    // World-space crowd on the far tier and both end stands. Deterministic
-    // hashing, batched by a small palette and reacting to goals.
-    final cheer =
-        flashType == Pitch3DFlashType.goal ? flashIntensity.clamp(0.0, 1.0) : 0.0;
-    final phone = size.width < 480;
-    final farCount = lowEffects ? (phone ? 34 : 52) : (phone ? 90 : 170);
-    final endCount = lowEffects ? (phone ? 18 : 26) : (phone ? 44 : 84);
-    final dotPaint = Paint();
-    void scatter({
-      required int count,
-      required int salt,
-      required Vec3 Function(double u, double v, double h3) place,
-    }) {
-      for (var i = 0; i < count; i++) {
-        final h1 = _hash(i * 7 + salt + 1);
-        final h2 = _hash(i * 7 + salt + 3);
-        final h3 = _hash(i * 7 + salt + 5);
-        final q = proj.project(place(h1, h2, h3));
-        if (q == null) continue;
-        final baseTint = h1 < 0.5 ? frame.homeColor : frame.awayColor;
-        final base = h3 > 0.58 ? baseTint : Colors.white;
-        final twinkle = 0.85 + 0.15 * math.sin(frame.time * 2.0 + h3 * 18.0);
-        final alpha =
-            ((0.12 + 0.30 * h3) * twinkle * (1.0 + cheer * 0.9)).clamp(0.0, 0.95);
-        final scale = (q.pixelsPerMeter / 9.0).clamp(0.55, 1.35);
-        final radius = (0.55 + 1.15 * h3) * scale * (1.0 + cheer * 0.35);
-        dotPaint.color = base.withValues(alpha: alpha);
-        canvas.drawCircle(Offset(q.x, q.y), radius, dotPaint);
-        if (cheer > 0.20 && h2 > 0.70) {
-          dotPaint.color = Colors.white.withValues(alpha: 0.55 * cheer);
-          canvas.drawCircle(Offset(q.x, q.y), radius * 1.6, dotPaint);
-        }
+    // Suspended stadium video board above the far stand.
+    const boardLeft = 41.0;
+    const boardRight = 64.0;
+    const boardBottom = 24.3;
+    const boardTop = 29.7;
+    const boardY = 100.55;
+    quad(
+      const [
+        Vec3(boardLeft - 0.5, boardY + 0.05, boardBottom - 0.4),
+        Vec3(boardRight + 0.5, boardY + 0.05, boardBottom - 0.4),
+        Vec3(boardRight + 0.5, boardY + 0.05, boardTop + 0.4),
+        Vec3(boardLeft - 0.5, boardY + 0.05, boardTop + 0.4),
+      ],
+      steelDark,
+    );
+    quad(
+      const [
+        Vec3(boardLeft, boardY, boardBottom),
+        Vec3(boardRight, boardY, boardBottom),
+        Vec3(boardRight, boardY, boardTop),
+        Vec3(boardLeft, boardY, boardTop),
+      ],
+      const Color(0xFF07100B),
+    );
+    const boardMid = 52.5;
+    const boardPanelTop = boardTop - 0.55;
+    const boardPanelBottom = boardBottom + 0.55;
+    quad(
+      const [
+        Vec3(boardLeft + 0.35, boardY - 0.03, boardPanelBottom),
+        Vec3(boardMid - 0.35, boardY - 0.03, boardPanelBottom),
+        Vec3(boardMid - 0.35, boardY - 0.03, boardPanelTop),
+        Vec3(boardLeft + 0.35, boardY - 0.03, boardPanelTop),
+      ],
+      homeTint.withValues(alpha: 0.42),
+    );
+    quad(
+      const [
+        Vec3(boardMid + 0.35, boardY - 0.03, boardPanelBottom),
+        Vec3(boardRight - 0.35, boardY - 0.03, boardPanelBottom),
+        Vec3(boardRight - 0.35, boardY - 0.03, boardPanelTop),
+        Vec3(boardMid + 0.35, boardY - 0.03, boardPanelTop),
+      ],
+      awayTint.withValues(alpha: 0.42),
+    );
+    line(
+      const Vec3(boardLeft, boardY - 0.04, boardTop),
+      const Vec3(boardRight, boardY - 0.04, boardTop),
+      Colors.white.withValues(alpha: 0.28),
+      0.9,
+    );
+    final boardCenter = proj.project(
+      Vec3(boardMid, boardY - 0.06, (boardBottom + boardTop) / 2),
+    );
+    final boardUpper = proj.project(
+      Vec3(boardMid, boardY - 0.06, boardTop),
+    );
+    final boardLower = proj.project(
+      Vec3(boardMid, boardY - 0.06, boardBottom),
+    );
+    if (boardCenter != null && boardUpper != null && boardLower != null) {
+      final heightPx = (boardLower.y - boardUpper.y).abs();
+      if (heightPx >= 9.0) {
+        final fontSize = (heightPx * 0.56).clamp(7.0, 30.0).toDouble();
+        final textPainter = _numberPainter(
+          '${frame.homeScore} - ${frame.awayScore}',
+          fontSize,
+          Colors.white.withValues(alpha: 0.94),
+        );
+        textPainter.paint(
+          canvas,
+          Offset(
+            boardCenter.x - textPainter.width / 2,
+            boardCenter.y - textPainter.height / 2,
+          ),
+        );
       }
     }
 
-    scatter(
-      count: farCount,
-      salt: 11,
-      place: (u, v, h3) {
-        final y = 76.0 + v * 16.0;
-        final z = 1.0 + (y - 75.0) * 14.0 / 18.0;
-        return Vec3(-72.0 + u * 240.0, y, z);
-      },
+    // Far-stand crowd: row-aligned across both decks.
+    final lowerRows = math.max(4, (10 * lowDensity).round());
+    final upperRows = math.max(3, (8 * lowDensity).round());
+    // Split the row so each half uses its own club colours.
+    void farCrowdSplit({
+      required double frontY,
+      required double backY,
+      required double frontZ,
+      required double backZ,
+      required int rows,
+      required int salt,
+    }) {
+      final cols = math.max(
+        6,
+        ((crowdRight - crowdLeft) / 2.85 * lowDensity).round(),
+      );
+      final homeCols = math.max(2, (cols * 0.50).round());
+      final awayCols = math.max(2, cols - homeCols);
+      for (var r = 0; r < rows; r++) {
+        final t = (r + 0.58) / rows;
+        final y = frontY + (backY - frontY) * t;
+        final z = frontZ + (backZ - frontZ) * t + 0.03;
+        crowdRow(
+          from: Vec3(crowdLeft, y, z),
+          to: Vec3(midX - 0.5, y, z),
+          count: homeCols,
+          salt: salt + r * 31,
+          tint: homeTint,
+          secondary: frame.homeTrim,
+        );
+        crowdRow(
+          from: Vec3(midX + 0.5, y, z),
+          to: Vec3(crowdRight, y, z),
+          count: awayCols,
+          salt: salt + r * 37 + 11,
+          tint: awayTint,
+          secondary: frame.awayTrim,
+        );
+      }
+    }
+
+    farCrowdSplit(
+      frontY: lowerFrontY,
+      backY: lowerBackY,
+      frontZ: lowerFrontZ,
+      backZ: lowerBackZ,
+      rows: lowerRows,
+      salt: 310,
     );
-    scatter(
-      count: endCount,
-      salt: 37,
-      place: (u, v, h3) {
-        final x = 123.3 + u * 10.5;
-        final z = 1.0 + (x - 123.0) * 14.5 / 12.0;
-        return Vec3(x, 2.0 + v * 64.0, z);
-      },
+    farCrowdSplit(
+      frontY: upperFrontY,
+      backY: upperBackY,
+      frontZ: upperFrontZ,
+      backZ: upperBackZ,
+      rows: upperRows,
+      salt: 520,
     );
-    scatter(
-      count: endCount,
-      salt: 73,
-      place: (u, v, h3) {
-        final x = -18.3 - u * 10.5;
-        final z = 1.0 + (-18.0 - x) * 14.5 / 12.0;
-        return Vec3(x, 2.0 + v * 64.0, z);
-      },
+
+    // Hanging banners and flags on the far stand.
+    final bannerCount = lowEffects ? 4 : 8;
+    final bannerLeft = -24.0;
+    final available = 148.0;
+    for (var i = 0; i < bannerCount; i++) {
+      final span = available / bannerCount;
+      final x0 = bannerLeft + i * span + 0.9;
+      final x1 = x0 + span - 2.1;
+      final color = i.isEven ? homeTint : awayTint;
+      final topZ = 12.85;
+      final bottomZ = topZ + (lowEffects ? 1.8 : 2.5);
+      quad(
+        [
+          Vec3(x0, 89.75, topZ),
+          Vec3(x1, 89.75, topZ),
+          Vec3(x1, 89.75, bottomZ),
+          Vec3(x0, 89.75, bottomZ),
+        ],
+        shade(color, 0.92),
+      );
+      quad(
+        [
+          Vec3(x0 + 0.15, 89.72, bottomZ - 0.50),
+          Vec3(x1 - 0.15, 89.72, bottomZ - 0.50),
+          Vec3(x1 - 0.15, 89.72, bottomZ - 0.20),
+          Vec3(x0 + 0.15, 89.72, bottomZ - 0.20),
+        ],
+        Colors.white.withValues(alpha: 0.24),
+      );
+    }
+    if (!lowEffects) {
+      flag(const Vec3(-12, 82.5, 6.6), 1.0, 0.0, homeTint, 0.3, 2.4);
+      flag(const Vec3(16, 86.0, 9.4), 1.0, 0.0, homeTint, 1.4, 2.3);
+      flag(const Vec3(72, 86.0, 9.4), -1.0, 0.0, awayTint, 2.1, 2.3);
+      flag(const Vec3(118, 82.5, 6.6), -1.0, 0.0, awayTint, 0.9, 2.4);
+    }
+
+    // ---------------------------------------------------------------------
+    // End stands behind both goals with matching two-tier architecture.
+    // ---------------------------------------------------------------------
+    void endStand({
+      required double frontX,
+      required double backX,
+      required Color tint,
+      required Color secondary,
+      required int salt,
+    }) {
+      final dir = backX > frontX ? 1.0 : -1.0;
+      final standBackX = frontX + dir * 16.0;
+      final roofFrontX = frontX - dir * 2.2;
+      final roofBackX = frontX + dir * 16.4;
+      const leftY = -6.0;
+      const rightY = 72.0;
+
+      // Outer wall.
+      quad(
+        [
+          Vec3(standBackX, leftY, 0),
+          Vec3(standBackX, rightY, 0),
+          Vec3(standBackX, rightY, 33),
+          Vec3(standBackX, leftY, 33),
+        ],
+        shade(const Color(0xFF0B1410)),
+      );
+
+      void deck({
+        required double frontDeckX,
+        required double backDeckX,
+        required double frontDeckZ,
+        required double backDeckZ,
+        required int rows,
+        required bool upper,
+        required int rowSalt,
+      }) {
+        quad(
+          [
+            Vec3(frontDeckX, leftY, frontDeckZ),
+            Vec3(backDeckX, leftY, backDeckZ),
+            Vec3(backDeckX, rightY, backDeckZ),
+            Vec3(frontDeckX, rightY, frontDeckZ),
+          ],
+          concreteDark,
+        );
+        for (var r = 0; r < rows; r++) {
+          final t0 = r / rows;
+          final t1 = (r + 0.86) / rows;
+          final x0 = frontDeckX + (backDeckX - frontDeckX) * t0;
+          final x1 = frontDeckX + (backDeckX - frontDeckX) * t1;
+          final z0 = frontDeckZ + (backDeckZ - frontDeckZ) * t0;
+          final z1 = frontDeckZ + (backDeckZ - frontDeckZ) * t1;
+          quad(
+            [
+              Vec3(x0, leftY, z0),
+              Vec3(x1, leftY, z1),
+              Vec3(x1, rightY, z1),
+              Vec3(x0, rightY, z0),
+            ],
+            r.isEven ? concrete : concreteAlt,
+          );
+          line(
+            Vec3(x1, leftY, z1),
+            Vec3(x1, rightY, z1),
+            Colors.black.withValues(alpha: 0.15),
+            0.8,
+          );
+        }
+        quad(
+          [
+            Vec3(frontDeckX, leftY, frontDeckZ + 0.03),
+            Vec3(backDeckX, leftY, backDeckZ + 0.03),
+            Vec3(backDeckX, rightY, backDeckZ + 0.03),
+            Vec3(frontDeckX, rightY, frontDeckZ + 0.03),
+          ],
+          tint.withValues(alpha: upper ? 0.15 : 0.19),
+        );
+        for (final ay in const [-2.0, 12.0, 26.0, 40.0, 54.0, 68.0]) {
+          final ay1 = ay + 0.95;
+          quad(
+            [
+              Vec3(frontDeckX, ay, frontDeckZ + 0.05),
+              Vec3(backDeckX, ay, backDeckZ + 0.05),
+              Vec3(backDeckX, ay1, backDeckZ + 0.05),
+              Vec3(frontDeckX, ay1, frontDeckZ + 0.05),
+            ],
+            concreteDark.withValues(alpha: 0.56),
+          );
+          line(
+            Vec3(frontDeckX, ay, frontDeckZ + 0.45),
+            Vec3(backDeckX, ay, backDeckZ + 0.45),
+            rimLight,
+            0.8,
+          );
+        }
+        line(
+          Vec3(frontDeckX, leftY, frontDeckZ + 0.55),
+          Vec3(frontDeckX, rightY, frontDeckZ + 0.55),
+          rimLight,
+          1.0,
+        );
+        // Crowd rows on this end deck.
+        final cols = math.max(6, ((rightY - leftY) / 2.85 * lowDensity).round());
+        for (var r = 0; r < rows; r++) {
+          final t = (r + 0.58) / rows;
+          final x = frontDeckX + (backDeckX - frontDeckX) * t;
+          final z = frontDeckZ + (backDeckZ - frontDeckZ) * t + 0.03;
+          crowdRow(
+            from: Vec3(x, leftY + 1.0, z),
+            to: Vec3(x, rightY - 1.0, z),
+            count: cols,
+            salt: rowSalt + r * 29,
+            tint: tint,
+            secondary: secondary,
+          );
+        }
+      }
+
+      const lowerDepth = 8.0;
+      const upperStart = 10.5;
+      const upperDepth = 5.5;
+      deck(
+        frontDeckX: frontX,
+        backDeckX: frontX + dir * lowerDepth,
+        frontDeckZ: 0.8,
+        backDeckZ: 10.5,
+        rows: math.max(4, (9 * lowDensity).round()),
+        upper: false,
+        rowSalt: salt + 100,
+      );
+      // Parapet at the front of the end stand.
+      quad(
+        [
+          Vec3(frontX, leftY, 0),
+          Vec3(frontX, rightY, 0),
+          Vec3(frontX, rightY, 0.85),
+          Vec3(frontX, leftY, 0.85),
+        ],
+        concreteDark,
+      );
+      // Riser between decks.
+      quad(
+        [
+          Vec3(frontX + dir * lowerDepth, leftY, 10.6),
+          Vec3(frontX + dir * upperStart, leftY, 12.6),
+          Vec3(frontX + dir * upperStart, rightY, 12.6),
+          Vec3(frontX + dir * lowerDepth, rightY, 10.6),
+        ],
+        concreteDark,
+      );
+      deck(
+        frontDeckX: frontX + dir * upperStart,
+        backDeckX: frontX + dir * (upperStart + upperDepth),
+        frontDeckZ: 12.8,
+        backDeckZ: 22.2,
+        rows: math.max(3, (7 * lowDensity).round()),
+        upper: true,
+        rowSalt: salt + 240,
+      );
+
+      // Roof canopy, trusses and floodlights.
+      quad(
+        [
+          Vec3(roofFrontX, leftY - 2, 27.5),
+          Vec3(roofBackX, leftY - 2, 32.0),
+          Vec3(roofBackX, rightY + 2, 32.0),
+          Vec3(roofFrontX, rightY + 2, 27.5),
+        ],
+        roofColor,
+      );
+      quad(
+        [
+          Vec3(roofFrontX, leftY - 2, 27.1),
+          Vec3(roofFrontX, rightY + 2, 27.1),
+          Vec3(roofFrontX, rightY + 2, 28.5),
+          Vec3(roofFrontX, leftY - 2, 28.5),
+        ],
+        steelDark,
+      );
+      line(
+        Vec3(roofFrontX, leftY - 2, 27.15),
+        Vec3(roofFrontX, rightY + 2, 27.15),
+        rimLight,
+        1.0,
+      );
+      for (var y = -2.0; y <= 68.0; y += 14.0) {
+        line(
+          Vec3(roofFrontX, y, 28.0),
+          Vec3(roofBackX, y, 32.0),
+          steelDark,
+          1.1,
+        );
+      }
+      for (final fy in const [12.0, 34.0, 56.0]) {
+        final glow = proj.project(Vec3(roofFrontX, fy, 27.9));
+        if (glow != null && (evening || rain)) {
+          canvas.drawCircle(
+            Offset(glow.x, glow.y),
+            (glow.pixelsPerMeter * 2.8).clamp(4.0, 18.0),
+            Paint()
+              ..color = const Color(0xFFFFF2CC).withValues(
+                alpha: evening ? 0.05 : 0.03,
+              ),
+          );
+        }
+        quad(
+          [
+            Vec3(roofFrontX + 0.05, fy - 2.4, 27.55),
+            Vec3(roofFrontX + 0.05, fy + 2.4, 27.55),
+            Vec3(roofFrontX + 0.05, fy + 2.4, 28.45),
+            Vec3(roofFrontX + 0.05, fy - 2.4, 28.45),
+          ],
+          const Color(0xFFFFF4D6).withValues(
+            alpha: evening ? 0.86 : (rain ? 0.68 : 0.40),
+          ),
+        );
+      }
+      if (!lowEffects) {
+        flag(
+          Vec3(frontX + dir * 2.0, 8.0, 3.3),
+          dir * 0.2,
+          1.0,
+          tint,
+          salt * 0.13,
+          2.2,
+        );
+        flag(
+          Vec3(frontX + dir * 2.0, 58.0, 3.3),
+          dir * 0.2,
+          -1.0,
+          tint,
+          salt * 0.17 + 1.2,
+          2.2,
+        );
+      }
+    }
+
+    endStand(
+      frontX: -18,
+      backX: -33,
+      tint: homeTint,
+      secondary: frame.homeTrim,
+      salt: 700,
+    );
+    endStand(
+      frontX: 123,
+      backX: 138,
+      tint: awayTint,
+      secondary: frame.awayTrim,
+      salt: 900,
     );
   }
 
@@ -605,86 +1418,470 @@ class Pitch3DPainter extends CustomPainter {
   }
 
   void _paintAdBoards(Canvas canvas, CameraProjection proj) {
+    final qp = Paint();
+    final home = frame.homeColor;
+    final away = frame.awayColor;
+    final pulse = flashType == Pitch3DFlashType.goal
+        ? flashIntensity.clamp(0.0, 1.0).toDouble()
+        : 0.0;
+
+    Color boardColor(int i) {
+      switch (i % 4) {
+        case 0:
+          return const Color(0xFF133327);
+        case 1:
+          return Color.lerp(home, const Color(0xFF0B1711), 0.30)!;
+        case 2:
+          return const Color(0xFF1A3A2E);
+        default:
+          return Color.lerp(away, const Color(0xFF0B1711), 0.30)!;
+      }
+    }
+
+    void drawBoard(List<Vec3> points, Color color, double index) {
+      final path = _quadPath(proj, points);
+      if (path == null) return;
+      qp
+        ..color = color
+        ..style = PaintingStyle.fill;
+      canvas.drawPath(path, qp);
+      // Animated LED highlight sweeping along the board.
+      final p2 = proj.project(points[3]);
+      final p3 = proj.project(points[2]);
+      if (p2 != null && p3 != null) {
+        final shimmer = 0.10 + 0.06 * math.sin(frame.time * 3.2 + index);
+        qp
+          ..color = Colors.white.withValues(alpha: shimmer)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.9
+          ..strokeCap = StrokeCap.round;
+        canvas.drawLine(Offset(p2.x, p2.y), Offset(p3.x, p3.y), qp);
+      }
+    }
+
+    void sweepBand(Vec3 a, Vec3 b, Vec3 c, Vec3 d) {
+      final path = _quadPath(proj, [a, b, c, d]);
+      if (path == null) return;
+      qp
+        ..color = Colors.white.withValues(alpha: 0.055 + 0.07 * pulse)
+        ..style = PaintingStyle.fill;
+      canvas.drawPath(path, qp);
+    }
+
+    // Long far-side LED perimeter.
     const segments = 7;
     const segmentLength = Pitch3DCamera.fieldLength / segments;
-    final boardColors = <Color>[
-      const Color(0xFF163227),
-      Color.lerp(frame.homeColor, const Color(0xFF0B1711), 0.35)!,
-      const Color(0xFF163227),
-      Color.lerp(frame.awayColor, const Color(0xFF0B1711), 0.35)!,
-    ];
     for (var i = 0; i < segments; i++) {
       final x0 = i * segmentLength;
       final x1 = x0 + segmentLength;
-      final board = _quadPath(proj, [
-        Vec3(x0, 74.5, 0),
-        Vec3(x1, 74.5, 0),
-        Vec3(x1, 74.5, 1.1),
-        Vec3(x0, 74.5, 1.1),
-      ]);
-      if (board == null) continue;
-      canvas.drawPath(
-        board,
-        Paint()..color = boardColors[i % boardColors.length],
+      final base = boardColor(i);
+      drawBoard(
+        [
+          Vec3(x0, 74.5, 0.02),
+          Vec3(x1, 74.5, 0.02),
+          Vec3(x1, 74.5, 1.05),
+          Vec3(x0, 74.5, 1.05),
+        ],
+        base,
+        i.toDouble(),
       );
-      final topLeft = proj.project(Vec3(x0, 74.5, 1.1));
-      final topRight = proj.project(Vec3(x1, 74.5, 1.1));
-      if (topLeft != null && topRight != null) {
-        canvas.drawLine(
-          Offset(topLeft.x, topLeft.y),
-          Offset(topRight.x, topRight.y),
-          Paint()
-            ..color = Colors.white.withValues(alpha: 0.12)
-            ..strokeWidth = 1.2,
+      final local = ((frame.time * 0.21 + i * 0.137) % 1.0);
+      final bx0 = x0 + local * (segmentLength - 1.6);
+      final bx1 = bx0 + 1.6;
+      sweepBand(
+        Vec3(bx0, 74.48, 0.10),
+        Vec3(bx1, 74.48, 0.10),
+        Vec3(bx1, 74.48, 0.95),
+        Vec3(bx0, 74.48, 0.95),
+      );
+    }
+
+    // LED boards behind both goal lines.
+    for (final side in [0, 1]) {
+      final x = side == 0 ? -0.65 : Pitch3DCamera.fieldLength + 0.65;
+      const endSegments = 4;
+      const span = 58.0;
+      const startY = 5.0;
+      for (var i = 0; i < endSegments; i++) {
+        final y0 = startY + i * (span / endSegments);
+        final y1 = y0 + span / endSegments - 0.6;
+        final color = boardColor(side * 2 + i);
+        drawBoard(
+          [
+            Vec3(x, y0, 0.02),
+            Vec3(x, y1, 0.02),
+            Vec3(x, y1, 1.0),
+            Vec3(x, y0, 1.0),
+          ],
+          color,
+          i + side * 4.0,
+        );
+        final local = ((frame.time * 0.18 + i * 0.19 + side * 0.3) % 1.0);
+        final by0 = y0 + local * (y1 - y0 - 1.4);
+        final by1 = by0 + 1.4;
+        sweepBand(
+          Vec3(x + (side == 0 ? 0.02 : -0.02), by0, 0.08),
+          Vec3(x + (side == 0 ? 0.02 : -0.02), by1, 0.08),
+          Vec3(x + (side == 0 ? 0.02 : -0.02), by1, 0.92),
+          Vec3(x + (side == 0 ? 0.02 : -0.02), by0, 0.92),
         );
       }
     }
   }
 
   void _paintBenches(Canvas canvas, CameraProjection proj) {
-    void dugout(double x0, double x1, Color color) {
-      const y = 71.2;
-      final back = _quadPath(proj, [
-        Vec3(x0, y, 0),
-        Vec3(x1, y, 0),
-        Vec3(x1, y, 2.2),
-        Vec3(x0, y, 2.2),
-      ]);
-      if (back != null) {
-        canvas.drawPath(
-          back,
-          Paint()..color = Color.lerp(color, const Color(0xFF0B1711), 0.35)!,
+    final pulse = flashIntensity.clamp(0.0, 1.0).toDouble();
+    final celebration = flashType == Pitch3DFlashType.goal ? pulse : 0.0;
+    final tension =
+        flashType == Pitch3DFlashType.save || flashType == Pitch3DFlashType.block
+        ? pulse * 0.5
+        : 0.0;
+    final benchMood = math.max(
+      math.max(celebration, tension),
+      frame.dangerLevel.clamp(0.0, 1.0) * 0.18,
+    );
+    final qp = Paint();
+    void quad(List<Vec3> points, Color color) {
+      final path = _quadPath(proj, points);
+      if (path == null) return;
+      qp
+        ..color = color
+        ..style = PaintingStyle.fill;
+      canvas.drawPath(path, qp);
+    }
+
+    void line(Vec3 a, Vec3 b, Color color, double width) {
+      final pa = proj.project(a);
+      final pb = proj.project(b);
+      if (pa == null || pb == null) return;
+      qp
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(Offset(pa.x, pa.y), Offset(pb.x, pb.y), qp);
+      qp
+        ..style = PaintingStyle.fill
+        ..strokeCap = StrokeCap.butt;
+    }
+
+    void dugout(
+      double x0,
+      double x1,
+      Color primary,
+      Color secondary,
+      int salt,
+    ) {
+      const yBack = 71.8;
+      const yFront = 70.7;
+      final dark = Color.lerp(primary, const Color(0xFF0B1711), 0.52)!;
+
+      // Interior back wall and tinted bench shell.
+      quad(
+        [
+          Vec3(x0, yBack, 0),
+          Vec3(x1, yBack, 0),
+          Vec3(x1, yBack, 2.25),
+          Vec3(x0, yBack, 2.25),
+        ],
+        dark,
+      );
+      // Back panel / sponsor strip.
+      quad(
+        [
+          Vec3(x0 + 0.35, yBack - 0.03, 1.45),
+          Vec3(x1 - 0.35, yBack - 0.03, 1.45),
+          Vec3(x1 - 0.35, yBack - 0.03, 1.95),
+          Vec3(x0 + 0.35, yBack - 0.03, 1.95),
+        ],
+        primary.withValues(alpha: 0.55),
+      );
+      quad(
+        [
+          Vec3(x0 + 1.2, yBack - 0.04, 1.60),
+          Vec3(x1 - 1.2, yBack - 0.04, 1.60),
+          Vec3(x1 - 1.2, yBack - 0.04, 1.78),
+          Vec3(x0 + 1.2, yBack - 0.04, 1.78),
+        ],
+        Colors.white.withValues(alpha: 0.22),
+      );
+
+      // Seat backs and bench strip.
+      quad(
+        [
+          Vec3(x0 + 0.35, yBack - 0.25, 0.42),
+          Vec3(x1 - 0.35, yBack - 0.25, 0.42),
+          Vec3(x1 - 0.35, yBack - 0.25, 1.12),
+          Vec3(x0 + 0.35, yBack - 0.25, 1.12),
+        ],
+        secondary.withValues(alpha: 0.34),
+      );
+      quad(
+        [
+          Vec3(x0 + 0.25, yFront - 0.05, 0.38),
+          Vec3(x1 - 0.25, yFront - 0.05, 0.38),
+          Vec3(x1 - 0.25, yBack, 0.38),
+          Vec3(x0 + 0.25, yBack, 0.38),
+        ],
+        const Color(0xFF2A332E),
+      );
+
+      // Roof canopy with a slight overhang toward the pitch.
+      quad(
+        [
+          Vec3(x0 - 0.35, yFront - 0.75, 2.55),
+          Vec3(x1 + 0.35, yFront - 0.75, 2.55),
+          Vec3(x1 + 0.35, yBack + 0.55, 2.92),
+          Vec3(x0 - 0.35, yBack + 0.55, 2.92),
+        ],
+        const Color(0xFF0C1511),
+      );
+      quad(
+        [
+          Vec3(x0 - 0.35, yFront - 0.75, 2.43),
+          Vec3(x1 + 0.35, yFront - 0.75, 2.43),
+          Vec3(x1 + 0.35, yFront - 0.75, 2.58),
+          Vec3(x0 - 0.35, yFront - 0.75, 2.58),
+        ],
+        Color.lerp(primary, Colors.white, 0.18)!.withValues(alpha: 0.82),
+      );
+      // Front pillars and side glass panels.
+      for (final px in [x0, x1]) {
+        line(
+          Vec3(px, yFront - 0.65, 0),
+          Vec3(px, yFront - 0.65, 2.48),
+          const Color(0xFF202A25),
+          1.4,
         );
       }
-      final roof = _quadPath(proj, [
-        Vec3(x0, y - 0.9, 2.3),
-        Vec3(x1, y - 0.9, 2.3),
-        Vec3(x1, y + 0.9, 2.7),
-        Vec3(x0, y + 0.9, 2.7),
-      ]);
-      if (roof != null) {
-        canvas.drawPath(
-          roof,
-          Paint()..color = const Color(0xFF0A1410).withValues(alpha: 0.92),
+      for (final px in [x0, x1]) {
+        quad(
+          [
+            Vec3(px, yFront, 0.15),
+            Vec3(px, yBack, 0.15),
+            Vec3(px, yBack, 2.3),
+            Vec3(px, yFront, 2.3),
+          ],
+          const Color(0xFF9BC2D2).withValues(alpha: 0.10),
         );
       }
-      // Seat backs as a bright strip under the roof.
-      final seats = _quadPath(proj, [
-        Vec3(x0 + 0.5, y - 0.05, 0.5),
-        Vec3(x1 - 0.5, y - 0.05, 0.5),
-        Vec3(x1 - 0.5, y - 0.05, 1.2),
-        Vec3(x0 + 0.5, y - 0.05, 1.2),
-      ]);
-      if (seats != null) {
-        canvas.drawPath(
-          seats,
-          Paint()..color = color.withValues(alpha: 0.35),
+
+      // Seated substitutes, some wearing bright training bibs.
+      final count = lowEffects ? 5 : 7;
+      final span = (x1 - x0) - 3.6;
+      for (var i = 0; i < count; i++) {
+        final h1 = _hash(i * 11 + salt + 1);
+        final h2 = _hash(i * 11 + salt + 2);
+        final h3 = _hash(i * 11 + salt + 3);
+        final h4 = _hash(i * 11 + salt + 4);
+        final x = x0 + 1.8 + (i + 0.25 + 0.5 * h1) / count * span;
+        final y = yFront + 0.12 + 0.18 * h2;
+        final breathe = math.sin(frame.time * 1.3 + h1 * 6.28) * 0.012;
+        final benchJump = benchMood > 0.02 && h2 > 0.35
+            ? math.sin(frame.time * 7.0 + h1 * 6.28) *
+                  benchMood *
+                  (0.04 + 0.05 * h4)
+            : 0.0;
+        final body = proj.project(Vec3(x, y, 0.82 + breathe + benchJump));
+        final head = proj.project(Vec3(x, y, 1.25 + breathe + benchJump));
+        final knee = proj.project(Vec3(x, y - 0.42, 0.47));
+        if (body == null || head == null || knee == null) continue;
+        final ppm = body.pixelsPerMeter.clamp(1.0, 14.0).toDouble();
+        final shirt = switch (h3) {
+          < 0.30 => const Color(0xFFF2D13A), // yellow training bib
+          < 0.42 => const Color(0xFF7CD6FF), // blue training bib
+          < 0.68 => primary,
+          < 0.84 => secondary,
+          _ => const Color(0xFF23262B),
+        };
+        final shorts = Color.lerp(
+          const Color(0xFF14181B),
+          Colors.white,
+          h4 > 0.7 ? 0.55 : 0.0,
+        )!;
+        final skin = _skinPalette[(_hash(i * 17 + salt + 5) * _skinPalette.length)
+            .floor()
+            .clamp(0, _skinPalette.length - 1)];
+        final hair = _hairPalette[(_hash(i * 17 + salt + 6) * _hairPalette.length)
+            .floor()
+            .clamp(0, _hairPalette.length - 1)];
+
+        // Seated thighs and shins.
+        qp
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = math.max(1.4, ppm * 0.16)
+          ..color = shorts;
+        final hip = Offset(body.x, body.y + ppm * 0.20);
+        canvas.drawLine(hip, Offset(knee.x - ppm * 0.11, knee.y), qp);
+        canvas.drawLine(hip, Offset(knee.x + ppm * 0.11, knee.y), qp);
+        qp
+          ..strokeWidth = math.max(1.0, ppm * 0.12)
+          ..color = skin;
+        canvas.drawLine(
+          Offset(knee.x - ppm * 0.11, knee.y),
+          Offset(knee.x - ppm * 0.12, knee.y + ppm * 0.28),
+          qp,
+        );
+        canvas.drawLine(
+          Offset(knee.x + ppm * 0.11, knee.y),
+          Offset(knee.x + ppm * 0.12, knee.y + ppm * 0.28),
+          qp,
+        );
+
+        // Torso and head.
+        qp
+          ..style = PaintingStyle.fill
+          ..color = shirt;
+        final bodyW = math.max(2.2, ppm * 0.46);
+        final bodyH = math.max(2.8, ppm * 0.62);
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(body.x, body.y), width: bodyW, height: bodyH),
+          qp,
+        );
+        qp.color = skin;
+        final headR = math.max(1.0, ppm * 0.145);
+        canvas.drawCircle(Offset(head.x, head.y), headR, qp);
+        qp.color = hair;
+        canvas.drawArc(
+          Rect.fromCircle(center: Offset(head.x, head.y), radius: headR),
+          math.pi * 1.02,
+          math.pi * 0.96,
+          true,
+          qp,
         );
       }
     }
 
-    dugout(21.0, 40.0, frame.homeColor);
-    dugout(65.0, 84.0, frame.awayColor);
+    dugout(21.0, 40.0, frame.homeColor, frame.homeTrim, 17);
+    dugout(65.0, 84.0, frame.awayColor, frame.awayTrim, 31);
+  }
+
+  void _paintSidelineCrew(Canvas canvas, CameraProjection proj) {
+    final qp = Paint();
+    void person({
+      required Vec3 at,
+      required Color shirt,
+      required Color trousers,
+      required double height,
+      required bool crouch,
+      required int seed,
+    }) {
+      final foot = proj.project(at);
+      final body = proj.project(
+        Vec3(at.x, at.y, at.z + height * (crouch ? 0.40 : 0.66)),
+      );
+      final head = proj.project(
+        Vec3(at.x, at.y, at.z + height * (crouch ? 0.74 : 0.99)),
+      );
+      if (foot == null || body == null || head == null) return;
+      final ppm = body.pixelsPerMeter.clamp(1.0, 14.0).toDouble();
+      final skin = _skinPalette[(_hash(seed * 13 + 5) * _skinPalette.length)
+          .floor()
+          .clamp(0, _skinPalette.length - 1)];
+      final hair = _hairPalette[(_hash(seed * 13 + 9) * _hairPalette.length)
+          .floor()
+          .clamp(0, _hairPalette.length - 1)];
+      qp
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = math.max(1.1, ppm * 0.11)
+        ..color = trousers;
+      final hipY = body.y + ppm * (crouch ? 0.10 : 0.20);
+      final legSpread = crouch ? ppm * 0.20 : ppm * 0.10;
+      canvas.drawLine(
+        Offset(body.x - ppm * 0.06, hipY),
+        Offset(foot.x - legSpread, foot.y),
+        qp,
+      );
+      canvas.drawLine(
+        Offset(body.x + ppm * 0.06, hipY),
+        Offset(foot.x + legSpread, foot.y),
+        qp,
+      );
+      qp
+        ..style = PaintingStyle.fill
+        ..color = shirt;
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(body.x, body.y),
+          width: math.max(2.2, ppm * 0.44),
+          height: math.max(2.8, ppm * (crouch ? 0.50 : 0.58)),
+        ),
+        qp,
+      );
+      qp.color = skin;
+      final headRadius = math.max(1.0, ppm * 0.135);
+      canvas.drawCircle(Offset(head.x, head.y), headRadius, qp);
+      qp.color = hair;
+      canvas.drawArc(
+        Rect.fromCircle(center: Offset(head.x, head.y), radius: headRadius),
+        math.pi * 1.02,
+        math.pi * 0.96,
+        true,
+        qp,
+      );
+    }
+
+    // Stewards in hi-vis vests along the far touchline.
+    final stewardCount = lowEffects ? 5 : 8;
+    for (var i = 0; i < stewardCount; i++) {
+      final x = 7.0 + i * (91.0 / math.max(1, stewardCount - 1));
+      final h = _hash(i * 17 + 41);
+      final vest = h < 0.62
+          ? const Color(0xFFF4D23C)
+          : const Color(0xFFF07A2A);
+      person(
+        at: Vec3(x, 69.35, 0.0),
+        shirt: vest,
+        trousers: const Color(0xFF1A1E22),
+        height: 1.72 + 0.12 * h,
+        crouch: false,
+        seed: i + 100,
+      );
+    }
+
+    // Photographers crouching behind both goal lines with camera flashes.
+    final photoCount = lowEffects ? 3 : 5;
+    for (final side in [0, 1]) {
+      for (var i = 0; i < photoCount; i++) {
+        final y = 25.5 + i * 4.1;
+        final x = side == 0
+            ? -(2.0 + (i % 2) * 0.75)
+            : Pitch3DCamera.fieldLength + 2.0 + (i % 2) * 0.75;
+        final seed = side * 20 + i + 7;
+        final shirt = i.isEven
+            ? const Color(0xFF1B2329)
+            : const Color(0xFF2A3140);
+        person(
+          at: Vec3(x, y, 0.0),
+          shirt: shirt,
+          trousers: const Color(0xFF14181B),
+          height: 1.58,
+          crouch: true,
+          seed: seed,
+        );
+        if (!lowEffects) {
+          final flashPhase =
+              (frame.time * 1.9 + i * 0.31 + side * 0.47) % 1.0;
+          if (flashPhase > 0.93) {
+            final q = proj.project(Vec3(x, y, 0.85));
+            if (q != null) {
+              final r = math.max(1.1, q.pixelsPerMeter * 0.12);
+              qp.color = Colors.white.withValues(
+                alpha:
+                    ((flashPhase - 0.93) / 0.07)
+                        .clamp(0.0, 1.0)
+                        .toDouble() *
+                    0.85,
+              );
+              canvas.drawCircle(Offset(q.x + r, q.y), r, qp);
+              canvas.drawCircle(Offset(q.x + r, q.y), r * 0.45, qp);
+            }
+          }
+        }
+      }
+    }
   }
 
   void _paintPitchShadows(Canvas canvas, CameraProjection proj) {
@@ -717,7 +1914,7 @@ class Pitch3DPainter extends CustomPainter {
     }
   }
 
-  void _paintWeather(Canvas canvas, Size size) {
+  void _paintWeather(Canvas canvas, Size size, CameraProjection proj) {
     if (frame.weather == Pitch3DWeather.rain) {
       final t = frame.time;
       final streakPaint = Paint()
@@ -736,6 +1933,34 @@ class Pitch3DPainter extends CustomPainter {
           Offset(x, y),
           Offset(x - length * 0.35, y + length),
           streakPaint,
+        );
+      }
+      // World-space splash rings on the wet pitch.
+      final splashCount = lowEffects ? 6 : 22;
+      final ripplePaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0;
+      for (var i = 0; i < splashCount; i++) {
+        final h1 = _hash(i * 23 + 11);
+        final h2 = _hash(i * 23 + 17);
+        final h3 = _hash(i * 23 + 19);
+        final cycle = (t * (1.4 + 1.2 * h3) + h2) % 1.0;
+        if (cycle > 0.72) continue;
+        final life = cycle / 0.72;
+        final q = proj.project(Vec3(h1 * 105.0, h2 * 68.0, 0.02));
+        if (q == null) continue;
+        final r = (0.16 + 0.55 * life) * q.pixelsPerMeter;
+        if (r < 1.0) continue;
+        ripplePaint.color = Colors.white.withValues(
+          alpha: (1.0 - life) * 0.28,
+        );
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(q.x, q.y),
+            width: r * 2.4,
+            height: r * 0.85,
+          ),
+          ripplePaint,
         );
       }
     }
@@ -823,6 +2048,45 @@ class Pitch3DPainter extends CustomPainter {
             Paint()..color = Colors.black.withValues(alpha: 0.06),
           );
         }
+      }
+    }
+    // Wet pitch puddles reflecting the floodlights in the rain.
+    if (frame.weather == Pitch3DWeather.rain) {
+      final puddleCount = lowEffects ? 3 : 7;
+      final puddlePaint = Paint();
+      for (var i = 0; i < puddleCount; i++) {
+        final h1 = _hash(i * 31 + 5);
+        final h2 = _hash(i * 31 + 9);
+        final h3 = _hash(i * 31 + 13);
+        final h4 = _hash(i * 31 + 17);
+        final cx = 8.0 + h1 * 89.0;
+        final cy = 6.0 + h2 * 56.0;
+        final rx = 1.8 + h3 * 3.6;
+        final ry = 1.0 + h4 * 1.8;
+        final path = Path();
+        var started = false;
+        for (var k = 0; k < 14; k++) {
+          final a = k / 14 * math.pi * 2;
+          final q = proj.project(
+            Vec3(cx + math.cos(a) * rx, cy + math.sin(a) * ry, 0.02),
+          );
+          if (q == null) {
+            started = false;
+            continue;
+          }
+          if (!started) {
+            path.moveTo(q.x, q.y);
+            started = true;
+          } else {
+            path.lineTo(q.x, q.y);
+          }
+        }
+        if (!started) continue;
+        path.close();
+        puddlePaint.color = const Color(0xFFBFE3F5).withValues(
+          alpha: 0.045 + 0.065 * h3,
+        );
+        canvas.drawPath(path, puddlePaint);
       }
     }
   }
@@ -1094,6 +2358,58 @@ class Pitch3DPainter extends CustomPainter {
         final z = height + (height * 0.8 - height) * t;
         _line(canvas, proj, netPaint, Vec3(x, y, 0), Vec3(x, y, z));
       }
+    }
+  }
+
+  void _paintCornerFlags(Canvas canvas, CameraProjection proj) {
+    const length = Pitch3DCamera.fieldLength;
+    const width = Pitch3DCamera.fieldWidth;
+    final corners = <(double, double, double)>[
+      (0.35, 0.35, 0.0),
+      (length - 0.35, 0.35, 1.3),
+      (0.35, width - 0.35, 2.4),
+      (length - 0.35, width - 0.35, 3.1),
+    ];
+    final polePaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.72)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round;
+    for (final (cx, cy, phase) in corners) {
+      final base = proj.project(Vec3(cx, cy, 0));
+      final top = proj.project(Vec3(cx, cy, 1.55));
+      if (base == null || top == null) continue;
+      canvas.drawLine(Offset(base.x, base.y), Offset(top.x, top.y), polePaint);
+      final towardX = cx < length / 2 ? 1.0 : -1.0;
+      final towardY = cy < width / 2 ? 1.0 : -1.0;
+      final wave = math.sin(frame.time * 6.2 + phase) * 0.14;
+      final p1 = proj.project(Vec3(cx, cy, 1.52));
+      final p2 = proj.project(
+        Vec3(cx + towardX * 0.72, cy + towardY * 0.10, 1.44 + wave),
+      );
+      final p3 = proj.project(
+        Vec3(cx + towardX * 0.64, cy + towardY * 0.08, 1.08 + wave * 0.7),
+      );
+      final p4 = proj.project(Vec3(cx, cy, 1.12));
+      if (p1 == null || p2 == null || p3 == null || p4 == null) continue;
+      final flagPath = Path()
+        ..moveTo(p1.x, p1.y)
+        ..lineTo(p2.x, p2.y)
+        ..lineTo(p3.x, p3.y)
+        ..lineTo(p4.x, p4.y)
+        ..close();
+      canvas.drawPath(
+        flagPath,
+        Paint()
+          ..color = const Color(0xFFF2D13A).withValues(alpha: 0.88),
+      );
+      canvas.drawPath(
+        flagPath,
+        Paint()
+          ..color = Colors.black.withValues(alpha: 0.25)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8,
+      );
     }
   }
 
@@ -2543,6 +3859,32 @@ class _Actor {
   final double depth;
   final Pitch3DPlayer? player;
   final bool isBall;
+}
+
+class _CrowdFanSeed {
+  const _CrowdFanSeed({
+    required this.u,
+    required this.h2,
+    required this.h3,
+    required this.h4,
+    required this.waveFreq,
+    required this.wavePhase,
+    required this.headColor,
+    required this.armColor,
+    required this.armRaise,
+    required this.lightRoll,
+  });
+
+  final double u;
+  final double h2;
+  final double h3;
+  final double h4;
+  final double waveFreq;
+  final double wavePhase;
+  final Color headColor;
+  final Color armColor;
+  final bool armRaise;
+  final double lightRoll;
 }
 
 class _PoseFactors {

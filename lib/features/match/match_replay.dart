@@ -1,7 +1,7 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
+
+import 'frame_clock.dart';
 
 /// Необязательная возможность контроллера: отдавать полный кадр для рендера
 /// в метрах (непрерывный движок). Легаси-матч и повтор могут её не иметь.
@@ -54,8 +54,7 @@ class MatchReplayController extends ChangeNotifier
     this.homeClubId,
     this.awayClubId,
   }) {
-    _lastTick = DateTime.now();
-    _timer = Timer.periodic(const Duration(milliseconds: 16), (_) => _onTick());
+    _clock = MatchFrameClock(_onTick);
   }
 
   static const List<double> availableSpeeds = [0.25, 0.5, 1.0, 2.0];
@@ -68,9 +67,8 @@ class MatchReplayController extends ChangeNotifier
   final String? homeClubId;
   final String? awayClubId;
 
-  Timer? _timer;
+  MatchFrameClock? _clock;
   bool _disposed = false;
-  DateTime _lastTick = DateTime.now();
   int _index = 0;
   double _progress = 0;
   bool _playing = false;
@@ -165,12 +163,11 @@ class MatchReplayController extends ChangeNotifier
     return '90+${two(extra ~/ 60)}:${two(extra % 60)}';
   }
 
-  void _onTick() {
+  void _onTick(double elapsedMs) {
     if (_disposed || !_playing) return;
-    final now = DateTime.now();
-    final elapsedMs = now.difference(_lastTick).inMicroseconds / 1000.0;
-    _lastTick = now;
-    final effectiveMs = elapsedMs < 12.0 ? 16.0 : elapsedMs.clamp(0.0, 120.0);
+    final effectiveMs = elapsedMs < 12.0
+        ? 16.0
+        : elapsedMs.clamp(0.0, 120.0).toDouble();
     final deltaSeconds = effectiveMs / 1000.0 * _speed;
     final duration = beatRealDuration <= 0 ? 1.0 : beatRealDuration;
     _progress = (_progress + deltaSeconds / duration).clamp(0.0, 1.0).toDouble();
@@ -180,6 +177,7 @@ class MatchReplayController extends ChangeNotifier
         _progress = 0.0;
       } else {
         _playing = false;
+        _clock?.stop();
       }
     }
     _progressNotifier.value = _progress;
@@ -194,13 +192,14 @@ class MatchReplayController extends ChangeNotifier
       _progressNotifier.value = 0.0;
     }
     _playing = true;
-    _lastTick = DateTime.now();
+    _clock?.start();
     notifyListeners();
   }
 
   void pause() {
     if (!_playing) return;
     _playing = false;
+    _clock?.stop();
     notifyListeners();
   }
 
@@ -282,8 +281,8 @@ class MatchReplayController extends ChangeNotifier
   @override
   void dispose() {
     _disposed = true;
-    _timer?.cancel();
-    _timer = null;
+    _clock?.dispose();
+    _clock = null;
     _progressNotifier.dispose();
     super.dispose();
   }

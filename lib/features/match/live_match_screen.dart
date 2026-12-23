@@ -262,7 +262,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     _lastDangerLevel = danger;
   }
 
-  /// Automatically opens a short replay once a goal chunk is recorded.
+  /// Automatically opens a short replay once a goal/red-card chunk is recorded.
   void _maybeAutoReplay() {
     final count = _controller.replayFrameCount;
     if (count <= _lastReplayAutoCount) {
@@ -273,16 +273,20 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     _lastReplayAutoCount = count;
     if (!MatchViewSettingsController.instance.autoReplay) return;
     if (_fullscreen || _dialogOpen || _miniReplay != null) return;
-    var hasGoal = false;
+    var hasHighlight = false;
     for (var i = from; i < count; i++) {
       final frame = _controller.replayFrameAt(i);
       if (frame == null) continue;
-      if (frame.beat.events.any((e) => e.type == BeatEventType.goal)) {
-        hasGoal = true;
+      if (frame.beat.events.any(
+        (e) =>
+            e.type == BeatEventType.goal ||
+            e.type == BeatEventType.redCard,
+      )) {
+        hasHighlight = true;
         break;
       }
     }
-    if (!hasGoal) return;
+    if (!hasHighlight) return;
     if (_controller.isPaused ||
         _controller.isWaitingForUser ||
         _controller.phase == MatchPhase.halfTime ||
@@ -2295,7 +2299,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
           height: 32,
           child: OutlinedButton.icon(
             key: const ValueKey('fulltime-replay'),
-            onPressed: c.replayFrames.isEmpty ? null : _openReplay,
+            onPressed: c.replayFrameCount == 0 ? null : _openReplay,
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               minimumSize: const Size(0, 32),
