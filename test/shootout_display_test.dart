@@ -122,7 +122,7 @@ CareerState _newCareer(GameData data, {int seed = 1}) {
     _findLiveShootout(GameData data) {
   final probe = _newCareer(data);
   final template = probe.fixtures.firstWhere((f) => f.id == _shootoutFixtureId);
-  for (var seed = 1; seed <= 40; seed++) {
+  for (var seed = 1; seed <= 160; seed++) {
     final state = CareerState.create(
       data: data,
       clubId: template.homeClubId,

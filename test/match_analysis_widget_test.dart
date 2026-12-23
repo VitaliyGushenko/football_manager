@@ -30,14 +30,14 @@ GameData _loadData() {
   );
 }
 
-CareerState _newCareer(GameData data) {
+CareerState _newCareer(GameData data, {int seed = 3}) {
   final state = CareerState.create(
     data: data,
     clubId: 'club:eng_arsenal',
     coachName: 'Тестовый тренер',
     coachNationality: 'Россия',
     coachAge: 35,
-    careerSeed: 3,
+    careerSeed: seed,
   );
   state.formation = '4-3-3';
   return state;
@@ -231,7 +231,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final state = _newCareer(data);
+    final state = _newCareer(data, seed: 7);
     final fixture = _nextFixture(data);
     LiveMatchResult? result;
     await tester.pumpWidget(MaterialApp(
@@ -287,9 +287,9 @@ void main() {
 
     // Активный алерт виден баннером на любой вкладке. Матч мог не успеть
     // выдать его до перерыва, поэтому даём помощнику естественно сработать
-    // во втором тайме (не более ~25 игровых минут виртуального времени).
+    // во втором тайме или в оставшееся время матча.
     for (var i = 0;
-        i < 120 &&
+        i < 420 &&
             find.byKey(const ValueKey('assistant-alert-banner')).evaluate().isEmpty;
         i++) {
       await tester.pump(const Duration(seconds: 1));

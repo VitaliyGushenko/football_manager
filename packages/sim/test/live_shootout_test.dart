@@ -72,7 +72,7 @@ const _fixtureId = 'fixture:cup_eng_fa_202526_r1_002';
 }
 
 int _findShootoutSeed(GameData data) {
-  for (var seed = 1; seed <= 40; seed++) {
+  for (var seed = 1; seed <= 160; seed++) {
     final candidate = _liveCupSession(data, seed: seed).session;
     var guard = 0;
     while (candidate.phase != MatchPhase.finished && guard++ < 20000) {
