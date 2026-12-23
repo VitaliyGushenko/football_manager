@@ -588,6 +588,21 @@ class SettingsScreen extends StatelessWidget {
                                     height: 1.25,
                                   ),
                                 ),
+                                const SizedBox(height: 4),
+                                _AudioToggleRow(
+                                  label: l10n.matchReduceMotionTitle,
+                                  value: MatchViewSettingsController.instance.reduceMotion,
+                                  onChanged: MatchViewSettingsController.instance.setReduceMotion,
+                                  toggleKey: const ValueKey('settings-match-reduce-motion-toggle'),
+                                ),
+                                Text(
+                                  l10n.matchReduceMotionHint,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: AppColors.textMuted,
+                                    height: 1.25,
+                                  ),
+                                ),
                                 const SizedBox(height: 12),
                                 const CloudBackupSection(),
                                 const SizedBox(height: 12),

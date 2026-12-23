@@ -9414,6 +9414,18 @@ abstract class AppLocalizations {
   /// **'Авто — весь матч на широком экране и приближение на телефоне.'**
   String get matchCameraHint;
 
+  /// No description provided for @matchReduceMotionTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Меньше движения камеры'**
+  String get matchReduceMotionTitle;
+
+  /// No description provided for @matchReduceMotionHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отключает тряску камеры и резкие режиссёрские переключения ракурсов.'**
+  String get matchReduceMotionHint;
+
   /// No description provided for @matchZoomTitle.
   ///
   /// In ru, this message translates to:

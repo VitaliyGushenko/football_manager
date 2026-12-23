@@ -30,6 +30,7 @@ enum BeatEventType {
   shot,
   save,
   miss,
+  woodwork,
   block,
   entry,
   turnover,

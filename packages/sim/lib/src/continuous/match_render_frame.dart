@@ -16,6 +16,9 @@ enum RenderBallFlight {
   bool get isFlight => this != none;
 }
 
+/// High-level ball state exposed to renderers (presentation only).
+enum RenderBallState { held, pass, shot, loose, dead }
+
 /// Player state for rendering, in pitch meters.
 ///
 /// Pure presentation data: reading it never changes simulation state.
@@ -41,6 +44,7 @@ class RenderPlayer {
     this.action = '',
     this.actionProgress = 0.0,
     this.actionTargetId,
+    this.facing = 0.0,
   });
 
   final String playerId;
@@ -77,6 +81,9 @@ class RenderPlayer {
 
   /// Optional target player id for passes/shots.
   final String? actionTargetId;
+
+  /// Heading in radians in the pitch XY plane (0 = +x, pi/2 = +y).
+  final double facing;
 }
 
 /// Ball state for rendering, in pitch meters. [z] is height above the grass.
@@ -93,6 +100,8 @@ class RenderBall {
     required this.targetPlayerId,
     required this.actorId,
     required this.isShot,
+    this.spin = 0.0,
+    this.state = RenderBallState.loose,
   });
 
   final double x;
@@ -114,6 +123,12 @@ class RenderBall {
 
   final RenderBallFlight flightKind;
   final bool isShot;
+
+  /// Signed Magnus/curve spin hint (rad/s, presentation only).
+  final double spin;
+
+  /// Coarse ball state for renderer decisions and tests.
+  final RenderBallState state;
 }
 
 /// Presentation-only penalty sequence state (foul, referee, setup, run-up, kick).
@@ -150,6 +165,38 @@ class RenderPenalty {
   final bool isShootout;
 }
 
+/// Presentation-only set-piece sequence state (setup -> ready -> kick).
+class RenderSetPiece {
+  const RenderSetPiece({
+    required this.type,
+    required this.phase,
+    required this.progress,
+    required this.spotX,
+    required this.spotY,
+    required this.goalX,
+    required this.goalY,
+    required this.attackDirection,
+    required this.takerId,
+    this.wallPlayerIds = const <String>[],
+  });
+
+  /// kickoff | corner | freeKick | throwIn | goalKick
+  final String type;
+
+  /// setup | ready | kick
+  final String phase;
+
+  /// Progress 0..1 inside the current phase.
+  final double progress;
+  final double spotX;
+  final double spotY;
+  final double goalX;
+  final double goalY;
+  final double attackDirection;
+  final String takerId;
+  final List<String> wallPlayerIds;
+}
+
 /// Complete render snapshot of the continuous simulation at the current step.
 ///
 /// Coordinates are meters (pitch 105 x 68, z up), ready for a 3D renderer.
@@ -167,12 +214,21 @@ class MatchRenderFrame {
     required this.players,
     required this.ball,
     this.inactivePlayers = const <RenderPlayer>[],
+    this.departingPlayers = const <RenderPlayer>[],
     this.dangerLevel = 0.0,
     this.ballInPlay = true,
     this.setPieceType = '',
     this.homeAttackDirection = 1.0,
     this.offsideFlag = false,
     this.penalty,
+    this.setPiece,
+    this.stadiumName = '',
+    this.competitionName = '',
+    this.matchDate = '',
+    this.matchTime = '',
+    this.attendance = 0,
+    this.capacity = 0,
+    this.weather = 'day',
   });
 
   /// Simulation clock, seconds.
@@ -196,6 +252,9 @@ class MatchRenderFrame {
   /// Sent-off / injured players still worth showing (presentation only).
   final List<RenderPlayer> inactivePlayers;
 
+  /// Substituted-off players walking towards the touchline (presentation).
+  final List<RenderPlayer> departingPlayers;
+
   /// Broadcast hints (presentation only, never affect simulation outcomes).
   /// Danger of the current attack 0..1.
   final double dangerLevel;
@@ -214,6 +273,20 @@ class MatchRenderFrame {
 
   /// Active penalty presentation sequence (null outside penalties).
   final RenderPenalty? penalty;
+
+  /// Active set-piece choreography (null during open play / penalties).
+  final RenderSetPiece? setPiece;
+
+  /// Fixture/stadium presentation context (deterministic from the fixture).
+  final String stadiumName;
+  final String competitionName;
+  final String matchDate;
+  final String matchTime;
+  final int attendance;
+  final int capacity;
+
+  /// Derived match-day weather: day | evening | rain.
+  final String weather;
 }
 
 /// Known player intents, encoded in compact replay tracks.
@@ -277,6 +350,14 @@ const List<String> kRenderActionNames = <String>[
   'celebrate',
   'dejected',
   'slide',
+  'header',
+  'punch',
+  'catch',
+  'ready',
+  'call',
+  'applause',
+  'handsOnKnees',
+  'point',
 ];
 
 int renderActionCode(String action) {
@@ -310,6 +391,19 @@ String renderSetPieceName(int code) =>
     ? kRenderSetPieceNames[code]
     : '';
 
+/// Match-day weather names, with 0 meaning day (used in replay metadata).
+const List<String> kRenderWeatherNames = <String>['day', 'evening', 'rain'];
+
+int renderWeatherCode(String weather) {
+  final index = kRenderWeatherNames.indexOf(weather);
+  return index < 0 ? 0 : index;
+}
+
+String renderWeatherName(int code) =>
+    code >= 0 && code < kRenderWeatherNames.length
+    ? kRenderWeatherNames[code]
+    : 'day';
+
 /// Penalty presentation phases, with 0 meaning "no active penalty".
 const List<String> kRenderPenaltyPhases = <String>[
   '',
@@ -328,6 +422,24 @@ int renderPenaltyPhaseCode(String phase) {
 String renderPenaltyPhaseName(int code) =>
     code >= 0 && code < kRenderPenaltyPhases.length
     ? kRenderPenaltyPhases[code]
+    : '';
+
+/// Set-piece presentation phases, with 0 meaning "no active set piece".
+const List<String> kRenderSetPiecePhases = <String>[
+  '',
+  'setup',
+  'ready',
+  'kick',
+];
+
+int renderSetPiecePhaseCode(String phase) {
+  final index = kRenderSetPiecePhases.indexOf(phase);
+  return index < 0 ? 0 : index;
+}
+
+String renderSetPiecePhaseName(int code) =>
+    code >= 0 && code < kRenderSetPiecePhases.length
+    ? kRenderSetPiecePhases[code]
     : '';
 
 /// Static player metadata stored once per replay chunk.
@@ -360,15 +472,19 @@ class RenderPlayerInfo {
 /// - [playerData]: sample-major, `roster.length * playerStride` floats per
 ///   sample: x, y, vx, vy, active(0/1), yellowCards, intentCode, energy,
 ///   actionCode, actionProgress, actionTarget roster index (-1), flags
-///   (bit 0 sentOff, bit 1 injured);
+///   (bit 0 sentOff, bit 1 injured), facing (radians);
 /// - [ballData]: `ballStride` floats per sample: x, y, z, vx, vy, vz,
-///   flightKind index, owner roster index (-1), target index, actor index;
+///   flightKind index, owner roster index (-1), target index, actor index,
+///   spin, ball state index;
 /// - [metaData]: `metaStride` floats per sample: dangerLevel, ballInPlay
-///   (0/1), setPiece code, offsideFlag (0/1), homeAttackDirection (+1/-1);
-///   optional for old tracks;
+///   (0/1), setPiece code, offsideFlag (0/1), homeAttackDirection (+1/-1),
+///   weather code; optional for old tracks;
 /// - [penaltyData]: `penaltyStride` floats per sample: phase code,
 ///   progress, spotX, spotY, goalX, goalY, attackDirection, taker index,
 ///   keeper index, victim index, isShootout (0/1); optional.
+/// - [setPieceData]: `setPieceStride` floats per sample: phase code,
+///   progress, spotX, spotY, goalX, goalY, attackDirection, taker index,
+///   wall count, up to four wall indices, set-piece type code; optional.
 ///
 /// Replay frames are interpolated on demand, so the whole match takes only a
 /// few megabytes and seeking is deterministic.
@@ -381,12 +497,14 @@ class ReplayRenderTrack {
     required this.sampleCount,
     this.metaData,
     this.penaltyData,
+    this.setPieceData,
   }) : roster = List<RenderPlayerInfo>.unmodifiable(roster);
 
-  static const int playerStride = 12;
-  static const int ballStride = 10;
-  static const int metaStride = 5;
+  static const int playerStride = 13;
+  static const int ballStride = 12;
+  static const int metaStride = 6;
   static const int penaltyStride = 11;
+  static const int setPieceStride = 14;
 
   final List<RenderPlayerInfo> roster;
   final Float32List times;
@@ -395,6 +513,7 @@ class ReplayRenderTrack {
   final int sampleCount;
   final Float32List? metaData;
   final Float32List? penaltyData;
+  final Float32List? setPieceData;
 
   double get startTime => sampleCount == 0 ? 0 : times[0];
   double get endTime => sampleCount == 0 ? 0 : times[sampleCount - 1];
@@ -512,6 +631,7 @@ class ReplayRenderTrack {
         actionTargetId: actionName.isEmpty
             ? null
             : rosterId(actionTargetIdx),
+        facing: coord(12),
       );
       if (activeRef) {
         players.add(rp);
@@ -525,6 +645,7 @@ class ReplayRenderTrack {
     var setPieceType = '';
     var offsideFlag = false;
     var homeAttackDirection = 1.0;
+    var weather = 'day';
     final meta = metaData;
     if (meta != null && meta.length >= sampleCount * metaStride) {
       final m = ref * metaStride;
@@ -533,6 +654,7 @@ class ReplayRenderTrack {
       setPieceType = renderSetPieceName(meta[m + 2].round());
       offsideFlag = meta[m + 3] >= 0.5;
       homeAttackDirection = meta[m + 4] < 0 ? -1.0 : 1.0;
+      weather = renderWeatherName(meta[m + 5].round());
     }
 
     RenderPenalty? penalty;
@@ -561,6 +683,36 @@ class ReplayRenderTrack {
       }
     }
 
+    RenderSetPiece? setPiece;
+    final setPieceTrack = setPieceData;
+    if (setPieceTrack != null &&
+        setPieceTrack.length >= sampleCount * setPieceStride) {
+      final p = ref * setPieceStride;
+      final phaseName = renderSetPiecePhaseName(setPieceTrack[p].round());
+      if (phaseName.isNotEmpty) {
+        final wallCount = setPieceTrack[p + 8].round().clamp(0, 4);
+        final walls = <String>[];
+        for (var i = 0; i < wallCount; i++) {
+          final wallId = rosterId(setPieceTrack[p + 9 + i].round());
+          if (wallId != null) walls.add(wallId);
+        }
+        var typeName = renderSetPieceName(setPieceTrack[p + 13].round());
+        if (typeName.isEmpty) typeName = setPieceType;
+        setPiece = RenderSetPiece(
+          type: typeName,
+          phase: phaseName,
+          progress: setPieceTrack[p + 1].clamp(0.0, 1.0).toDouble(),
+          spotX: setPieceTrack[p + 2],
+          spotY: setPieceTrack[p + 3],
+          goalX: setPieceTrack[p + 4],
+          goalY: setPieceTrack[p + 5],
+          attackDirection: setPieceTrack[p + 6] < 0 ? -1.0 : 1.0,
+          takerId: rosterId(setPieceTrack[p + 7].round()) ?? '',
+          wallPlayerIds: List<String>.unmodifiable(walls),
+        );
+      }
+    }
+
     final bL = left * ballStride;
     final bR = right * ballStride;
     final bRef = ref * ballStride;
@@ -580,6 +732,11 @@ class ReplayRenderTrack {
       return roster[idx].playerId;
     }
 
+    final stateIndex = ballData[bRef + 11].round().clamp(
+      0,
+      RenderBallState.values.length - 1,
+    );
+    final ballState = RenderBallState.values[stateIndex];
     final owner = playerIdFrom(7);
     final target = playerIdFrom(8);
     final actor = playerIdFrom(9);
@@ -601,6 +758,8 @@ class ReplayRenderTrack {
       homeAttackDirection: homeAttackDirection,
       offsideFlag: offsideFlag,
       penalty: penalty,
+      setPiece: setPiece,
+      weather: weather,
       ball: RenderBall(
         x: ballLerp(0),
         y: ballLerp(1),
@@ -613,6 +772,8 @@ class ReplayRenderTrack {
         targetPlayerId: target,
         actorId: actor,
         isShot: flightKind.isShot,
+        spin: ballLerp(10),
+        state: ballState,
       ),
     );
   }

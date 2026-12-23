@@ -168,6 +168,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
       case BeatEventType.goal:
         return AppColors.accent;
       case BeatEventType.save:
+      case BeatEventType.woodwork:
       case BeatEventType.block:
       case BeatEventType.miss:
         return AppColors.warning;

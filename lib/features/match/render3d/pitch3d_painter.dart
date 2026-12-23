@@ -189,6 +189,7 @@ class Pitch3DPainter extends CustomPainter {
     _paintSidelineCrew(canvas, proj);
     _paintGoals(canvas, proj);
     _paintCornerFlags(canvas, proj);
+    _paintSetPieceMarker(canvas, proj);
     if (showZones) _paintZones(canvas, proj);
     if (tactical != null) _paintTactical(canvas, proj);
     _paintActors(canvas, proj);
@@ -456,7 +457,9 @@ class Pitch3DPainter extends CustomPainter {
       math.max(cheer, chance),
       danger * 0.18,
     );
-    final lowDensity = lowEffects ? 0.38 : (size.width < 480 ? 0.55 : 0.80);
+    final fill = frame.crowdFill.clamp(0.25, 1.0).toDouble();
+    final baseDensity = lowEffects ? 0.38 : (size.width < 480 ? 0.55 : 0.80);
+    final lowDensity = baseDensity * (0.55 + 0.45 * fill);
 
     // World-space crowd rendered as batched round points: a darker torso
     // cluster and lighter head cluster per stand row. This gives many more
@@ -1058,7 +1061,9 @@ class Pitch3DPainter extends CustomPainter {
 
     // Far-stand crowd: row-aligned across both decks.
     final lowerRows = math.max(4, (10 * lowDensity).round());
-    final upperRows = math.max(3, (8 * lowDensity).round());
+    final upperRows = frame.stadiumTier <= 0
+        ? math.max(2, (5 * lowDensity).round())
+        : math.max(3, (8 * lowDensity).round());
     // Split the row so each half uses its own club colours.
     void farCrowdSplit({
       required double frontY,
@@ -1115,7 +1120,7 @@ class Pitch3DPainter extends CustomPainter {
     );
 
     // Hanging banners and flags on the far stand.
-    final bannerCount = lowEffects ? 4 : 8;
+    final bannerCount = lowEffects ? 4 : (frame.stadiumTier >= 2 ? 10 : 8);
     final bannerLeft = -24.0;
     final available = 148.0;
     for (var i = 0; i < bannerCount; i++) {
@@ -2413,6 +2418,73 @@ class Pitch3DPainter extends CustomPainter {
     }
   }
 
+  void _paintSetPieceMarker(Canvas canvas, CameraProjection proj) {
+    if (frame.setPiecePhase.isEmpty ||
+        frame.setPieceType.isEmpty ||
+        frame.setPieceType == 'penalty') {
+      return;
+    }
+    final progress = frame.setPieceProgress.clamp(0.0, 1.0).toDouble();
+    final ready = frame.setPiecePhase == 'ready';
+    final kick = frame.setPiecePhase == 'kick';
+    final color = kick || ready ? AppColors.accent : Colors.white;
+    final alpha = kick
+        ? 0.78
+        : (ready ? 0.62 : 0.34 + 0.18 * progress);
+    final radius = kick ? 1.7 : 1.15 + (ready ? 0.20 : 0.45 * progress);
+    final ring = Paint()
+      ..color = color.withValues(alpha: alpha)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = kick ? 2.2 : 1.6
+      ..strokeCap = StrokeCap.round;
+    final path = Path();
+    var started = false;
+    const segments = 28;
+    for (var i = 0; i <= segments; i++) {
+      final a = i / segments * math.pi * 2.0;
+      final p = proj.project(
+        Vec3(
+          frame.setPieceSpotX + math.cos(a) * radius,
+          frame.setPieceSpotY + math.sin(a) * radius,
+          0.04,
+        ),
+      );
+      if (p == null) continue;
+      if (!started) {
+        path.moveTo(p.x, p.y);
+        started = true;
+      } else {
+        path.lineTo(p.x, p.y);
+      }
+    }
+    if (started) canvas.drawPath(path, ring);
+    // Short approach vector from the taker side toward the goal in ready/kick.
+    if (ready || kick) {
+      final goalX = frame.setPieceAttackDirection >= 0 ? 105.0 : 0.0;
+      final dirX = goalX > frame.setPieceSpotX ? 1.0 : -1.0;
+      final from = proj.project(
+        Vec3(frame.setPieceSpotX, frame.setPieceSpotY, 0.05),
+      );
+      final to = proj.project(
+        Vec3(
+          frame.setPieceSpotX + dirX * (ready ? 2.2 : 4.5),
+          frame.setPieceSpotY,
+          0.05,
+        ),
+      );
+      if (from != null && to != null) {
+        canvas.drawLine(
+          Offset(from.x, from.y),
+          Offset(to.x, to.y),
+          Paint()
+            ..color = color.withValues(alpha: alpha * 0.65)
+            ..strokeWidth = 1.6
+            ..strokeCap = StrokeCap.round,
+        );
+      }
+    }
+  }
+
   void _paintZones(Canvas canvas, CameraProjection proj) {
     final paint = Paint()
       ..color = Colors.white.withValues(alpha: 0.16)
@@ -3547,6 +3619,37 @@ class Pitch3DPainter extends CustomPainter {
         return const _PoseFactors(crouch: 0.65, lean: 0.18);
       case Pitch3DPose.card:
         return const _PoseFactors(holdCard: 1.0);
+      case Pitch3DPose.ready:
+        final k = math.sin(p * math.pi).abs();
+        return _PoseFactors(
+          crouch: 0.20 + 0.05 * k,
+          armsForward: 0.22,
+          lean: 0.05,
+        );
+      case Pitch3DPose.call:
+        final k = math.sin(p * math.pi).abs();
+        return _PoseFactors(
+          armsUp: 0.55 + 0.35 * k,
+          bounce: 0.08 * k,
+          lean: -0.04,
+        );
+      case Pitch3DPose.handsOnKnees:
+        return const _PoseFactors(
+          crouch: 0.40,
+          lean: 0.16,
+          armsForward: 0.18,
+        );
+      case Pitch3DPose.applause:
+        final k = math.sin(p * math.pi * 6.0).abs();
+        return _PoseFactors(
+          armsForward: 0.55 + 0.15 * k,
+          bounce: 0.06 * k,
+        );
+      case Pitch3DPose.point:
+        return const _PoseFactors(
+          armsForward: 0.85,
+          lean: 0.04,
+        );
     }
   }
 

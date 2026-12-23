@@ -45,6 +45,7 @@ class Pitch3DCamera {
     this.zoom = 1.0,
     this.explicitPosition,
     this.explicitTarget,
+    this.lookHeight = targetHeight,
   });
 
   static const double fieldLength = 105.0;
@@ -98,6 +99,9 @@ class Pitch3DCamera {
   final Vec3? explicitPosition;
   final Vec3? explicitTarget;
 
+  /// Look-at height in metres (raised slightly when the ball is in the air).
+  final double lookHeight;
+
   factory Pitch3DCamera.forViewport({
     required double viewportWidth,
     required double viewportHeight,
@@ -109,6 +113,7 @@ class Pitch3DCamera {
     double shakeY = 0.0,
     int goalSide = 0,
     double zoom = 1.0,
+    double cameraHeight = targetHeight,
   }) {
     final baseScale = distanceScaleForWidth(viewportWidth, mode: mode);
     return Pitch3DCamera(
@@ -122,10 +127,11 @@ class Pitch3DCamera {
       shakeY: shakeY,
       goalSide: goalSide,
       zoom: zoom,
+      lookHeight: cameraHeight,
     );
   }
 
-  Vec3 get target => explicitTarget ?? Vec3(targetX, targetY, targetHeight);
+  Vec3 get target => explicitTarget ?? Vec3(targetX, targetY, lookHeight);
 
   Vec3 get position {
     final explicit = explicitPosition;
@@ -184,6 +190,7 @@ class Pitch3DCamera {
       zoom: mix(a.zoom, b.zoom),
       explicitPosition: mixVec(a.position, b.position),
       explicitTarget: mixVec(a.target, b.target),
+      lookHeight: mix(a.lookHeight, b.lookHeight),
     );
   }
 

@@ -388,11 +388,28 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     final pausedEvent = c.pauseReason == PauseReason.assistantUrgent ||
         c.pauseReason == PauseReason.injury ||
         c.pauseReason == PauseReason.redCard;
+    final lastEntry = c.feed.isEmpty ? null : c.feed.last;
+    final bannerEvent = lastEntry != null && _isBannerEvent(lastEntry.event.type)
+        ? lastEntry
+        : null;
     return Stack(
       key: const ValueKey('match-fullscreen'),
       fit: StackFit.expand,
       children: [
         _buildPitchView(c, minimal: true),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          child: SafeArea(
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: _buildFullscreenScoreBug(c),
+              ),
+            ),
+          ),
+        ),
         Positioned(
           left: 0,
           top: 0,
@@ -424,6 +441,55 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
             ),
           ),
         ),
+        if (bannerEvent != null)
+          Positioned(
+            left: 8,
+            right: 8,
+            bottom: 0,
+            child: SafeArea(
+              child: Center(
+                child: Container(
+                  key: const ValueKey('match-fullscreen-event-overlay'),
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.white24),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        bannerEvent.clockLabel,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.accent,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          bannerEvent.event.text,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (showIndicator)
           Positioned(
             right: 0,
@@ -440,6 +506,108 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
             ),
           ),
       ],
+    );
+  }
+
+  bool _isBannerEvent(BeatEventType type) {
+    switch (type) {
+      case BeatEventType.goal:
+      case BeatEventType.redCard:
+      case BeatEventType.yellowCard:
+      case BeatEventType.substitution:
+      case BeatEventType.halftime:
+      case BeatEventType.fulltime:
+      case BeatEventType.woodwork:
+      case BeatEventType.save:
+      case BeatEventType.miss:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  Widget _buildFullscreenScoreBug(MatchFlowController c) {
+    final shootout = c.shootoutHome != null && c.shootoutAway != null
+        ? ArbStrings.ui_954(c.shootoutHome, c.shootoutAway).trim()
+        : null;
+    return Container(
+      key: const ValueKey('match-fullscreen-scorebug'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.66),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            _homeClub.shortName,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '${c.homeScore} : ${c.awayScore}',
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
+              height: 1.0,
+              letterSpacing: 0.4,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            _awayClub.shortName,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+          Container(
+            width: 1,
+            height: 16,
+            margin: const EdgeInsets.symmetric(horizontal: 9),
+            color: Colors.white24,
+          ),
+          ValueListenableBuilder<double>(
+            valueListenable: c.progressListenable,
+            builder: (context, _, _) => Text(
+              c.clockLabel,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            _phaseLabel(c),
+            style: const TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+              color: Colors.white70,
+            ),
+          ),
+          if (shootout != null) ...[
+            const SizedBox(width: 8),
+            Text(
+              shootout,
+              style: const TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                color: AppColors.accent,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -2865,6 +3033,7 @@ class _FeedTile extends StatelessWidget {
         weight = FontWeight.w700;
         break;
       case BeatEventType.save:
+      case BeatEventType.woodwork:
       case BeatEventType.miss:
       case BeatEventType.block:
         weight = FontWeight.w700;

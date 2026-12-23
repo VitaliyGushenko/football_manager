@@ -281,11 +281,17 @@ class AudioService extends ChangeNotifier {
     _scheduleSave();
   }
 
-  Future<void> playSfx(String name) async {
+  Future<void> playSfx(String name) => playSfxScaled(name, 1.0);
+
+  /// Match bus helper: same SFX switch/volume but with a per-cue gain so
+  /// quiet touch sounds do not compete with stadium ambience.
+  Future<void> playSfxScaled(String name, double gain) async {
     if (!_sfxEnabled || _sfxVolume <= 0.001) return;
+    final volume = (_sfxVolume * gain).clamp(0.0, 1.0).toDouble();
+    if (volume <= 0.001) return;
     await _invoke('playSound', {
       'path': 'assets/audio/$name.ogg',
-      'volume': _sfxVolume,
+      'volume': volume,
     });
   }
 

@@ -27,6 +27,7 @@ class MatchViewSettingsController extends ChangeNotifier {
   MatchEffectQuality _effectQuality = MatchEffectQuality.auto;
   bool _autoReplay = false;
   double _zoom = 1.0;
+  bool _reduceMotion = false;
   bool _loaded = false;
 
   /// Allowed user zoom range for the 3D match camera.
@@ -47,6 +48,9 @@ class MatchViewSettingsController extends ChangeNotifier {
 
   /// User telephoto zoom for the 3D match camera (1.0 = default framing).
   double get zoom => _zoom;
+
+  /// Accessibility: softer camera moves, no shake and no director cuts.
+  bool get reduceMotion => _reduceMotion;
 
   Future<void> load() async {
     if (_loaded) return;
@@ -71,6 +75,7 @@ class MatchViewSettingsController extends ChangeNotifier {
         orElse: () => MatchEffectQuality.auto,
       );
       final nextAutoReplay = map['autoReplay'] != false;
+      final nextReduceMotion = map['reduceMotion'] == true;
       final rawZoom = map['zoom'];
       final nextZoom = rawZoom is num
           ? rawZoom.toDouble().clamp(minZoom, maxZoom).toDouble()
@@ -79,6 +84,7 @@ class MatchViewSettingsController extends ChangeNotifier {
           nextMode == _cameraMode &&
           nextEffects == _effectQuality &&
           nextAutoReplay == _autoReplay &&
+          nextReduceMotion == _reduceMotion &&
           (nextZoom - _zoom).abs() < 1e-6) {
         return;
       }
@@ -86,6 +92,7 @@ class MatchViewSettingsController extends ChangeNotifier {
       _cameraMode = nextMode;
       _effectQuality = nextEffects;
       _autoReplay = nextAutoReplay;
+      _reduceMotion = nextReduceMotion;
       _zoom = nextZoom;
       notifyListeners();
     } catch (_) {
@@ -121,6 +128,13 @@ class MatchViewSettingsController extends ChangeNotifier {
     await _persist();
   }
 
+  Future<void> setReduceMotion(bool value) async {
+    if (_reduceMotion == value) return;
+    _reduceMotion = value;
+    notifyListeners();
+    await _persist();
+  }
+
   Future<void> setZoom(double value) async {
     final next = ((value.clamp(minZoom, maxZoom) * 100).round() / 100)
         .toDouble();
@@ -140,6 +154,7 @@ class MatchViewSettingsController extends ChangeNotifier {
           'cameraMode': _cameraMode.name,
           'effects': _effectQuality.name,
           'autoReplay': _autoReplay,
+          'reduceMotion': _reduceMotion,
           'zoom': _zoom,
         }),
         flush: true,

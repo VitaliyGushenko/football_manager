@@ -617,6 +617,7 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
         unawaited(HapticFeedback.mediumImpact());
         break;
       case BeatEventType.miss:
+      case BeatEventType.woodwork:
         AudioService.instance.playSfx('miss');
         AudioService.instance.pulseCrowd(boost: 0.16, holdMs: 700);
         break;
@@ -635,6 +636,13 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
       case BeatEventType.halftime:
       case BeatEventType.fulltime:
         AudioService.instance.playSfx('whistle');
+        break;
+      case BeatEventType.foul:
+        AudioService.instance.playSfx('whistle');
+        unawaited(HapticFeedback.selectionClick());
+        break;
+      case BeatEventType.substitution:
+        AudioService.instance.pulseCrowd(boost: 0.06, holdMs: 500);
         break;
       case BeatEventType.yellowCard:
         AudioService.instance.playSfx('card');

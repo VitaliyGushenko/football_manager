@@ -80,6 +80,7 @@ class _CPlayer {
   double actionStart = -99;
   double actionEnd = -99;
   String? actionTargetId;
+  double leaveUntil = -99;
 
   bool get active => onPitch && !sentOff && !injured;
   // Домашнее преимущество — небольшой, но реальный бонус в единоборствах и решениях.
@@ -116,6 +117,9 @@ class _CTeam {
   final bool isUser;
   TacticalPlan plan;
   final List<_CPlayer> players;
+
+  /// Players substituted off and still walking towards the touchline.
+  final List<_CPlayer> leaving = <_CPlayer>[];
   final List<_CBench> bench;
   int subsMade = 0;
   int goals = 0;
@@ -174,6 +178,10 @@ class _CFlight {
     this.defender,
     this.isLong = false,
     this.offside = false,
+    this.startZ = 0.0,
+    this.endZ = 0.0,
+    this.spin = 0.0,
+    this.woodwork = '',
   });
 
   final double startX, startY, endX, endY, startTime, endTime;
@@ -190,6 +198,13 @@ class _CFlight {
 
   /// Pass was flagged offside at the moment it was played (presentation).
   final bool offside;
+
+  /// Presentation-only flight shape: start/end height, Magnus spin and
+  /// optional woodwork target ('postLeft' | 'postRight' | 'bar').
+  final double startZ;
+  final double endZ;
+  final double spin;
+  final String woodwork;
 }
 
 /// Presentation-only penalty sequence state (foul -> referee -> setup ->
@@ -259,6 +274,60 @@ class _PendingPenalty {
   double kickStartSim = 0;
   double kickEndX = 0;
   double kickEndY = 0;
+}
+
+/// Presentation-only set-piece sequence (setup -> ready -> kick). The same
+/// outcome logic runs after release; only the visible build-up is stretched so
+/// players can run to their positions and the wall can form before the kick.
+class _PendingSetPiece {
+  _PendingSetPiece({
+    required this.type,
+    required this.team,
+    required this.taker,
+    required this.spotX,
+    required this.spotY,
+    required this.goalX,
+    required this.goalY,
+    required this.attackDirection,
+    required this.ballFromX,
+    required this.ballFromY,
+    required this.startSim,
+    required this.setupDuration,
+    required this.readyDuration,
+    required this.kickDuration,
+    this.wallPlayerIds = const <String>[],
+    this.directShot = false,
+    this.directGoalDist = 0.0,
+    this.directLaneClear = 0.0,
+    this.directNearestOpp = 0.0,
+  });
+
+  final String type;
+  final _CTeam team;
+  final _CPlayer taker;
+  final double spotX;
+  final double spotY;
+  final double goalX;
+  final double goalY;
+  final double attackDirection;
+  final double ballFromX;
+  final double ballFromY;
+  final double startSim;
+  final double setupDuration;
+  final double readyDuration;
+  final double kickDuration;
+  final List<String> wallPlayerIds;
+  final bool directShot;
+  final double directGoalDist;
+  final double directLaneClear;
+  final double directNearestOpp;
+
+  double get totalDuration => setupDuration + readyDuration + kickDuration;
+
+  final Map<String, ({double x, double y})> waitTargets =
+      <String, ({double x, double y})>{};
+  bool kickPrepared = false;
+  bool readyPrepared = false;
 }
 
 /// Live penalty shootout: best-of-five followed by sudden death. Each kick

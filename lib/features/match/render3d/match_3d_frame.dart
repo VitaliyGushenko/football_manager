@@ -20,6 +20,11 @@ enum Pitch3DPose {
   fall,
   injured,
   card,
+  ready,
+  call,
+  handsOnKnees,
+  applause,
+  point,
 }
 
 /// Event flash overlay drawn on top of the 3D scene.
@@ -302,6 +307,16 @@ class Pitch3DFrame {
     this.offsideFlag = false,
     this.homeScore = 0,
     this.awayScore = 0,
+    this.setPiecePhase = '',
+    this.setPieceProgress = 0.0,
+    this.setPieceSpotX = 0.0,
+    this.setPieceSpotY = 0.0,
+    this.setPieceAttackDirection = 1.0,
+    this.setPieceTakerId,
+    this.crowdFill = 1.0,
+    this.stadiumTier = 1,
+    this.stadiumName = '',
+    this.competitionName = '',
   });
 
   final List<Pitch3DPlayer> players;
@@ -339,4 +354,18 @@ class Pitch3DFrame {
   /// Current score shown on the stadium video board.
   final int homeScore;
   final int awayScore;
+
+  /// Presentation-only set-piece choreography (setup / ready / kick).
+  final String setPiecePhase;
+  final double setPieceProgress;
+  final double setPieceSpotX;
+  final double setPieceSpotY;
+  final double setPieceAttackDirection;
+  final String? setPieceTakerId;
+
+  /// Fixture context: 0..1 attendance fill and 0/1/2 stadium tier.
+  final double crowdFill;
+  final int stadiumTier;
+  final String stadiumName;
+  final String competitionName;
 }

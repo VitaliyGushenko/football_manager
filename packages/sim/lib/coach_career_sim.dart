@@ -54,6 +54,7 @@ export 'src/engine/trophy_engine.dart';
 export 'src/engine/value_estimator.dart';
 export 'src/engine/youth_engine.dart';
 export 'src/engine/youth_league_engine.dart';
+export 'src/continuous/ball_physics.dart';
 export 'src/continuous/continuous_match.dart';
 export 'src/continuous/match_render_frame.dart';
 export 'src/match/detailed_match.dart';

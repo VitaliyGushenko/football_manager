@@ -153,8 +153,12 @@ void main() {
           if (f.ball.z > maxZ) maxZ = f.ball.z;
           if (f.ball.vz.abs() > 0.01) sawVz = true;
         } else {
-          expect(f.ball.z, 0);
           expect(f.ball.actorId, isNull);
+          if (f.ball.state == RenderBallState.held ||
+              f.ball.state == RenderBallState.dead) {
+            expect(f.ball.z, 0);
+          }
+          expect(f.ball.z, greaterThanOrEqualTo(0));
         }
         if (f.ball.isShot) {
           expect(f.ball.flightKind.isShot, isTrue);

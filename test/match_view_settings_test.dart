@@ -14,6 +14,7 @@ Future<void> _resetDefaults() async {
     MatchEffectQuality.auto,
   );
   await MatchViewSettingsController.instance.setAutoReplay(false);
+  await MatchViewSettingsController.instance.setReduceMotion(false);
   await MatchViewSettingsController.instance.setZoom(1.0);
 }
 
@@ -62,6 +63,10 @@ void main() {
     await controller.setAutoReplay(true);
     expect(controller.autoReplay, isTrue);
     await controller.setAutoReplay(false);
+    expect(controller.reduceMotion, isFalse);
+    await controller.setReduceMotion(true);
+    expect(controller.reduceMotion, isTrue);
+    await controller.setReduceMotion(false);
 
     expect(controller.zoom, 1.0);
     await controller.setZoom(1.6);
@@ -76,6 +81,7 @@ void main() {
     expect(controller.cameraMode, Pitch3DCameraMode.auto);
     expect(controller.effectQuality, MatchEffectQuality.auto);
     expect(controller.autoReplay, isFalse);
+    expect(controller.reduceMotion, isFalse);
     expect(controller.zoom, 1.0);
   });
 
@@ -129,6 +135,10 @@ void main() {
     );
     expect(
       find.byKey(const ValueKey('settings-match-auto-replay-toggle')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-match-reduce-motion-toggle')),
       findsOneWidget,
     );
     final zoom16Chip = find.byKey(const ValueKey('settings-match-zoom-16'));
