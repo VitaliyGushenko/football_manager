@@ -71,6 +71,22 @@ const _fixtureId = 'fixture:cup_eng_fa_202526_r1_002';
   );
 }
 
+int _findShootoutSeed(GameData data) {
+  for (var seed = 1; seed <= 40; seed++) {
+    final candidate = _liveCupSession(data, seed: seed).session;
+    var guard = 0;
+    while (candidate.phase != MatchPhase.finished && guard++ < 20000) {
+      if (candidate.phase == MatchPhase.halfTime) {
+        candidate.startSecondHalf();
+        continue;
+      }
+      candidate.advance(0.5);
+    }
+    if (candidate.report?.decidedOnPenalties == true) return seed;
+  }
+  fail('No career seed produced a cup shootout');
+}
+
 ({int home, int away}) _runToFinish(
   ContinuousMatchSession session, {
   required void Function(ContinuousMatchSession session)? onTick,
@@ -163,7 +179,8 @@ void main() {
   });
 
   test('live cup shootout is shown kick by kick and stored in the report', () {
-    final live = _liveCupSession(data, seed: 4);
+    final seed = _findShootoutSeed(data);
+    final live = _liveCupSession(data, seed: seed);
     final session = live.session;
     final fixture = live.fixture;
     final kickPhases = <List<String>>[];
@@ -247,7 +264,7 @@ void main() {
 
     // The same fixture/seed produces the same shootout regardless of advance
     // chunking (fixed-step simulation keeps RNG deterministic).
-    final replay = _liveCupSession(data, seed: 4);
+    final replay = _liveCupSession(data, seed: seed);
     var guard = 0;
     while (replay.session.phase != MatchPhase.finished && guard++ < 10000) {
       if (replay.session.phase == MatchPhase.halfTime) {

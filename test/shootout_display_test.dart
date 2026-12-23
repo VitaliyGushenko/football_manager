@@ -118,6 +118,47 @@ CareerState _newCareer(GameData data, {int seed = 1}) {
   );
 }
 
+({CareerState state, Fixture fixture, MatchFlowController controller, MatchReport report})
+    _findLiveShootout(GameData data) {
+  final probe = _newCareer(data);
+  final template = probe.fixtures.firstWhere((f) => f.id == _shootoutFixtureId);
+  for (var seed = 1; seed <= 40; seed++) {
+    final state = CareerState.create(
+      data: data,
+      clubId: template.homeClubId,
+      coachName: 'Тестовый тренер',
+      coachNationality: 'ENG',
+      coachAge: 40,
+      careerSeed: seed,
+    );
+    for (final message in state.inbox) {
+      message.isRead = true;
+    }
+    final fixture = state.fixtures.firstWhere((f) => f.id == _shootoutFixtureId);
+    final controller = MatchFlowController(
+      data: data,
+      career: state,
+      fixture: fixture,
+      forceContinuous: true,
+    );
+    final session = controller.session as ContinuousMatchSession;
+    var guard = 0;
+    while (session.phase != MatchPhase.finished && guard++ < 20000) {
+      if (session.phase == MatchPhase.halfTime) {
+        session.startSecondHalf();
+        continue;
+      }
+      session.advance(0.25);
+    }
+    final report = session.report;
+    if (report != null && report.decidedOnPenalties) {
+      return (state: state, fixture: fixture, controller: controller, report: report);
+    }
+    controller.dispose();
+  }
+  fail('No career seed produced a live shootout');
+}
+
 Future<void> _openFromButton(
   WidgetTester tester,
   Future<void> Function(BuildContext context) open,
@@ -272,40 +313,12 @@ void main() {
   testWidgets('live match full-time panel and scoreboard show shootout score', (tester) async {
     _setLandscape(tester);
     final data = base.cloneForCareer();
-    final probeState = _newCareer(data);
-    final template = probeState.fixtures.firstWhere((f) => f.id == _shootoutFixtureId);
-    // Match the deterministic user-side setup from live_shootout_test.dart.
-    final state = CareerState.create(
-      data: data,
-      clubId: template.homeClubId,
-      coachName: 'Тестовый тренер',
-      coachNationality: 'Россия',
-      coachAge: 40,
-      careerSeed: 4,
-    );
-    for (final message in state.inbox) {
-      message.isRead = true;
-    }
-    final fixture = state.fixtures.firstWhere((f) => f.id == _shootoutFixtureId);
-
-    final controller = MatchFlowController(
-      data: data,
-      career: state,
-      fixture: fixture,
-      forceContinuous: true,
-    );
+    final found = _findLiveShootout(data);
+    final state = found.state;
+    final fixture = found.fixture;
+    final controller = found.controller;
+    final report = found.report;
     addTearDown(controller.dispose);
-    final session = controller.session as ContinuousMatchSession;
-    var guard = 0;
-    while (session.phase != MatchPhase.finished && guard++ < 20000) {
-      if (session.phase == MatchPhase.halfTime) {
-        session.startSecondHalf();
-        continue;
-      }
-      session.advance(0.25);
-    }
-    final report = session.report!;
-    expect(report.decidedOnPenalties, isTrue);
 
     await tester.pumpWidget(
       MaterialApp(
