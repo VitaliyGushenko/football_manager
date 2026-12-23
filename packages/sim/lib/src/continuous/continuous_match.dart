@@ -1344,10 +1344,30 @@ class ContinuousMatchSession implements MatchSessionPort {
       } else {
         final normalized = (base.x / maxAnchorX).clamp(0.0, 1.0);
         ownX = (50.4 * math.pow(normalized, 0.60)).toDouble();
+        final lineShift = switch (team.plan.defensiveLine) {
+          0 => -2.5,
+          1 => 0.0,
+          _ => 2.5,
+        };
+        ownX += _mentalityShift(team.plan.mentality) * 0.85 + lineShift;
+        ownX += switch (p.duty) {
+          PlayerDuty.attack => 1.8,
+          PlayerDuty.defend => -1.8,
+          PlayerDuty.support => 0.0,
+        };
+        if (_hasInstr(p, IndividualInstruction.runsBehind)) ownX += 1.4;
+        if (_hasInstr(p, IndividualInstruction.holdPosition)) ownX -= 1.4;
+        if (_hasInstr(p, IndividualInstruction.dropDeep)) ownX -= 3.0;
       }
       var ownY = 34.0 + (base.y * 68.0 - 34.0) * widthFactor;
       final attackFocus = team.plan.attackFocus;
       if (p.slot != 'GK') {
+        if (_hasInstr(p, IndividualInstruction.stayWide)) {
+          ownY = 34.0 + (ownY - 34.0) * 1.25;
+        }
+        if (_hasInstr(p, IndividualInstruction.cutInside)) {
+          ownY = 34.0 + (ownY - 34.0) * 0.42;
+        }
         if (attackFocus == 'left') {
           ownY -= 4.0;
         } else if (attackFocus == 'right') {
@@ -1355,6 +1375,7 @@ class ContinuousMatchSession implements MatchSessionPort {
         } else if (attackFocus == 'center') {
           ownY = 34.0 + (ownY - 34.0) * 0.80;
         }
+        ownX = ownX.clamp(4.0, 50.4).toDouble();
       }
       ownY = p.slot == 'GK'
           ? (34.0 + (base.y * 68.0 - 34.0) * 0.2).clamp(28.0, 40.0).toDouble()
