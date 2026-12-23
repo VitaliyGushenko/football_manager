@@ -1699,9 +1699,11 @@ class ArbStrings {
   static const String playerMatchFinish = 'Доиграть матч';
   static const String playerMatchWatch = 'Смотреть без управления';
   static const String playerMatchBenchWaiting = 'Ожидание выхода на поле…';
+  static const String playerMatchSkipToEntry = 'Ускорить до выхода';
   static const String playerMatchBenchNotUsed = 'Вы не вышли на поле в этом матче';
   static const String playerMatchOnPitch = 'Вы на поле';
   static const String playerMatchOutOfSquad = 'Игрок вне заявки — матч будет симулирован';
+  static const String playerMatchSpectator = 'Вы вне заявки — смотрите матч без управления';
   static const String playerMatchSeasonOver = 'Сезон завершён';
   static const String playerMatchCareerEnded = 'Карьера завершена';
   static const String playerContractTitle = 'Контракт и агент';

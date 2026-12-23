@@ -16,6 +16,7 @@ class PlayerMatchControls extends StatefulWidget {
     required this.controller,
     this.enabled = true,
     this.disabledMessage,
+    this.onSkipToEntry,
     this.onFinishMatch,
     this.onWatch,
   });
@@ -23,6 +24,7 @@ class PlayerMatchControls extends StatefulWidget {
   final MatchFlowController controller;
   final bool enabled;
   final String? disabledMessage;
+  final VoidCallback? onSkipToEntry;
   final VoidCallback? onFinishMatch;
   final VoidCallback? onWatch;
 
@@ -130,7 +132,7 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
       return ArbStrings.playerMatchBenchWaiting;
     }
     if (!c.manualPlayerOnPitch && !c.manualPlayerAppeared) {
-      return ArbStrings.playerMatchBenchNotUsed;
+      return ArbStrings.playerMatchSpectator;
     }
     return '';
   }
@@ -172,73 +174,93 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                     left: 8,
                     right: 8,
                     top: compact ? 42 : 48,
-                    child: IgnorePointer(
-                      child: Center(
-                        child: Container(
-                          key: const ValueKey('player-match-state-banner'),
-                          constraints: const BoxConstraints(maxWidth: 360),
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.72),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Colors.white24),
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                message,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
+                    child: Center(
+                      child: Container(
+                        key: const ValueKey('player-match-state-banner'),
+                        constraints: const BoxConstraints(maxWidth: 360),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.72),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.white24),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              message,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
+                            if (!onPitch &&
+                                c.manualPlayerOnBench &&
+                                c.phase != MatchPhase.finished &&
+                                widget.onSkipToEntry != null) ...[
+                              const SizedBox(height: 6),
+                              OutlinedButton(
+                                key: const ValueKey('player-match-skip-to-entry'),
+                                onPressed: widget.onSkipToEntry,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  side: const BorderSide(color: Colors.white38),
+                                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                                  minimumSize: const Size(0, 30),
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                child: const Text(
+                                  ArbStrings.playerMatchSkipToEntry,
+                                  style: TextStyle(fontSize: 10.5),
                                 ),
                               ),
-                              if (!onPitch && c.manualPlayerAppeared && c.phase != MatchPhase.finished) ...[
-                                const SizedBox(height: 6),
-                                Wrap(
-                                  spacing: 6,
-                                  runSpacing: 4,
-                                  alignment: WrapAlignment.center,
-                                  children: [
-                                    if (widget.onWatch != null)
-                                      OutlinedButton(
-                                        key: const ValueKey('player-match-watch'),
-                                        onPressed: widget.onWatch,
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: Colors.white,
-                                          side: const BorderSide(color: Colors.white38),
-                                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                                          minimumSize: const Size(0, 30),
-                                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                          visualDensity: VisualDensity.compact,
-                                        ),
-                                        child: const Text(
-                                          ArbStrings.playerMatchWatch,
-                                          style: TextStyle(fontSize: 10.5),
-                                        ),
-                                      ),
-                                    if (widget.onFinishMatch != null)
-                                      FilledButton(
-                                        key: const ValueKey('player-match-finish'),
-                                        onPressed: widget.onFinishMatch,
-                                        style: FilledButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                                          minimumSize: const Size(0, 30),
-                                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                          visualDensity: VisualDensity.compact,
-                                        ),
-                                        child: const Text(
-                                          ArbStrings.playerMatchFinish,
-                                          style: TextStyle(fontSize: 10.5),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ],
                             ],
-                          ),
+                            if (!onPitch && c.manualPlayerAppeared && c.phase != MatchPhase.finished) ...[
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                alignment: WrapAlignment.center,
+                                children: [
+                                  if (widget.onWatch != null)
+                                    OutlinedButton(
+                                      key: const ValueKey('player-match-watch'),
+                                      onPressed: widget.onWatch,
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: Colors.white,
+                                        side: const BorderSide(color: Colors.white38),
+                                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                                        minimumSize: const Size(0, 30),
+                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                      child: const Text(
+                                        ArbStrings.playerMatchWatch,
+                                        style: TextStyle(fontSize: 10.5),
+                                      ),
+                                    ),
+                                  if (widget.onFinishMatch != null)
+                                    FilledButton(
+                                      key: const ValueKey('player-match-finish'),
+                                      onPressed: widget.onFinishMatch,
+                                      style: FilledButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                                        minimumSize: const Size(0, 30),
+                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                      child: const Text(
+                                        ArbStrings.playerMatchFinish,
+                                        style: TextStyle(fontSize: 10.5),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ),
@@ -293,158 +315,160 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                   ),
                 ),
                 // Джойстик.
-                Positioned(
-                  left: compact ? 4 : 10,
-                  bottom: compact ? 4 : 10,
-                  child: Opacity(
-                    opacity: active ? 1.0 : 0.45,
-                    child: LayoutBuilder(
-                      builder: (context, box) {
-                        final capture = Size(base * 1.55, base * 1.55);
-                        return Listener(
-                          key: const ValueKey('player-control-joystick'),
-                          behavior: HitTestBehavior.opaque,
-                          onPointerDown: (event) {
-                            if (!active || _joyPointer != null) return;
-                            setState(() => _joyPointer = event.pointer);
-                            _updateJoystick(event.localPosition, capture);
-                          },
-                          onPointerMove: (event) {
-                            if (!active || _joyPointer != event.pointer) return;
-                            _updateJoystick(event.localPosition, capture);
-                          },
-                          onPointerUp: (event) {
-                            if (_joyPointer != event.pointer) return;
-                            setState(() {
-                              _joyPointer = null;
-                              _knob = Offset.zero;
-                              _moveX = 0;
-                              _moveY = 0;
-                            });
-                            widget.controller.setManualInput(const PlayerMatchInput());
-                          },
-                          onPointerCancel: (event) {
-                            if (_joyPointer != event.pointer) return;
-                            setState(() {
-                              _joyPointer = null;
-                              _knob = Offset.zero;
-                              _moveX = 0;
-                              _moveY = 0;
-                            });
-                            widget.controller.setManualInput(const PlayerMatchInput());
-                          },
-                          child: SizedBox(
-                            width: capture.width,
-                            height: capture.height,
-                            child: Center(
-                              child: SizedBox(
-                                width: base,
-                                height: base,
-                                child: Stack(
-                                  alignment: Alignment.center,
-                                  children: [
-                                    Container(
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: Colors.black.withValues(alpha: 0.32),
-                                        border: Border.all(
-                                          color: Colors.white.withValues(alpha: 0.45),
-                                          width: 1.6,
-                                        ),
-                                      ),
-                                    ),
-                                    Transform.translate(
-                                      offset: Offset(
-                                        _knob.dx.clamp(-base * 0.31, base * 0.31),
-                                        _knob.dy.clamp(-base * 0.31, base * 0.31),
-                                      ),
-                                      child: Container(
-                                        width: knob,
-                                        height: knob,
+                if (onPitch)
+                  Positioned(
+                    left: compact ? 4 : 10,
+                    bottom: compact ? 4 : 10,
+                    child: Opacity(
+                      opacity: active ? 1.0 : 0.45,
+                      child: LayoutBuilder(
+                        builder: (context, box) {
+                          final capture = Size(base * 1.55, base * 1.55);
+                          return Listener(
+                            key: const ValueKey('player-control-joystick'),
+                            behavior: HitTestBehavior.opaque,
+                            onPointerDown: (event) {
+                              if (!active || _joyPointer != null) return;
+                              setState(() => _joyPointer = event.pointer);
+                              _updateJoystick(event.localPosition, capture);
+                            },
+                            onPointerMove: (event) {
+                              if (!active || _joyPointer != event.pointer) return;
+                              _updateJoystick(event.localPosition, capture);
+                            },
+                            onPointerUp: (event) {
+                              if (_joyPointer != event.pointer) return;
+                              setState(() {
+                                _joyPointer = null;
+                                _knob = Offset.zero;
+                                _moveX = 0;
+                                _moveY = 0;
+                              });
+                              widget.controller.setManualInput(const PlayerMatchInput());
+                            },
+                            onPointerCancel: (event) {
+                              if (_joyPointer != event.pointer) return;
+                              setState(() {
+                                _joyPointer = null;
+                                _knob = Offset.zero;
+                                _moveX = 0;
+                                _moveY = 0;
+                              });
+                              widget.controller.setManualInput(const PlayerMatchInput());
+                            },
+                            child: SizedBox(
+                              width: capture.width,
+                              height: capture.height,
+                              child: Center(
+                                child: SizedBox(
+                                  width: base,
+                                  height: base,
+                                  child: Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      Container(
                                         decoration: BoxDecoration(
                                           shape: BoxShape.circle,
-                                          color: active
-                                              ? AppColors.accent.withValues(alpha: 0.88)
-                                              : Colors.white.withValues(alpha: 0.5),
-                                          border: Border.all(color: Colors.white70, width: 1.4),
+                                          color: Colors.black.withValues(alpha: 0.32),
+                                          border: Border.all(
+                                            color: Colors.white.withValues(alpha: 0.45),
+                                            width: 1.6,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                      Transform.translate(
+                                        offset: Offset(
+                                          _knob.dx.clamp(-base * 0.31, base * 0.31),
+                                          _knob.dy.clamp(-base * 0.31, base * 0.31),
+                                        ),
+                                        child: Container(
+                                          width: knob,
+                                          height: knob,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: active
+                                                ? AppColors.accent.withValues(alpha: 0.88)
+                                                : Colors.white.withValues(alpha: 0.5),
+                                            border: Border.all(color: Colors.white70, width: 1.4),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                // Кнопки действий.
-                Positioned(
-                  right: compact ? 6 : 12,
-                  bottom: compact ? 6 : 10,
-                  child: Opacity(
-                    opacity: active ? 1.0 : 0.45,
-                    child: SizedBox(
-                      width: button * 2.55,
-                      height: button * 1.75,
-                      child: Stack(
-                        children: [
-                          Positioned(
-                            right: 0,
-                            bottom: 0,
-                            child: _ActionButton(
-                              key: const ValueKey('player-control-shoot'),
-                              label: owner
-                                  ? ArbStrings.playerMatchControlShoot
-                                  : ArbStrings.playerMatchControlTackle,
-                              icon: owner
-                                  ? Icons.sports_soccer_rounded
-                                  : Icons.front_hand_rounded,
-                              size: button,
-                              pressed: _pressedAction == 'shoot',
-                              enabled: active,
-                              highlight: owner,
-                              onDown: (pointer) => _pressButton('shoot', pointer),
-                              onUp: _releaseButton,
-                            ),
-                          ),
-                          Positioned(
-                            right: button * 0.92,
-                            bottom: 0,
-                            child: _ActionButton(
-                              key: const ValueKey('player-control-pass'),
-                              label: ArbStrings.playerMatchControlPass,
-                              icon: Icons.swap_horiz_rounded,
-                              size: button,
-                              pressed: _pressedAction == 'pass',
-                              enabled: active,
-                              onDown: (pointer) => _pressButton('pass', pointer),
-                              onUp: _releaseButton,
-                            ),
-                          ),
-                          Positioned(
-                            right: 0,
-                            bottom: button * 0.86,
-                            child: _ActionButton(
-                              key: const ValueKey('player-control-call'),
-                              label: callOnCooldown
-                                  ? callCooldown.toStringAsFixed(1)
-                                  : ArbStrings.playerMatchControlCall,
-                              icon: Icons.campaign_rounded,
-                              size: button * 0.9,
-                              pressed: _pressedAction == 'call',
-                              enabled: active && !callOnCooldown,
-                              onDown: (pointer) => _pressButton('call', pointer),
-                              onUp: _releaseButton,
-                            ),
-                          ),
-                        ],
+                          );
+                        },
                       ),
                     ),
                   ),
-                ),
+                // Кнопки действий.
+                if (onPitch)
+                  Positioned(
+                    right: compact ? 6 : 12,
+                    bottom: compact ? 6 : 10,
+                    child: Opacity(
+                      opacity: active ? 1.0 : 0.45,
+                      child: SizedBox(
+                        width: button * 2.55,
+                        height: button * 1.75,
+                        child: Stack(
+                          children: [
+                            Positioned(
+                              right: 0,
+                              bottom: 0,
+                              child: _ActionButton(
+                                key: const ValueKey('player-control-shoot'),
+                                label: owner
+                                    ? ArbStrings.playerMatchControlShoot
+                                    : ArbStrings.playerMatchControlTackle,
+                                icon: owner
+                                    ? Icons.sports_soccer_rounded
+                                    : Icons.front_hand_rounded,
+                                size: button,
+                                pressed: _pressedAction == 'shoot',
+                                enabled: active,
+                                highlight: owner,
+                                onDown: (pointer) => _pressButton('shoot', pointer),
+                                onUp: _releaseButton,
+                              ),
+                            ),
+                            Positioned(
+                              right: button * 0.92,
+                              bottom: 0,
+                              child: _ActionButton(
+                                key: const ValueKey('player-control-pass'),
+                                label: ArbStrings.playerMatchControlPass,
+                                icon: Icons.swap_horiz_rounded,
+                                size: button,
+                                pressed: _pressedAction == 'pass',
+                                enabled: active,
+                                onDown: (pointer) => _pressButton('pass', pointer),
+                                onUp: _releaseButton,
+                              ),
+                            ),
+                            Positioned(
+                              right: 0,
+                              bottom: button * 0.86,
+                              child: _ActionButton(
+                                key: const ValueKey('player-control-call'),
+                                label: callOnCooldown
+                                    ? callCooldown.toStringAsFixed(1)
+                                    : ArbStrings.playerMatchControlCall,
+                                icon: Icons.campaign_rounded,
+                                size: button * 0.9,
+                                pressed: _pressedAction == 'call',
+                                enabled: active && !callOnCooldown,
+                                onDown: (pointer) => _pressButton('call', pointer),
+                                onUp: _releaseButton,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             );
           },

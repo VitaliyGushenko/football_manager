@@ -10368,6 +10368,12 @@ abstract class AppLocalizations {
   /// **'Ожидание выхода на поле…'**
   String get playerMatchBenchWaiting;
 
+  /// No description provided for @playerMatchSkipToEntry.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ускорить до выхода'**
+  String get playerMatchSkipToEntry;
+
   /// No description provided for @playerMatchBenchNotUsed.
   ///
   /// In ru, this message translates to:
@@ -10385,6 +10391,12 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Игрок вне заявки — матч будет симулирован'**
   String get playerMatchOutOfSquad;
+
+  /// No description provided for @playerMatchSpectator.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вы вне заявки — смотрите матч без управления'**
+  String get playerMatchSpectator;
 
   /// No description provided for @playerMatchSeasonOver.
   ///

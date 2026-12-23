@@ -6050,6 +6050,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get playerMatchBenchWaiting => 'Ожидание выхода на поле…';
 
   @override
+  String get playerMatchSkipToEntry => 'Ускорить до выхода';
+
+  @override
   String get playerMatchBenchNotUsed => 'Вы не вышли на поле в этом матче';
 
   @override
@@ -6058,6 +6061,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get playerMatchOutOfSquad =>
       'Игрок вне заявки — матч будет симулирован';
+
+  @override
+  String get playerMatchSpectator =>
+      'Вы вне заявки — смотрите матч без управления';
 
   @override
   String get playerMatchSeasonOver => 'Сезон завершён';

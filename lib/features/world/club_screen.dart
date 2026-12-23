@@ -82,13 +82,15 @@ class _ClubScreenState extends State<ClubScreen> {
   String _positionFilter = 'ALL';
 
   bool get _isOwnClub => widget.clubId.isNotEmpty && widget.clubId == widget.career.clubId;
+  bool get _isPlayerCareer => widget.career.isPlayerCareer;
 
-  List<_ClubTab> get _tabs => _isOwnClub ? _ownTabs : _viewTabs;
+  List<_ClubTab> get _tabs =>
+      (_isOwnClub && !_isPlayerCareer) ? _ownTabs : _viewTabs;
 
   @override
   void initState() {
     super.initState();
-    final tabs = _isOwnClub ? _ownTabs : _viewTabs;
+    final tabs = _tabs;
     final requested = widget.initialTab;
     _tabId = requested != null && tabs.any((tab) => tab.id == requested) ? requested : 'squad';
     _visitedTabs.add(_tabId);
@@ -218,7 +220,7 @@ class _ClubScreenState extends State<ClubScreen> {
             ? AppColors.accent
             : ((career.clubReputationChange[club.id] ?? 0) < 0 ? AppColors.danger : null),
       ),
-      if (club.id == career.clubId && clubState != null) ...[
+      if (club.id == career.clubId && clubState != null && !_isPlayerCareer) ...[
         SizedBox(width: phone ? 4 : 6),
         MetricPill(label: ArbStrings.ui_201, value: formatEuro(clubState.transferBudgetEur), valueColor: AppColors.accent),
       ],
@@ -445,7 +447,7 @@ class _ClubScreenState extends State<ClubScreen> {
       case 'stats':
         return _buildStats(context, club);
       case 'transfers':
-        if (_isOwnClub) {
+        if (_isOwnClub && !_isPlayerCareer) {
           return TransfersScreen(
             data: widget.data,
             career: widget.career,
@@ -484,7 +486,7 @@ class _ClubScreenState extends State<ClubScreen> {
       case 'history':
         return _buildHistory(context, club);
       default:
-        if (_isOwnClub) {
+        if (_isOwnClub && !_isPlayerCareer) {
           return SquadScreen(
             data: widget.data,
             club: club,

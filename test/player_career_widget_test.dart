@@ -6,6 +6,7 @@ import 'package:footballmanager/app/theme.dart';
 import 'package:footballmanager/features/match/live_match_screen.dart';
 import 'package:footballmanager/features/match/match_flow_controller.dart';
 import 'package:footballmanager/features/match/render3d/pitch3d_view.dart';
+import 'package:footballmanager/features/player/player_hub_screen.dart';
 import 'package:footballmanager/features/player/player_press_dialog.dart';
 import 'package:footballmanager/features/start/new_game_screen.dart';
 import 'package:footballmanager/services/save/save_repository.dart';
@@ -123,11 +124,33 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('player-profile-back')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('player-hub-screen')), findsOneWidget);
+    // Раздел «Команда» открывает таблицу лиги с эмблемами; из неё можно
+    // перейти в любой клуб, а экран клуба в режиме игрока только для просмотра.
     await tester.tap(find.byKey(const ValueKey('player-hub-team')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('player-team-screen')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('player-team-back')));
+    expect(find.byKey(const ValueKey('competition-screen-league:eng_premier')), findsOneWidget);
+    final clubRows = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('competition-table-row-'),
+    );
+    expect(clubRows, findsWidgets);
+    await tester.tap(clubRows.first);
     await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate(
+        (w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('club-screen-'),
+      ),
+      findsOneWidget,
+    );
+    // В режиме игрока у клуба только просмотровые вкладки (6), без тактики,
+    // тренировок, финансов, совета и штаба тренера.
+    expect(find.byKey(const ValueKey('club-tab-5')), findsOneWidget);
+    expect(find.byKey(const ValueKey('club-tab-6')), findsNothing);
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+    navigator.pop();
+    await tester.pumpAndSettle();
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('player-hub-screen')), findsOneWidget);
 
     // Созданный игрок и режим сохраняются и восстанавливаются.
     final saved = await repository.load(SaveRepository.autosaveSlot);
@@ -216,6 +239,99 @@ void main() {
     // Кнопка паса/удара нажимается без исключений.
     await tester.tap(find.byKey(const ValueKey('player-control-shoot')));
     await tester.pump(const Duration(milliseconds: 80));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('player hub play reaches live match even with blocking inbox', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final tempDir = Directory.systemTemp.createTempSync('player_hub_play_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+    final careerData = baseData.cloneForCareer();
+    final repository = SaveRepository(directoryOverride: tempDir, data: baseData);
+    final state = _createPlayerCareer(careerData, seed: 17);
+    final fixture = CareerEngine.nextUserFixture(careerData, state)!;
+    state.date = DateTime.parse(fixture.date).subtract(const Duration(days: 1));
+    state.addInboxMessage(
+      category: 'contract',
+      title: 'Тренерское письмо',
+      body: 'Не должно блокировать путь игрока к матчу.',
+      requiresAction: true,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: PlayerHubScreen(
+          data: careerData,
+          baseData: baseData,
+          initialCareer: state,
+          repository: repository,
+          autoAdvanceDelay: Duration.zero,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('player-hub-play')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('player-hub-play')));
+    for (var i = 0; i < 120 && find.byType(LiveMatchScreen).evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byType(LiveMatchScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('player bench match watches normally and shows skip-to-entry', (tester) async {
+    tester.view.physicalSize = const Size(1100, 760);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    int? benchSeed;
+    for (var seed = 1; seed <= 80 && benchSeed == null; seed++) {
+      final careerData = baseData.cloneForCareer();
+      final state = _createPlayerCareer(careerData, seed: seed);
+      final fixture = _fixture(careerData, state);
+      final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture);
+      if (plan.decision == PlayerCoachDecision.bench) benchSeed = seed;
+    }
+    expect(benchSeed, isNotNull);
+
+    final careerData = baseData.cloneForCareer();
+    final state = _createPlayerCareer(careerData, seed: benchSeed!);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture);
+    expect(plan.decision, PlayerCoachDecision.bench);
+    final controller = MatchFlowController(
+      data: careerData,
+      career: state,
+      fixture: fixture,
+      userPlan: plan.plan,
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: LiveMatchScreen(
+          data: careerData,
+          career: state,
+          fixture: fixture,
+          controller: controller,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(controller.manualPlayerOnBench, isTrue);
+    expect(controller.manualPlayerOnPitch, isFalse);
+    expect(find.byKey(const ValueKey('player-control-joystick')), findsNothing);
+    expect(find.byKey(const ValueKey('player-match-skip-to-entry')), findsOneWidget);
+    // Матч не проматывается автоматически до выхода игрока.
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(controller.manualPlayerOnPitch, isFalse);
+    expect(controller.manualPlayerOnBench, isTrue);
     expect(tester.takeException(), isNull);
   });
 

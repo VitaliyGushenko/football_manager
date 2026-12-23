@@ -121,8 +121,11 @@ class CareerController extends ChangeNotifier {
     // останутся доступны в хабе, а следующий автопрогон остановится на них.
     if (matchBlocksAutoAdvance) return AutoAdvanceStopReason.matchDay;
     // Автопрогон останавливают только письма, реально требующие действия;
-    // информационные уведомления не должны прерывать симуляцию.
-    if (_state.inbox.any((message) => !message.isRead && message.requiresAction)) {
+    // информационные уведомления не должны прерывать симуляцию. В карьере
+    // игрока тренерские входящие (контракты, состав, события клуба) не должны
+    // блокировать путь к матчу — у игрока нет тренерского экрана входящих.
+    if (!_state.isPlayerCareer &&
+        _state.inbox.any((message) => !message.isRead && message.requiresAction)) {
       return AutoAdvanceStopReason.inbox;
     }
     return null;
@@ -312,6 +315,37 @@ class CareerController extends ChangeNotifier {
       _error = ArbStrings.ui_20;
       _notify();
       return null;
+    }
+    _setBusy(true);
+    try {
+      final result = CareerEngine.advanceToKickoff(data, _state);
+      _lastMatchReport = null;
+      _error = null;
+      await _autosave();
+      return result;
+    } catch (error) {
+      _error = ArbStrings.ui_904((error));
+      return null;
+    } finally {
+      _setBusy(false);
+    }
+  }
+
+  /// В карьере игрока: быстро доводит календарь до дня ближайшего матча
+  /// (остальные матчи дня симулируются, матч клуба игрока остаётся для
+  /// live-экрана). В отличие от [prepareMatchDay] работает и за несколько дней.
+  Future<AdvanceResult?> advanceToPlayerMatchDay() async {
+    if (_busy) return null;
+    final fixture = nextFixture;
+    if (fixture == null) return null;
+    final today = isoDate(_state.date);
+    if (fixture.date.compareTo(today) <= 0) {
+      return AdvanceResult(
+        daysAdvanced: 0,
+        userMatch: null,
+        seasonFinished: seasonFinished,
+        days: const [],
+      );
     }
     _setBusy(true);
     try {

@@ -126,7 +126,7 @@ class PlayerMatchCardScreen extends StatelessWidget {
                           ArbStrings.playerProfileBio,
                           '${player.shortName} · ${positionLabel(player.primaryPosition)} · #${player.squadNumber ?? '—'}',
                         ),
-                        row(ArbStrings.playerHubForm, ps.form.toStringAsFixed(2)),
+                        row(ArbStrings.playerHubForm, formText(ps.form)),
                         row(ArbStrings.playerMatchStamina, '${(ps.fitness).round()}%'),
                         row(ArbStrings.playerMatchMorale, (ps.morale).round().toString()),
                       ],

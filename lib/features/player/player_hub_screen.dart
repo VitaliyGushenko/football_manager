@@ -1,23 +1,23 @@
 import 'package:footballmanager_sim/coach_career_sim.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide TableRow;
 
 import '../../app/theme.dart';
 import '../../controllers/career_controller.dart';
 import '../../services/audio/audio_service.dart';
 import '../../services/save/save_repository.dart';
 import '../common/format.dart';
+import '../common/widgets.dart';
 import '../match/live_match_screen.dart';
 import '../match/match_report_dialog.dart';
 import '../hub/hub_screen.dart';
 import '../news/news_screen.dart';
 import '../saves/save_slots_screen.dart';
+import '../world/club_screen.dart';
 import '../world/competition_screen.dart';
 import '../world/world_screen.dart';
 import 'player_contract_screen.dart';
-import 'player_match_card_screen.dart';
 import 'player_press_dialog.dart';
 import 'player_profile_screen.dart';
-import 'player_team_screen.dart';
 
 import '../../l10n/arb_consts.dart';
 
@@ -208,50 +208,32 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
     }
     final today = isoDate(_controller.state.date);
     if (fixture.date.compareTo(today) > 0) {
-      final current = _controller.state.date;
-      final tomorrow = isoDate(DateTime(current.year, current.month, current.day).add(const Duration(days: 1)));
-      if (fixture.date == tomorrow) {
-        final prepared = await _controller.prepareMatchDay();
-        if (!mounted) return;
-        if (prepared == null) {
-          _snack(_controller.error ?? ArbStrings.ui_21);
-          return;
-        }
-        if (prepared.seasonFinished) {
-          _snack(ArbStrings.playerMatchSeasonOver);
-          return;
-        }
-        fixture = _controller.nextFixture;
-      } else {
-        _controller.startAutoAdvance();
+      // Одна кнопка «Играть» доводит до дня матча. В режиме игрока
+      // тренерские входящие не блокируют этот путь.
+      final prepared = await _controller.advanceToPlayerMatchDay();
+      if (!mounted) return;
+      if (prepared == null) {
+        _snack(_controller.error ?? ArbStrings.ui_21);
+        return;
+      }
+      if (prepared.seasonFinished) {
+        _snack(ArbStrings.playerMatchSeasonOver);
+        return;
+      }
+      fixture = _controller.nextFixture;
+      if (fixture == null) {
+        _snack(ArbStrings.playerMatchSeasonOver);
         return;
       }
     }
-    if (fixture == null) return;
     final matchFixture = fixture;
-    final plan = PlayerCareerEngine.coachPlan(_controller.data, _controller.state, matchFixture);
-    final ps = _controller.state.players[_controller.state.careerPlayerId ?? ''];
-    if (plan.decision == PlayerCoachDecision.outOfSquad || ps == null || !ps.isAvailable) {
-      _snack(ArbStrings.playerMatchOutOfSquad);
-      await _controller.commitExternalChange();
-      await _simulateNext();
-      return;
-    }
-    final action = await Navigator.of(context).push<PlayerMatchCardAction>(
-      MaterialPageRoute<PlayerMatchCardAction>(
-        builder: (_) => PlayerMatchCardScreen(
-          data: _controller.data,
-          career: _controller.state,
-          fixture: matchFixture,
-          coachPlan: plan,
-        ),
-      ),
+    final plan = PlayerCareerEngine.coachPlan(
+      _controller.data,
+      _controller.state,
+      matchFixture,
     );
-    if (!mounted || action == null) return;
-    if (action == PlayerMatchCardAction.simulate) {
-      await _simulateNext();
-      return;
-    }
+    if (!mounted) return;
+    setState(() {});
     final outcome = await showLiveMatchScreen(
       context,
       data: _controller.data,
@@ -291,11 +273,35 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
 
   Future<void> _openTeam() async {
     _pauseAuto();
+    final club = _controller.club;
+    if (club == null) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => PlayerTeamScreen(data: _controller.data, career: _controller.state),
+        builder: (_) => CompetitionScreen(
+          data: _controller.data,
+          career: _controller.state,
+          competitionId: club.leagueId,
+          onChanged: _controller.commitExternalChange,
+        ),
       ),
     );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openClub(String clubId, {String? initialTab}) async {
+    _pauseAuto();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ClubScreen(
+          data: _controller.data,
+          career: _controller.state,
+          clubId: clubId,
+          initialTab: initialTab,
+          onChanged: _controller.commitExternalChange,
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
   }
 
   Future<void> _openContract() async {
@@ -340,7 +346,7 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
     if (mounted) setState(() {});
   }
 
-  Future<void> _openCompetition() async {
+  Future<void> _openCompetition({int initialTab = 0}) async {
     _pauseAuto();
     final club = _controller.club;
     if (club == null) return;
@@ -350,9 +356,12 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
           data: _controller.data,
           career: _controller.state,
           competitionId: club.leagueId,
+          initialTab: initialTab,
+          onChanged: _controller.commitExternalChange,
         ),
       ),
     );
+    if (mounted) setState(() {});
   }
 
   Future<void> _openNews() async {
@@ -480,7 +489,6 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
       builder: (context, _) {
         final state = _controller.state;
         final data = _controller.data;
-        final policy = CareerModePolicy.of(state);
         final pc = state.playerCareer;
         final playerId = pc?.playerId ?? '';
         final player = data.playerById(playerId);
@@ -491,70 +499,89 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
         if (state.careerOver) {
           return _buildCareerEnded(context, state, pc);
         }
-        return Scaffold(
-          key: const ValueKey('player-hub-screen'),
-          backgroundColor: AppColors.bg,
-          body: SafeArea(
-            child: Column(
-              children: [
-                _buildHeader(context, state, club),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 20),
-                    children: [
-                      _buildPlayerCard(player, ps, pc, club),
-                      const SizedBox(height: 10),
-                      if (state.clubId.isEmpty)
-                        _buildFreeAgentCard(state, pc)
-                      else ...[
-                        _buildNextMatchCard(state, data, next, pc),
-                        const SizedBox(height: 10),
-                      ],
-                      _buildLastMatch(lastLog, data),
-                      const SizedBox(height: 10),
-                      _buildSeasonStats(ps),
-                      const SizedBox(height: 10),
-                      if (pc != null && ps != null && state.clubId.isNotEmpty) ...[
-                        _buildContractCard(pc, ps),
-                        const SizedBox(height: 10),
-                      ],
-                      if (_playerPressAvailable(state)) ...[
-                        _buildPressCard(),
-                        const SizedBox(height: 10),
-                      ],
-                      if (player != null && player.age >= 38 && state.clubId.isNotEmpty) ...[
-                        _card(
-                          key: const ValueKey('player-career-age-offer'),
-                          child: Text(
-                            ArbStrings.playerCareerAgeOffer,
-                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+        final phone = usePhoneLayout(context);
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, result) {
+            if (!didPop) _confirmExit();
+          },
+          child: Scaffold(
+            key: const ValueKey('player-hub-screen'),
+            backgroundColor: AppColors.bg,
+            body: SafeArea(
+              child: Stack(
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      phone ? 8 : 12,
+                      phone ? 4 : 8,
+                      phone ? 8 : 12,
+                      phone ? 5 : 10,
+                    ),
+                    child: Column(
+                      children: [
+                        _buildHeader(context, state, club, player),
+                        SizedBox(height: phone ? 5 : 8),
+                        Expanded(
+                          child: AdaptiveRow(
+                            breakpoint: 760,
+                            spacing: phone ? 6 : 10,
+                            children: [
+                              Expanded(
+                                flex: 5,
+                                child: _buildOverviewPanel(
+                                  context,
+                                  state,
+                                  data,
+                                  player,
+                                  ps,
+                                  pc,
+                                  club,
+                                  next,
+                                  lastLog,
+                                ),
+                              ),
+                              SizedBox(width: phone ? 6 : 10),
+                              Expanded(
+                                flex: 6,
+                                child: _buildStandingsPanel(
+                                  context,
+                                  state,
+                                  data,
+                                  club,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 10),
                       ],
-                      if (state.clubId.isEmpty)
-                        _buildFreeAgentActions()
-                      else
-                        _buildActions(state, next),
-                      const SizedBox(height: 10),
-                      if (policy.canOpenPlayerProfile) _buildQuickLinks(),
-                      const SizedBox(height: 10),
-                      _buildNews(state),
-                      const SizedBox(height: 10),
-                      if (player == null || player.age >= 30 || state.clubId.isEmpty)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            key: const ValueKey('player-career-end'),
-                            onPressed: (_controller.busy || _controller.autoRunning) ? null : _endCareer,
-                            icon: const Icon(Icons.flag_outlined, size: 16),
-                            label: const Text(ArbStrings.playerCareerEnd),
-                          ),
-                        ),
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                  if (_controller.busy && !_controller.autoRunning)
+                    Positioned.fill(
+                      child: AbsorbPointer(
+                        child: ColoredBox(
+                          color: const Color(0x99000000),
+                          child: Center(
+                            child: Container(
+                              padding: const EdgeInsets.all(18),
+                              decoration: BoxDecoration(
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: const SizedBox(
+                                width: 28,
+                                height: 28,
+                                child: CircularProgressIndicator(strokeWidth: 2.5),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         );
@@ -562,56 +589,450 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
     );
   }
 
-  Widget _buildHeader(BuildContext context, CareerState state, Club? club) {
-    return Container(
-      height: 46,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+  Widget _headerAction({
+    required Key key,
+    required IconData icon,
+    required String label,
+    required VoidCallback? onTap,
+  }) {
+    return InkWell(
+      key: key,
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceHigh,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 15, color: AppColors.accent),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(
+    BuildContext context,
+    CareerState state,
+    Club? club,
+    Player? player,
+  ) {
+    final league = club == null ? null : _controller.data.leagueById(club.leagueId);
+    final narrow = MediaQuery.sizeOf(context).width < 700;
+    final backButton = IconButton(
+      key: const ValueKey('hub-exit-back'),
+      onPressed: _confirmExit,
+      tooltip: ArbStrings.back,
+      icon: const Icon(Icons.arrow_back_rounded, size: 20),
+    );
+    final badge = club == null
+        ? Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: AppColors.surfaceHigh,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Icon(Icons.person_rounded, size: 20, color: AppColors.accent),
+          )
+        : ClubBadge(
+            asset: club.badgeAsset,
+            name: club.name,
+            primary: colorFromHex(club.colors.primary),
+            secondary: colorFromHex(club.colors.secondary),
+            size: narrow ? 36 : 40,
+          );
+    final title = InkWell(
+      key: const ValueKey('player-hub-profile'),
+      borderRadius: BorderRadius.circular(8),
+      onTap: _openProfile,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              club?.name ?? ArbStrings.playerContractFreeAgent,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: narrow ? 14 : 16,
+                fontWeight: FontWeight.w900,
+                height: 1.05,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '${league?.name ?? ''} · ${player?.name ?? ''}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+            ),
+          ],
+        ),
+      ),
+    );
+    final dateChip = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+        color: AppColors.surfaceHigh,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
-            key: const ValueKey('hub-exit-back'),
-            onPressed: _confirmExit,
-            tooltip: ArbStrings.back,
-            icon: const Icon(Icons.arrow_back_rounded, size: 20),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  '${ArbStrings.playerModePlayerTitle} · ${club?.name ?? ''}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
-                ),
-                Text(
-                  '${state.season} · ${formatDateRu(isoDate(state.date))}',
-                  style: TextStyle(fontSize: 10, color: AppColors.textMuted),
-                ),
-              ],
+          Icon(Icons.calendar_today_rounded, size: 12, color: AppColors.teal),
+          const SizedBox(width: 5),
+          Text(
+            narrow ? formatShortDate(state.date) : formatDateLongRu(state.date),
+            style: TextStyle(
+              fontSize: narrow ? 10 : 11.5,
+              fontWeight: FontWeight.w700,
             ),
           ),
-          IconButton(
-            key: const ValueKey('player-hub-saves'),
-            onPressed: _controller.busy ? null : _openSaves,
-            tooltip: ArbStrings.ui_66,
-            icon: const Icon(Icons.save_outlined, size: 20),
+        ],
+      ),
+    );
+    final actions = <Widget>[
+      _headerAction(
+        key: const ValueKey('player-hub-team'),
+        icon: Icons.groups_rounded,
+        label: ArbStrings.playerHubTeam,
+        onTap: _openTeam,
+      ),
+      _headerAction(
+        key: const ValueKey('player-hub-calendar'),
+        icon: Icons.emoji_events_rounded,
+        label: ArbStrings.playerHubCalendar,
+        onTap: () => _openCompetition(initialTab: 1),
+      ),
+      _headerAction(
+        key: const ValueKey('player-hub-world'),
+        icon: Icons.public_rounded,
+        label: ArbStrings.ui_874,
+        onTap: _openWorld,
+      ),
+      _headerAction(
+        key: const ValueKey('player-hub-saves'),
+        icon: Icons.save_outlined,
+        label: ArbStrings.savesTitle,
+        onTap: _controller.busy ? null : _openSaves,
+      ),
+      _headerAction(
+        key: const ValueKey('player-hub-news'),
+        icon: Icons.newspaper_rounded,
+        label: ArbStrings.playerHubNews,
+        onTap: _openNews,
+      ),
+    ];
+    if (narrow) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              backButton,
+              const SizedBox(width: 6),
+              badge,
+              const SizedBox(width: 7),
+              Expanded(child: title),
+              const SizedBox(width: 5),
+              dateChip,
+            ],
           ),
-          IconButton(
-            key: const ValueKey('player-hub-news'),
-            onPressed: _openNews,
-            tooltip: ArbStrings.playerHubNews,
-            icon: const Icon(Icons.newspaper_rounded, size: 20),
+          const SizedBox(height: 5),
+          Row(
+            children: [
+              for (var i = 0; i < actions.length; i++) ...[
+                if (i > 0) const SizedBox(width: 5),
+                Expanded(child: Center(child: actions[i])),
+              ],
+            ],
+          ),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        backButton,
+        const SizedBox(width: 8),
+        badge,
+        const SizedBox(width: 9),
+        Expanded(child: title),
+        const SizedBox(width: 6),
+        dateChip,
+        const SizedBox(width: 8),
+        for (var i = 0; i < actions.length; i++) ...[
+          if (i > 0) const SizedBox(width: 5),
+          actions[i],
+        ],
+      ],
+    );
+  }
+
+  Widget _buildOverviewPanel(
+    BuildContext context,
+    CareerState state,
+    GameData data,
+    Player? player,
+    PlayerState? ps,
+    PlayerCareerState? pc,
+    Club? club,
+    Fixture? next,
+    PlayerMatchLog? lastLog,
+  ) {
+    final compact = usePhoneLayout(context) || useShortLayout(context);
+    return Panel(
+      padding: EdgeInsets.fromLTRB(
+        compact ? 8 : 12,
+        compact ? 7 : 10,
+        compact ? 8 : 12,
+        compact ? 7 : 10,
+      ),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SectionTitle(
+              ArbStrings.playerHubNextMatch,
+              icon: Icons.event_rounded,
+            ),
+            SizedBox(height: compact ? 4 : 6),
+            _buildPlayerCard(player, ps, pc, club),
+            const SizedBox(height: 8),
+            if (state.clubId.isEmpty)
+              _buildFreeAgentCard(state, pc)
+            else
+              _buildNextMatchCard(state, data, next, pc),
+            const SizedBox(height: 8),
+            _buildActions(state, next),
+            const SizedBox(height: 8),
+            _buildLastMatch(lastLog, data),
+            const SizedBox(height: 8),
+            _buildSeasonStats(ps),
+            const SizedBox(height: 8),
+            if (pc != null && ps != null && state.clubId.isNotEmpty) ...[
+              _buildContractCard(pc, ps),
+              const SizedBox(height: 8),
+            ],
+            if (_playerPressAvailable(state)) ...[
+              _buildPressCard(),
+              const SizedBox(height: 8),
+            ],
+            if (player != null && player.age >= 38 && state.clubId.isNotEmpty) ...[
+              _card(
+                key: const ValueKey('player-career-age-offer'),
+                child: Text(
+                  ArbStrings.playerCareerAgeOffer,
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (state.clubId.isEmpty) ...[
+              _buildFreeAgentActions(),
+              const SizedBox(height: 8),
+            ],
+            _buildNews(state),
+            if (player == null || player.age >= 30 || state.clubId.isEmpty) ...[
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const ValueKey('player-career-end'),
+                  onPressed: (_controller.busy || _controller.autoRunning) ? null : _endCareer,
+                  icon: const Icon(Icons.flag_outlined, size: 16),
+                  label: const Text(ArbStrings.playerCareerEnd),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStandingsPanel(
+    BuildContext context,
+    CareerState state,
+    GameData data,
+    Club? club,
+  ) {
+    if (club == null) {
+      return Panel(
+        child: Center(
+          child: Text(
+            ArbStrings.playerContractFreeAgent,
+            style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+          ),
+        ),
+      );
+    }
+    final league = data.leagueById(club.leagueId);
+    final table = league == null
+        ? const <TableRow>[]
+        : LeagueTable.compute(data, state, league.id);
+    final compact = usePhoneLayout(context) || useShortLayout(context);
+    return Panel(
+      padding: EdgeInsets.fromLTRB(
+        compact ? 8 : 10,
+        compact ? 7 : 9,
+        compact ? 8 : 10,
+        compact ? 7 : 9,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionTitle(
+            '${ArbStrings.playerTeamTable}${league == null ? '' : ' · ${league.name}'}',
+            icon: Icons.leaderboard_rounded,
+          ),
+          SizedBox(height: compact ? 4 : 6),
+          Expanded(
+            child: table.isEmpty
+                ? Center(
+                    child: Text(
+                      ArbStrings.ui_579,
+                      style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: EdgeInsets.zero,
+                    itemCount: table.length,
+                    itemBuilder: (context, index) => _buildStandingsRow(
+                      context,
+                      data,
+                      table[index],
+                      index,
+                      club.id,
+                    ),
+                  ),
           ),
         ],
       ),
     );
   }
+
+  Widget _buildStandingsRow(
+    BuildContext context,
+    GameData data,
+    TableRow row,
+    int index,
+    String ownClubId,
+  ) {
+    final club = data.clubById(row.clubId);
+    final isUser = row.clubId == ownClubId;
+    final gd = row.goalDifference;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: Material(
+        color: isUser
+            ? AppColors.accent.withValues(alpha: 0.10)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          key: ValueKey('player-hub-standing-${row.clubId}'),
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => _openClub(row.clubId),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: isUser
+                    ? AppColors.accent.withValues(alpha: 0.4)
+                    : AppColors.border.withValues(alpha: 0.5),
+              ),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 22,
+                  child: Text(
+                    '${index + 1}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: isUser ? AppColors.accent : AppColors.textMuted,
+                    ),
+                  ),
+                ),
+                if (club != null) ...[
+                  ClubBadge(
+                    asset: club.badgeAsset,
+                    name: club.name,
+                    primary: colorFromHex(club.colors.primary),
+                    secondary: colorFromHex(club.colors.secondary),
+                    size: 18,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Expanded(
+                  child: Text(
+                    club?.shortName ?? row.clubId,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: isUser ? FontWeight.w800 : FontWeight.w700,
+                      color: isUser ? AppColors.accent : AppColors.text,
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 24,
+                  child: _standingCell('${row.played}'),
+                ),
+                SizedBox(
+                  width: 30,
+                  child: _standingCell(gd > 0 ? '+$gd' : '$gd'),
+                ),
+                SizedBox(
+                  width: 28,
+                  child: Text(
+                    '${row.points}',
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _standingCell(String text) => Text(
+        text,
+        textAlign: TextAlign.center,
+        maxLines: 1,
+        style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+      );
 
   Widget _card({Key? key, required Widget child, EdgeInsets? padding}) {
     return Container(
@@ -682,7 +1103,7 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
                 ),
               ),
               IconButton(
-                key: const ValueKey('player-hub-profile'),
+                key: const ValueKey('player-hub-profile-card'),
                 onPressed: _openProfile,
                 tooltip: ArbStrings.playerHubProfile,
                 icon: const Icon(Icons.person_rounded, size: 21),
@@ -692,7 +1113,13 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
           const SizedBox(height: 10),
           Row(
             children: [
-              Expanded(child: _metric(ArbStrings.playerHubForm, ps.form.toStringAsFixed(2))),
+              Expanded(
+                child: _metric(
+                  ArbStrings.playerHubForm,
+                  formText(ps.form),
+                  color: formColor(ps.form),
+                ),
+              ),
               const SizedBox(width: 8),
               Expanded(child: _metric(ArbStrings.playerProfileFans, '${pc.fanAffinity}')),
               const SizedBox(width: 8),
@@ -725,7 +1152,7 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
     );
   }
 
-  Widget _metric(String label, String value) {
+  Widget _metric(String label, String value, {Color? color}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
@@ -737,7 +1164,12 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 9.5, color: AppColors.textMuted)),
-          Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: color),
+          ),
         ],
       ),
     );
@@ -892,36 +1324,17 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
 
   Widget _buildActions(CareerState state, Fixture? next) {
     final seasonFinished = _controller.seasonFinished;
-    final block = _controller.autoBlockReason;
     return _card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_controller.autoRunning) ...[
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    ArbStrings.playerHubAutoAdvance,
-                    style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
-                  ),
-                ),
-                FilledButton(
-                  key: const ValueKey('auto-stop'),
-                  onPressed: _controller.stopAutoAdvance,
-                  child: const Text(ArbStrings.ui_335),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-          ],
           if (!seasonFinished && !state.careerOver) ...[
             Row(
               children: [
                 Expanded(
                   child: FilledButton.icon(
                     key: const ValueKey('player-hub-play'),
-                    onPressed: _controller.busy || _controller.autoRunning ? null : _playNext,
+                    onPressed: _controller.busy ? null : _playNext,
                     icon: const Icon(Icons.play_arrow_rounded, size: 18),
                     label: const Text(ArbStrings.playerHubPlay),
                   ),
@@ -930,21 +1343,13 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
                 Expanded(
                   child: OutlinedButton.icon(
                     key: const ValueKey('player-hub-simulate'),
-                    onPressed: _controller.busy || _controller.autoRunning ? null : _simulateNext,
+                    onPressed: _controller.busy ? null : _simulateNext,
                     icon: const Icon(Icons.fast_forward_rounded, size: 18),
                     label: const Text(ArbStrings.playerHubSimulate),
                   ),
                 ),
               ],
             ),
-            if (block == AutoAdvanceStopReason.matchDay && !_controller.matchPendingToday) ...[
-              const SizedBox(height: 6),
-              OutlinedButton(
-                key: const ValueKey('player-hub-advance'),
-                onPressed: _controller.busy ? null : _controller.startAutoAdvance,
-                child: const Text(ArbStrings.ui_580),
-              ),
-            ],
           ],
           if (seasonFinished) ...[
             if (!state.careerOver)
@@ -959,7 +1364,7 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
                 onPressed: _returnToMainMenu,
                 child: const Text(ArbStrings.ui_23),
               ),
-          ] else ...[
+          ] else if (!state.careerOver) ...[
             const SizedBox(height: 6),
             OutlinedButton(
               key: const ValueKey('player-hub-finish-season'),
@@ -1090,43 +1495,6 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
     );
   }
 
-  Widget _buildQuickLinks() {
-    Widget link(Key key, IconData icon, String label, VoidCallback onTap) {
-      return Expanded(
-        child: InkWell(
-          key: key,
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Column(
-              children: [
-                Icon(icon, size: 19, color: AppColors.accent),
-                const SizedBox(height: 3),
-                Text(label, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700)),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Row(
-      children: [
-        link(const ValueKey('player-hub-team'), Icons.groups_rounded, ArbStrings.playerHubTeam, _openTeam),
-        const SizedBox(width: 6),
-        link(const ValueKey('player-hub-calendar'), Icons.emoji_events_rounded, ArbStrings.playerHubCalendar, _openCompetition),
-        const SizedBox(width: 6),
-        link(const ValueKey('player-hub-world'), Icons.public_rounded, ArbStrings.playerHubCalendar, _openWorld),
-      ],
-    );
-  }
-
   Widget _buildNews(CareerState state) {
     final feed = state.newsFeed.take(4).toList(growable: false);
     return _card(
@@ -1141,7 +1509,7 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
               TextButton(
                 key: const ValueKey('player-hub-all-news'),
                 onPressed: _openNews,
-                child: const Text(ArbStrings.ui_580),
+                child: const Text(ArbStrings.ui_242),
               ),
             ],
           ),

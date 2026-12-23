@@ -124,14 +124,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
         );
     _lastReplayAutoCount = _controller.replayFrameCount;
     _controller.addListener(_onControllerChanged);
-    if (_controller.isPlayerMatch &&
-        !_controller.manualPlayerOnPitch &&
-        _controller.manualPlayerOnBench) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _waitForBenchEntry());
-    }
   }
 
-  Future<void> _waitForBenchEntry() async {
+  Future<void> _skipToPlayerEntry() async {
     if (_benchWaiting || !mounted) return;
     setState(() => _benchWaiting = true);
     await _controller.fastForwardToPlayerEntry();
@@ -948,9 +943,24 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
       controller: c,
       enabled: _playerControlsEnabled(c),
       disabledMessage: _benchWaiting ? ArbStrings.playerMatchBenchWaiting : null,
+      onSkipToEntry: c.manualPlayerOnBench && !_benchWaiting ? _skipToPlayerEntry : null,
       onFinishMatch: c.manualPlayerOnPitch ? null : () => c.skipToEnd(),
       onWatch: () => c.resume(),
     );
+  }
+
+  String _playerStatusLabel(MatchFlowController c) {
+    if (c.manualPlayerOnPitch) return ArbStrings.playerMatchOnPitch;
+    if (c.manualPlayerOnBench) return ArbStrings.playerMatchBenchWaiting;
+    if (c.manualPlayerAppeared) {
+      return switch (c.manualPlayerExitReason) {
+        'red' => ArbStrings.playerMatchRedCard,
+        'injured' => ArbStrings.playerMatchInjured,
+        'substituted' => ArbStrings.playerMatchSubbedOff,
+        _ => ArbStrings.playerMatchBenchNotUsed,
+      };
+    }
+    return ArbStrings.playerMatchSpectator;
   }
 
   void _startMiniReplay({bool auto = false}) {
@@ -2564,7 +2574,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                ArbStrings.playerMatchOnPitch,
+                _playerStatusLabel(c),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
