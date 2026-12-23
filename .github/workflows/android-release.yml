@@ -87,6 +87,24 @@ jobs:
           done
           exit "$code"
 
+      - name: Debug simulation analyzer log
+        if: always()
+        shell: bash
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          if [ -f packages/sim/analyze.log ]; then
+            cp packages/sim/analyze.log analyze-sim-debug.log
+          else
+            echo "analyze.log missing" > analyze-sim-debug.log
+          fi
+          BRANCH="debug/sim-analyze-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add analyze-sim-debug.log
+          git commit -m "debug sim analyze log"
+          git push origin "HEAD:refs/heads/$BRANCH"
+
   app-tests:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_tests != true }}
     runs-on: ubuntu-latest
