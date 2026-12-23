@@ -81,13 +81,11 @@ jobs:
           dart analyze > analyze.log 2>&1
           code=$?
           cat analyze.log
+          echo "::notice title=sim-analyze-exit::exit=$code lines=$(wc -l < analyze.log)"
           if [ "$code" -ne 0 ]; then
-            while IFS= read -r line; do
-              line="${line//'%'/'%25'}"
-              line="${line//$'\r'/'%0D'}"
-              line="${line//$'\n'/'%0A'}"
-              [ -n "$line" ] && echo "::error title=dart-analyze::$line"
-            done < analyze.log
+            sed -n '1,40p' analyze.log | sed 's/%/%25/g' | while IFS= read -r line; do
+              echo "::error title=sim-analyze::$line"
+            done
           fi
           exit "$code"
 
