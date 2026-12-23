@@ -46,6 +46,30 @@ void main() {
     expect(state.z, BallPhysicsSolver.ballRadius);
   });
 
+  test('rolling ball visibly slows down on grass', () {
+    const rolling = BallPhysicsState(
+      x: 50,
+      y: 34,
+      z: 0.11,
+      vx: 8,
+      vy: 0,
+      vz: 0,
+    );
+    final afterOneSecond = BallPhysicsSolver.simulate(
+      rolling,
+      dt: 0.02,
+      duration: 1.0,
+    );
+    final afterTwoSeconds = BallPhysicsSolver.simulate(
+      rolling,
+      dt: 0.02,
+      duration: 2.0,
+    );
+    expect(afterOneSecond.speed, lessThan(6.5));
+    expect(afterTwoSeconds.speed, lessThan(4.2));
+    expect(afterTwoSeconds.speed, lessThan(afterOneSecond.speed));
+  });
+
   test('magnus curve is symmetric for mirrored initial states', () {
     const right = BallPhysicsState(
       x: 10,

@@ -583,12 +583,17 @@ class ContinuousMatchSession implements MatchSessionPort {
     final dy = f.endY - f.startY;
     final bend = _flightBend(f, k);
     final len = math.sqrt(dx * dx + dy * dy);
+    // Short ground passes decelerate towards the receiver instead of keeping
+    // a constant speed for the whole flight; the endpoint stays exact.
+    final travel = f.kind == 'pass' && !f.isLong
+        ? (1.0 - math.pow(1.0 - k, 1.35)).toDouble()
+        : k;
     if (bend == 0.0 || len < 1e-6) {
-      return (x: f.startX + dx * k, y: f.startY + dy * k);
+      return (x: f.startX + dx * travel, y: f.startY + dy * travel);
     }
     return (
-      x: f.startX + dx * k + (-dy / len) * bend,
-      y: f.startY + dy * k + (dx / len) * bend,
+      x: f.startX + dx * travel + (-dy / len) * bend,
+      y: f.startY + dy * travel + (dx / len) * bend,
     );
   }
 
@@ -707,6 +712,11 @@ class ContinuousMatchSession implements MatchSessionPort {
       final dx = (flight.endX - flight.startX) / total;
       final dy = (flight.endY - flight.startY) / total;
       final horiz = math.sqrt(dx * dx + dy * dy);
+      final travelRate = flight.kind == 'pass' && !flight.isLong
+          ? (1.35 * math.pow(1.0 - t, 0.35)).toDouble()
+          : 1.0;
+      final baseVx = dx * travelRate;
+      final baseVy = dy * travelRate;
       final bendRate = flight.spin == 0.0
           ? 0.0
           : (flight.spin.clamp(-6.0, 6.0).toDouble() *
@@ -715,11 +725,11 @@ class ContinuousMatchSession implements MatchSessionPort {
                     math.cos(math.pi * t))
                 .toDouble();
       if (horiz > 1e-6 && bendRate != 0.0) {
-        ballVx = dx + (-dy / horiz) * bendRate;
-        ballVy = dy + (dx / horiz) * bendRate;
+        ballVx = baseVx + (-dy / horiz) * bendRate;
+        ballVy = baseVy + (dx / horiz) * bendRate;
       } else {
-        ballVx = dx;
-        ballVy = dy;
+        ballVx = baseVx;
+        ballVy = baseVy;
       }
       ballZ = _ballHeightForFlight(flight);
       ballVz = _ballVzForFlight(flight);

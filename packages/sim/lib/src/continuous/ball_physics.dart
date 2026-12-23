@@ -59,8 +59,10 @@ class BallPhysicsSolver {
   static const double magnus = 0.006;
   static const double ballRadius = 0.11;
   static const double groundRestitution = 0.56;
-  static const double groundFriction = 0.76;
-  static const double rollingDeceleration = 0.55;
+  static const double groundFriction = 0.72;
+  // Grass drag is deliberately noticeable: a rolling ball should visibly slow
+  // down within a couple of seconds instead of gliding at constant speed.
+  static const double rollingDeceleration = 2.35;
   static const double woodworkRestitution = 0.72;
   static const double stopSpeed = 0.06;
 
