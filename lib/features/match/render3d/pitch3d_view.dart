@@ -1239,7 +1239,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
           )
         : setPieceActive
         ? (
-            setPiece!.spotX - setPiece.attackDirection * 3.2,
+            setPiece.spotX - setPiece.attackDirection * 3.2,
             setPiece.spotY + (setPiece.spotY <= 34.0 ? 3.0 : -3.0),
           )
         : refereePositionForBall(ballX, ballY);
@@ -1248,7 +1248,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     final rawLines = penaltyActive
         ? (penalty.spotX.clamp(5.0, 100.0).toDouble(), 70.5)
         : setPieceActive
-        ? (setPiece!.spotX.clamp(5.0, 100.0).toDouble(), 70.5)
+        ? (setPiece.spotX.clamp(5.0, 100.0).toDouble(), 70.5)
         : linesmanPositionForBall(ballX, ballY);
     final linesTargetX = rawLines.$1.clamp(4.0, 101.0).toDouble();
     final linesTargetY = rawLines.$2;
@@ -1369,7 +1369,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     final refDistToTarget = math.sqrt(
       math.pow(refTargetX - _refX, 2) + math.pow(refTargetY - _refY, 2),
     );
-    final refereePointing = setPieceActive && setPiece!.phase != 'kick';
+    final refereePointing = setPieceActive && setPiece.phase != 'kick';
     final refereeAwarding = penaltyActive &&
         (refDistToTarget < 2.2 ||
             penalty.phase == 'setup' ||
@@ -1379,7 +1379,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         ? math.atan2(penalty.spotY - _refY, penalty.spotX - _refX).toDouble()
         : setPieceActive
         ? math.atan2(
-            setPiece!.spotY - _refY,
+            setPiece.spotY - _refY,
             setPiece.spotX - _refX,
           ).toDouble()
         : math.atan2(ballY - _refY, ballX - _refX).toDouble();
