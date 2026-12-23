@@ -93,7 +93,7 @@ jobs:
           code=$?
           cat test.log
           if [ "$code" -ne 0 ]; then
-            lines=$(tail -n 40 test.log)
+            lines=$( { grep -B 4 -A 8 '\[E\]' test.log; grep -A 12 'Failing tests:' test.log; } | head -n 50)
             escaped=$(printf '%s' "$lines" | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
             echo "::error title=flutter-test::$escaped"
           fi
@@ -133,7 +133,7 @@ jobs:
           code=$?
           cat test.log
           if [ "$code" -ne 0 ]; then
-            lines=$(tail -n 40 test.log)
+            lines=$( { grep -B 4 -A 8 '\[E\]' test.log; grep -A 12 'Failing tests:' test.log; } | head -n 50)
             escaped=$(printf '%s' "$lines" | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
             echo "::error title=sim-test::$escaped"
           fi

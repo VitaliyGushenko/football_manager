@@ -1622,6 +1622,24 @@ class ContinuousMatchSession implements MatchSessionPort {
     }
   }
 
+  void _drainEnergy(double dt) {
+    // Усталость: зависит от объёма бега и интенсивности тактики.
+    for (final team in [_home, _away]) {
+      final intensity =
+          1.0 + (team.plan.tempo - 1) * 0.10 + (team.plan.pressing - 1) * 0.08;
+      for (final p in team.activePlayers) {
+        final speed = math.sqrt(p.vx * p.vx + p.vy * p.vy);
+        final speedFrac = (speed / 8.0).clamp(0.0, 1.0);
+        final instructionFactor = _hasInstr(p, IndividualInstruction.pressAggressive)
+            ? 1.07
+            : (_hasInstr(p, IndividualInstruction.easeOffTackle) ? 0.94 : 1.0);
+        final drain =
+            (0.022 + speedFrac * 0.075) * intensity * instructionFactor * dt;
+        p.energy = (p.energy - drain).clamp(8.0, 100.0);
+      }
+    }
+  }
+
   void _stepSetPiece(double dt) {
     final sp = _pendingSetPiece!;
     final elapsed = _simTime - sp.startSim;
@@ -1670,6 +1688,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       }
     }
     _advanceLeavingPlayers(dt);
+    _drainEnergy(dt);
     _snapshotDirty = true;
   }
 
@@ -2671,21 +2690,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       assistant.observe(_buildAssistantContext());
     }
 
-    // Усталость: зависит от объёма бега и интенсивности тактики.
-    for (final team in [_home, _away]) {
-      final intensity =
-          1.0 + (team.plan.tempo - 1) * 0.10 + (team.plan.pressing - 1) * 0.08;
-      for (final p in team.activePlayers) {
-        final speed = math.sqrt(p.vx * p.vx + p.vy * p.vy);
-        final speedFrac = (speed / 8.0).clamp(0.0, 1.0);
-        final instructionFactor = _hasInstr(p, IndividualInstruction.pressAggressive)
-            ? 1.07
-            : (_hasInstr(p, IndividualInstruction.easeOffTackle) ? 0.94 : 1.0);
-        final drain =
-            (0.022 + speedFrac * 0.075) * intensity * instructionFactor * dt;
-        p.energy = (p.energy - drain).clamp(8.0, 100.0);
-      }
-    }
+    _drainEnergy(dt);
 
     if (_goalCelebrationRemaining > 0) {
       _stepGoalCelebration(dt);

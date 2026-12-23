@@ -285,7 +285,15 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 120));
 
-    // Активный алерт виден баннером на любой вкладке.
+    // Активный алерт виден баннером на любой вкладке. Матч мог не успеть
+    // выдать его до перерыва, поэтому даём помощнику естественно сработать
+    // во втором тайме (не более ~25 игровых минут виртуального времени).
+    for (var i = 0;
+        i < 120 &&
+            find.byKey(const ValueKey('assistant-alert-banner')).evaluate().isEmpty;
+        i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
     expect(find.byKey(const ValueKey('assistant-alert-banner')), findsOneWidget);
     await tester.tap(find.text('Анализ'));
     await tester.pump(const Duration(milliseconds: 80));
