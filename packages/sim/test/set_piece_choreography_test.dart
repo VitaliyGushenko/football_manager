@@ -126,4 +126,72 @@ void main() {
       );
     }
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('kickoff keeps every player on own half and starts with a pass', () {
+    final state = CareerState.create(
+      data: data,
+      clubId: arsenalId,
+      coachName: 'Test Coach',
+      coachNationality: 'ENG',
+      coachAge: 35,
+      careerSeed: 7,
+    );
+    state.formation = '4-3-3';
+    final fixture = data
+        .fixturesOfClub(arsenalId)
+        .firstWhere((f) => f.leagueId == 'league:eng_premier');
+    final session = ContinuousMatchSession(
+      data: data,
+      state: state,
+      fixture: fixture,
+    );
+
+    void expectOwnHalf(MatchRenderFrame frame) {
+      for (final p in frame.players) {
+        if (p.isHome) {
+          expect(
+            p.x,
+            lessThanOrEqualTo(52.5),
+            reason: 'home ${p.slot} must start on own half',
+          );
+        } else {
+          expect(
+            p.x,
+            greaterThanOrEqualTo(52.5),
+            reason: 'away ${p.slot} must start on own half',
+          );
+        }
+      }
+    }
+
+    expectOwnHalf(session.renderFrame());
+    MatchRenderFrame? kickoffPass;
+    var guard = 0;
+    while (guard++ < 400) {
+      session.advance(0.05);
+      final frame = session.renderFrame();
+      if (frame.setPiece != null) {
+        expectOwnHalf(frame);
+      }
+      if (frame.setPiece == null &&
+          frame.ball.flightKind.isPass &&
+          frame.ball.actorId != null &&
+          frame.ball.targetPlayerId != null) {
+        kickoffPass = frame;
+        break;
+      }
+    }
+    expect(kickoffPass, isNotNull, reason: 'kickoff must start with a pass');
+    final frame = kickoffPass!;
+    final actor = frame.players.firstWhere(
+      (p) => p.playerId == frame.ball.actorId,
+    );
+    final receiver = frame.players.firstWhere(
+      (p) => p.playerId == frame.ball.targetPlayerId,
+    );
+    expect(receiver.teamId, actor.teamId);
+    expect(receiver.playerId, isNot(actor.playerId));
+    expect(frame.ownerId, isNull);
+    expectOwnHalf(frame);
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }

@@ -1305,9 +1305,60 @@ class ContinuousMatchSession implements MatchSessionPort {
     p.intent = 'goalkeeperPosition';
   }
 
-  void _placeFormation(_CTeam team) {
+  /// Compact own-half shape for kick-offs: all 11 players start on their own
+  /// half, with a readable spread of defenders, midfielders and forwards.
+  Map<String, PitchPoint> _kickoffOwnHalfTargets(_CTeam team) {
+    final anchors = anchorsForFormation(team.plan.formation);
+    final slots =
+        formationSlots[team.plan.formation] ?? const <String>[];
+    final widthFactor = switch (team.plan.width) {
+      0 => 0.84,
+      1 => 1.0,
+      _ => 1.16,
+    };
+    var maxAnchorX = 0.0;
+    for (var i = 0; i < anchors.length; i++) {
+      final slot = i < slots.length ? slots[i] : '';
+      if (slot == 'GK') continue;
+      if (anchors[i].x > maxAnchorX) maxAnchorX = anchors[i].x;
+    }
+    if (maxAnchorX <= 0.0) maxAnchorX = 1.0;
+    final result = <String, PitchPoint>{};
+    for (final p in team.activePlayers) {
+      final base = p.slotIndex < anchors.length
+          ? anchors[p.slotIndex]
+          : const PitchPoint(0.5, 0.5);
+      var ownX = 50.4;
+      if (p.slot == 'GK') {
+        ownX = 5.0;
+      } else {
+        final normalized = (base.x / maxAnchorX).clamp(0.0, 1.0);
+        ownX = (50.4 * math.pow(normalized, 0.60)).toDouble();
+      }
+      var ownY = 34.0 + (base.y * 68.0 - 34.0) * widthFactor;
+      final attackFocus = team.plan.attackFocus;
+      if (p.slot != 'GK') {
+        if (attackFocus == 'left') {
+          ownY -= 4.0;
+        } else if (attackFocus == 'right') {
+          ownY += 4.0;
+        } else if (attackFocus == 'center') {
+          ownY = 34.0 + (ownY - 34.0) * 0.80;
+        }
+      }
+      ownY = p.slot == 'GK'
+          ? (34.0 + (base.y * 68.0 - 34.0) * 0.2).clamp(28.0, 40.0).toDouble()
+          : ownY.clamp(4.0, 64.0).toDouble();
+      result[p.id] = PitchPoint(_absX(team, ownX), _absY(team, ownY));
+    }
+    return result;
+  }
+
+  void _placeFormation(_CTeam team, {bool ownHalfOnly = false}) {
     final poss = (_ownerTeam == team);
-    final targets = _formationDisplay(team, inPossession: poss);
+    final targets = ownHalfOnly
+        ? _kickoffOwnHalfTargets(team)
+        : _formationDisplay(team, inPossession: poss);
     for (final p in team.activePlayers) {
       final t = targets[p.id];
       if (t == null) continue;
@@ -1395,10 +1446,35 @@ class ContinuousMatchSession implements MatchSessionPort {
     double directLaneClear = 0.0,
     double directNearestOpp = 0.0,
   }) {
-    final total = setupDuration + readyDuration + kickDuration;
+    final attackTargets = type == 'kickoff'
+        ? _kickoffOwnHalfTargets(team)
+        : _formationDisplay(team, inPossession: true);
+    final defendTargets = type == 'kickoff'
+        ? _kickoffOwnHalfTargets(opp)
+        : _formationDisplay(opp, inPossession: false);
+    final takerTargetX = takerX.clamp(2.0, 103.0).toDouble();
+    final takerTargetY = takerY.clamp(2.0, 66.0).toDouble();
+    var effectiveSetup = setupDuration;
+    if (type == 'kickoff') {
+      var maxDist = _dist(taker.x, taker.y, takerTargetX, takerTargetY);
+      for (final p in team.activePlayers) {
+        if (p.id == taker.id) continue;
+        final t = attackTargets[p.id];
+        if (t == null) continue;
+        final d = _dist(p.x, p.y, t.x, t.y);
+        if (d > maxDist) maxDist = d;
+      }
+      for (final p in opp.activePlayers) {
+        final t = defendTargets[p.id];
+        if (t == null) continue;
+        final d = _dist(p.x, p.y, t.x, t.y);
+        if (d > maxDist) maxDist = d;
+      }
+      final needed = (maxDist / 4.7).clamp(1.15, 10.0).toDouble();
+      if (needed > effectiveSetup) effectiveSetup = needed;
+    }
+    final total = effectiveSetup + readyDuration + kickDuration;
     final holdUntil = _simTime + total + 0.35;
-    final attackTargets = _formationDisplay(team, inPossession: true);
-    final defendTargets = _formationDisplay(opp, inPossession: false);
     for (final p in team.activePlayers) {
       if (p.id == taker.id) continue;
       final t = attackTargets[p.id];
@@ -1416,8 +1492,8 @@ class ContinuousMatchSession implements MatchSessionPort {
       p.intent = 'shape';
       p.wallUntil = holdUntil;
     }
-    taker.tx = takerX.clamp(2.0, 103.0).toDouble();
-    taker.ty = takerY.clamp(2.0, 66.0).toDouble();
+    taker.tx = takerTargetX;
+    taker.ty = takerTargetY;
     taker.intent = _setPieceIntent(type);
     final sp = _PendingSetPiece(
       type: type,
@@ -1431,7 +1507,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       ballFromX: ballFromX,
       ballFromY: ballFromY,
       startSim: _simTime,
-      setupDuration: setupDuration,
+      setupDuration: effectiveSetup,
       readyDuration: readyDuration,
       kickDuration: kickDuration,
       wallPlayerIds: List<String>.unmodifiable(wallPlayerIds),
@@ -1464,8 +1540,8 @@ class ContinuousMatchSession implements MatchSessionPort {
     _lastEntryTeam = null;
     _lastTouchTeam = team;
     if (hardReset) {
-      _placeFormation(_home);
-      _placeFormation(_away);
+      _placeFormation(_home, ownHalfOnly: true);
+      _placeFormation(_away, ownHalfOnly: true);
     } else {
       _retargetFormation(_home);
       _retargetFormation(_away);
@@ -1547,8 +1623,13 @@ class ContinuousMatchSession implements MatchSessionPort {
     final kickStart = sp.setupDuration + sp.readyDuration;
     if (elapsed >= readyStart && !sp.readyPrepared) {
       sp.readyPrepared = true;
-      sp.taker.tx = sp.spotX;
-      sp.taker.ty = sp.spotY;
+      if (sp.type == 'kickoff') {
+        sp.taker.tx = sp.spotX - sp.attackDirection * 0.65;
+        sp.taker.ty = sp.spotY;
+      } else {
+        sp.taker.tx = sp.spotX;
+        sp.taker.ty = sp.spotY;
+      }
       sp.taker.vx = 0;
       sp.taker.vy = 0;
       _startAction(sp.taker, 'ready', sp.readyDuration + 0.08);
@@ -1582,6 +1663,103 @@ class ContinuousMatchSession implements MatchSessionPort {
     _snapshotDirty = true;
   }
 
+  /// A kick-off is always a pass to a team-mate from the centre; the taker
+  /// never dribbles or shoots straight from the restart.
+  void _passKickoff(_PendingSetPiece sp) {
+    final team = sp.team;
+    final from = sp.taker;
+    final fromOwnX = _ownX(team, from.x);
+    final focus = team.plan.attackFocus;
+    _CPlayer? receiver;
+    var bestScore = double.negativeInfinity;
+    for (final p in team.activePlayers) {
+      if (p.id == from.id || p.slot == 'GK') continue;
+      final d = _dist(from.x, from.y, p.x, p.y);
+      if (d < 3.0) continue;
+      final ownX = _ownX(team, p.x);
+      final ownY = _ownY(team, p.y);
+      if (ownX > 51.0) continue;
+      var score = (fromOwnX - ownX) * 0.55 -
+          (ownX - 38.0).abs() * 0.16 -
+          (d - 12.0).abs() * 0.28;
+      if (d > 26.0) score -= 5.0;
+      if (const {'CM', 'DM', 'LM', 'RM'}.contains(p.slot)) {
+        score += 1.8;
+      } else if (const {'ST', 'LW', 'RW', 'AM'}.contains(p.slot)) {
+        score -= 1.2;
+      }
+      if (focus == 'left') {
+        score += ownY < 34.0 ? 0.35 : -0.15;
+      } else if (focus == 'right') {
+        score += ownY > 34.0 ? 0.35 : -0.15;
+      } else if (focus == 'center') {
+        score += (ownY - 34.0).abs() <= 12.0 ? 0.25 : 0.0;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        receiver = p;
+      }
+    }
+    if (receiver == null) {
+      var bestDist = double.infinity;
+      for (final p in team.activePlayers) {
+        if (p.id == from.id || p.slot == 'GK') continue;
+        if (_ownX(team, p.x) > 51.0) continue;
+        final d = _dist(from.x, from.y, p.x, p.y);
+        if (d < 1.2) continue;
+        if (d < bestDist) {
+          bestDist = d;
+          receiver = p;
+        }
+      }
+    }
+    if (receiver == null) return;
+    final startX = _ballX;
+    final startY = _ballY;
+    final endX = receiver.x.clamp(2.0, 103.0).toDouble();
+    final endY = receiver.y.clamp(2.0, 66.0).toDouble();
+    final dist = _dist(startX, startY, endX, endY);
+    final long = dist > 25.0;
+    final passTime = math.max(0.22, dist / 16.0);
+    final passSpin =
+        ((_stableNoise('passSpin:${from.id}', _simTime) - 0.5) * 1.2)
+            .toDouble();
+    _startAction(
+      from,
+      long ? 'longPass' : 'pass',
+      long ? 0.5 : 0.36,
+      targetId: receiver.id,
+    );
+    team.passes++;
+    if (long) team.longPasses++;
+    _flight = _CFlight(
+      startX: startX,
+      startY: startY,
+      endX: endX,
+      endY: endY,
+      startTime: _simTime,
+      endTime: _simTime + passTime,
+      kind: 'pass',
+      team: team,
+      receiver: receiver,
+      passer: from,
+      outcome: 'receive',
+      isLong: long,
+      spin: passSpin,
+    );
+    _ownerId = null;
+    _ownerTeam = team;
+    _lastTouchTeam = team;
+    _emit(
+      BeatEventType.commentary,
+      '${from.player.shortName} (${team.club.shortName}) разыгрывает мяч с центра.',
+      clubId: team.club.id,
+      playerId: from.id,
+      playerName: from.player.shortName,
+    );
+    _snapshotDirty = true;
+  }
+
   void _releaseSetPiece(_PendingSetPiece sp) {
     _pendingSetPiece = null;
     _flight = null;
@@ -1596,6 +1774,10 @@ class ContinuousMatchSession implements MatchSessionPort {
     sp.taker.vx = 0;
     sp.taker.vy = 0;
     sp.taker.intent = _setPieceIntent(sp.type);
+    if (sp.type == 'kickoff') {
+      _passKickoff(sp);
+      return;
+    }
     if (sp.type == 'freeKick' && sp.directShot) {
       _ownerId = null;
       _shoot(
