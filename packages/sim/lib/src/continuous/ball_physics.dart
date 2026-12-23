@@ -173,7 +173,7 @@ class BallPhysicsSolver {
     BallPhysicsState s, {
     required double nx,
     required double ny,
-    required double nz = 0.0,
+    double nz = 0.0,
     double restitution = woodworkRestitution,
   }) {
     final len = math.sqrt(nx * nx + ny * ny + nz * nz);

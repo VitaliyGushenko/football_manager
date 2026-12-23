@@ -178,7 +178,6 @@ class _CFlight {
     this.defender,
     this.isLong = false,
     this.offside = false,
-    this.startZ = 0.0,
     this.endZ = 0.0,
     this.spin = 0.0,
     this.woodwork = '',
@@ -201,7 +200,7 @@ class _CFlight {
 
   /// Presentation-only flight shape: start/end height, Magnus spin and
   /// optional woodwork target ('postLeft' | 'postRight' | 'bar').
-  final double startZ;
+  final double startZ = 0.0;
   final double endZ;
   final double spin;
   final String woodwork;
