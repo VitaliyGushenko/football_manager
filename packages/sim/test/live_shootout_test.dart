@@ -240,8 +240,16 @@ void main() {
     expect(report.decidedOnPenalties, isTrue);
     expect(report.shootoutHome, isNot(report.shootoutAway));
     final kicks = kickTakers.length;
+    const shootoutPrefixes = <String>[
+      'Серия пенальти:',
+      'Судьба матча решится с точки:',
+      'Пенальти! Серия одиннадцатиметровых',
+      'После серии пенальти:',
+    ];
     final shootoutEvents = session.allEvents
-        .where((e) => e.text.startsWith('Серия пенальти:'))
+        .where(
+          (e) => shootoutPrefixes.any((prefix) => e.text.startsWith(prefix)),
+        )
         .toList();
     expect(shootoutEvents.length, kicks + 1);
     final misses = shootoutEvents.where((e) => e.text.contains('не забивает')).length;
