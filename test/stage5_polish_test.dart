@@ -102,6 +102,13 @@ void main() {
     final continuous = MatchFlowController(data: data, career: state, fixture: fixture);
     addTearDown(continuous.dispose);
     expect(continuous.session, isA<ContinuousMatchSession>());
+    expect(continuous.paceScale, 1.0);
+    final session = continuous.session as ContinuousMatchSession;
+    final simBefore = session.simTimeSeconds;
+    for (var i = 0; i < 10; i++) {
+      continuous.debugTick(100);
+    }
+    expect(session.simTimeSeconds - simBefore, closeTo(1.0, 0.051));
   });
 
   testWidgets('финансы: источник события в леджере и расшифровка прогноза', (tester) async {

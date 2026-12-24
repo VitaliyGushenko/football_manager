@@ -216,6 +216,14 @@ void main() {
     expect(find.byKey(const ValueKey('player-match-hud')), findsOneWidget);
     expect(controller.isPlayerMatch, isTrue);
     expect(controller.manualPlayerOnPitch, isTrue);
+    expect(controller.paceScale, closeTo(0.4, 1e-9));
+    // Матч игрока идёт в 2.5 раза медленнее реального времени.
+    final continuous = controller.session as ContinuousMatchSession;
+    final simBefore = continuous.simTimeSeconds;
+    for (var i = 0; i < 10; i++) {
+      controller.debugTick(100);
+    }
+    expect(continuous.simTimeSeconds - simBefore, closeTo(0.4, 0.051));
 
     // Джойстик двигает ввод, отпускание сбрасывает оси.
     final joystick = find.byKey(const ValueKey('player-control-joystick'));

@@ -195,11 +195,18 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
 
   static const List<double> availableSpeeds = [0.5, 1.0, 2.0, 4.0];
 
+  /// Во сколько раз медленнее реального времени идёт матч в карьере игрока:
+  /// 2.5× (~11.25 реальных секунд на игровую минуту вместо 4.5).
+  static const double playerMatchSlowdown = 2.5;
+
+  /// Масштаб хода симуляции относительно реального времени.
+  double get paceScale => isPlayerMatch ? 1.0 / playerMatchSlowdown : 1.0;
+
   @override
   MatchBeat? get currentBeat => _currentBeat;
   @override
   double get progress => _progress;
-  double get speed => _speed;
+  double get speed => _speed * paceScale;
 
   /// Причина текущей паузы (если она есть).
   PauseReason? get pauseReason {
@@ -350,6 +357,10 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
     _onContinuousTick(elapsedMs);
   }
 
+  /// Для тестов: один тик реального времени [elapsedMs] миллисекунд.
+  @visibleForTesting
+  void debugTick(double elapsedMs) => _onContinuousTick(elapsedMs);
+
   void _onContinuousTick(double elapsedMs) {
     if (_skipping) return;
     final c = _continuous!;
@@ -360,7 +371,7 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
     }
     if (_paused || _menuDepth > 0) return;
     final effectiveMs = elapsedMs < 12.0 ? 16.0 : elapsedMs.clamp(0.0, 120.0);
-    final simDelta = effectiveMs / 1000.0 * _speed;
+    final simDelta = effectiveMs / 1000.0 * _speed * paceScale;
     final wasWaiting = _waitingForUser;
     final wasPaused = _paused;
     final prevAlertId = session.activeAssistantAlert?.id;
