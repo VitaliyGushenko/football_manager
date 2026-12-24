@@ -380,6 +380,11 @@ class ContinuousMatchSession implements MatchSessionPort {
   bool get manualControlEnabled => _manualEnabled;
   double get manualMoveX => _manualMoveX;
   double get manualMoveY => _manualMoveY;
+
+  /// Экранная ось +Y направлена вниз, а в координатах поля +y — вверх
+  /// (к дальней бровке). Перевод осей держим в одной точке входа в симуляцию.
+  double get _manualPitchY => -_manualMoveY;
+
   bool get manualPlayerAppeared => _manualPlayerAppeared;
   String get manualPlayerExitReason => _manualPlayerExitReason;
   bool get manualPlayerIsOwner =>
@@ -486,7 +491,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       // Мёртвая зона и плавная интенсивность: цель задаёт направление бега.
       final intensity = ((mag - 0.15) / 0.85).clamp(0.0, 1.0);
       p.tx = (p.x + _manualMoveX * intensity * 12.0).clamp(2.0, 103.0).toDouble();
-      p.ty = (p.y + _manualMoveY * intensity * 12.0).clamp(2.0, 66.0).toDouble();
+      p.ty = (p.y + _manualPitchY * intensity * 12.0).clamp(2.0, 66.0).toDouble();
     }
     p.intent = owner != null && owner.id == p.id ? 'manualCarry' : 'manualRun';
   }
@@ -495,7 +500,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     final mag = math.sqrt(_manualMoveX * _manualMoveX + _manualMoveY * _manualMoveY);
     final hasDir = mag > 0.25;
     final dirX = hasDir ? _manualMoveX / mag : 0.0;
-    final dirY = hasDir ? _manualMoveY / mag : 0.0;
+    final dirY = hasDir ? _manualPitchY / mag : 0.0;
     final offsideLine = _offsideLineOwn(team, ballOwnX: _ownX(team, from.x));
     final opponents = _opponentForPassSafety(team);
     _CPlayer? best;

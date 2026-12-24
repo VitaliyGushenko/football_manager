@@ -164,6 +164,48 @@ void main() {
     expect((stillX - stoppedX).abs(), lessThan((after - before).abs()));
   });
 
+  test('manual vertical input: stick up moves player up, down moves down', () {
+    final careerData = data.cloneForCareer();
+    final state = _playerCareer(careerData);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+    final session = ContinuousMatchSession(
+      data: careerData,
+      state: state,
+      fixture: fixture,
+      userPlan: plan,
+    );
+    final pid = state.careerPlayerId!;
+    session.advance(5.0);
+    var targetId = pid;
+    if (!session.manualPlayerOnPitch) {
+      targetId = (session.homeClub.id == state.clubId
+              ? session.snapshot.homePlayers
+              : session.snapshot.awayPlayers)
+          .firstWhere((p) => p.slot != 'GK')
+          .playerId;
+      session.enableManualControl(targetId);
+    }
+    double yOf() => session.renderFrame().players
+        .firstWhere((p) => p.playerId == targetId)
+        .y;
+
+    // Стик вверх (moveY < 0) ведёт игрока к дальней бровке (+y).
+    session.debugPlacePlayer(targetId, 30, 34);
+    final beforeUp = yOf();
+    session.setManualInput(const PlayerMatchInput(moveY: -1.0));
+    session.advance(1.0);
+    expect(yOf(), greaterThan(beforeUp + 0.5));
+
+    // Стик вниз (moveY > 0) ведёт игрока к ближней бровке (-y).
+    session.clearManualInput();
+    session.debugPlacePlayer(targetId, 30, 34);
+    final beforeDown = yOf();
+    session.setManualInput(const PlayerMatchInput(moveY: 1.0));
+    session.advance(1.0);
+    expect(yOf(), lessThan(beforeDown - 0.5));
+  });
+
   test('manual pass and shot use existing engine actions', () {
     final careerData = data.cloneForCareer();
     final state = _playerCareer(careerData);

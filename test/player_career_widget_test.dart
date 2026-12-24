@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:footballmanager/app/theme.dart';
 import 'package:footballmanager/features/match/live_match_screen.dart';
 import 'package:footballmanager/features/match/match_flow_controller.dart';
+import 'package:footballmanager/features/match/player_match_controls.dart';
 import 'package:footballmanager/features/match/render3d/pitch3d_view.dart';
 import 'package:footballmanager/features/player/player_hub_screen.dart';
 import 'package:footballmanager/features/player/player_press_dialog.dart';
@@ -227,6 +228,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 60));
     expect(controller.manualMoveX, 0.0);
 
+    // Стик вверх отдаёт отрицательный moveY (ось +Y в контракте — вниз экрана).
+    final upGesture = await tester.startGesture(rect.center);
+    await upGesture.moveBy(const Offset(0, -36));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(controller.manualMoveY, lessThan(-0.1));
+    await upGesture.up();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(controller.manualMoveY, 0.0);
+
     // Пауза доступна и сбрасывает ввод.
     await tester.tap(find.byKey(const ValueKey('player-transport-pause')));
     await tester.pump(const Duration(milliseconds: 60));
@@ -240,6 +250,72 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('player-control-shoot')));
     await tester.pump(const Duration(milliseconds: 80));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('player controls: buttons larger, separated and inside panel on different sizes', (tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    int? starterSeed;
+    for (var seed = 1; seed <= 80 && starterSeed == null; seed++) {
+      final careerData = baseData.cloneForCareer();
+      final state = _createPlayerCareer(careerData, seed: seed);
+      final fixture = _fixture(careerData, state);
+      final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture);
+      if (plan.decision == PlayerCoachDecision.starter) starterSeed = seed;
+    }
+    expect(starterSeed, isNotNull);
+
+    final careerData = baseData.cloneForCareer();
+    final state = _createPlayerCareer(careerData, seed: starterSeed!);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+    final controller = MatchFlowController(
+      data: careerData,
+      career: state,
+      fixture: fixture,
+      userPlan: plan,
+    );
+    addTearDown(controller.dispose);
+
+    for (final size in const [Size(640, 300), Size(360, 230), Size(320, 210)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: SizedBox(
+              width: size.width,
+              height: size.height,
+              child: PlayerMatchControls(controller: controller),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(controller.manualPlayerOnPitch, isTrue);
+
+      final pass = tester.getRect(find.byKey(const ValueKey('player-control-pass')));
+      final shoot = tester.getRect(find.byKey(const ValueKey('player-control-shoot')));
+      final call = tester.getRect(find.byKey(const ValueKey('player-control-call')));
+      final joystick = tester.getRect(find.byKey(const ValueKey('player-control-joystick')));
+      for (final rect in [pass, shoot, call]) {
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.top, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(size.width));
+        expect(rect.bottom, lessThanOrEqualTo(size.height));
+        expect(rect.overlaps(joystick), isFalse);
+      }
+      expect(pass.overlaps(shoot), isFalse);
+      expect(pass.overlaps(call), isFalse);
+      expect(shoot.overlaps(call), isFalse);
+      expect(shoot.left - pass.right, greaterThanOrEqualTo(7.0));
+      expect(shoot.top - call.bottom, greaterThanOrEqualTo(7.0));
+      expect(pass.width, greaterThan(60.0));
+      expect(shoot.width, greaterThan(60.0));
+      expect(call.width, greaterThan(54.0));
+    }
   });
 
   testWidgets('player hub play reaches live match even with blocking inbox', (tester) async {

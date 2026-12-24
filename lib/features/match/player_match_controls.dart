@@ -158,9 +158,32 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
         return LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxHeight < 300 || constraints.maxWidth < 520;
-            final base = compact ? 116.0 : 132.0;
-            final knob = compact ? 50.0 : 58.0;
-            final button = compact ? 60.0 : 66.0;
+            final base = compact
+                ? (constraints.maxWidth < 360 ? 104.0 : 116.0)
+                : 132.0;
+            final knob = compact ? (base < 116 ? 46.0 : 50.0) : 58.0;
+            final joyLeft = compact ? 4.0 : 10.0;
+            final joyBottom = compact ? 4.0 : 10.0;
+            final controlsRight = compact ? 6.0 : 12.0;
+            final controlsBottom = compact ? 6.0 : 10.0;
+            final gap = compact ? 8.0 : 10.0;
+            final joyCaptureExtent = base * 1.55;
+            var button = compact ? 66.0 : 74.0;
+            final availableWidth = constraints.maxWidth -
+                joyLeft -
+                joyCaptureExtent -
+                controlsRight -
+                gap;
+            if (availableWidth > 0) {
+              final maxByWidth = (availableWidth - gap) / 2;
+              if (button > maxByWidth) {
+                button = math.max(48.0, maxByWidth);
+              }
+            }
+            final maxByHeight = (constraints.maxHeight - controlsBottom - gap) / 1.9;
+            if (button > maxByHeight) {
+              button = math.max(48.0, maxByHeight);
+            }
             final active = widget.enabled && onPitch;
             final message = widget.disabledMessage ?? _playerStateMessage(c);
             final owner = c.manualPlayerIsOwner;
@@ -317,13 +340,13 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                 // Джойстик.
                 if (onPitch)
                   Positioned(
-                    left: compact ? 4 : 10,
-                    bottom: compact ? 4 : 10,
+                    left: joyLeft,
+                    bottom: joyBottom,
                     child: Opacity(
                       opacity: active ? 1.0 : 0.45,
                       child: LayoutBuilder(
                         builder: (context, box) {
-                          final capture = Size(base * 1.55, base * 1.55);
+                          final capture = Size(joyCaptureExtent, joyCaptureExtent);
                           return Listener(
                             key: const ValueKey('player-control-joystick'),
                             behavior: HitTestBehavior.opaque,
@@ -406,14 +429,15 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                 // Кнопки действий.
                 if (onPitch)
                   Positioned(
-                    right: compact ? 6 : 12,
-                    bottom: compact ? 6 : 10,
+                    right: controlsRight,
+                    bottom: controlsBottom,
                     child: Opacity(
                       opacity: active ? 1.0 : 0.45,
                       child: SizedBox(
-                        width: button * 2.55,
-                        height: button * 1.75,
+                        width: button * 2 + gap,
+                        height: button * 1.9 + gap,
                         child: Stack(
+                          clipBehavior: Clip.none,
                           children: [
                             Positioned(
                               right: 0,
@@ -435,7 +459,7 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                               ),
                             ),
                             Positioned(
-                              right: button * 0.92,
+                              right: button + gap,
                               bottom: 0,
                               child: _ActionButton(
                                 key: const ValueKey('player-control-pass'),
@@ -450,7 +474,7 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                             ),
                             Positioned(
                               right: 0,
-                              bottom: button * 0.86,
+                              bottom: button + gap,
                               child: _ActionButton(
                                 key: const ValueKey('player-control-call'),
                                 label: callOnCooldown
