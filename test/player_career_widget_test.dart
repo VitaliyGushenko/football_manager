@@ -213,7 +213,7 @@ void main() {
     expect(find.byKey(const ValueKey('player-control-joystick')), findsOneWidget);
     expect(find.byKey(const ValueKey('player-control-pass')), findsOneWidget);
     expect(find.byKey(const ValueKey('player-control-shoot')), findsOneWidget);
-    expect(find.byKey(const ValueKey('player-control-call')), findsOneWidget);
+    expect(find.byKey(const ValueKey('player-control-call')), findsNothing);
     expect(find.byKey(const ValueKey('player-match-hud')), findsOneWidget);
     expect(find.text(ArbStrings.ui_285), findsNothing);
     expect(find.byKey(const ValueKey('assistant-banner-open')), findsNothing);
@@ -309,9 +309,9 @@ void main() {
 
       final pass = tester.getRect(find.byKey(const ValueKey('player-control-pass')));
       final shoot = tester.getRect(find.byKey(const ValueKey('player-control-shoot')));
-      final call = tester.getRect(find.byKey(const ValueKey('player-control-call')));
       final joystick = tester.getRect(find.byKey(const ValueKey('player-control-joystick')));
-      for (final rect in [pass, shoot, call]) {
+      expect(find.byKey(const ValueKey('player-control-call')), findsNothing);
+      for (final rect in [pass, shoot]) {
         expect(rect.left, greaterThanOrEqualTo(0));
         expect(rect.top, greaterThanOrEqualTo(0));
         expect(rect.right, lessThanOrEqualTo(size.width));
@@ -319,13 +319,9 @@ void main() {
         expect(rect.overlaps(joystick), isFalse);
       }
       expect(pass.overlaps(shoot), isFalse);
-      expect(pass.overlaps(call), isFalse);
-      expect(shoot.overlaps(call), isFalse);
       expect(shoot.left - pass.right, greaterThanOrEqualTo(7.0));
-      expect(shoot.top - call.bottom, greaterThanOrEqualTo(7.0));
-      expect(pass.width, greaterThan(60.0));
-      expect(shoot.width, greaterThan(60.0));
-      expect(call.width, greaterThan(54.0));
+      expect(pass.width, greaterThan(66.0));
+      expect(shoot.width, greaterThan(66.0));
     }
   });
 

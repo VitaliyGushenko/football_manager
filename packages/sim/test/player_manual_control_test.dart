@@ -257,6 +257,137 @@ void main() {
     expect(received, isTrue);
   });
 
+  test('hold tackle: chases opponent with ball and attempts tackle', () {
+    final careerData = data.cloneForCareer();
+    final state = _playerCareer(careerData);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+    final session = ContinuousMatchSession(
+      data: careerData,
+      state: state,
+      fixture: fixture,
+      userPlan: plan,
+    );
+    final pid = state.careerPlayerId!;
+    session.advance(5.0);
+    if (!session.manualPlayerOnPitch) return;
+    final isHome = session.homeClub.id == state.clubId;
+    final teamPlayers =
+        isHome ? session.snapshot.homePlayers : session.snapshot.awayPlayers;
+    final oppPlayers =
+        isHome ? session.snapshot.awayPlayers : session.snapshot.homePlayers;
+    final carrier = oppPlayers
+        .firstWhere((p) => p.slot != 'GK')
+        .playerId;
+    for (final p in teamPlayers) {
+      if (p.playerId != pid) session.debugPlacePlayer(p.playerId, 12.0, 60.0);
+    }
+    for (final p in oppPlayers) {
+      if (p.playerId != carrier) {
+        session.debugPlacePlayer(p.playerId, 102.0, 10.0);
+      }
+    }
+    session.debugPlacePlayer(pid, 30.0, 34.0);
+    session.debugPlacePlayer(carrier, 38.0, 34.0);
+    session.debugGiveBallTo(carrier);
+    session.advance(0.05);
+    session.setManualInput(const PlayerMatchInput(tackleHold: true));
+    session.advance(0.6);
+    final chasing = session.renderFrame().players.firstWhere(
+      (p) => p.playerId == pid,
+    );
+    expect(chasing.x, greaterThan(31.5));
+
+    // Рядом с владельцем удержание запускает попытку отбора.
+    session.debugPlacePlayer(pid, 30.0, 34.0);
+    session.debugPlacePlayer(carrier, 31.4, 34.0);
+    session.debugGiveBallTo(carrier);
+    session.setManualInput(const PlayerMatchInput(tackleHold: true));
+    session.advance(0.05);
+    final tackling = session.renderFrame().players.firstWhere(
+      (p) => p.playerId == pid,
+    );
+    expect(tackling.action, 'tackle');
+
+    // После отпускания кнопки автопогоня прекращается.
+    session.clearManualInput();
+    session.debugPlacePlayer(pid, 30.0, 34.0);
+    session.debugPlacePlayer(carrier, 38.0, 34.0);
+    session.debugGiveBallTo(carrier);
+    session.advance(0.05);
+    final x0 = session.renderFrame().players
+        .firstWhere((p) => p.playerId == pid)
+        .x;
+    session.setManualInput(const PlayerMatchInput());
+    session.advance(0.4);
+    final x1 = session.renderFrame().players
+        .firstWhere((p) => p.playerId == pid)
+        .x;
+    expect((x1 - x0).abs(), lessThan(0.2));
+  });
+
+  test('lead pass interception does not teleport the ball', () {
+    final careerData = data.cloneForCareer();
+    final state = _playerCareer(careerData);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+    final session = ContinuousMatchSession(
+      data: careerData,
+      state: state,
+      fixture: fixture,
+      userPlan: plan,
+    );
+    final pid = state.careerPlayerId!;
+    session.advance(5.0);
+    if (!session.manualPlayerOnPitch) return;
+    final isHome = session.homeClub.id == state.clubId;
+    final teamPlayers =
+        isHome ? session.snapshot.homePlayers : session.snapshot.awayPlayers;
+    final oppPlayers =
+        isHome ? session.snapshot.awayPlayers : session.snapshot.homePlayers;
+    final mate = teamPlayers
+        .firstWhere((p) => p.slot != 'GK' && p.playerId != pid)
+        .playerId;
+    for (final p in teamPlayers) {
+      if (p.playerId == pid || p.playerId == mate) continue;
+      session.debugPlacePlayer(p.playerId, 12.0, 60.0);
+    }
+    final defenders = oppPlayers.where((p) => p.slot != 'GK').toList();
+    for (var i = 0; i < defenders.length; i++) {
+      final p = defenders[i];
+      if (i < 3) {
+        session.debugPlacePlayer(p.playerId, 62.5 + i * 0.5, 34.0);
+      } else {
+        session.debugPlacePlayer(p.playerId, 102.0, 10.0);
+      }
+    }
+    session.debugPlacePlayer(mate, 35.0, 34.0);
+    session.debugPlacePlayer(pid, 50.0, 34.0);
+    session.debugGiveBallTo(mate);
+    session.setManualInput(const PlayerMatchInput(moveX: 1.0));
+    session.advance(0.4);
+    session.setManualInput(
+      const PlayerMatchInput(moveX: 1.0, callForPass: true),
+    );
+    session.advance(0.05);
+    final passStart = session.simTimeSeconds;
+    final eventStart = session.allEvents.length;
+    session.setManualInput(const PlayerMatchInput(moveX: 1.0));
+    var turnoverAt = double.infinity;
+    for (var i = 0; i < 80; i++) {
+      session.advance(0.05);
+      if (session.allEvents
+          .skip(eventStart)
+          .any((e) => e.type == BeatEventType.turnover)) {
+        turnoverAt = session.simTimeSeconds;
+        break;
+      }
+    }
+    expect(turnoverAt.isFinite, isTrue, reason: 'сценарий должен дать перехват');
+    // Даже перехваченный пас летит с обычной скоростью, а не за 0.12 с.
+    expect(turnoverAt - passStart, greaterThan(0.5));
+  });
+
   test('manual stick: analog intensity and fast direction response', () {
     final careerData = data.cloneForCareer();
     final state = _playerCareer(careerData);
@@ -331,8 +462,12 @@ void main() {
     session.debugGiveBallTo(targetId);
     session.advance(0.05);
     final beforePass = session.allEvents.length;
-    session.setManualInput(const PlayerMatchInput(moveX: 1.0, moveY: 0.0, pass: true));
+    // Объединённая кнопка: при владении собой pass срабатывает, call игнорируется.
+    session.setManualInput(
+      const PlayerMatchInput(moveX: 1.0, moveY: 0.0, pass: true, callForPass: true),
+    );
     session.advance(0.05);
+    expect(session.manualCallWindowRemaining, 0.0);
     session.setManualInput(const PlayerMatchInput());
     session.advance(1.0);
     expect(session.manualPlayerIsOwner, isFalse);
@@ -380,7 +515,9 @@ void main() {
     session.debugPlacePlayer(mate, 45, 34);
     session.debugGiveBallTo(mate);
     session.advance(0.05);
-    session.setManualInput(const PlayerMatchInput(callForPass: true));
+    session.setManualInput(
+      const PlayerMatchInput(pass: true, callForPass: true),
+    );
     session.advance(0.05);
     expect(session.manualCallWindowRemaining, greaterThan(0));
     expect(session.manualCallCooldownRemaining, greaterThan(1.0));
@@ -422,7 +559,9 @@ void main() {
     session.debugGiveBallTo(mate);
     session.advance(0.05);
 
-    session.setManualInput(const PlayerMatchInput(callForPass: true));
+    session.setManualInput(
+      const PlayerMatchInput(pass: true, callForPass: true),
+    );
     session.advance(0.05);
     expect(session.manualCallWindowRemaining, greaterThan(0));
     session.setManualInput(const PlayerMatchInput());

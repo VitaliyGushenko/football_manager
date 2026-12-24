@@ -210,6 +210,7 @@ class ContinuousMatchSession implements MatchSessionPort {
   bool _manualPassQueued = false;
   bool _manualShootQueued = false;
   bool _manualCallQueued = false;
+  bool _manualTackleHold = false;
   double _manualCallUntil = -99;
   double _manualCallCooldownUntil = -99;
   bool _manualPlayerAppeared = false;
@@ -348,6 +349,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     _manualPassQueued = false;
     _manualShootQueued = false;
     _manualCallQueued = false;
+    _manualTackleHold = false;
   }
 
   void disableManualControl() {
@@ -367,6 +369,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     if (input.pass) _manualPassQueued = true;
     if (input.shoot) _manualShootQueued = true;
     if (input.callForPass) _manualCallQueued = true;
+    _manualTackleHold = input.tackleHold;
   }
 
   void clearManualInput() {
@@ -375,6 +378,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     _manualPassQueued = false;
     _manualShootQueued = false;
     _manualCallQueued = false;
+    _manualTackleHold = false;
   }
 
   String? get manualPlayerId => _manualPlayerId;
@@ -485,12 +489,22 @@ class ContinuousMatchSession implements MatchSessionPort {
                 .reduce(math.min);
         _shoot(p, team, opp, goalDist, laneClear, nearestOpp);
       }
-    } else if (shootQueued && owner != null && owner.team == opp && p.tackleCooldown <= 0) {
+    } else if (owner != null &&
+        owner.team == opp &&
+        p.tackleCooldown <= 0 &&
+        (shootQueued || _manualTackleHold)) {
       _manualTackle(p, team, owner);
     }
   }
 
   void _manualMove(_CPlayer p, _CTeam team, _CTeam opp, _CPlayer? owner) {
+    if (_manualTackleHold && owner != null && owner.team == opp) {
+      // Удержание «Отбор»: автопогоня за владельцем мяча с небольшим упреждением.
+      p.tx = (owner.x + owner.vx * 0.12).clamp(2.0, 103.0).toDouble();
+      p.ty = (owner.y + owner.vy * 0.12).clamp(2.0, 66.0).toDouble();
+      p.intent = 'manualPress';
+      return;
+    }
     final intensity = _manualIntensity;
     if (intensity <= 0) {
       p.tx = p.x;
@@ -3282,8 +3296,16 @@ class ContinuousMatchSession implements MatchSessionPort {
         (p.slot == 'GK' ? 6.0 : 5.0 + p.attr('pace') * 4.2) * energyFactor;
     var desiredX = 0.0;
     var desiredY = 0.0;
+    final chasingManualTackle =
+        isManual &&
+        _manualTackleHold &&
+        _ownerId != null &&
+        _ownerTeam != null &&
+        _ownerTeam != p.team;
     if (d > 0.35) {
-      final topSpeed = isManual ? maxSpeed * _manualIntensity : maxSpeed;
+      final topSpeed = isManual
+          ? maxSpeed * (chasingManualTackle ? 1.0 : _manualIntensity)
+          : maxSpeed;
       final speed = math.min(topSpeed, d / dt * 0.75);
       desiredX = dx / d * speed;
       desiredY = dy / d * speed;
@@ -4915,6 +4937,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     }
     final laneTargetX = manualPass ? targetX : receiver.x;
     final laneTargetY = manualPass ? targetY : receiver.y;
+    var interceptEndTime = bestT;
     for (final o in opponents) {
       if (o == receiver || o.slot == 'GK') continue;
       final laneDist = _pointSegmentDistance(
@@ -4930,16 +4953,19 @@ class ContinuousMatchSession implements MatchSessionPort {
       final abx = laneTargetX - from.x;
       final aby = laneTargetY - from.y;
       final len2 = abx * abx + aby * aby;
-      final t = (((o.x - from.x) * abx + (o.y - from.y) * aby) / len2).clamp(
-        0.15,
-        0.9,
-      );
+      final t = (((o.x - from.x) * abx + (o.y - from.y) * aby) / len2)
+          .clamp(0.15, 0.9)
+          .toDouble();
       final px = from.x + abx * t;
       final py = from.y + aby * t;
       final dToPoint = _dist(o.x, o.y, px, py);
       final speed = 6.2 + o.attr('pace') * 1.8;
       final timeToPoint = dToPoint / speed + t * 0.05;
       if (timeToPoint >= passTime * 0.55 || timeToPoint >= bestT) continue;
+      // Для паса на ход перехват возможен, только если защитник успевает
+      // к точке не позже прилёта мяча; длительность полёта — по мячу.
+      final ballArrival = t * passTime;
+      if (manualPass && timeToPoint > ballArrival) continue;
       final defenderSkill =
           0.14 +
           o.attr('tackling') * 0.22 +
@@ -4954,6 +4980,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       );
       if (_rng.nextDouble() > interceptChance) continue;
       bestT = timeToPoint;
+      interceptEndTime = manualPass ? ballArrival : timeToPoint;
       interceptor = o;
       intX = px;
       intY = py;
@@ -4994,7 +5021,7 @@ class ContinuousMatchSession implements MatchSessionPort {
         endX: intX,
         endY: intY,
         startTime: _simTime,
-        endTime: _simTime + math.max(0.12, bestT),
+        endTime: _simTime + math.max(0.12, interceptEndTime),
         kind: 'pass',
         team: team,
         receiver: interceptor,

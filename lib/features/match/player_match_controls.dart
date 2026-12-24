@@ -7,8 +7,8 @@ import '../../app/theme.dart';
 import 'match_flow_controller.dart';
 import '../../l10n/arb_consts.dart';
 
-/// Оверлей ручного управления персонажем: виртуальный джойстик слева и три
-/// кнопки справа (Пас, Удар/Отбор, Попросить пас). Поверх рендера, в повторе
+/// Оверлей ручного управления персонажем: виртуальный джойстик слева и две
+/// кнопки справа (Пас/Попросить пас, Удар/Отбор). Поверх рендера, в повторе
 /// и мини-повторе не используется.
 class PlayerMatchControls extends StatefulWidget {
   const PlayerMatchControls({
@@ -80,7 +80,11 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
       _moveY = ny;
     });
     widget.controller.setManualInput(
-      PlayerMatchInput(moveX: nx, moveY: ny),
+      PlayerMatchInput(
+        moveX: nx,
+        moveY: ny,
+        tackleHold: _pressedAction == 'shoot',
+      ),
     );
   }
 
@@ -94,9 +98,11 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
       PlayerMatchInput(
         moveX: _moveX,
         moveY: _moveY,
-        pass: action == 'pass',
+        // Объединённая кнопка: при владении сработает pass, без мяча — callForPass.
+        pass: action == 'passCall',
         shoot: action == 'shoot',
-        callForPass: action == 'call',
+        callForPass: action == 'passCall',
+        tackleHold: action == 'shoot',
       ),
     );
   }
@@ -106,6 +112,13 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
     setState(() {
       if (_pressedButtons.isEmpty) _pressedAction = null;
     });
+    widget.controller.setManualInput(
+      PlayerMatchInput(
+        moveX: _moveX,
+        moveY: _moveY,
+        tackleHold: _pressedAction == 'shoot',
+      ),
+    );
   }
 
   String _playerStateMessage(MatchFlowController c) {
@@ -158,7 +171,7 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
             final controlsBottom = compact ? 6.0 : 10.0;
             final gap = compact ? 8.0 : 10.0;
             final joyCaptureExtent = base * 1.55;
-            var button = compact ? 66.0 : 74.0;
+            var button = compact ? 76.0 : 86.0;
             final availableWidth = constraints.maxWidth -
                 joyLeft -
                 joyCaptureExtent -
@@ -170,7 +183,7 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                 button = math.max(48.0, maxByWidth);
               }
             }
-            final maxByHeight = (constraints.maxHeight - controlsBottom - gap) / 1.9;
+            final maxByHeight = constraints.maxHeight - controlsBottom - gap;
             if (button > maxByHeight) {
               button = math.max(48.0, maxByHeight);
             }
@@ -425,7 +438,7 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                       opacity: active ? 1.0 : 0.45,
                       child: SizedBox(
                         width: button * 2 + gap,
-                        height: button * 1.9 + gap,
+                        height: button,
                         child: Stack(
                           clipBehavior: Clip.none,
                           children: [
@@ -453,28 +466,18 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                               bottom: 0,
                               child: _ActionButton(
                                 key: const ValueKey('player-control-pass'),
-                                label: ArbStrings.playerMatchControlPass,
-                                icon: Icons.swap_horiz_rounded,
+                                label: owner
+                                    ? ArbStrings.playerMatchControlPass
+                                    : (callOnCooldown
+                                          ? callCooldown.toStringAsFixed(1)
+                                          : ArbStrings.playerMatchControlCall),
+                                icon: owner
+                                    ? Icons.swap_horiz_rounded
+                                    : Icons.campaign_rounded,
                                 size: button,
-                                pressed: _pressedAction == 'pass',
-                                enabled: active,
-                                onDown: (pointer) => _pressButton('pass', pointer),
-                                onUp: _releaseButton,
-                              ),
-                            ),
-                            Positioned(
-                              right: 0,
-                              bottom: button + gap,
-                              child: _ActionButton(
-                                key: const ValueKey('player-control-call'),
-                                label: callOnCooldown
-                                    ? callCooldown.toStringAsFixed(1)
-                                    : ArbStrings.playerMatchControlCall,
-                                icon: Icons.campaign_rounded,
-                                size: button * 0.9,
-                                pressed: _pressedAction == 'call',
-                                enabled: active && !owner && !callOnCooldown,
-                                onDown: (pointer) => _pressButton('call', pointer),
+                                pressed: _pressedAction == 'passCall',
+                                enabled: active && (owner || !callOnCooldown),
+                                onDown: (pointer) => _pressButton('passCall', pointer),
                                 onUp: _releaseButton,
                               ),
                             ),
