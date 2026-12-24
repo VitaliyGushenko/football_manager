@@ -206,6 +206,57 @@ void main() {
     expect(yOf(), lessThan(beforeDown - 0.5));
   });
 
+  test('call for pass leads running manual player into space', () {
+    final careerData = data.cloneForCareer();
+    final state = _playerCareer(careerData);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+    final session = ContinuousMatchSession(
+      data: careerData,
+      state: state,
+      fixture: fixture,
+      userPlan: plan,
+    );
+    final pid = state.careerPlayerId!;
+    session.advance(5.0);
+    if (!session.manualPlayerOnPitch) return;
+    final isHome = session.homeClub.id == state.clubId;
+    final teamPlayers =
+        isHome ? session.snapshot.homePlayers : session.snapshot.awayPlayers;
+    final oppPlayers =
+        isHome ? session.snapshot.awayPlayers : session.snapshot.homePlayers;
+    final mate = teamPlayers
+        .firstWhere((p) => p.slot != 'GK' && p.playerId != pid)
+        .playerId;
+    for (final p in teamPlayers) {
+      if (p.playerId == pid || p.playerId == mate) continue;
+      session.debugPlacePlayer(p.playerId, 12.0, 60.0);
+    }
+    for (final p in oppPlayers) {
+      session.debugPlacePlayer(p.playerId, 102.0, 10.0);
+    }
+    session.debugPlacePlayer(mate, 35.0, 34.0);
+    session.debugPlacePlayer(pid, 50.0, 34.0);
+    session.debugGiveBallTo(mate);
+    // Персонаж разбегается вправо, затем просит пас, продолжая бежать.
+    session.setManualInput(const PlayerMatchInput(moveX: 1.0));
+    session.advance(0.4);
+    session.setManualInput(
+      const PlayerMatchInput(moveX: 1.0, callForPass: true),
+    );
+    session.advance(0.05);
+    session.setManualInput(const PlayerMatchInput(moveX: 1.0));
+    var received = false;
+    for (var i = 0; i < 100; i++) {
+      session.advance(0.05);
+      if (session.manualPlayerIsOwner) {
+        received = true;
+        break;
+      }
+    }
+    expect(received, isTrue);
+  });
+
   test('manual stick: analog intensity and fast direction response', () {
     final careerData = data.cloneForCareer();
     final state = _playerCareer(careerData);

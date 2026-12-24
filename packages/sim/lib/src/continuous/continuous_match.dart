@@ -4854,28 +4854,56 @@ class ContinuousMatchSession implements MatchSessionPort {
     var intX = receiver.x;
     var intY = receiver.y;
     final passSpeed = long ? 24.0 : 18.0;
-    final distance = _dist(from.x, from.y, receiver.x, receiver.y);
-    final passTime = math.max(0.18, distance / passSpeed);
     final passSkill =
         0.50 * from.attr('passing') +
         0.30 * from.attr('vision') +
         0.20 * from.attr('composure');
-    // Lead the receiver into space a little: better passers weight the ball
-    // further ahead of a moving team-mate, so the receiver can run onto it.
+    // Пас на ход для управляемого персонажа: итеративно ищем точку встречи
+    // с бегущим получателем. Упреждение не режем до 2 м — считаем время
+    // полёта до новой точки. Для чисто ИИ-передач оставляем прежнюю модель,
+    // чтобы не менять баланс матчей без ручного управления.
+    final manualPass =
+        _manualEnabled &&
+        (from.id == _manualPlayerId || receiver.id == _manualPlayerId);
     var targetX = receiver.x;
     var targetY = receiver.y;
-    final leadTime = passTime.clamp(0.12, 0.55).toDouble();
-    final leadFactor = 0.22 + 0.28 * from.attr('passing');
-    var leadX = receiver.vx * leadTime * leadFactor;
-    var leadY = receiver.vy * leadTime * leadFactor;
-    final leadLength = math.sqrt(leadX * leadX + leadY * leadY);
-    if (leadLength > 2.4) {
-      final scale = 2.4 / leadLength;
-      leadX *= scale;
-      leadY *= scale;
+    var passTime = math.max(
+      0.18,
+      _dist(from.x, from.y, targetX, targetY) / passSpeed,
+    );
+    if (manualPass) {
+      final receiverVx = receiver.vx;
+      final receiverVy = receiver.vy;
+      for (var i = 0; i < 3; i++) {
+        var leadX = receiverVx * passTime;
+        var leadY = receiverVy * passTime;
+        final leadLength = math.sqrt(leadX * leadX + leadY * leadY);
+        if (leadLength > 24.0) {
+          final scale = 24.0 / leadLength;
+          leadX *= scale;
+          leadY *= scale;
+        }
+        targetX = (receiver.x + leadX).clamp(2.0, 103.0).toDouble();
+        targetY = (receiver.y + leadY).clamp(2.0, 66.0).toDouble();
+        passTime = math.max(
+          0.18,
+          _dist(from.x, from.y, targetX, targetY) / passSpeed,
+        );
+      }
+    } else {
+      final leadTime = passTime.clamp(0.12, 0.55).toDouble();
+      final leadFactor = 0.22 + 0.28 * from.attr('passing');
+      var leadX = receiver.vx * leadTime * leadFactor;
+      var leadY = receiver.vy * leadTime * leadFactor;
+      final leadLength = math.sqrt(leadX * leadX + leadY * leadY);
+      if (leadLength > 2.4) {
+        final scale = 2.4 / leadLength;
+        leadX *= scale;
+        leadY *= scale;
+      }
+      targetX = (receiver.x + leadX).clamp(2.0, 103.0).toDouble();
+      targetY = (receiver.y + leadY).clamp(2.0, 66.0).toDouble();
     }
-    targetX = (receiver.x + leadX).clamp(2.0, 103.0).toDouble();
-    targetY = (receiver.y + leadY).clamp(2.0, 66.0).toDouble();
     final pairCohesion = CohesionEngine.pairLevel(state, from.id, receiver.id);
     final passerFactor = ((2.6 - 2.6 * passSkill) * (1.0 - 0.10 * pairCohesion)).clamp(0.35, 1.55);
     final opponents = _opponentOf(team).activePlayers;
@@ -4885,6 +4913,8 @@ class ContinuousMatchSession implements MatchSessionPort {
       final d = _dist(o.x, o.y, from.x, from.y);
       if (d < pressureDist) pressureDist = d;
     }
+    final laneTargetX = manualPass ? targetX : receiver.x;
+    final laneTargetY = manualPass ? targetY : receiver.y;
     for (final o in opponents) {
       if (o == receiver || o.slot == 'GK') continue;
       final laneDist = _pointSegmentDistance(
@@ -4892,13 +4922,13 @@ class ContinuousMatchSession implements MatchSessionPort {
         o.y,
         from.x,
         from.y,
-        receiver.x,
-        receiver.y,
+        laneTargetX,
+        laneTargetY,
       );
       final laneLimit = long ? 1.3 : 1.0;
       if (laneDist > laneLimit) continue;
-      final abx = receiver.x - from.x;
-      final aby = receiver.y - from.y;
+      final abx = laneTargetX - from.x;
+      final aby = laneTargetY - from.y;
       final len2 = abx * abx + aby * aby;
       final t = (((o.x - from.x) * abx + (o.y - from.y) * aby) / len2).clamp(
         0.15,

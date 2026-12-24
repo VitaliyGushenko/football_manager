@@ -655,6 +655,9 @@ void main() {
     );
     guard = 0;
     while (continuous.phase != MatchPhase.finished && guard++ < 100) {
+      if (controller.isPaused && !controller.isWaitingForUser) {
+        controller.resume();
+      }
       controller.debugTick(16);
     }
     expect(continuous.phase, MatchPhase.finished);
