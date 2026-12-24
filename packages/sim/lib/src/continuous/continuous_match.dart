@@ -200,6 +200,7 @@ class ContinuousMatchSession implements MatchSessionPort {
   _ShootoutState? _shootout;
 
   // Ручное управление персонажем в карьере игрока.
+  static const double _manualDeadZone = 0.15;
   String? _manualPlayerId;
   String? _careerPlayerId;
   int? _manualCoachSubMinute;
@@ -408,6 +409,15 @@ class ContinuousMatchSession implements MatchSessionPort {
       math.max(0.0, _manualCallCooldownUntil - _simTime);
   double get manualCallWindowRemaining =>
       math.max(0.0, _manualCallUntil - _simTime);
+
+  double get _manualMagnitude =>
+      math.sqrt(_manualMoveX * _manualMoveX + _manualMoveY * _manualMoveY);
+
+  /// Интенсивность бега по стику 0..1 с единственной мёртвой зоной.
+  double get _manualIntensity =>
+      ((_manualMagnitude - _manualDeadZone) / (1 - _manualDeadZone))
+          .clamp(0.0, 1.0)
+          .toDouble();
   bool get manualCanShoot {
     final id = _manualPlayerId;
     if (id == null || _ownerId != id || _ownerTeam != _userTeam) return false;
@@ -481,15 +491,15 @@ class ContinuousMatchSession implements MatchSessionPort {
   }
 
   void _manualMove(_CPlayer p, _CTeam team, _CTeam opp, _CPlayer? owner) {
-    final mag = math.sqrt(_manualMoveX * _manualMoveX + _manualMoveY * _manualMoveY);
-    if (mag < 0.05) {
+    final intensity = _manualIntensity;
+    if (intensity <= 0) {
       p.tx = p.x;
       p.ty = p.y;
     } else {
-      // Мёртвая зона и плавная интенсивность: цель задаёт направление бега.
-      final intensity = ((mag - 0.15) / 0.85).clamp(0.0, 1.0);
-      p.tx = (p.x + _manualMoveX * intensity * 12.0).clamp(2.0, 103.0).toDouble();
-      p.ty = (p.y + _manualPitchY * intensity * 12.0).clamp(2.0, 66.0).toDouble();
+      // Цель — всегда на 12 м по направлению стика; скорость задаёт интенсивность.
+      final inv = 1.0 / _manualMagnitude;
+      p.tx = (p.x + _manualMoveX * inv * 12.0).clamp(2.0, 103.0).toDouble();
+      p.ty = (p.y + _manualPitchY * inv * 12.0).clamp(2.0, 66.0).toDouble();
     }
     p.intent = owner != null && owner.id == p.id ? 'manualCarry' : 'manualRun';
   }
@@ -3054,13 +3064,16 @@ class ContinuousMatchSession implements MatchSessionPort {
     // Решения игроков.
     for (final team in [_home, _away]) {
       for (final p in team.activePlayers) {
-        p.decisionTimer -= dt;
         p.tackleCooldown = math.max(0, p.tackleCooldown - dt);
-        if (p.decisionTimer > 0) continue;
-        p.decisionTimer =
-            0.11 +
-            (1.0 - p.attr('anticipation').clamp(0.4, 1.0)) * 0.42 +
-            _stableNoise(p.id, _simTime) * 0.12;
+        final manual = _manualEnabled && p.id == _manualPlayerId;
+        if (!manual) {
+          p.decisionTimer -= dt;
+          if (p.decisionTimer > 0) continue;
+          p.decisionTimer =
+              0.11 +
+              (1.0 - p.attr('anticipation').clamp(0.4, 1.0)) * 0.42 +
+              _stableNoise(p.id, _simTime) * 0.12;
+        }
         _decide(p, team, team == _home ? _away : _home);
         if (_pendingPenalty != null || _pendingSetPiece != null) break;
       }
@@ -3263,19 +3276,25 @@ class ContinuousMatchSession implements MatchSessionPort {
     final dx = tx - p.x;
     final dy = ty - p.y;
     final d = math.sqrt(dx * dx + dy * dy);
+    final isManual = _manualEnabled && p.id == _manualPlayerId;
     final energyFactor = 0.70 + 0.30 * (p.energy / 100.0);
     final maxSpeed =
         (p.slot == 'GK' ? 6.0 : 5.0 + p.attr('pace') * 4.2) * energyFactor;
     var desiredX = 0.0;
     var desiredY = 0.0;
     if (d > 0.35) {
-      final speed = math.min(maxSpeed, d / dt * 0.75);
+      final topSpeed = isManual ? maxSpeed * _manualIntensity : maxSpeed;
+      final speed = math.min(topSpeed, d / dt * 0.75);
       desiredX = dx / d * speed;
       desiredY = dy / d * speed;
     }
-    // Agility controls how quickly a player accelerates and turns.
+    // Agility controls how quickly a player accelerates and turns. Ручной
+    // персонаж реагирует на стик быстрее, чтобы не ждать инерции ИИ.
     final agility = p.attr('agility').clamp(0.3, 1.2).toDouble();
-    final turnK = math.min(1.0, dt * (4.0 + agility * 5.0)).toDouble();
+    final turnK =
+        math
+            .min(1.0, dt * (isManual ? 10.0 + agility * 9.0 : 4.0 + agility * 5.0))
+            .toDouble();
     p.vx += (desiredX - p.vx) * turnK;
     p.vy += (desiredY - p.vy) * turnK;
     p.x = (p.x + p.vx * dt).clamp(0.8, 104.2);

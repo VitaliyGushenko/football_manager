@@ -206,6 +206,54 @@ void main() {
     expect(yOf(), lessThan(beforeDown - 0.5));
   });
 
+  test('manual stick: analog intensity and fast direction response', () {
+    final careerData = data.cloneForCareer();
+    final state = _playerCareer(careerData);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+    final session = ContinuousMatchSession(
+      data: careerData,
+      state: state,
+      fixture: fixture,
+      userPlan: plan,
+    );
+    final pid = state.careerPlayerId!;
+    session.advance(5.0);
+    var targetId = pid;
+    if (!session.manualPlayerOnPitch) {
+      targetId = (session.homeClub.id == state.clubId
+              ? session.snapshot.homePlayers
+              : session.snapshot.awayPlayers)
+          .firstWhere((p) => p.slot != 'GK')
+          .playerId;
+      session.enableManualControl(targetId);
+    }
+    RenderPlayer renderPlayer() => session.renderFrame().players
+        .firstWhere((p) => p.playerId == targetId);
+
+    // Полный наклон стика быстрее половинного.
+    session.debugPlacePlayer(targetId, 30, 34);
+    session.setManualInput(const PlayerMatchInput(moveX: 1.0));
+    session.advance(0.5);
+    final fullDx = renderPlayer().x - 30.0;
+    session.clearManualInput();
+    session.debugPlacePlayer(targetId, 30, 34);
+    session.setManualInput(const PlayerMatchInput(moveX: 0.5));
+    session.advance(0.5);
+    final halfDx = renderPlayer().x - 30.0;
+    expect(halfDx, greaterThan(0.2));
+    expect(halfDx, lessThan(fullDx * 0.75));
+
+    // Смена направления стика подхватывается на следующем шаге симуляции.
+    session.debugPlacePlayer(targetId, 30, 34);
+    session.setManualInput(const PlayerMatchInput(moveX: 1.0));
+    session.advance(0.4);
+    final yBefore = renderPlayer().y;
+    session.setManualInput(const PlayerMatchInput(moveY: -1.0));
+    session.advance(0.05);
+    expect(renderPlayer().y - yBefore, greaterThan(0.15));
+  });
+
   test('manual pass and shot use existing engine actions', () {
     final careerData = data.cloneForCareer();
     final state = _playerCareer(careerData);

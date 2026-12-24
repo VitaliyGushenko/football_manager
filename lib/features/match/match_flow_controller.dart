@@ -196,8 +196,8 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
   static const List<double> availableSpeeds = [0.5, 1.0, 2.0, 4.0];
 
   /// Во сколько раз медленнее реального времени идёт матч в карьере игрока:
-  /// 2.5× (~11.25 реальных секунд на игровую минуту вместо 4.5).
-  static const double playerMatchSlowdown = 2.5;
+  /// 5/3 (~1.67×, 0.6 от базового темпа; в 1.5 раза быстрее прежних 2.5×).
+  static const double playerMatchSlowdown = 5 / 3;
 
   /// Масштаб хода симуляции относительно реального времени.
   double get paceScale => isPlayerMatch ? 1.0 / playerMatchSlowdown : 1.0;

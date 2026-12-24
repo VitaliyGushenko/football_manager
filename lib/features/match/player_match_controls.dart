@@ -33,8 +33,6 @@ class PlayerMatchControls extends StatefulWidget {
 }
 
 class _PlayerMatchControlsState extends State<PlayerMatchControls> {
-  static const double _deadZone = 0.15;
-
   int? _joyPointer;
   double _moveX = 0;
   double _moveY = 0;
@@ -75,22 +73,14 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
     }
     final nx = delta.dx / maxRadius;
     final ny = delta.dy / maxRadius;
-    final mag = math.min(1.0, math.sqrt(nx * nx + ny * ny));
-    double outX = 0;
-    double outY = 0;
-    if (mag > _deadZone) {
-      final scaled = ((mag - _deadZone) / (1 - _deadZone)).clamp(0.0, 1.0);
-      final inv = mag == 0 ? 0.0 : scaled / mag;
-      outX = nx * inv;
-      outY = ny * inv;
-    }
+    // Мёртвую зону и интенсивность применяет симуляция — не дублируем её тут.
     setState(() {
       _knob = delta;
-      _moveX = outX;
-      _moveY = outY;
+      _moveX = nx;
+      _moveY = ny;
     });
     widget.controller.setManualInput(
-      PlayerMatchInput(moveX: outX, moveY: outY),
+      PlayerMatchInput(moveX: nx, moveY: ny),
     );
   }
 
