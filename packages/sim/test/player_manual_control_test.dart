@@ -287,6 +287,50 @@ void main() {
     expect(session.manualCallCooldownRemaining, greaterThan(1.0));
   });
 
+  test('call for pass: open team-mate passes to controlled player', () {
+    final careerData = data.cloneForCareer();
+    final state = _playerCareer(careerData);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+    final session = ContinuousMatchSession(
+      data: careerData,
+      state: state,
+      fixture: fixture,
+      userPlan: plan,
+    );
+    final pid = state.careerPlayerId!;
+    session.advance(5.0);
+    if (!session.manualPlayerOnPitch) return;
+    final isHome = session.homeClub.id == state.clubId;
+    final teamPlayers =
+        isHome ? session.snapshot.homePlayers : session.snapshot.awayPlayers;
+    final oppPlayers =
+        isHome ? session.snapshot.awayPlayers : session.snapshot.homePlayers;
+    final mate = teamPlayers
+        .firstWhere((p) => p.slot != 'GK' && p.playerId != pid)
+        .playerId;
+    // Разводим остальных игроков: у владельца свободная зона впереди и нет
+    // давления, персонаж открыт впереди и не в офсайде.
+    for (final p in teamPlayers) {
+      if (p.playerId == pid || p.playerId == mate) continue;
+      session.debugPlacePlayer(p.playerId, 12.0, 60.0);
+    }
+    for (final p in oppPlayers) {
+      session.debugPlacePlayer(p.playerId, 102.0, 10.0);
+    }
+    session.debugPlacePlayer(mate, 40.0, 34.0);
+    session.debugPlacePlayer(pid, 55.0, 34.0);
+    session.debugGiveBallTo(mate);
+    session.advance(0.05);
+
+    session.setManualInput(const PlayerMatchInput(callForPass: true));
+    session.advance(0.05);
+    expect(session.manualCallWindowRemaining, greaterThan(0));
+    session.setManualInput(const PlayerMatchInput());
+    session.advance(2.0);
+    expect(session.manualPlayerIsOwner, isTrue);
+  });
+
   test('grouped player scenario: bench -> entry -> control; out of squad ignored', () {
     int? benchSeed;
     int? starterSeed;

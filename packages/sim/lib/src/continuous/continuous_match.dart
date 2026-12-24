@@ -445,9 +445,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     final owner = _ownerId == null ? null : _findPlayer(_ownerId!);
 
     if (callQueued &&
-        owner != null &&
-        owner.team == team &&
-        owner.id != p.id &&
+        !(owner != null && owner.id == p.id) &&
         _simTime >= _manualCallCooldownUntil) {
       _manualCallUntil = _simTime + 1.5;
       _manualCallCooldownUntil = _simTime + 2.5;
@@ -4551,6 +4549,30 @@ class ContinuousMatchSession implements MatchSessionPort {
     _snapshotDirty = true;
   }
 
+  /// Открытый адресат запроса «Попросить пас»: персонаж впереди владельца,
+  /// в пределах адекватной дистанции, с чистым коридором и без офсайда.
+  _CPlayer? _manualCalledPassTarget(_CPlayer carrier, _CTeam team) {
+    if (!_manualEnabled || _simTime > _manualCallUntil) return null;
+    final caller = _manualPlayer();
+    if (caller == null || caller.id == carrier.id) return null;
+    final d = _dist(carrier.x, carrier.y, caller.x, caller.y);
+    if (d < 4.0 || d > 36.0) return null;
+    if (team.attackSign * (caller.x - carrier.x) <= 0.0) return null;
+    var lane = 99.0;
+    var open = 99.0;
+    for (final o in _opponentForPassSafety(team)) {
+      lane = math.min(
+        lane,
+        _pointSegmentDistance(o.x, o.y, carrier.x, carrier.y, caller.x, caller.y),
+      );
+      open = math.min(open, _dist(o.x, o.y, caller.x, caller.y));
+    }
+    if (lane < 1.1 || open < 1.4) return null;
+    final offsideLine = _offsideLineOwn(team, ballOwnX: _ownX(team, carrier.x));
+    if (_ownX(team, caller.x) > offsideLine + 0.8) return null;
+    return caller;
+  }
+
   void _decideCarrier(_CPlayer p, _CTeam team, _CTeam opp) {
     final goalX = team.goalX;
     final ownProg = team.isUser ? p.x : 105 - p.x;
@@ -4566,6 +4588,13 @@ class ContinuousMatchSession implements MatchSessionPort {
         : defenders
               .map((d) => _pointSegmentDistance(d.x, d.y, p.x, p.y, goalX, 34))
               .reduce(math.min);
+
+    final called = _manualCalledPassTarget(p, team);
+    if (called != null) {
+      final callDist = _dist(p.x, p.y, called.x, called.y);
+      _pass(p, team, called, callDist > 25.0);
+      return;
+    }
 
     if (p.slot == 'GK') {
       p.intent = 'goalkeeperDistribute';

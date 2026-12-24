@@ -483,7 +483,7 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                                 icon: Icons.campaign_rounded,
                                 size: button * 0.9,
                                 pressed: _pressedAction == 'call',
-                                enabled: active && !callOnCooldown,
+                                enabled: active && !owner && !callOnCooldown,
                                 onDown: (pointer) => _pressButton('call', pointer),
                                 onUp: _releaseButton,
                               ),
