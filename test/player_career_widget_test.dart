@@ -328,11 +328,15 @@ void main() {
       final minButton = size.width < 360 ? 60.0 : 66.0;
       expect(pass.width, greaterThan(minButton));
       expect(shoot.width, greaterThan(minButton));
-      // Стик увеличен и поднят выше нижнего края.
-      expect(size.height - joystick.bottom, greaterThanOrEqualTo(13.0));
+      // Стик увеличен, поднят выше и сдвинут правее.
+      expect(size.height - joystick.bottom, greaterThanOrEqualTo(17.0));
+      expect(
+        joystick.left,
+        greaterThanOrEqualTo(size.width < 360 ? 13.0 : 19.0),
+      );
       expect(
         joystick.width,
-        greaterThan(size.width < 360 ? 158.0 : 180.0),
+        greaterThan(size.width < 360 ? 150.0 : 170.0),
       );
     }
   });

@@ -165,13 +165,17 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                 ? (constraints.maxWidth < 360 ? 108.0 : 124.0)
                 : 146.0;
             final knob = compact ? (base < 124 ? 48.0 : 54.0) : 64.0;
-            final joyLeft = compact ? 6.0 : 12.0;
-            final joyBottom = compact ? 14.0 : 22.0;
+            final joyLeft = compact
+                ? (constraints.maxWidth < 360 ? 14.0 : 20.0)
+                : 32.0;
+            final joyBottom = compact
+                ? (constraints.maxWidth < 360 ? 18.0 : 24.0)
+                : 36.0;
             final controlsRight = compact ? 6.0 : 12.0;
             final controlsBottom = compact ? 6.0 : 10.0;
             final zoneGap = compact ? 6.0 : 10.0;
             final arcGap = compact ? 12.0 : 18.0;
-            final joyCaptureExtent = base * 1.5;
+            final joyCaptureExtent = base * 1.45;
             // Кнопки на общей дуге вокруг нижнего правого угла (ось большого
             // пальца): «Удар/Отбор» ниже-левее, «Пас/Попросить пас» выше-правее.
             const lowerAngle = 32 * math.pi / 180;
