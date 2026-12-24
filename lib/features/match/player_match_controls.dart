@@ -169,13 +169,20 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
             final joyBottom = compact ? 14.0 : 22.0;
             final controlsRight = compact ? 6.0 : 12.0;
             final controlsBottom = compact ? 6.0 : 10.0;
-            final zoneGap = compact ? 8.0 : 10.0;
-            final arcGap = compact ? 12.0 : 14.0;
+            final zoneGap = compact ? 6.0 : 10.0;
+            final arcGap = compact ? 12.0 : 18.0;
             final joyCaptureExtent = base * 1.5;
-            // Кнопки действий по дуге: удар справа снизу, пас левее и выше.
-            const arcAngle = math.pi / 6;
-            final arcCos = math.cos(arcAngle);
-            final arcSin = math.sin(arcAngle);
+            // Кнопки на общей дуге вокруг нижнего правого угла (ось большого
+            // пальца): «Удар/Отбор» ниже-левее, «Пас/Попросить пас» выше-правее.
+            const lowerAngle = 32 * math.pi / 180;
+            const upperAngle = 66 * math.pi / 180;
+            final arcCosLower = math.cos(lowerAngle);
+            final arcSinLower = math.sin(lowerAngle);
+            final arcCosUpper = math.cos(upperAngle);
+            final arcSinUpper = math.sin(upperAngle);
+            final arcRadiusK = 1 / (2 * math.sin((upperAngle - lowerAngle) / 2));
+            final widthK = arcRadiusK * arcCosLower;
+            final heightK = arcRadiusK * arcSinUpper;
             var button = compact ? 76.0 : 86.0;
             final availableWidth = constraints.maxWidth -
                 joyLeft -
@@ -183,20 +190,28 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                 controlsRight -
                 zoneGap;
             if (availableWidth > 0) {
-              final maxByWidth = (availableWidth - arcGap * arcCos) / (1 + arcCos);
+              final maxByWidth =
+                  (availableWidth - arcGap * widthK) / (widthK + 0.5);
               if (button > maxByWidth) {
                 button = math.max(48.0, maxByWidth);
               }
             }
+            final topSafety = compact ? 6.0 : 8.0;
             final maxByHeight = (constraints.maxHeight -
                     controlsBottom -
-                    arcGap * arcSin) /
-                (1 + arcSin);
+                    topSafety -
+                    arcGap * heightK) /
+                (heightK + 0.5);
             if (button > maxByHeight) {
               button = math.max(48.0, maxByHeight);
             }
-            final passArcRight = (button + arcGap) * arcCos;
-            final passArcBottom = (button + arcGap) * arcSin;
+            final arcRadius = (button + arcGap) * arcRadiusK;
+            final clusterWidth = arcRadius * arcCosLower + button / 2;
+            final clusterHeight = arcRadius * arcSinUpper + button / 2;
+            final shootRight = arcRadius * arcCosLower - button / 2;
+            final shootBottom = arcRadius * arcSinLower - button / 2;
+            final passRight = arcRadius * arcCosUpper - button / 2;
+            final passBottom = arcRadius * arcSinUpper - button / 2;
             final active = widget.enabled && onPitch;
             final message = widget.disabledMessage ?? _playerStateMessage(c);
             final owner = c.manualPlayerIsOwner;
@@ -447,14 +462,14 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                     child: Opacity(
                       opacity: active ? 1.0 : 0.45,
                       child: SizedBox(
-                        width: passArcRight + button,
-                        height: passArcBottom + button,
+                        width: clusterWidth,
+                        height: clusterHeight,
                         child: Stack(
                           clipBehavior: Clip.none,
                           children: [
                             Positioned(
-                              right: 0,
-                              bottom: 0,
+                              right: shootRight,
+                              bottom: shootBottom,
                               child: _ActionButton(
                                 key: const ValueKey('player-control-shoot'),
                                 label: owner
@@ -472,8 +487,8 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                               ),
                             ),
                             Positioned(
-                              right: passArcRight,
-                              bottom: passArcBottom,
+                              right: passRight,
+                              bottom: passBottom,
                               child: _ActionButton(
                                 key: const ValueKey('player-control-pass'),
                                 label: owner
@@ -534,7 +549,8 @@ class _ActionButton extends StatelessWidget {
         : (highlight
             ? AppColors.accent.withValues(alpha: 0.30)
             : Colors.black.withValues(alpha: 0.46));
-    return Listener(
+    return ClipOval(
+      child: Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: (event) {
         if (!enabled) return;
@@ -582,6 +598,7 @@ class _ActionButton extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }
