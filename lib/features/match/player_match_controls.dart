@@ -162,31 +162,41 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
           builder: (context, constraints) {
             final compact = constraints.maxHeight < 300 || constraints.maxWidth < 520;
             final base = compact
-                ? (constraints.maxWidth < 360 ? 104.0 : 116.0)
-                : 132.0;
-            final knob = compact ? (base < 116 ? 46.0 : 50.0) : 58.0;
-            final joyLeft = compact ? 4.0 : 10.0;
-            final joyBottom = compact ? 4.0 : 10.0;
+                ? (constraints.maxWidth < 360 ? 108.0 : 124.0)
+                : 146.0;
+            final knob = compact ? (base < 124 ? 48.0 : 54.0) : 64.0;
+            final joyLeft = compact ? 6.0 : 12.0;
+            final joyBottom = compact ? 14.0 : 22.0;
             final controlsRight = compact ? 6.0 : 12.0;
             final controlsBottom = compact ? 6.0 : 10.0;
-            final gap = compact ? 8.0 : 10.0;
-            final joyCaptureExtent = base * 1.55;
+            final zoneGap = compact ? 8.0 : 10.0;
+            final arcGap = compact ? 12.0 : 14.0;
+            final joyCaptureExtent = base * 1.5;
+            // Кнопки действий по дуге: удар справа снизу, пас левее и выше.
+            const arcAngle = math.pi / 6;
+            final arcCos = math.cos(arcAngle);
+            final arcSin = math.sin(arcAngle);
             var button = compact ? 76.0 : 86.0;
             final availableWidth = constraints.maxWidth -
                 joyLeft -
                 joyCaptureExtent -
                 controlsRight -
-                gap;
+                zoneGap;
             if (availableWidth > 0) {
-              final maxByWidth = (availableWidth - gap) / 2;
+              final maxByWidth = (availableWidth - arcGap * arcCos) / (1 + arcCos);
               if (button > maxByWidth) {
                 button = math.max(48.0, maxByWidth);
               }
             }
-            final maxByHeight = constraints.maxHeight - controlsBottom - gap;
+            final maxByHeight = (constraints.maxHeight -
+                    controlsBottom -
+                    arcGap * arcSin) /
+                (1 + arcSin);
             if (button > maxByHeight) {
               button = math.max(48.0, maxByHeight);
             }
+            final passArcRight = (button + arcGap) * arcCos;
+            final passArcBottom = (button + arcGap) * arcSin;
             final active = widget.enabled && onPitch;
             final message = widget.disabledMessage ?? _playerStateMessage(c);
             final owner = c.manualPlayerIsOwner;
@@ -437,8 +447,8 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                     child: Opacity(
                       opacity: active ? 1.0 : 0.45,
                       child: SizedBox(
-                        width: button * 2 + gap,
-                        height: button,
+                        width: passArcRight + button,
+                        height: passArcBottom + button,
                         child: Stack(
                           clipBehavior: Clip.none,
                           children: [
@@ -462,8 +472,8 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                               ),
                             ),
                             Positioned(
-                              right: button + gap,
-                              bottom: 0,
+                              right: passArcRight,
+                              bottom: passArcBottom,
                               child: _ActionButton(
                                 key: const ValueKey('player-control-pass'),
                                 label: owner

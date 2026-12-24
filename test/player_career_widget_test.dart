@@ -319,9 +319,20 @@ void main() {
         expect(rect.overlaps(joystick), isFalse);
       }
       expect(pass.overlaps(shoot), isFalse);
-      expect(shoot.left - pass.right, greaterThanOrEqualTo(7.0));
+      // Кнопки по дуге: пас левее и выше удара, зазор по дуге >= 7 px.
+      expect(pass.center.dx, lessThan(shoot.center.dx - 10.0));
+      expect(pass.center.dy, lessThan(shoot.center.dy - 10.0));
+      final centerDistance = (pass.center - shoot.center).distance;
+      final arcGap = centerDistance - pass.width / 2 - shoot.width / 2;
+      expect(arcGap, greaterThanOrEqualTo(7.0));
       expect(pass.width, greaterThan(66.0));
       expect(shoot.width, greaterThan(66.0));
+      // Стик увеличен и поднят выше нижнего края.
+      expect(size.height - joystick.bottom, greaterThanOrEqualTo(13.0));
+      expect(
+        joystick.width,
+        greaterThan(size.width < 360 ? 158.0 : 180.0),
+      );
     }
   });
 
