@@ -211,6 +211,11 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   }
 
   void _syncAssistantPulse() {
+    if (_controller.isPlayerMatch) {
+      if (_assistantPulse.isAnimating) _assistantPulse.stop();
+      _assistantPulse.value = 0;
+      return;
+    }
     final urgent = _fullscreen &&
         _controller.activeAssistantAlert?.severity == AssistantSeverity.urgent;
     if (urgent) {
@@ -234,7 +239,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
       });
     }
     final alert = _controller.activeAssistantAlert;
-    if (alert != null &&
+    if (!widget.career.isPlayerCareer &&
+        alert != null &&
         alert.id != _lastAutoAlertId &&
         alert.severity == AssistantSeverity.urgent &&
         _controller.isPaused &&
@@ -313,6 +319,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   }
 
   void _selectTab(int index) {
+    if (widget.career.isPlayerCareer && index == 3) return;
     setState(() => _tab = index);
     if (index == 3) _controller.markAssistantRead();
   }
@@ -394,7 +401,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     final c = _controller;
     final unread = c.assistantUnreadCount;
     final alert = c.activeAssistantAlert;
-    final showIndicator = unread > 0 || alert != null;
+    final showIndicator = !widget.career.isPlayerCareer && (unread > 0 || alert != null);
     final urgent = alert?.severity == AssistantSeverity.urgent;
     final pausedEvent = c.pauseReason == PauseReason.assistantUrgent ||
         c.pauseReason == PauseReason.injury ||
@@ -1273,7 +1280,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
             ),
             const SizedBox(height: 5),
           ],
-          if (c.activeAssistantAlert != null && _tab != 3) ...[
+          if (!widget.career.isPlayerCareer &&
+              c.activeAssistantAlert != null &&
+              _tab != 3) ...[
             _buildAssistantBanner(c, c.activeAssistantAlert!),
             const SizedBox(height: 4),
           ],
@@ -1282,17 +1291,18 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
               _SideTab(label: ArbStrings.ui_282, selected: _tab == 0, onTap: () => _selectTab(0)),
               _SideTab(label: ArbStrings.ui_283, selected: _tab == 1, onTap: () => _selectTab(1)),
               _SideTab(label: ArbStrings.ui_284, selected: _tab == 2, onTap: () => _selectTab(2)),
-              _SideTab(
-                label: ArbStrings.ui_285,
-                selected: _tab == 3,
-                onTap: () => _selectTab(3),
-                badge: c.assistantUnreadCount,
-              ),
+              if (!widget.career.isPlayerCareer)
+                _SideTab(
+                  label: ArbStrings.ui_285,
+                  selected: _tab == 3,
+                  onTap: () => _selectTab(3),
+                  badge: c.assistantUnreadCount,
+                ),
             ],
           ),
           const SizedBox(height: 4),
           Expanded(
-            child: switch (_tab) {
+            child: switch (widget.career.isPlayerCareer && _tab == 3 ? 0 : _tab) {
               0 => _buildFeed(c),
               1 => _buildLiveAnalysis(c),
               2 => _buildSquad(c, snap),
@@ -1357,7 +1367,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
             ),
             child: const Text(ArbStrings.ui_286, style: TextStyle(fontSize: 10)),
           ),
-          if (alert.severity == AssistantSeverity.important || alert.severity == AssistantSeverity.urgent)
+          if (!widget.career.isPlayerCareer &&
+              (alert.severity == AssistantSeverity.important || alert.severity == AssistantSeverity.urgent))
             SizedBox(
               height: 26,
               child: FilledButton(
@@ -1912,7 +1923,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
               message.body,
               style: TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.22),
             ),
-            if (recommendation != null && active) ...[
+            if (!widget.career.isPlayerCareer && recommendation != null && active) ...[
               const SizedBox(height: 5),
               _assistantActionBlock(
                 c,
@@ -2171,6 +2182,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     AssistantRecommendation recommendation,
     AssistantAction action,
   ) async {
+    if (widget.career.isPlayerCareer) return;
     if (_dialogOpen) return;
     _dialogOpen = true;
     c.pushMenuPause();
@@ -2272,18 +2284,19 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.0, color: AppColors.accent),
               ),
             ),
-            Flexible(
-              child: TextButton(
-                key: const ValueKey('halftime-manual-review'),
-                onPressed: () => _runManualReview(c),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  minimumSize: const Size(0, 26),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            if (!widget.career.isPlayerCareer)
+              Flexible(
+                child: TextButton(
+                  key: const ValueKey('halftime-manual-review'),
+                  onPressed: () => _runManualReview(c),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    minimumSize: const Size(0, 26),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(ArbStrings.ui_305, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10)),
                 ),
-                child: const Text(ArbStrings.ui_305, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10)),
               ),
-            ),
             const SizedBox(width: 2),
             Text(c.clockLabel, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted)),
           ],
@@ -2316,7 +2329,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
                   if (summary.workedNotes.isNotEmpty)
                     _halftimeLine(ArbStrings.ui_1001((summary.workedNotes.join('; ')))),
                   for (final line in summary.comparisonLines) _halftimeLine(line),
-                  if (summary.suggestions.isNotEmpty) ...[
+                  if (!widget.career.isPlayerCareer && summary.suggestions.isNotEmpty) ...[
                     const SizedBox(height: 3),
                     Text(
                       ArbStrings.ui_306,
@@ -2379,22 +2392,24 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
           ),
         ),
         const SizedBox(height: 4),
-        Row(
-          children: [
-            Expanded(child: _SideActionButton(label: ArbStrings.ui_280, icon: Icons.tune_rounded, onTap: _openTactics)),
-            const SizedBox(width: 6),
-            Expanded(
-              child: _SideActionButton(
-                label: ArbStrings.ui_281,
-                icon: Icons.swap_horiz_rounded,
-                onTap: snap.userSubsRemaining > 0 && (c.userIsHome ? snap.homeBench : snap.awayBench).isNotEmpty
-                    ? _openSubstitutions
-                    : null,
+        if (!widget.career.isPlayerCareer) ...[
+          Row(
+            children: [
+              Expanded(child: _SideActionButton(label: ArbStrings.ui_280, icon: Icons.tune_rounded, onTap: _openTactics)),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _SideActionButton(
+                  label: ArbStrings.ui_281,
+                  icon: Icons.swap_horiz_rounded,
+                  onTap: snap.userSubsRemaining > 0 && (c.userIsHome ? snap.homeBench : snap.awayBench).isNotEmpty
+                      ? _openSubstitutions
+                      : null,
+                ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
+            ],
+          ),
+          const SizedBox(height: 6),
+        ],
         SizedBox(
           height: 36,
           child: FilledButton.icon(
@@ -2500,36 +2515,38 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
             ),
           ),
         ),
-        const SizedBox(height: 4),
-        InkWell(
-          key: const ValueKey('save-plan-toggle'),
-          onTap: () => setState(() => _saveTactics = !_saveTactics),
-          borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
-            child: Row(
-              children: [
-                Container(
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: _saveTactics ? AppColors.accent : AppColors.surfaceHigh,
-                    borderRadius: BorderRadius.circular(5),
-                    border: Border.all(color: _saveTactics ? AppColors.accent : AppColors.border),
+        if (!widget.career.isPlayerCareer) ...[
+          const SizedBox(height: 4),
+          InkWell(
+            key: const ValueKey('save-plan-toggle'),
+            onTap: () => setState(() => _saveTactics = !_saveTactics),
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
+                children: [
+                  Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: _saveTactics ? AppColors.accent : AppColors.surfaceHigh,
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(color: _saveTactics ? AppColors.accent : AppColors.border),
+                    ),
+                    child: _saveTactics ? Icon(Icons.check_rounded, size: 14, color: AppColors.onAccent) : null,
                   ),
-                  child: _saveTactics ? Icon(Icons.check_rounded, size: 14, color: AppColors.onAccent) : null,
-                ),
-                const SizedBox(width: 7),
-                const Expanded(
-                  child: Text(
-                    ArbStrings.ui_312,
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, height: 1.15),
+                  const SizedBox(width: 7),
+                  const Expanded(
+                    child: Text(
+                      ArbStrings.ui_312,
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, height: 1.15),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
+        ],
         const SizedBox(height: 6),
         SizedBox(
           height: 36,
@@ -2664,6 +2681,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   // ---------------------------------------------------------------------------
 
   Future<void> _openTactics() async {
+    if (widget.career.isPlayerCareer) return;
     if (_dialogOpen || _controller.phase == MatchPhase.finished) return;
     _dialogOpen = true;
     _controller.pushMenuPause();
@@ -2683,6 +2701,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   }
 
   Future<void> _openSubstitutions() async {
+    if (widget.career.isPlayerCareer) return;
     if (_dialogOpen || _controller.phase == MatchPhase.finished) return;
     _dialogOpen = true;
     _controller.pushMenuPause();
@@ -2760,7 +2779,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     Navigator.of(context).pop(LiveMatchResult(
       report: report,
       finalPlan: finalPlan,
-      saveTactics: _saveTactics,
+      saveTactics: widget.career.isPlayerCareer ? false : _saveTactics,
     ));
   }
 }

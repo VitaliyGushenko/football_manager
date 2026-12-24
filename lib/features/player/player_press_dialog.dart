@@ -56,9 +56,9 @@ class _PlayerPressDialogState extends State<_PlayerPressDialog> {
     super.initState();
     final questions = widget.conference.questions;
     _question = questions.isEmpty ? null : questions.first;
-    _showSummary = questions.isEmpty;
     if (questions.isEmpty) {
-      _complete(skipped: true);
+      _showSummary = true;
+      _complete(skipped: true, updateState: false);
     }
   }
 
@@ -141,7 +141,7 @@ class _PlayerPressDialogState extends State<_PlayerPressDialog> {
     return '';
   }
 
-  void _complete({required bool skipped}) {
+  void _complete({required bool skipped, bool updateState = true}) {
     if (_completing) return;
     _completing = true;
     final headline = skipped ? '' : _summaryHeadline();
@@ -153,6 +153,7 @@ class _PlayerPressDialogState extends State<_PlayerPressDialog> {
       headline: headline,
       skipped: skipped,
     );
+    if (!updateState) return;
     setState(() {
       _skipped = skipped || _skipped;
       _showSummary = true;
@@ -170,7 +171,12 @@ class _PlayerPressDialogState extends State<_PlayerPressDialog> {
   Widget build(BuildContext context) {
     final question = _question;
     final selected = _selectedAnswer;
-    return Dialog(
+    final hasNext =
+        _pendingFollowUp != null ||
+        _mainIndex + 1 < widget.conference.questions.length;
+    return PopScope(
+      canPop: _showSummary,
+      child: Dialog(
       key: const ValueKey('player-press-dialog'),
       backgroundColor: AppColors.surface,
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
@@ -271,7 +277,11 @@ class _PlayerPressDialogState extends State<_PlayerPressDialog> {
                             FilledButton(
                               key: const ValueKey('player-press-next'),
                               onPressed: _next,
-                              child: const Text(ArbStrings.playerPressFinish),
+                              child: Text(
+                                hasNext
+                                    ? ArbStrings.onboardingNext
+                                    : ArbStrings.playerPressFinish,
+                              ),
                             ),
                           ],
                           if (selected == null) ...[
@@ -286,6 +296,7 @@ class _PlayerPressDialogState extends State<_PlayerPressDialog> {
                       ),
                     ),
         ),
+      ),
       ),
     );
   }

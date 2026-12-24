@@ -257,4 +257,53 @@ void main() {
     expect(pc.pressMemory.lastAnswers[question.topic], answer.id);
     expect(decoded.mode, CareerMode.player);
   });
+
+  test('press answers differ by topic', () {
+    PlayerPressQuestion build(String topic) => PlayerPressQuestionBank.build(
+          topic: topic,
+          clubName: 'Клуб',
+          playerName: 'Игрок',
+          opponentName: 'Соперник',
+          score: '1:0',
+          rating: '7.0',
+        );
+    final goal = build('goal');
+    final criticism = build('criticism');
+    final contract = build('contract');
+    final goalTexts = goal.answers.map((a) => a.text).toSet();
+    final criticismTexts = criticism.answers.map((a) => a.text).toSet();
+    final contractTexts = contract.answers.map((a) => a.text).toSet();
+    expect(goalTexts.intersection(criticismTexts), isEmpty);
+    expect(goalTexts.intersection(contractTexts), isEmpty);
+    expect(criticismTexts.intersection(contractTexts), isEmpty);
+    for (final q in [goal, criticism, contract]) {
+      expect(q.answers.any((a) => a.id == 'team'), isTrue);
+      expect(q.answers.any((a) => a.id == 'individual'), isTrue);
+    }
+  });
+
+  test('press follow-up does not count as extra repetition of the topic', () {
+    final match = _playedMatch(data);
+    final state = match.state;
+    final career = state.playerCareer!;
+    final question = PlayerPressQuestionBank.build(
+      topic: 'goal',
+      clubName: 'Клуб',
+      playerName: 'Игрок',
+      opponentName: 'Соперник',
+      score: '2:0',
+      rating: '8.0',
+    );
+    final individual = question.answers.firstWhere((a) => a.id == 'individual');
+    PlayerPressEngine.applyAnswer(match.data, state, question, individual);
+    expect(career.pressMemory.repetitionsFor(question.topic), 1);
+    final followUp = question.followUpFor(individual);
+    expect(followUp, isNotNull);
+    final stand = followUp!.answers.firstWhere((a) => a.id == 'stand');
+    final outcome = PlayerPressEngine.applyAnswer(match.data, state, followUp, stand);
+    expect(career.pressMemory.repetitionsFor(question.topic), 1);
+    expect(outcome.coachTrustDelta, -1);
+    expect(outcome.fanAffinityDelta, -1);
+    expect(outcome.mediaReputationDelta, 2);
+  });
 }

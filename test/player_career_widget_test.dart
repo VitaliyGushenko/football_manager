@@ -9,6 +9,7 @@ import 'package:footballmanager/features/match/player_match_controls.dart';
 import 'package:footballmanager/features/match/render3d/pitch3d_view.dart';
 import 'package:footballmanager/features/player/player_hub_screen.dart';
 import 'package:footballmanager/features/player/player_press_dialog.dart';
+import 'package:footballmanager/l10n/arb_consts.dart';
 import 'package:footballmanager/features/start/new_game_screen.dart';
 import 'package:footballmanager/services/save/save_repository.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
@@ -214,6 +215,8 @@ void main() {
     expect(find.byKey(const ValueKey('player-control-shoot')), findsOneWidget);
     expect(find.byKey(const ValueKey('player-control-call')), findsOneWidget);
     expect(find.byKey(const ValueKey('player-match-hud')), findsOneWidget);
+    expect(find.text(ArbStrings.ui_285), findsNothing);
+    expect(find.byKey(const ValueKey('assistant-banner-open')), findsNothing);
     expect(controller.isPlayerMatch, isTrue);
     expect(controller.manualPlayerOnPitch, isTrue);
     expect(controller.paceScale, closeTo(0.6, 1e-9));
@@ -472,12 +475,20 @@ void main() {
     await openDialog(conference);
     expect(find.byKey(const ValueKey('player-press-dialog')), findsOneWidget);
     expect(find.byKey(const ValueKey('player-press-question')), findsOneWidget);
+    // Системный «Назад» не закрывает интервью до итогов.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('player-press-dialog')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('player-press-answer-team')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('player-press-next')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('player-press-outcome')), findsOneWidget);
-    expect(find.textContaining('Доверие тренера'), findsOneWidget);
+    expect(find.textContaining(r'${'), findsNothing);
+    expect(find.textContaining('Доверие тренера: +3'), findsOneWidget);
+    expect(find.textContaining('Болельщики: +1'), findsOneWidget);
+    expect(find.textContaining('Медиа: +1'), findsOneWidget);
+    expect(find.textContaining('Мораль: +1.0'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('player-press-finish')));
     await tester.pumpAndSettle();
 
@@ -511,6 +522,147 @@ void main() {
       pc.pressHistory.where((r) => r.fixtureId == 'fx:test2').single.skipped,
       isTrue,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('player press dialog: follow-up uses next label and clamped back', (tester) async {
+    tester.view.physicalSize = const Size(900, 760);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final careerData = baseData.cloneForCareer();
+    final state = _createPlayerCareer(careerData);
+    final pc = state.playerCareer!;
+    final question = PlayerPressQuestionBank.build(
+      topic: 'goal',
+      clubName: careerData.clubById(state.clubId)!.name,
+      playerName: 'Иван',
+      opponentName: 'Соперник',
+      score: '2:0',
+      rating: '7.8',
+    );
+    final conference = PlayerPressConference(
+      fixtureId: 'fx:next',
+      date: '2025-08-10',
+      opponentClubId: 'club:eng_arsenal',
+      questions: [question],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                key: const ValueKey('open-player-press-next'),
+                onPressed: () => showPlayerPressConferenceDialog(
+                  context,
+                  data: careerData,
+                  career: state,
+                  conference: conference,
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('open-player-press-next')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('player-press-answer-individual')));
+    await tester.pumpAndSettle();
+    expect(find.text(ArbStrings.onboardingNext), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('player-press-next')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Не слишком ли это громкие слова'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('player-press-answer-clarify')));
+    await tester.pumpAndSettle();
+    expect(find.text(ArbStrings.playerPressFinish), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('player-press-next')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('player-press-outcome')), findsOneWidget);
+    expect(find.textContaining(r'${'), findsNothing);
+    expect(pc.pressHistory, hasLength(1));
+    await tester.tap(find.byKey(const ValueKey('player-press-finish')));
+    await tester.pumpAndSettle();
+    expect(pc.pressHistory, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('player live match: no tactics, subs or assistant at half and full time', (tester) async {
+    tester.view.physicalSize = const Size(1100, 760);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    int? starterSeed;
+    for (var seed = 1; seed <= 80 && starterSeed == null; seed++) {
+      final careerData = baseData.cloneForCareer();
+      final state = _createPlayerCareer(careerData, seed: seed);
+      final fixture = _fixture(careerData, state);
+      final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture);
+      if (plan.decision == PlayerCoachDecision.starter) starterSeed = seed;
+    }
+    expect(starterSeed, isNotNull);
+
+    final careerData = baseData.cloneForCareer();
+    final state = _createPlayerCareer(careerData, seed: starterSeed!);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+    final controller = MatchFlowController(
+      data: careerData,
+      career: state,
+      fixture: fixture,
+      userPlan: plan,
+    );
+    addTearDown(controller.dispose);
+    final continuous = controller.session as ContinuousMatchSession;
+    continuous.advance(
+      continuous.firstHalfEndSimulation - continuous.simTimeSeconds - 0.2,
+    );
+    var guard = 0;
+    while (continuous.phase != MatchPhase.halfTime && guard++ < 100) {
+      controller.debugTick(16);
+    }
+    expect(continuous.phase, MatchPhase.halfTime);
+    expect(controller.isWaitingForUser, isTrue);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: LiveMatchScreen(
+          data: careerData,
+          career: state,
+          fixture: fixture,
+          controller: controller,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(find.byKey(const ValueKey('start-second-half')), findsOneWidget);
+    expect(find.byKey(const ValueKey('halftime-manual-review')), findsNothing);
+    expect(find.text(ArbStrings.ui_280), findsNothing);
+    expect(find.text(ArbStrings.ui_281), findsNothing);
+    expect(find.byKey(const ValueKey('halftime-apply-0')), findsNothing);
+    expect(find.text(ArbStrings.ui_285), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('start-second-half')));
+    await tester.pump(const Duration(milliseconds: 160));
+    continuous.advance(
+      continuous.matchEndSimulation - continuous.simTimeSeconds - 0.2,
+    );
+    guard = 0;
+    while (continuous.phase != MatchPhase.finished && guard++ < 100) {
+      controller.debugTick(16);
+    }
+    expect(continuous.phase, MatchPhase.finished);
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(find.byKey(const ValueKey('save-plan-toggle')), findsNothing);
+    expect(find.text(ArbStrings.ui_280), findsNothing);
+    expect(find.text(ArbStrings.ui_281), findsNothing);
+    expect(find.byKey(const ValueKey('live-continue')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -196,8 +196,9 @@ class PlayerPressMemory {
     required String answerId,
     required String outletId,
     required int outletDelta,
+    bool countRepeat = true,
   }) {
-    topicCounts[topic] = repetitionsFor(topic) + 1;
+    if (countRepeat) topicCounts[topic] = repetitionsFor(topic) + 1;
     lastAnswers[topic] = answerId;
     if (outletId.isNotEmpty) {
       final current = outletRelations[outletId] ?? 0;

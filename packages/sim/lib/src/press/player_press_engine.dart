@@ -148,7 +148,12 @@ class PlayerPressEngine {
         probableHeadline: answer.headline,
       );
     }
-    final repetitions = career.pressMemory.repetitionsFor(question.topic);
+    final isFollowUp = question.id.endsWith(':followup');
+    final currentRepeats = career.pressMemory.repetitionsFor(question.topic);
+    // Follow-up идёт в том же интервью: не считаем его повторным вопросом темы.
+    final repetitions = isFollowUp && currentRepeats > 0
+        ? currentRepeats - 1
+        : currentRepeats;
     final factor = 1.0 + repetitions * 0.35;
     final trust = _diminish(answer.coachTrustDelta, factor);
     final fans = _diminish(answer.fanAffinityDelta, factor);
@@ -165,6 +170,7 @@ class PlayerPressEngine {
       answerId: answer.id,
       outletId: question.outletId,
       outletDelta: outletDelta,
+      countRepeat: !isFollowUp,
     );
     final player = data.playerById(career.playerId);
     final name = player?.shortName ?? 'Игрок';
