@@ -683,11 +683,17 @@ void main() {
       );
       session.advance(0.05);
       var elapsed = session.simTimeSeconds - start;
-      for (var i = 0; i < 200; i++) {
-        if (!session.renderFrame().ball.flightKind.isShot) break;
+      var sawShot = false;
+      for (var i = 0; i < 300; i++) {
+        if (session.renderFrame().ball.flightKind.isShot) {
+          sawShot = true;
+        } else if (sawShot) {
+          break;
+        }
         session.advance(0.01);
         elapsed = session.simTimeSeconds - start;
       }
+      expect(sawShot, isTrue);
       return elapsed;
     }
 

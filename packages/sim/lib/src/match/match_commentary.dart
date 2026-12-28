@@ -235,7 +235,7 @@ class MatchCommentaryBank {
     ],
     MatchCommentaryType.penaltyGoal: [
       'ГОЛ с пенальти! {player} ({club}) точен — {score}.',
-      '{player} ({club}) реализует 11-метровый — {score}.',
+      '{player} ({club}) реализует пенальти — {score}.',
       'С точки — в цель: {player} ({club}) забивает пенальти, {score}.',
       'Хладнокровно! {player} ({club}) реализует пенальти — {score}.',
       'Пенальти забит: {player} ({club}) не оставляет {keeper} шансов — {score}.',
@@ -243,7 +243,7 @@ class MatchCommentaryBank {
     MatchCommentaryType.penaltyMiss: [
       '{player} бьёт с пенальти — {keeper} спасает!',
       'Пенальти не реализован: {keeper} отражает удар {player}.',
-      '{keeper} угадывает направление и парирует 11-метровый {player}!',
+      '{keeper} угадывает направление и парирует пенальти {player}!',
       'Промах с точки: {player} ({club}) не забивает пенальти.',
       'Голкипер {keeper} становится героем — удар {player} с пенальти отражён.',
     ],

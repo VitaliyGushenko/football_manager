@@ -30,6 +30,7 @@ import '../match/match_engine.dart';
 import '../match/session_port.dart';
 import 'match_render_frame.dart';
 import 'ball_physics.dart';
+import 'set_piece_planner.dart';
 import 'player_match_input.dart';
 
 part 'continuous_match_models.dart';
@@ -196,6 +197,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       _penaltyKickDuration;
   _PendingPenalty? _pendingPenalty;
   _PendingSetPiece? _pendingSetPiece;
+  final List<SetPiecePassRecord> _setPieceHistory = <SetPiecePassRecord>[];
   _CTeam? _lastTouchTeam;
   _ShootoutState? _shootout;
 
@@ -262,6 +264,10 @@ class ContinuousMatchSession implements MatchSessionPort {
   _CTeam get _userTeam => _home.isUser ? _home : _away;
   _CTeam get _oppTeam => _home.isUser ? _away : _home;
   _CTeam _opponentOf(_CTeam team) => identical(team, _home) ? _away : _home;
+
+  /// История розыгрышей стандартов (только чтение, для тестов/калибровки).
+  List<SetPiecePassRecord> get setPieceHistory =>
+      List<SetPiecePassRecord>.unmodifiable(_setPieceHistory);
 
   // Система координат команды: свои ворота x = 0, чужие x = 105.
   // Пользователь всегда атакует вправо (+x), соперник — влево.
@@ -851,85 +857,11 @@ class ContinuousMatchSession implements MatchSessionPort {
   // Reading a render frame never mutates simulation state and never uses RNG.
   // ---------------------------------------------------------------------------
 
-  /// Visual arc height (meters) for [f]. Presentation-only: does not affect
-  /// flight resolution, outcomes or metrics.
-  double _flightArc(_CFlight f) {
-    if (f.kind == 'clear') return 7.5;
-    if (f.kind == 'shot') {
-      if (f.outcome == 'parry') return 1.4;
-      if (f.outcome == 'block') return 0.25;
-      if (f.woodwork == 'bar') return 1.1;
-      if (f.woodwork.isNotEmpty) return 0.45;
-      if (f.outcome == 'miss') return 1.8;
-      return 0.55; // goal / save on target
-    }
-    return f.isLong ? 2.6 : 0.16;
-  }
-
-  /// Ball height at the end of the flight (meters).
-  double _flightEndHeight(_CFlight f) {
-    if (f.endZ > 0.0) return f.endZ;
-    if (f.kind == 'shot') {
-      if (f.outcome == 'parry') return 1.0;
-      if (f.outcome == 'block') return 0.0;
-      if (f.woodwork == 'bar') return 2.44;
-      if (f.woodwork.isNotEmpty) return 0.55;
-      if (f.outcome == 'miss') return 2.8;
-      return 1.1; // goal / save on target
-    }
-    return 0.0;
-  }
-
-  double _ballHeightForFlight(_CFlight f) {
-    final total = math.max(0.001, f.endTime - f.startTime);
-    final t = ((_simTime - f.startTime) / total).clamp(0.0, 1.0).toDouble();
-    return BallPhysicsSolver.heightAt(
-      startZ: f.startZ,
-      endZ: _flightEndHeight(f),
-      arc: _flightArc(f),
-      t: t,
-    );
-  }
-
-  double _ballVzForFlight(_CFlight f) {
-    final total = math.max(0.001, f.endTime - f.startTime);
-    final t = ((_simTime - f.startTime) / total).clamp(0.0, 1.0).toDouble();
-    return BallPhysicsSolver.verticalSpeedAt(
-      startZ: f.startZ,
-      endZ: _flightEndHeight(f),
-      arc: _flightArc(f),
-      t: t,
-      duration: total,
-    );
-  }
-
-  /// Lateral Magnus bend in metres at normalized flight time [t].
-  double _flightBend(_CFlight f, double t) {
-    if (f.spin == 0.0) return 0.0;
-    final total = math.max(0.001, f.endTime - f.startTime);
-    final curve =
-        (f.spin.clamp(-6.0, 6.0).toDouble() * 0.09 * total).toDouble();
-    return (curve * math.sin(math.pi * t.clamp(0.0, 1.0))).toDouble();
-  }
-
-  ({double x, double y}) _flightPositionXY(_CFlight f, double t) {
-    final k = t.clamp(0.0, 1.0).toDouble();
-    final dx = f.endX - f.startX;
-    final dy = f.endY - f.startY;
-    final bend = _flightBend(f, k);
-    final len = math.sqrt(dx * dx + dy * dy);
-    // Short ground passes decelerate towards the receiver instead of keeping
-    // a constant speed for the whole flight; the endpoint stays exact.
-    final travel = f.kind == 'pass' && !f.isLong
-        ? (1.0 - math.pow(1.0 - k, 1.35)).toDouble()
-        : k;
-    if (bend == 0.0 || len < 1e-6) {
-      return (x: f.startX + dx * travel, y: f.startY + dy * travel);
-    }
-    return (
-      x: f.startX + dx * travel + (-dy / len) * bend,
-      y: f.startY + dy * travel + (dx / len) * bend,
-    );
+  BallKickStyle _passStyleForDistance(double dist, {bool long = false}) {
+    if (long && dist >= 35.0) return BallKickStyle.longDriven;
+    if (long) return BallKickStyle.throughBall;
+    if (dist <= 15.0) return BallKickStyle.shortGround;
+    return BallKickStyle.mediumGround;
   }
 
   double _playerFacing(_CTeam team, _CPlayer p) {
@@ -968,17 +900,21 @@ class ContinuousMatchSession implements MatchSessionPort {
   ({double x, double y}) _ownerBallSpot(_CPlayer p) {
     final facing = _playerFacing(p.team, p);
     final speed = math.sqrt(p.vx * p.vx + p.vy * p.vy);
+    final speed01 = (speed / 8.0).clamp(0.0, 1.0).toDouble();
+    // На спринте мяч выталкивается вперёд до ~0.92 м, на остановке
+    // подтягивается к ноге (~0.42 м); касания идут по фазе шага.
+    final seed = (p.slotIndex * 0.37 + (stableHash(p.id) & 7) * 0.11)
+        .toDouble();
+    final phase = p.dribbleTime * (4.0 + speed * 0.9) + seed;
+    final lateral = math.sin(phase * 0.5) * 0.10 * speed01;
+    final forwardBob = math.sin(phase) * 0.08 * speed01;
     final reach =
-        0.55 + (speed / 8.0).clamp(0.0, 1.0).toDouble() * 0.20;
-    final phase =
-        (p.slotIndex * 0.37 + (stableHash(p.id) & 7) * 0.11).toDouble();
-    final bob = math.sin((_simTime + phase) * (4.0 + speed * 0.9)) *
-        (0.035 + speed * 0.006);
+        (0.42 + 0.50 * speed01 + 0.08 * forwardBob).clamp(0.24, 1.05);
     final cos = math.cos(facing);
     final sin = math.sin(facing);
     return (
-      x: (p.x + cos * reach - sin * bob).clamp(0.0, 105.0).toDouble(),
-      y: (p.y + sin * reach + cos * bob).clamp(0.0, 68.0).toDouble(),
+      x: (p.x + cos * reach - sin * lateral).clamp(0.0, 105.0).toDouble(),
+      y: (p.y + sin * reach + cos * lateral).clamp(0.0, 68.0).toDouble(),
     );
   }
 
@@ -988,6 +924,11 @@ class ContinuousMatchSession implements MatchSessionPort {
     final progress = activeAction.isEmpty || span <= 1e-6
         ? 0.0
         : ((_simTime - p.actionStart) / span).clamp(0.0, 1.0).toDouble();
+    final contactFraction = activeAction.isEmpty || span <= 1e-6
+        ? 0.0
+        : ((p.actionContact - p.actionStart) / span)
+              .clamp(0.0, 1.0)
+              .toDouble();
     return RenderPlayer(
       playerId: p.id,
       name: p.player.name,
@@ -1008,6 +949,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       injured: p.injured,
       action: activeAction,
       actionProgress: progress,
+      actionContactFraction: contactFraction,
       actionTargetId: activeAction.isEmpty ? null : p.actionTargetId,
       facing: _playerFacing(team, p),
     );
@@ -1015,7 +957,11 @@ class ContinuousMatchSession implements MatchSessionPort {
 
   /// Complete world snapshot in meters for 3D/2D rendering.
   MatchRenderFrame renderFrame() {
-    final flight = _flight;
+    final pendingFlight = _flight;
+    final flight = pendingFlight != null &&
+            _simTime >= pendingFlight.releaseTime
+        ? pendingFlight
+        : null;
     var flightKind = RenderBallFlight.none;
     String? targetPlayerId;
     String? actorId;
@@ -1023,6 +969,9 @@ class ContinuousMatchSession implements MatchSessionPort {
     var ballVz = _looseVz;
     var ballVx = 0.0;
     var ballVy = 0.0;
+    var ballX = _ballX;
+    var ballY = _ballY;
+    var ballSpin = 0.0;
     if (flight != null) {
       if (flight.kind == 'shot') {
         flightKind = flight.outcome == 'parry'
@@ -1040,39 +989,20 @@ class ContinuousMatchSession implements MatchSessionPort {
         targetPlayerId = flight.receiver?.id;
         actorId = flight.passer?.id;
       }
-      final total = math.max(0.001, flight.endTime - flight.startTime);
-      final t = ((_simTime - flight.startTime) / total)
-          .clamp(0.0, 1.0)
-          .toDouble();
-      final dx = (flight.endX - flight.startX) / total;
-      final dy = (flight.endY - flight.startY) / total;
-      final horiz = math.sqrt(dx * dx + dy * dy);
-      final travelRate = flight.kind == 'pass' && !flight.isLong
-          ? (1.35 * math.pow(1.0 - t, 0.35)).toDouble()
-          : 1.0;
-      final baseVx = dx * travelRate;
-      final baseVy = dy * travelRate;
-      final bendRate = flight.spin == 0.0
-          ? 0.0
-          : (flight.spin.clamp(-6.0, 6.0).toDouble() *
-                    0.09 *
-                    math.pi *
-                    math.cos(math.pi * t))
-                .toDouble();
-      if (horiz > 1e-6 && bendRate != 0.0) {
-        ballVx = baseVx + (-dy / horiz) * bendRate;
-        ballVy = baseVy + (dx / horiz) * bendRate;
-      } else {
-        ballVx = baseVx;
-        ballVy = baseVy;
-      }
-      ballZ = _ballHeightForFlight(flight);
-      ballVz = _ballVzForFlight(flight);
+      final state = flight.current;
+      ballX = state.x;
+      ballY = state.y;
+      ballZ = state.z;
+      ballVx = state.vx;
+      ballVy = state.vy;
+      ballVz = state.vz;
+      ballSpin = flight.spin + state.vx * 0.35 + state.vy * 0.35;
     } else if (_ownerId != null) {
       final owner = _findPlayer(_ownerId!);
       if (owner != null) {
         ballVx = owner.vx;
         ballVy = owner.vy;
+        ballSpin = (owner.vx.abs() + owner.vy.abs()) * 0.5;
       }
       ballVz = 0.0;
     } else if (_looseVx != 0 ||
@@ -1082,6 +1012,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       ballVx = _looseVx;
       ballVy = _looseVy;
       ballZ = _looseZ;
+      ballVz = _looseVz;
     }
 
     final players = <RenderPlayer>[];
@@ -1173,8 +1104,8 @@ class ContinuousMatchSession implements MatchSessionPort {
       ownerId: _ownerId,
       players: List<RenderPlayer>.unmodifiable(players),
       ball: RenderBall(
-        x: _ballX,
-        y: _ballY,
+        x: ballX,
+        y: ballY,
         z: ballZ,
         vx: ballVx,
         vy: ballVy,
@@ -1184,7 +1115,7 @@ class ContinuousMatchSession implements MatchSessionPort {
         targetPlayerId: targetPlayerId,
         actorId: actorId,
         isShot: flightKind.isShot,
-        spin: flight?.spin ?? 0.0,
+        spin: ballSpin,
         state: ballState,
       ),
       inactivePlayers: List<RenderPlayer>.unmodifiable(inactive),
@@ -1243,6 +1174,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       actionProgress: sameAction
           ? a.actionProgress + (b.actionProgress - a.actionProgress) * t
           : b.actionProgress,
+      actionContactFraction: b.actionContactFraction,
       actionTargetId: b.actionTargetId,
       facing: _lerpAngle(a.facing, b.facing, t),
     );
@@ -1770,99 +1702,191 @@ class ContinuousMatchSession implements MatchSessionPort {
     _ => '',
   };
 
-  double _setPieceSetupDuration(
-    _CPlayer taker,
-    double takerX,
-    double takerY,
-    double spotX,
-    double spotY, {
-    double minDuration = 1.15,
+  String _setPieceKickAction(_PendingSetPiece sp) => switch (sp.plan.mode) {
+    SetPieceMode.cornerCross || SetPieceMode.freeKickCross => 'cross',
+    SetPieceMode.cornerShort ||
+    SetPieceMode.freeKickShort ||
+    SetPieceMode.goalKickShort => 'pass',
+    SetPieceMode.goalKickLong => 'longPass',
+    SetPieceMode.freeKickForward => 'longPass',
+    SetPieceMode.freeKickShot => 'freeKick',
+    SetPieceMode.throwInShort || SetPieceMode.throwInLong => 'throwIn',
+    SetPieceMode.kickoffPass => 'kickoff',
+    _ => _setPieceAction(sp.type),
+  };
+
+  static const List<String> _plannerAttrKeys = <String>[
+    'heading',
+    'strength',
+    'offTheBall',
+    'finishing',
+    'longShots',
+    'composure',
+    'passing',
+    'vision',
+    'tackling',
+    'positioning',
+    'anticipation',
+    'pace',
+    'agility',
+    'dribbling',
+    'technique',
+    'balance',
+    'stamina',
+  ];
+
+  Map<String, double> _plannerAttrs(_CPlayer p) => <String, double>{
+    for (final key in _plannerAttrKeys) key: p.attr(key),
+  };
+
+  SetPieceTeam _plannerTeam(
+    _CTeam team, {
+    required bool inPossession,
+    Map<String, PitchPoint>? formationOverride,
   }) {
-    final takerDist = _dist(taker.x, taker.y, takerX, takerY);
-    final ballDist = _dist(_ballX, _ballY, spotX, spotY);
-    final byTaker = takerDist / 5.0;
-    final byBall = ballDist / 18.0;
-    return math.max(math.max(minDuration, byTaker), byBall)
-        .clamp(minDuration, 8.0)
-        .toDouble();
+    final formation =
+        formationOverride ?? _formationDisplay(team, inPossession: inPossession);
+    final gk = team.activePlayers.where((p) => p.slot == 'GK').firstOrNull;
+    final gkDist = gk == null
+        ? 'normal'
+        : (_instrOf(gk, IndividualInstruction.gkDistribution)?.value ?? 'normal');
+    return SetPieceTeam(
+      id: team.club.id,
+      attacksRight: team.attackSign > 0,
+      pressing: team.plan.pressing,
+      gkDistribution: gkDist,
+      formationTargets: formation,
+      players: [
+        for (final p in team.activePlayers)
+          SetPiecePlayer(
+            id: p.id,
+            slot: p.slot,
+            slotIndex: p.slotIndex,
+            x: p.x,
+            y: p.y,
+            attributes: _plannerAttrs(p),
+          ),
+      ],
+    );
   }
 
-  /// Starts a presentation-only set piece. All players keep their current
-  /// positions and run to targets; the ball is placed with a bounded speed.
-  _PendingSetPiece _startSetPiece({
+  _CPlayer? _activeInTeam(_CTeam team, String? id) {
+    if (id == null) return null;
+    for (final p in team.activePlayers) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  String _setPieceRoleIntent(
+    String role, {
+    required bool isTaker,
     required String type,
+    required bool isReceiver,
+  }) {
+    if (isTaker) return _setPieceIntent(type);
+    if (isReceiver || role == 'runOntoBall' || role == 'throwTarget') {
+      return 'runOntoBall';
+    }
+    if (role == 'wall') return 'wall';
+    if (role == 'goalkeeper') return 'goalkeeperPosition';
+    if (role.startsWith('post') ||
+        role.startsWith('mark:') ||
+        role.startsWith('shortGuard') ||
+        role == 'edgeGuard' ||
+        role == 'cover') {
+      return 'setPieceMark';
+    }
+    return 'shape';
+  }
+
+  /// Starts a presentation-only set piece from a precomputed [SetPiecePlan].
+  /// Every one of the 22 players receives a target and role before setup.
+  _PendingSetPiece _startSetPiece({
+    required SetPiecePlan plan,
     required _CTeam team,
     required _CTeam opp,
     required _CPlayer taker,
-    required double takerX,
-    required double takerY,
-    required double spotX,
-    required double spotY,
-    required double goalX,
-    required double goalY,
-    required double attackDirection,
     required double ballFromX,
     required double ballFromY,
-    required double setupDuration,
     double readyDuration = 0.45,
     double kickDuration = 0.25,
-    List<String> wallPlayerIds = const <String>[],
-    bool directShot = false,
-    double directGoalDist = 0.0,
-    double directLaneClear = 0.0,
-    double directNearestOpp = 0.0,
   }) {
-    final attackTargets = type == 'kickoff'
-        ? _kickoffOwnHalfTargets(team)
-        : _formationDisplay(team, inPossession: true);
-    final defendTargets = type == 'kickoff'
-        ? _kickoffOwnHalfTargets(opp)
-        : _formationDisplay(opp, inPossession: false);
-    final takerTargetX = takerX.clamp(2.0, 103.0).toDouble();
-    final takerTargetY = takerY.clamp(2.0, 66.0).toDouble();
-    var effectiveSetup = setupDuration;
-    if (type == 'kickoff') {
-      var maxDist = _dist(taker.x, taker.y, takerTargetX, takerTargetY);
-      for (final p in team.activePlayers) {
-        if (p.id == taker.id) continue;
-        final t = attackTargets[p.id];
-        if (t == null) continue;
-        final d = _dist(p.x, p.y, t.x, t.y);
-        if (d > maxDist) maxDist = d;
-      }
-      for (final p in opp.activePlayers) {
-        final t = defendTargets[p.id];
-        if (t == null) continue;
-        final d = _dist(p.x, p.y, t.x, t.y);
-        if (d > maxDist) maxDist = d;
-      }
-      final needed = (maxDist / 4.7).clamp(1.15, 10.0).toDouble();
-      if (needed > effectiveSetup) effectiveSetup = needed;
-    }
-    final total = effectiveSetup + readyDuration + kickDuration;
-    final holdUntil = _simTime + total + 0.35;
+    final type = plan.kind;
+    final spotX = plan.spotX;
+    final spotY = plan.spotY;
+    final goalX = plan.goalX;
+    final goalY = plan.goalY;
+    final attackDirection = plan.attackDirection;
+    final takerTarget =
+        plan.targets[taker.id] ??
+        SetPieceTarget(
+          x: spotX,
+          y: spotY,
+          ownX: _ownX(team, spotX),
+          ownY: _ownY(team, spotY),
+          role: 'taker',
+        );
+    var maxDist = _dist(taker.x, taker.y, takerTarget.x, takerTarget.y);
     for (final p in team.activePlayers) {
-      if (p.id == taker.id) continue;
-      final t = attackTargets[p.id];
+      final t = plan.targets[p.id];
       if (t == null) continue;
-      p.tx = t.x;
-      p.ty = t.y;
-      p.intent = 'shape';
+      final d = _dist(p.x, p.y, t.x, t.y);
+      if (d > maxDist) maxDist = d;
+    }
+    for (final p in opp.activePlayers) {
+      final t = plan.targets[p.id];
+      if (t == null) continue;
+      final d = _dist(p.x, p.y, t.x, t.y);
+      if (d > maxDist) maxDist = d;
+    }
+    final ballDist = _dist(_ballX, _ballY, spotX, spotY);
+    final effectiveSetup = math
+        .max(
+          1.15,
+          math.max(maxDist / 5.2 + 0.30, math.max(ballDist / 18.0, 0.0)),
+        )
+        .clamp(1.15, 6.0)
+        .toDouble();
+    // Игроки удерживают роли до контакта с мячом, затем реагируют на подбор.
+    final holdUntil = _simTime +
+        effectiveSetup +
+        readyDuration +
+        kickDuration * 0.5 +
+        0.10;
+
+    for (final p in team.activePlayers) {
+      final t = plan.targets[p.id];
+      if (t == null) continue;
+      p.tx = t.x.clamp(2.0, 103.0).toDouble();
+      p.ty = t.y.clamp(2.0, 66.0).toDouble();
+      p.intent = _setPieceRoleIntent(
+        t.role,
+        isTaker: p.id == taker.id,
+        type: type,
+        isReceiver: p.id == plan.receiverId,
+      );
       p.wallUntil = holdUntil;
     }
     for (final p in opp.activePlayers) {
-      final t = defendTargets[p.id];
+      final t = plan.targets[p.id];
       if (t == null) continue;
-      p.tx = t.x;
-      p.ty = t.y;
-      p.intent = 'shape';
+      p.tx = t.x.clamp(2.0, 103.0).toDouble();
+      p.ty = t.y.clamp(2.0, 66.0).toDouble();
+      p.intent = _setPieceRoleIntent(
+        t.role,
+        isTaker: false,
+        type: type,
+        isReceiver: false,
+      );
       p.wallUntil = holdUntil;
     }
-    taker.tx = takerTargetX;
-    taker.ty = takerTargetY;
+    taker.tx = takerTarget.x.clamp(2.0, 103.0).toDouble();
+    taker.ty = takerTarget.y.clamp(2.0, 66.0).toDouble();
     taker.intent = _setPieceIntent(type);
     final sp = _PendingSetPiece(
       type: type,
+      plan: plan,
       team: team,
       taker: taker,
       spotX: spotX,
@@ -1876,11 +1900,11 @@ class ContinuousMatchSession implements MatchSessionPort {
       setupDuration: effectiveSetup,
       readyDuration: readyDuration,
       kickDuration: kickDuration,
-      wallPlayerIds: List<String>.unmodifiable(wallPlayerIds),
-      directShot: directShot,
-      directGoalDist: directGoalDist,
-      directLaneClear: directLaneClear,
-      directNearestOpp: directNearestOpp,
+      wallPlayerIds: plan.wallIds,
+      directShot: plan.directShot,
+      directGoalDist: plan.directGoalDist,
+      directLaneClear: plan.directLaneClear,
+      directNearestOpp: plan.directNearestOpp,
     );
     _pendingSetPiece = sp;
     _flight = null;
@@ -1892,6 +1916,26 @@ class ContinuousMatchSession implements MatchSessionPort {
     _lastTouchTeam = team;
     _snapshotDirty = true;
     return sp;
+  }
+
+  _PendingSetPiece _startSetPieceFromPlan(
+    SetPiecePlan plan,
+    _CTeam team,
+    _CTeam opp,
+    _CPlayer taker, {
+    double? readyDuration,
+    double? kickDuration,
+  }) {
+    return _startSetPiece(
+      plan: plan,
+      team: team,
+      opp: opp,
+      taker: taker,
+      ballFromX: _ballX,
+      ballFromY: _ballY,
+      readyDuration: readyDuration ?? 0.45,
+      kickDuration: kickDuration ?? 0.25,
+    );
   }
 
   void _setKickoff(_CTeam team, {bool hardReset = false}) {
@@ -1928,31 +1972,31 @@ class ContinuousMatchSession implements MatchSessionPort {
       _snapshotDirty = true;
       return;
     }
-    final kickerX = (52.5 - team.attackSign * 0.65).clamp(2.0, 103.0).toDouble();
-    const kickerY = 34.0;
-    final setup = _setPieceSetupDuration(
-      kicker,
-      kickerX,
-      kickerY,
-      52.5,
-      34.0,
+    final opp = _opponentOf(team);
+    final teamPlan = _plannerTeam(
+      team,
+      inPossession: true,
+      formationOverride: _kickoffOwnHalfTargets(team),
+    );
+    final oppPlan = _plannerTeam(
+      opp,
+      inPossession: false,
+      formationOverride: _kickoffOwnHalfTargets(opp),
+    );
+    final plan = SetPiecePlanner.planKickoff(
+      team: teamPlan,
+      opp: oppPlan,
+      takerId: kicker.id,
+      simTime: _simTime,
     );
     final prevLastPossession = _lastPossessionTeam;
     _startSetPiece(
-      type: 'kickoff',
+      plan: plan,
       team: team,
-      opp: _opponentOf(team),
+      opp: opp,
       taker: kicker,
-      takerX: kickerX,
-      takerY: kickerY,
-      spotX: 52.5,
-      spotY: 34.0,
-      goalX: team.goalX,
-      goalY: 34.0,
-      attackDirection: team.attackSign,
       ballFromX: ballFromX,
       ballFromY: ballFromY,
-      setupDuration: setup,
     );
     _lastPossessionTeam = prevLastPossession;
   }
@@ -1990,7 +2034,7 @@ class ContinuousMatchSession implements MatchSessionPort {
             ? 1.07
             : (_hasInstr(p, IndividualInstruction.easeOffTackle) ? 0.94 : 1.0);
         final drain =
-            (0.022 + speedFrac * 0.075) * intensity * instructionFactor * dt;
+            (0.024 + speedFrac * 0.075) * intensity * instructionFactor * dt;
         p.energy = (p.energy - drain).clamp(8.0, 100.0);
       }
     }
@@ -1999,23 +2043,31 @@ class ContinuousMatchSession implements MatchSessionPort {
   void _stepSetPiece(double dt) {
     final sp = _pendingSetPiece!;
     final elapsed = _simTime - sp.startSim;
-    if (elapsed >= sp.totalDuration) {
+    final readyStart = sp.setupDuration;
+    final kickStart = sp.setupDuration + sp.readyDuration;
+    final contactDelay = (sp.kickDuration * 0.5).clamp(0.08, 0.16).toDouble();
+    if (elapsed >= kickStart + contactDelay) {
       _releaseSetPiece(sp);
       return;
     }
-    final readyStart = sp.setupDuration;
-    final kickStart = sp.setupDuration + sp.readyDuration;
     if (elapsed >= readyStart && !sp.readyPrepared) {
       sp.readyPrepared = true;
       if (sp.type == 'kickoff') {
         sp.taker.tx = sp.spotX - sp.attackDirection * 0.65;
         sp.taker.ty = sp.spotY;
-      } else {
-        sp.taker.tx = sp.spotX;
-        sp.taker.ty = sp.spotY;
       }
       sp.taker.vx = 0;
       sp.taker.vy = 0;
+      final runTargets = sp.plan.runTargets;
+      if (runTargets.isNotEmpty) {
+        for (final p in sp.team.activePlayers) {
+          final t = runTargets[p.id];
+          if (t == null) continue;
+          p.tx = t.x.clamp(2.0, 103.0).toDouble();
+          p.ty = t.y.clamp(2.0, 66.0).toDouble();
+          p.intent = 'runOntoBall';
+        }
+      }
       _startAction(sp.taker, 'ready', sp.readyDuration + 0.08);
     }
     if (elapsed >= kickStart && !sp.kickPrepared) {
@@ -2023,8 +2075,9 @@ class ContinuousMatchSession implements MatchSessionPort {
       sp.taker.intent = _setPieceIntent(sp.type);
       _startAction(
         sp.taker,
-        _setPieceAction(sp.type),
+        _setPieceKickAction(sp),
         sp.kickDuration + 0.18,
+        windup: contactDelay,
       );
     }
     // Place the ball at a bounded speed (never a per-step teleport).
@@ -2099,42 +2152,39 @@ class ContinuousMatchSession implements MatchSessionPort {
       }
     }
     if (receiver == null) return;
-    final startX = _ballX;
-    final startY = _ballY;
     final endX = receiver.x.clamp(2.0, 103.0).toDouble();
     final endY = receiver.y.clamp(2.0, 66.0).toDouble();
-    final dist = _dist(startX, startY, endX, endY);
+    final dist = _dist(sp.spotX, sp.spotY, endX, endY);
     final long = dist > 25.0;
-    final passTime = math.max(0.22, dist / 16.0);
     final passSpin =
         ((_stableNoise('passSpin:${from.id}', _simTime) - 0.5) * 1.2)
             .toDouble();
-    _startAction(
-      from,
-      long ? 'longPass' : 'pass',
-      long ? 0.5 : 0.36,
-      targetId: receiver.id,
+    final style = _passStyleForDistance(dist, long: long);
+    final spec = BallKickSpec(
+      style: style,
+      startX: sp.spotX,
+      startY: sp.spotY,
+      targetX: endX,
+      targetY: endY,
+      spin: passSpin,
+      skill: 0.5 * from.attr('passing') +
+          0.3 * from.attr('vision') +
+          0.2 * from.attr('composure'),
     );
     team.passes++;
     if (long) team.longPasses++;
-    _flight = _CFlight(
-      startX: startX,
-      startY: startY,
-      endX: endX,
-      endY: endY,
-      startTime: _simTime,
-      endTime: _simTime + passTime,
-      kind: 'pass',
+    _launchBall(
       team: team,
-      receiver: receiver,
-      passer: from,
+      spec: spec,
+      kind: 'pass',
       outcome: 'receive',
+      kicker: from,
+      receiver: receiver,
       isLong: long,
-      spin: passSpin,
     );
-    _ownerId = null;
-    _ownerTeam = team;
-    _lastTouchTeam = team;
+    receiver.tx = endX;
+    receiver.ty = endY;
+    receiver.intent = 'runOntoBall';
     _emit(
       BeatEventType.commentary,
       '${from.player.shortName} (${team.club.shortName}) разыгрывает мяч с центра.',
@@ -2163,173 +2213,139 @@ class ContinuousMatchSession implements MatchSessionPort {
       _passKickoff(sp);
       return;
     }
-    if (sp.type == 'freeKick' && sp.directShot) {
+    if (sp.type == 'freeKick' && sp.plan.directShot) {
+      for (final id in sp.plan.wallIds) {
+        final man = _findPlayer(id);
+        if (man != null && man.active) {
+          _startAction(man, 'wallJump', 0.38, windup: 0.04);
+          man.vx = 0;
+          man.vy = 0;
+        }
+      }
       _ownerId = null;
       _shoot(
         sp.taker,
         sp.team,
         _opponentOf(sp.team),
-        sp.directGoalDist,
-        sp.directLaneClear,
-        sp.directNearestOpp,
+        sp.plan.directGoalDist,
+        sp.plan.directLaneClear,
+        sp.plan.directNearestOpp,
+        windup: 0.0,
+        applyAction: false,
       );
       _snapshotDirty = true;
       return;
     }
-    if (sp.type == 'corner' ||
-        sp.type == 'throwIn' ||
-        sp.type == 'goalKick' ||
-        sp.type == 'freeKick') {
-      // Стандарты разыгрываются как настоящие передачи, а не возвращаются в
-      // обычный цикл владения: угловой — навес в штрафную, вбрасывание —
-      // ближнему открытому партнёру, удар от ворот — длинный пас в среднюю
-      // зону/защитникам, штрафной — навес или короткий розыгрыш.
-      _takeSetPiece(sp);
-      return;
-    }
-    if (sp.type != 'kickoff') {
-      _startAction(sp.taker, _setPieceAction(sp.type), 0.45);
-    }
-    _snapshotDirty = true;
-  }
-
-  /// Ближайший соперник к точке/игроку (для оценки открытости при стандартах).
-  double _nearestOpponentDistance(_CPlayer player, _CTeam opp) {
-    var best = 99.0;
-    for (final o in opp.activePlayers) {
-      final d = _dist(player.x, player.y, o.x, o.y);
-      if (d < best) best = d;
-    }
-    return best;
+    _takeSetPiece(sp);
   }
 
   void _takeSetPiece(_PendingSetPiece sp) {
     final team = sp.team;
-    final opp = _opponentOf(team);
     final from = sp.taker;
     final type = sp.type;
-    _CPlayer? receiver;
-    var lofted = false;
-
-    if (type == 'corner') {
-      var bestScore = double.negativeInfinity;
-      for (final p in team.activePlayers) {
-        if (p.id == from.id || p.slot == 'GK') continue;
-        final score = p.attr('heading') * 0.50 +
-            p.attr('strength') * 0.20 +
-            p.attr('offTheBall') * 0.20 +
-            _stableNoise('cornerTarget:${p.id}', _simTime) * 0.20;
-        if (score > bestScore) {
-          bestScore = score;
-          receiver = p;
-        }
-      }
-      lofted = true;
-    } else if (type == 'throwIn') {
-      var bestScore = double.negativeInfinity;
-      for (final p in team.activePlayers) {
-        if (p.id == from.id) continue;
-        final d = _dist(sp.spotX, sp.spotY, p.x, p.y);
-        if (d > 22.0) continue;
-        final open = _nearestOpponentDistance(p, opp).clamp(0.0, 8.0);
-        final progress = (_ownX(team, p.x) - _ownX(team, sp.spotX)) * team.attackSign;
-        final score = open - d * 0.25 + progress * 0.15 - (p.slot == 'GK' ? 4.0 : 0.0);
-        if (score > bestScore) {
-          bestScore = score;
-          receiver = p;
-        }
-      }
-    } else if (type == 'goalKick') {
-      var bestScore = double.negativeInfinity;
-      for (final p in team.activePlayers) {
-        if (p.id == from.id || p.slot == 'GK') continue;
-        final ownX = _ownX(team, p.x);
-        if (ownX < 22.0 || ownX > 70.0) continue;
-        final d = _dist(sp.spotX, sp.spotY, p.x, p.y);
-        final open = _nearestOpponentDistance(p, opp).clamp(0.0, 10.0);
-        final score = open + ownX * 0.05 - (d - 30.0).abs() * 0.08;
-        if (score > bestScore) {
-          bestScore = score;
-          receiver = p;
-        }
-      }
-      if (receiver != null) {
-        lofted = _dist(sp.spotX, sp.spotY, receiver.x, receiver.y) > 28.0;
-      }
-    } else if (type == 'freeKick') {
-      final spotOwnX = _ownX(team, sp.spotX);
-      if (spotOwnX >= 62.0) {
-        // Навес в штрафную на лучшего в воздухе.
-        var bestScore = double.negativeInfinity;
-        for (final p in team.activePlayers) {
-          if (p.id == from.id || p.slot == 'GK') continue;
-          final score = p.attr('heading') * 0.50 +
-              p.attr('strength') * 0.20 +
-              _stableNoise('fkTarget:${p.id}', _simTime) * 0.20;
-          if (score > bestScore) {
-            bestScore = score;
-            receiver = p;
-          }
-        }
-        lofted = true;
-      } else {
-        var bestScore = double.negativeInfinity;
-        for (final p in team.activePlayers) {
-          if (p.id == from.id) continue;
-          final d = _dist(sp.spotX, sp.spotY, p.x, p.y);
-          if (d < 2.0 || d > 28.0) continue;
-          final open = _nearestOpponentDistance(p, opp).clamp(0.0, 8.0);
-          final progress = (_ownX(team, p.x) - spotOwnX) * team.attackSign;
-          final score = open - d * 0.18 + progress * 0.12 - (p.slot == 'GK' ? 5.0 : 0.0);
-          if (score > bestScore) {
-            bestScore = score;
-            receiver = p;
-          }
-        }
-        if (receiver != null) {
-          lofted = _dist(sp.spotX, sp.spotY, receiver.x, receiver.y) > 22.0;
-        }
-      }
-    }
-
-    if (receiver == null) {
-      // Нет подходящего адресата — оставляем прежнее поведение (мяч у бьющего).
-      _startAction(from, _setPieceAction(type), 0.45);
+    final plan = sp.plan;
+    final receiver = _activeInTeam(team, plan.receiverId);
+    final mode = plan.mode;
+    if (receiver == null ||
+        mode == SetPieceMode.freeKickCarry) {
+      _ownerId = from.id;
+      _ownerTeam = team;
+      _lastTouchTeam = team;
+      from.intent = 'setPieceCarry';
       _snapshotDirty = true;
       return;
     }
 
     final startX = sp.spotX;
     final startY = sp.spotY;
-    final endX = receiver.x.clamp(2.0, 103.0).toDouble();
-    final endY = receiver.y.clamp(2.0, 66.0).toDouble();
+    final endX = (plan.targetX ?? receiver.x).clamp(2.0, 103.0).toDouble();
+    final endY = (plan.targetY ?? receiver.y).clamp(2.0, 66.0).toDouble();
     final dist = _dist(startX, startY, endX, endY);
-    final passTime = math.max(0.30, dist / (lofted ? 13.0 : 16.0));
-    final spin = ((_stableNoise('setSpin:${from.id}', _simTime) - 0.5) * 1.4).toDouble();
-    _startAction(from, _setPieceAction(type), 0.50, targetId: receiver.id);
+    final spin =
+        ((_stableNoise('setSpin:${from.id}', _simTime) - 0.5) * 1.4)
+            .toDouble();
+    final skill = 0.5 * from.attr('passing') +
+        0.3 * from.attr('vision') +
+        0.2 * from.attr('composure');
+    final BallKickStyle style;
+    var startZ = 0.11;
+    var targetZ = plan.targetZ > 0 ? plan.targetZ : 0.11;
+    var isLong = false;
+    switch (mode) {
+      case SetPieceMode.cornerCross:
+      case SetPieceMode.freeKickCross:
+        style = BallKickStyle.loftedCross;
+        targetZ = 1.95;
+        isLong = true;
+      case SetPieceMode.goalKickLong:
+        style = BallKickStyle.goalKickLong;
+        targetZ = plan.targetZ > 0 ? plan.targetZ : 2.0;
+        isLong = true;
+      case SetPieceMode.throwInShort:
+      case SetPieceMode.throwInLong:
+        style = BallKickStyle.throwIn;
+        startZ = 1.95;
+        targetZ = plan.targetZ > 0 ? plan.targetZ : 1.25;
+      case SetPieceMode.cornerShort:
+      case SetPieceMode.freeKickShort:
+        style = dist <= 15.0
+            ? BallKickStyle.shortGround
+            : BallKickStyle.mediumGround;
+        targetZ = 0.11;
+      case SetPieceMode.goalKickShort:
+        style = _passStyleForDistance(dist);
+        targetZ = 0.11;
+      case SetPieceMode.freeKickForward:
+        style = _passStyleForDistance(dist, long: dist > 25.0);
+        targetZ = 0.11;
+        isLong = dist >= 35.0;
+      case SetPieceMode.freeKickShot:
+      case SetPieceMode.freeKickCarry:
+      case SetPieceMode.kickoffPass:
+        style = BallKickStyle.shortGround;
+        targetZ = 0.11;
+    }
     team.passes++;
-    if (lofted) team.longPasses++;
-    _flight = _CFlight(
-      startX: startX,
-      startY: startY,
-      endX: endX,
-      endY: endY,
-      startTime: _simTime,
-      endTime: _simTime + passTime,
-      kind: 'pass',
-      team: team,
-      receiver: receiver,
-      passer: from,
-      // Стандарты не фиксируют оффсайд (в отличие от обычной передачи _pass).
-      outcome: 'receive',
-      isLong: lofted,
-      spin: spin,
+    if (isLong) team.longPasses++;
+    _setPieceHistory.add(
+      SetPiecePassRecord(
+        kind: type,
+        mode: mode.name,
+        teamId: team.club.id,
+        takerId: from.id,
+        receiverId: receiver.id,
+        spotX: startX,
+        spotY: startY,
+        targetX: endX,
+        targetY: endY,
+        progress: _ownX(team, endX) - _ownX(team, startX),
+        startSim: _simTime,
+      ),
     );
-    _ownerId = null;
-    _ownerTeam = team;
+    _launchBall(
+      team: team,
+      spec: BallKickSpec(
+        style: style,
+        startX: startX,
+        startY: startY,
+        startZ: startZ,
+        targetX: endX,
+        targetY: endY,
+        targetZ: targetZ,
+        spin: spin,
+        skill: skill,
+      ),
+      kind: 'pass',
+      outcome: 'receive',
+      kicker: from,
+      receiver: receiver,
+      isLong: isLong,
+    );
+    receiver.tx = endX;
+    receiver.ty = endY;
+    receiver.intent = 'runOntoBall';
     _lastPassTeamId = null;
     _lastPasserId = null;
-    _lastTouchTeam = team;
     _snapshotDirty = true;
   }
 
@@ -2366,6 +2382,10 @@ class ContinuousMatchSession implements MatchSessionPort {
       attackDirection: sp.attackDirection,
       takerId: sp.taker.id,
       wallPlayerIds: sp.wallPlayerIds,
+      mode: sp.plan.mode.name,
+      receiverId: sp.plan.receiverId,
+      targetX: sp.plan.targetX,
+      targetY: sp.plan.targetY,
     );
   }
 
@@ -3153,12 +3173,89 @@ class ContinuousMatchSession implements MatchSessionPort {
     String kind,
     double duration, {
     String? targetId,
+    double windup = 0.0,
   }) {
     if (p == null) return;
     p.action = kind;
     p.actionStart = _simTime;
+    p.actionContact = _simTime + windup.clamp(0.0, duration).toDouble();
     p.actionEnd = _simTime + duration;
     p.actionTargetId = targetId;
+  }
+
+  /// Launches a deterministic physical ball flight. With [windup] > 0 the
+  /// kicker keeps the ball until the contact moment, and the flight starts at
+  /// [releaseTime] (exactly when the action reaches contact).
+  _CFlight _launchBall({
+    required _CTeam team,
+    required BallKickSpec spec,
+    required String kind,
+    required String outcome,
+    _CPlayer? kicker,
+    _CPlayer? receiver,
+    _CPlayer? defender,
+    bool isLong = false,
+    bool offside = false,
+    String woodwork = '',
+    double windup = 0.0,
+    String? action,
+    double actionDuration = 0.45,
+    String? actionTargetId,
+  }) {
+    final result = BallPhysicsSolver.solveKick(spec);
+    final releaseTime = _simTime + windup;
+    final flight = _CFlight(
+      initial: result.initial,
+      finalState: result.finalState,
+      style: spec.style,
+      releaseTime: releaseTime,
+      endTime: releaseTime + result.duration,
+      kind: kind,
+      startX: result.initial.x,
+      startY: result.initial.y,
+      endX: result.finalState.x,
+      endY: result.finalState.y,
+      team: team,
+      receiver: receiver,
+      passer: kicker,
+      shooter: kicker,
+      outcome: outcome,
+      defender: defender,
+      isLong: isLong,
+      offside: offside,
+      spin: spec.spin,
+      woodwork: woodwork,
+    );
+    _flight = flight;
+    if (kicker != null) {
+      if (action != null) {
+        _startAction(
+          kicker,
+          action,
+          actionDuration,
+          targetId: actionTargetId,
+          windup: windup,
+        );
+      }
+      // Keep possession/ball at the kicker's foot until release.
+      _ownerId = windup > 1e-9 ? kicker.id : null;
+      _ownerTeam = team;
+    }
+    _lastTouchTeam = team;
+    _snapshotDirty = true;
+    return flight;
+  }
+
+  void _startReceptionAction(_CPlayer p, double height, {bool keeper = false}) {
+    if (keeper && height > 0.7) {
+      _startAction(p, 'catch', 0.52, windup: 0.05);
+    } else if (height <= 0.35) {
+      _startAction(p, 'firstTouch', 0.22, windup: 0.03);
+    } else if (height <= 1.6) {
+      _startAction(p, 'chestControl', 0.28, windup: 0.04);
+    } else {
+      _startAction(p, 'jumpHeader', 0.46, windup: 0.10);
+    }
   }
 
   void _step(double dt) {
@@ -3460,15 +3557,17 @@ class ContinuousMatchSession implements MatchSessionPort {
       return;
     }
     // Разведение партнёров: не даём двум игрокам слиться в одну точку.
+    // На стандартах радиус меньше, иначе стенка (шаг ~0.92 м) не строится.
     if (p.slot != 'GK') {
+      final separationRadius = _pendingSetPiece != null ? 0.65 : 3.4;
       for (final q in p.team.activePlayers) {
         if (q == p) continue;
         final ddx = tx - q.x;
         final ddy = ty - q.y;
         final d = math.sqrt(ddx * ddx + ddy * ddy);
-        if (d >= 3.4) continue;
+        if (d >= separationRadius) continue;
         if (d > 0.05) {
-          final push = (3.4 - d) * 0.55;
+          final push = (separationRadius - d) * 0.55;
           tx += ddx / d * push;
           ty += ddy / d * push;
         } else {
@@ -3488,6 +3587,20 @@ class ContinuousMatchSession implements MatchSessionPort {
     final energyFactor = 0.70 + 0.30 * (p.energy / 100.0);
     final maxSpeed =
         (p.slot == 'GK' ? 6.0 : 5.0 + p.attr('pace') * 4.2) * energyFactor;
+    final windingUp =
+        _simTime < p.actionContact &&
+        const {
+          'pass',
+          'longPass',
+          'cross',
+          'shot',
+          'clear',
+          'cornerKick',
+          'freeKick',
+          'kickoff',
+          'throwIn',
+          'penaltyKick',
+        }.contains(p.action);
     var desiredX = 0.0;
     var desiredY = 0.0;
     final chasingManualTackle =
@@ -3496,23 +3609,69 @@ class ContinuousMatchSession implements MatchSessionPort {
         _ownerId != null &&
         _ownerTeam != null &&
         _ownerTeam != p.team;
-    if (d > 0.35) {
-      final topSpeed = isManual
+    final agility = p.attr('agility').clamp(0.3, 1.2).toDouble();
+    if (d > 0.35 && !windingUp) {
+      var topSpeed = isManual
           ? maxSpeed * (chasingManualTackle ? 1.0 : _manualIntensity)
           : maxSpeed;
+      // AI бежит спиной/боком медленнее (защитники, следящие за мячом).
+      if (!isManual && p.slot != 'GK') {
+        final facing = _playerFacing(p.team, p);
+        final fx = math.cos(facing);
+        final fy = math.sin(facing);
+        final forwardDot = (dx / d) * fx + (dy / d) * fy;
+        final lateral = ((dx / d) * fy - (dy / d) * fx).abs();
+        if (forwardDot < -0.25) {
+          topSpeed *= 0.55;
+        } else if (lateral > 0.65 && forwardDot < 0.55) {
+          topSpeed *= 0.72;
+        }
+      }
       final speed = math.min(topSpeed, d / dt * 0.75);
       desiredX = dx / d * speed;
       desiredY = dy / d * speed;
     }
-    // Agility controls how quickly a player accelerates and turns. Ручной
-    // персонаж реагирует на стик быстрее, чтобы не ждать инерции ИИ.
-    final agility = p.attr('agility').clamp(0.3, 1.2).toDouble();
-    final turnK =
-        math
-            .min(1.0, dt * (isManual ? 10.0 + agility * 9.0 : 4.0 + agility * 5.0))
-            .toDouble();
-    p.vx += (desiredX - p.vx) * turnK;
-    p.vy += (desiredY - p.vy) * turnK;
+    final curSpeed = math.sqrt(p.vx * p.vx + p.vy * p.vy);
+    final accelLimit =
+        (isManual ? 14.0 : 7.5 + agility * 3.5) * energyFactor;
+    final brakeLimit =
+        (isManual ? 18.0 : 12.0 + agility * 4.0) * energyFactor;
+    if (desiredX != 0 ||
+        desiredY != 0) {
+      final desiredSpeed = math.sqrt(
+        desiredX * desiredX + desiredY * desiredY,
+      );
+      if (curSpeed > 0.1 &&
+          d < curSpeed * curSpeed / (2.0 * brakeLimit)) {
+        final capped = math.min(desiredSpeed, d / dt * 0.75);
+        final k = capped / math.max(desiredSpeed, 1e-9);
+        desiredX *= k;
+        desiredY *= k;
+      }
+    }
+    final dvx = desiredX - p.vx;
+    final dvy = desiredY - p.vy;
+    if (isManual) {
+      // Ручной персонаж должен отзываться на стик практически сразу, но
+      // интенсивность аналогового ввода сохраняет ограничение скорости.
+      final k = math.min(1.0, dt * (18.0 + agility * 10.0)).toDouble();
+      p.vx += dvx * k;
+      p.vy += dvy * k;
+    } else {
+      final dvLen = math.sqrt(dvx * dvx + dvy * dvy);
+      final accelerating =
+          (desiredX != 0 || desiredY != 0) &&
+          (p.vx * desiredX + p.vy * desiredY) >= 0;
+      final limit = (accelerating ? accelLimit : brakeLimit) * dt;
+      if (dvLen > limit && dvLen > 1e-9) {
+        final k = limit / dvLen;
+        p.vx += dvx * k;
+        p.vy += dvy * k;
+      } else {
+        p.vx = desiredX;
+        p.vy = desiredY;
+      }
+    }
     p.x = (p.x + p.vx * dt).clamp(0.8, 104.2);
     p.y = (p.y + p.vy * dt).clamp(0.8, 67.2);
     // Soft shoulder-to-shoulder contact: opponents nudge each other apart
@@ -3548,6 +3707,13 @@ class ContinuousMatchSession implements MatchSessionPort {
   // ---------------------------------------------------------------------------
 
   void _decide(_CPlayer p, _CTeam team, _CTeam opp) {
+    final pending = _flight;
+    if (pending != null &&
+        _simTime < pending.releaseTime &&
+        (p.id == pending.passer?.id || p.id == pending.shooter?.id)) {
+      // The kicker is still in the windup animation; the ball leaves at contact.
+      return;
+    }
     final owner = _ownerId == null ? null : _findPlayer(_ownerId!);
 
     if (_manualEnabled && p.id == _manualPlayerId) {
@@ -3608,7 +3774,14 @@ class ContinuousMatchSession implements MatchSessionPort {
     }
     if (f.kind == 'pass') {
       if (p.team == f.team) {
-        _offBallAttack(p, team, f.endX, f.endY);
+        final intoFinalThird = _ownX(team, f.endX) > 75.0;
+        _offBallAttack(
+          p,
+          team,
+          f.endX,
+          f.endY,
+          crashBox: f.isLong && intoFinalThird,
+        );
       } else {
         // На перехват шагает только один ближайший защитник, остальные держат строй.
         final closest = _closestPlayerTo(team, f.endX, f.endY);
@@ -3780,6 +3953,26 @@ class ContinuousMatchSession implements MatchSessionPort {
       tx += dx / d * separation;
       ty += dy / d * separation;
     }
+    // Короткий рывок в свободный коридор под пас, когда владелец под
+    // давлением: партнёр предлагает линию вперёд/в сторону.
+    if (carrier != null && markerDist >= 6.5) {
+      var carrierPressure = 99.0;
+      for (final o in opp.activePlayers) {
+        if (o.slot == 'GK') continue;
+        final d = _dist(o.x, o.y, carrier.x, carrier.y);
+        if (d < carrierPressure) carrierPressure = d;
+      }
+      final carrierDist = _dist(p.x, p.y, carrier.x, carrier.y);
+      if (carrierPressure < 3.0 && carrierDist >= 5.0 && carrierDist <= 16.0) {
+        final side = p.y <= carrier.y ? -1.0 : 1.0;
+        final supportX =
+            (carrier.x + team.attackSign * 6.0).clamp(4.0, 101.0).toDouble();
+        final supportY =
+            (carrier.y + side * 8.0).clamp(5.0, 63.0).toDouble();
+        tx = tx * 0.65 + supportX * 0.35;
+        ty = ty * 0.65 + supportY * 0.35;
+      }
+    }
     final isForward = const {'ST', 'LW', 'RW', 'AM'}.contains(p.slot);
     final runs =
         p.instructions.any((i) => i.type == IndividualInstruction.runsBehind) ||
@@ -3914,20 +4107,20 @@ class ContinuousMatchSession implements MatchSessionPort {
         _ownerTeam = team;
         _lastTouchTeam = team;
         _snapshotDirty = true;
-      } else if (roll > (easeOffTackle ? 0.95 : 0.70)) {
-        // Фол. Порог 0.70 (а не 0.88) откалиброван под 14–20 фолов за матч:
-        // при 0.88 их было ~6, и игра почти не останавливалась на штрафных.
+      } else if (roll > (easeOffTackle ? 0.96 : 0.78)) {
+        // Фол. Порог 0.78 откалиброван под 13–16 фолов за матч после
+        // перехода на физические стандарты и более длинные розыгрыши.
         team.fouls++;
         // Игрок с жёлтой карточкой осторожнее идёт в отбор — реже получает
         // вторую жёлтую (иначе красных карточек выходило ~0.4 за матч).
         final alreadyBooked = p.yellowCards > 0;
-        final yellowChance = (0.10 + (team.plan.pressing * 0.04) +
+        final yellowChance = (0.085 + (team.plan.pressing * 0.035) +
                 (pressAggressive ? 0.025 : 0.0)) *
             (easeOffTackle ? 0.55 : 1.0) *
             (alreadyBooked ? 0.40 : 1.0);
-        final directRedChance = (0.002 +
-                (pressAggressive ? 0.003 : 0.0) +
-                (team.plan.pressing * 0.001)) *
+        final directRedChance = (0.001 +
+                (pressAggressive ? 0.002 : 0.0) +
+                (team.plan.pressing * 0.0005)) *
             (easeOffTackle ? 0.45 : 1.0);
         if (_rng.nextDouble() < directRedChance) {
           _sendOff(p, team, secondYellow: false);
@@ -4028,74 +4221,17 @@ class ContinuousMatchSession implements MatchSessionPort {
     final taker = _nearestActive(team, cornerX, cornerY, includeGk: false) ??
         _nearestActive(team, cornerX, cornerY);
     if (taker == null) return;
-    final takerX = goalX == 105.0 ? 103.0 : 2.0;
-    final takerY = cornerY < 34.0 ? 2.1 : 65.9;
-    final setup = _setPieceSetupDuration(
-      taker,
-      takerX,
-      takerY,
-      cornerX,
-      cornerY,
-    );
-    final attackDir = goalX == 105.0 ? 1.0 : -1.0;
-    final sp = _startSetPiece(
-      type: 'corner',
-      team: team,
-      opp: opp,
-      taker: taker,
-      takerX: takerX,
-      takerY: takerY,
+    final plan = SetPiecePlanner.planCorner(
+      team: _plannerTeam(team, inPossession: true),
+      opp: _plannerTeam(opp, inPossession: false),
+      takerId: taker.id,
       spotX: cornerX,
       spotY: cornerY,
-      goalX: goalX,
-      goalY: 34.0,
-      attackDirection: attackDir,
-      ballFromX: _ballX,
-      ballFromY: _ballY,
-      setupDuration: setup,
+      seed: state.careerSeed,
+      simTime: _simTime,
     );
+    _startSetPieceFromPlan(plan, team, opp, taker);
     team.possessions++;
-    // Fill the penalty area for the corner: attackers attack the near/far
-    // posts while defenders hold the goal-side marking positions.
-    final holdUntil = _simTime + sp.totalDuration + 0.35;
-    final attackers = team.activePlayers
-        .where((p) => p.id != taker.id && p.slot != 'GK')
-        .toList()
-      ..sort(
-        (a, b) => _dist(a.x, a.y, goalX, 34.0).compareTo(
-          _dist(b.x, b.y, goalX, 34.0),
-        ),
-      );
-    for (var i = 0; i < attackers.length && i < 5; i++) {
-      final p = attackers[i];
-      final row = i ~/ 2;
-      final side = i.isEven ? -1.0 : 1.0;
-      p.tx = (team.goalX - attackDir * (6.0 + row * 2.0))
-          .clamp(5.0, 100.0)
-          .toDouble();
-      p.ty = (34.0 + side * (4.0 + row * 2.2)).clamp(8.0, 60.0).toDouble();
-      p.wallUntil = holdUntil;
-      p.intent = 'shape';
-    }
-    final defenders = opp.activePlayers
-        .where((p) => p.slot != 'GK')
-        .toList()
-      ..sort(
-        (a, b) => _dist(a.x, a.y, goalX, 34.0).compareTo(
-          _dist(b.x, b.y, goalX, 34.0),
-        ),
-      );
-    for (var i = 0; i < defenders.length && i < 5; i++) {
-      final p = defenders[i];
-      final row = i ~/ 2;
-      final side = i.isEven ? -1.0 : 1.0;
-      p.tx = (team.goalX - attackDir * (3.8 + row * 2.2))
-          .clamp(4.0, 101.0)
-          .toDouble();
-      p.ty = (34.0 + side * (3.0 + row * 2.4)).clamp(8.0, 60.0).toDouble();
-      p.wallUntil = holdUntil;
-      p.intent = 'shape';
-    }
     _emit(
       BeatEventType.info,
       MatchCommentaryBank.corner(_commentaryCtx(
@@ -4114,7 +4250,10 @@ class ContinuousMatchSession implements MatchSessionPort {
   void _awardFreeKick(_CTeam team, double spotX, double spotY) {
     final opp = _opponentOf(team);
     final goalX = team.goalX;
-    final spot = PitchPoint(spotX.clamp(4.0, 101.0).toDouble(), spotY.clamp(3.0, 65.0).toDouble());
+    final spot = PitchPoint(
+      spotX.clamp(4.0, 101.0).toDouble(),
+      spotY.clamp(3.0, 65.0).toDouble(),
+    );
     final goalDist = _dist(spot.x, spot.y, goalX, 34.0);
     _CPlayer? taker;
     var bestScore = -1.0;
@@ -4129,79 +4268,21 @@ class ContinuousMatchSession implements MatchSessionPort {
       }
     }
     if (taker == null) return;
-    final shotChance = goalDist <= 30.0 && (spot.y - 34.0).abs() <= 15.0
-        ? (0.16 + taker.attr('longShots') * 0.14).clamp(0.05, 0.45)
-        : 0.0;
-    final directShot = shotChance > 0 && _rng.nextDouble() < shotChance;
-    final takerX = (spot.x - team.attackSign * 0.75).clamp(2.0, 103.0).toDouble();
-    final takerY = spot.y.clamp(2.0, 66.0).toDouble();
-    final setup = _setPieceSetupDuration(
-      taker,
-      takerX,
-      takerY,
-      spot.x,
-      spot.y,
-    );
-    final wallIds = <String>[];
-    final wallTargets = <String, ({double x, double y})>{};
-    // Defensive wall for central free kicks within shooting range.
-    if (goalDist > 10.0 && goalDist < 38.0 && (spot.y - 34.0).abs() <= 24.0) {
-      final dirX = (goalX - spot.x) / goalDist;
-      final dirY = (34.0 - spot.y) / goalDist;
-      final perpX = -dirY;
-      final perpY = dirX;
-      final wallCenterX = spot.x + dirX * 9.15;
-      final wallCenterY = spot.y + dirY * 9.15;
-      final wallMen = opp.activePlayers
-          .where((p) => p.slot != 'GK')
-          .toList();
-      wallMen.sort((a, b) {
-        final da = _dist(a.x, a.y, wallCenterX, wallCenterY);
-        final db = _dist(b.x, b.y, wallCenterX, wallCenterY);
-        return da.compareTo(db);
-      });
-      final count = math.min(4, wallMen.length);
-      for (var i = 0; i < count; i++) {
-        final offset = (i - (count - 1) / 2.0) * 0.95;
-        final man = wallMen[i];
-        final wx = (wallCenterX + perpX * offset).clamp(4.0, 101.0).toDouble();
-        final wy = (wallCenterY + perpY * offset).clamp(4.0, 64.0).toDouble();
-        wallIds.add(man.id);
-        wallTargets[man.id] = (x: wx, y: wy);
-      }
+    // Сохраняем порядок вызова основного RNG (исходы матча), но решение о
+    // прямом ударе принимает отдельный детерминированный планировщик.
+    if (goalDist <= 30.0 && (spot.y - 34.0).abs() <= 15.0) {
+      _rng.nextDouble();
     }
-    final sp = _startSetPiece(
-      type: 'freeKick',
-      team: team,
-      opp: opp,
-      taker: taker,
-      takerX: takerX,
-      takerY: takerY,
+    final plan = SetPiecePlanner.planFreeKick(
+      team: _plannerTeam(team, inPossession: true),
+      opp: _plannerTeam(opp, inPossession: false),
+      takerId: taker.id,
       spotX: spot.x,
       spotY: spot.y,
-      goalX: goalX,
-      goalY: 34.0,
-      attackDirection: team.attackSign,
-      ballFromX: _ballX,
-      ballFromY: _ballY,
-      setupDuration: setup,
-      wallPlayerIds: wallIds,
-      directShot: directShot,
-      directGoalDist: goalDist,
-      directLaneClear: 1.25,
-      directNearestOpp: 6.0,
+      seed: state.careerSeed,
+      simTime: _simTime,
     );
-    final holdUntil = _simTime + sp.totalDuration + 0.35;
-    for (final entry in wallTargets.entries) {
-      for (final man in opp.activePlayers) {
-        if (man.id != entry.key) continue;
-        man.tx = entry.value.x;
-        man.ty = entry.value.y;
-        man.intent = 'shape';
-        man.wallUntil = holdUntil;
-        break;
-      }
-    }
+    _startSetPieceFromPlan(plan, team, opp, taker);
     team.possessions++;
     _emit(
       BeatEventType.info,
@@ -4210,7 +4291,7 @@ class ContinuousMatchSession implements MatchSessionPort {
         playerName: taker.player.shortName,
         playerId: taker.id,
         isHomeTeam: team.isHome,
-        extra: directShot ? '' : 'restart',
+        extra: plan.directShot ? '' : 'restart',
       )),
       clubId: team.club.id,
       playerId: taker.id,
@@ -4336,7 +4417,12 @@ class ContinuousMatchSession implements MatchSessionPort {
     for (final team in [_home, _away]) {
       final attacking = identical(team, pp.team);
       for (final p in team.activePlayers) {
-        if (p == pp.shooter || p == pp.keeper || p == pp.victim) continue;
+        if (p == pp.shooter ||
+            p == pp.keeper ||
+            p == pp.victim ||
+            p.slot == 'GK') {
+          continue;
+        }
         final idx = attacking ? attackIdx++ : defendIdx++;
         final y = 14.0 + ((idx * 9 + p.slotIndex * 5 + (attacking ? 3 : 7)) % 40);
         final x = outsideX -
@@ -4485,13 +4571,28 @@ class ContinuousMatchSession implements MatchSessionPort {
       pp.kickEndY = pp.scored
           ? pp.goalY
           : 34.0 + (pp.goalY - 34.0) * 0.55;
+      final penaltyResult = BallPhysicsSolver.solveKick(
+        BallKickSpec(
+          style: BallKickStyle.shot,
+          startX: pp.spotX,
+          startY: pp.spotY,
+          targetX: pp.kickEndX,
+          targetY: pp.kickEndY,
+          targetZ: pp.scored ? 1.1 : 1.0,
+          skill: 0.7,
+          speed: 26.0,
+        ),
+      );
       _flight = _CFlight(
+        initial: penaltyResult.initial,
+        finalState: penaltyResult.finalState,
+        style: BallKickStyle.shot,
+        releaseTime: pp.kickStartSim,
+        endTime: pp.kickStartSim + pp.kickDuration,
         startX: pp.spotX,
         startY: pp.spotY,
         endX: pp.kickEndX,
         endY: pp.kickEndY,
-        startTime: pp.kickStartSim,
-        endTime: pp.kickStartSim + pp.kickDuration,
         kind: 'shot',
         team: pp.team,
         shooter: pp.shooter,
@@ -4574,11 +4675,28 @@ class ContinuousMatchSession implements MatchSessionPort {
       _ballX = pp.spotX;
       _ballY = pp.spotY;
     } else {
-      final t = ((_simTime - pp.kickStartSim) / pp.kickDuration)
-          .clamp(0.0, 1.0)
-          .toDouble();
-      _ballX = pp.spotX + (pp.kickEndX - pp.spotX) * t;
-      _ballY = pp.spotY + (pp.kickEndY - pp.spotY) * t;
+      final flight = _flight;
+      if (flight != null) {
+        var state = flight.current;
+        var remaining = _simTime - flight.lastUpdateSim;
+        if (remaining > 0) {
+          while (remaining > 1e-9) {
+            final stepDt = math.min(BallPhysicsSolver.fixedStep, remaining);
+            state = BallPhysicsSolver.stepForStyle(state, stepDt, flight.style);
+            remaining -= stepDt;
+          }
+          flight.current = state;
+          flight.lastUpdateSim = _simTime;
+        }
+        _ballX = state.x;
+        _ballY = state.y;
+      } else {
+        final t = ((_simTime - pp.kickStartSim) / pp.kickDuration)
+            .clamp(0.0, 1.0)
+            .toDouble();
+        _ballX = pp.spotX + (pp.kickEndX - pp.spotX) * t;
+        _ballY = pp.spotY + (pp.kickEndY - pp.spotY) * t;
+      }
     }
     _ownerId = null;
     _ownerTeam = null;
@@ -4687,34 +4805,26 @@ class ContinuousMatchSession implements MatchSessionPort {
   }
 
   void _awardThrowIn(_CTeam team, double x, double y) {
+    final opp = _opponentOf(team);
     final spotX = x.clamp(3.0, 102.0).toDouble();
     final spotY = y <= 34.0 ? 2.4 : 65.6;
     final thrower = _nearestActive(team, spotX, spotY, includeGk: false) ??
         _nearestActive(team, spotX, spotY);
     if (thrower == null) return;
-    final setup = _setPieceSetupDuration(
-      thrower,
-      spotX,
-      spotY,
-      spotX,
-      spotY,
-      minDuration: 1.10,
-    );
-    _startSetPiece(
-      type: 'throwIn',
-      team: team,
-      opp: _opponentOf(team),
-      taker: thrower,
-      takerX: spotX,
-      takerY: spotY,
+    final plan = SetPiecePlanner.planThrowIn(
+      team: _plannerTeam(team, inPossession: true),
+      opp: _plannerTeam(opp, inPossession: false),
+      takerId: thrower.id,
       spotX: spotX,
       spotY: spotY,
-      goalX: team.goalX,
-      goalY: 34.0,
-      attackDirection: team.attackSign,
-      ballFromX: _ballX,
-      ballFromY: _ballY,
-      setupDuration: setup,
+      seed: state.careerSeed,
+      simTime: _simTime,
+    );
+    _startSetPieceFromPlan(
+      plan,
+      team,
+      opp,
+      thrower,
       readyDuration: 0.35,
       kickDuration: 0.20,
     );
@@ -4736,32 +4846,14 @@ class ContinuousMatchSession implements MatchSessionPort {
             .firstOrNull ??
         _nearestActive(team, team.ownGoalX, 34.0);
     if (taker == null) return;
-    final spotX = team.ownGoalX == 0.0 ? 5.5 : 99.5;
-    const spotY = 34.0;
-    final takerX = team.ownGoalX == 0.0 ? 4.5 : 100.5;
-    final setup = _setPieceSetupDuration(
-      taker,
-      takerX,
-      spotY,
-      spotX,
-      spotY,
+    final plan = SetPiecePlanner.planGoalKick(
+      team: _plannerTeam(team, inPossession: true),
+      opp: _plannerTeam(opp, inPossession: false),
+      takerId: taker.id,
+      seed: state.careerSeed,
+      simTime: _simTime,
     );
-    _startSetPiece(
-      type: 'goalKick',
-      team: team,
-      opp: opp,
-      taker: taker,
-      takerX: takerX,
-      takerY: spotY,
-      spotX: spotX,
-      spotY: spotY,
-      goalX: team.goalX,
-      goalY: 34.0,
-      attackDirection: team.attackSign,
-      ballFromX: _ballX,
-      ballFromY: _ballY,
-      setupDuration: setup,
-    );
+    _startSetPieceFromPlan(plan, team, opp, taker);
     team.possessions++;
     _emit(
       BeatEventType.info,
@@ -5038,7 +5130,22 @@ class ContinuousMatchSession implements MatchSessionPort {
       }
       if (team.plan.tempo >= 2 && forward > 0) score += 0.4;
       if (longPass && open < 4.0) score -= 2.0;
-      if (forward < -3.0) score -= 0.6;
+      // Безопасность паса назад: в своей трети штраф сильнее, опасный
+      // поперечный пас через вратарскую под давлением почти запрещён.
+      if (forward < -3.0) {
+        score -= fromOwnX < 35.0 ? 2.6 : 0.9;
+        if (fromOwnX < 35.0 && !safe) score -= 2.0;
+        if (forward < -10.0) score -= 1.5;
+      }
+      if (fromOwnX < 35.0 && toOwnX < 20.0 && (r.y - from.y).abs() > 8.0) {
+        score -= 2.2;
+      }
+      if (fromOwnX < 35.0 &&
+          toOwnX < 18.5 &&
+          (r.y - 34.0).abs() < 10.0 &&
+          open < 2.2) {
+        score -= 4.0;
+      }
       // Роль пасующего: атакующая роль агрессивнее ищет обострение.
       if (from.duty == PlayerDuty.attack && forward > 0) score += 0.35;
       if (from.duty == PlayerDuty.defend && !safe) score -= 0.35;
@@ -5076,59 +5183,64 @@ class ContinuousMatchSession implements MatchSessionPort {
     var bestT = double.infinity;
     var intX = receiver.x;
     var intY = receiver.y;
-    final passSpeed = long ? 24.0 : 18.0;
     final passSkill =
         0.50 * from.attr('passing') +
         0.30 * from.attr('vision') +
         0.20 * from.attr('composure');
-    // Пас на ход для управляемого персонажа: итеративно ищем точку встречи
-    // с бегущим получателем. Упреждение не режем до 2 м — считаем время
-    // полёта до новой точки. Для чисто ИИ-передач оставляем прежнюю модель,
-    // чтобы не менять баланс матчей без ручного управления.
-    final manualPass =
-        _manualEnabled &&
-        (from.id == _manualPlayerId || receiver.id == _manualPlayerId);
-    var targetX = receiver.x;
-    var targetY = receiver.y;
-    var passTime = math.max(
-      0.18,
-      _dist(from.x, from.y, targetX, targetY) / passSpeed,
+    final passSpin =
+        (((_stableNoise('passSpin:${from.id}', _simTime) - 0.5) *
+                    1.6 *
+                    (long ? 1.8 : 0.7))
+                .clamp(-2.2, 2.2))
+            .toDouble();
+    final baseDist = _dist(from.x, from.y, receiver.x, receiver.y);
+    final style = _passStyleForDistance(baseDist, long: long);
+    final startX = from.x;
+    final startY = from.y;
+    var targetX = receiver.x.clamp(2.0, 103.0).toDouble();
+    var targetY = receiver.y.clamp(2.0, 66.0).toDouble();
+    BallKickSpec buildSpec(double tx, double ty) => BallKickSpec(
+      style: style,
+      startX: startX,
+      startY: startY,
+      targetX: tx,
+      targetY: ty,
+      spin: passSpin,
+      skill: passSkill,
     );
-    if (manualPass) {
-      final receiverVx = receiver.vx;
-      final receiverVy = receiver.vy;
-      for (var i = 0; i < 3; i++) {
-        var leadX = receiverVx * passTime;
-        var leadY = receiverVy * passTime;
-        final leadLength = math.sqrt(leadX * leadX + leadY * leadY);
-        if (leadLength > 24.0) {
-          final scale = 24.0 / leadLength;
-          leadX *= scale;
-          leadY *= scale;
-        }
-        targetX = (receiver.x + leadX).clamp(2.0, 103.0).toDouble();
-        targetY = (receiver.y + leadY).clamp(2.0, 66.0).toDouble();
-        passTime = math.max(
-          0.18,
-          _dist(from.x, from.y, targetX, targetY) / passSpeed,
-        );
-      }
-    } else {
-      final leadTime = passTime.clamp(0.12, 0.55).toDouble();
-      final leadFactor = 0.22 + 0.28 * from.attr('passing');
-      var leadX = receiver.vx * leadTime * leadFactor;
-      var leadY = receiver.vy * leadTime * leadFactor;
+    BallKickResult solved = BallPhysicsSolver.solveKick(
+      buildSpec(targetX, targetY),
+    );
+    var passTime = solved.duration;
+    // Упреждение движущегося приёмника: 3 итерации счёта времени полёта по
+    // физическому решателю, ограничение упреждения скоростью бега.
+    final leadFactor = (0.55 + 0.30 * from.attr('passing'))
+        .clamp(0.55, 0.85)
+        .toDouble();
+    for (var i = 0; i < 3; i++) {
+      final receiverSpeed = math.sqrt(
+        receiver.vx * receiver.vx + receiver.vy * receiver.vy,
+      );
+      final maxLead = receiverSpeed < 0.25
+          ? 0.0
+          : math.min(24.0, passTime * receiverSpeed * 0.9);
+      var leadX = receiver.vx * passTime * leadFactor;
+      var leadY = receiver.vy * passTime * leadFactor;
       final leadLength = math.sqrt(leadX * leadX + leadY * leadY);
-      if (leadLength > 2.4) {
-        final scale = 2.4 / leadLength;
+      if (leadLength > maxLead && leadLength > 1e-9) {
+        final scale = maxLead / leadLength;
         leadX *= scale;
         leadY *= scale;
       }
       targetX = (receiver.x + leadX).clamp(2.0, 103.0).toDouble();
       targetY = (receiver.y + leadY).clamp(2.0, 66.0).toDouble();
+      solved = BallPhysicsSolver.solveKick(buildSpec(targetX, targetY));
+      passTime = solved.duration;
     }
     final pairCohesion = CohesionEngine.pairLevel(state, from.id, receiver.id);
-    final passerFactor = ((2.6 - 2.6 * passSkill) * (1.0 - 0.10 * pairCohesion)).clamp(0.35, 1.55);
+    final passerFactor =
+        ((2.6 - 2.6 * passSkill) * (1.0 - 0.10 * pairCohesion))
+            .clamp(0.35, 1.55);
     final opponents = _opponentOf(team).activePlayers;
     var pressureDist = 99.0;
     for (final o in opponents) {
@@ -5136,9 +5248,8 @@ class ContinuousMatchSession implements MatchSessionPort {
       final d = _dist(o.x, o.y, from.x, from.y);
       if (d < pressureDist) pressureDist = d;
     }
-    final laneTargetX = manualPass ? targetX : receiver.x;
-    final laneTargetY = manualPass ? targetY : receiver.y;
-    var interceptEndTime = bestT;
+    final laneTargetX = targetX;
+    final laneTargetY = targetY;
     for (final o in opponents) {
       if (o == receiver || o.slot == 'GK') continue;
       final laneDist = _pointSegmentDistance(
@@ -5154,6 +5265,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       final abx = laneTargetX - from.x;
       final aby = laneTargetY - from.y;
       final len2 = abx * abx + aby * aby;
+      if (len2 < 1e-6) continue;
       final t = (((o.x - from.x) * abx + (o.y - from.y) * aby) / len2)
           .clamp(0.15, 0.9)
           .toDouble();
@@ -5166,7 +5278,9 @@ class ContinuousMatchSession implements MatchSessionPort {
       // Для паса на ход перехват возможен, только если защитник успевает
       // к точке не позже прилёта мяча; длительность полёта — по мячу.
       final ballArrival = t * passTime;
-      if (manualPass && timeToPoint > ballArrival) continue;
+      // Defenders can only intercept if they reach the point before the ball
+      // (physics flight time), for both AI and manual passes.
+      if (timeToPoint > ballArrival) continue;
       final defenderSkill =
           0.14 +
           o.attr('tackling') * 0.22 +
@@ -5175,13 +5289,13 @@ class ContinuousMatchSession implements MatchSessionPort {
           (laneLimit - laneDist) * 0.22;
       final qualityEdge = ((o.team.averageOverall - team.averageOverall) / 40.0)
           .clamp(-0.35, 0.35);
-      final interceptChance = (defenderSkill * passerFactor * 0.9 * (1 + qualityEdge)).clamp(
-        0.02,
-        0.72,
-      );
+      final interceptChance =
+          (defenderSkill * passerFactor * 0.73 * (1 + qualityEdge)).clamp(
+            0.02,
+            0.62,
+          );
       if (_rng.nextDouble() > interceptChance) continue;
       bestT = timeToPoint;
-      interceptEndTime = manualPass ? ballArrival : timeToPoint;
       interceptor = o;
       intX = px;
       intY = py;
@@ -5190,17 +5304,9 @@ class ContinuousMatchSession implements MatchSessionPort {
     // Оффсайд в момент паса.
     final offsideLine = _offsideLineOwn(team, ballOwnX: _ownX(team, from.x));
     final offside = _ownX(team, receiver.x) > offsideLine + 0.8;
-    _startAction(
-      from,
-      long ? 'longPass' : 'pass',
-      long ? 0.5 : 0.36,
-      targetId: receiver.id,
-    );
     _lastTouchTeam = team;
     team.passes++;
     if (long) team.longPasses++;
-    final startX = from.x;
-    final startY = from.y;
     var misplaced = false;
     if (interceptor == null) {
       final pressureMod = pressureDist < 3.0
@@ -5211,36 +5317,34 @@ class ContinuousMatchSession implements MatchSessionPort {
       // Точность паса сильнее зависит от навыка пасующего (0.74 — уровень
       // уверенного паса): у сильных команд брак падает, у слабых — растёт,
       // что даёт реалистичный разрыв в точности между уровнями составов.
-      final misplacedChance = ((0.74 - passSkill) * 1.6 * (1.0 - 0.22 * pairCohesion)) *
+      final misplacedChance =
+          ((0.74 - passSkill) * 1.6 * (1.0 - 0.22 * pairCohesion)) *
           pressureMod *
           weatherMod;
       misplaced = _rng.nextDouble() < misplacedChance.clamp(0.0, 0.44);
     }
-    final passSpin =
-        (((_stableNoise('passSpin:${from.id}', _simTime) - 0.5) *
-                    1.6 *
-                    (long ? 1.8 : 0.7))
-                .clamp(-2.2, 2.2))
-            .toDouble();
+    final windup = long ? 0.16 : 0.10;
+    final action = long ? 'longPass' : 'pass';
+    final actionDuration = long ? 0.44 : 0.34;
     if (interceptor != null) {
-      _flight = _CFlight(
-        startX: startX,
-        startY: startY,
-        endX: intX,
-        endY: intY,
-        startTime: _simTime,
-        endTime: _simTime + math.max(0.12, interceptEndTime),
-        kind: 'pass',
-        team: team,
-        receiver: interceptor,
-        passer: from,
-        defender: interceptor,
-        outcome: 'intercept',
-        isLong: long,
-        spin: passSpin,
+      final interceptSpec = buildSpec(
+        intX.clamp(2.0, 103.0).toDouble(),
+        intY.clamp(2.0, 66.0).toDouble(),
       );
-      _ownerId = null;
-      _ownerTeam = null;
+      _launchBall(
+        team: team,
+        spec: interceptSpec,
+        kind: 'pass',
+        outcome: 'intercept',
+        kicker: from,
+        receiver: interceptor,
+        defender: interceptor,
+        isLong: long,
+        windup: windup,
+        action: action,
+        actionDuration: actionDuration,
+        actionTargetId: receiver.id,
+      );
     } else if (misplaced) {
       final scatterAngle = _rng.nextDouble() * math.pi * 2;
       final scatter = 4.0 + _rng.nextDouble() * 6.0;
@@ -5256,42 +5360,36 @@ class ContinuousMatchSession implements MatchSessionPort {
       final endY = throwIn
           ? (rawEndY < 34.0 ? 1.0 : 67.0)
           : rawEndY.clamp(2.0, 66.0);
-      final looseDistance = _dist(from.x, from.y, endX, endY);
-      _flight = _CFlight(
-        startX: startX,
-        startY: startY,
-        endX: endX,
-        endY: endY,
-        startTime: _simTime,
-        endTime: _simTime + math.max(0.18, looseDistance / passSpeed),
-        kind: 'pass',
+      _launchBall(
         team: team,
-        passer: from,
+        spec: buildSpec(endX, endY.toDouble()),
+        kind: 'pass',
         outcome: throwIn ? 'throwin' : 'loose',
+        kicker: from,
         isLong: long,
-        spin: passSpin,
+        windup: windup,
+        action: action,
+        actionDuration: actionDuration,
+        actionTargetId: receiver.id,
       );
-      _ownerId = null;
-      _ownerTeam = null;
     } else {
-      _flight = _CFlight(
-        startX: startX,
-        startY: startY,
-        endX: targetX,
-        endY: targetY,
-        startTime: _simTime,
-        endTime: _simTime + passTime,
-        kind: 'pass',
+      _launchBall(
         team: team,
-        receiver: receiver,
-        passer: from,
+        spec: buildSpec(targetX, targetY),
+        kind: 'pass',
         outcome: offside ? 'offside' : 'receive',
+        kicker: from,
+        receiver: receiver,
         isLong: long,
         offside: offside,
-        spin: passSpin,
+        windup: windup,
+        action: action,
+        actionDuration: actionDuration,
+        actionTargetId: receiver.id,
       );
-      _ownerId = null;
-      _ownerTeam = team;
+      receiver.tx = targetX;
+      receiver.ty = targetY;
+      receiver.intent = offside ? receiver.intent : 'runOntoBall';
     }
     _emit(
       BeatEventType.commentary,
@@ -5319,20 +5417,25 @@ class ContinuousMatchSession implements MatchSessionPort {
     _lastTouchTeam = team;
     _ownerId = null;
     _ownerTeam = team;
-    _startAction(from, 'clear', 0.45);
-    _flight = _CFlight(
-      startX: startX,
-      startY: startY,
-      endX: targetX,
-      endY: targetY,
-      startTime: _simTime,
-      endTime: _simTime + 1.1,
-      kind: 'clear',
+    final spin = (_stableNoise('clearSpin:${from.id}', _simTime) - 0.5) * 1.4;
+    _launchBall(
       team: team,
-      passer: from,
+      spec: BallKickSpec(
+        style: BallKickStyle.clear,
+        startX: startX,
+        startY: startY,
+        targetX: targetX,
+        targetY: targetY,
+        targetZ: 0.11,
+        spin: spin,
+        skill: 0.6,
+      ),
+      kind: 'clear',
       outcome: 'loose',
-      endZ: 3.2,
-      spin: (_stableNoise('clearSpin:${from.id}', _simTime) - 0.5) * 1.4,
+      kicker: from,
+      windup: 0.14,
+      action: 'clear',
+      actionDuration: 0.40,
     );
     from.intent = 'clear';
     _emit(
@@ -5353,6 +5456,8 @@ class ContinuousMatchSession implements MatchSessionPort {
     double nearestOpp, {
     double? aim,
     double? power,
+    double windup = 0.16,
+    bool applyAction = true,
   }) {
     final goalX = team.goalX;
     final central = (shooter.y - 34).abs();
@@ -5382,7 +5487,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     final manualWide = aimedY != null && (aimedY - 34.0).abs() > 3.66;
     final powerFactor = isManual ? 0.82 + 0.32 * power01 : 1.0;
     final xg = (((0.03 +
-                        0.225 *
+                        0.165 *
                             angleFactor *
                             distanceFactor *
                             (0.30 + finishing * 1.10) *
@@ -5447,7 +5552,6 @@ class ContinuousMatchSession implements MatchSessionPort {
     );
     _lastTouchTeam = team;
     shooter.intent = 'shoot';
-    _startAction(shooter, 'shot', 0.48);
     final shotSpin =
         (((_stableNoise('shotSpin:${shooter.id}', _simTime) - 0.5) * 5.0)
                 .clamp(-2.5, 2.5) *
@@ -5455,29 +5559,61 @@ class ContinuousMatchSession implements MatchSessionPort {
             (isManual ? 0.35 : 1.0))
             .toDouble();
     final dist = math.max(6.0, goalDist);
-    final shotSpeed = isManual ? 20.0 + 14.0 * power01 : 26.0;
-    final flightTime = (dist / shotSpeed).clamp(0.18, 1.2);
+    final shotSpeed = isManual
+        ? 20.0 + 14.0 * power01
+        : (24.0 + dist * 0.25).clamp(24.0, 32.0).toDouble();
+    final shotSkill = 0.5 * shooter.attr('finishing') +
+        0.3 * shooter.attr('technique') +
+        0.2 * shooter.attr('composure');
+    void launchShot({
+      required double endX,
+      required double endY,
+      required double targetZ,
+      required String outcome,
+      required String woodwork,
+      required double spinScale,
+      _CPlayer? defender,
+    }) {
+      _launchBall(
+        team: team,
+        spec: BallKickSpec(
+          style: BallKickStyle.shot,
+          startX: shooter.x,
+          startY: shooter.y,
+          targetX: endX,
+          targetY: endY,
+          targetZ: targetZ,
+          spin: shotSpin * spinScale,
+          skill: shotSkill,
+          speed: shotSpeed,
+        ),
+        kind: 'shot',
+        outcome: outcome,
+        kicker: shooter,
+        defender: defender,
+        windup: applyAction ? windup : 0.0,
+        action: applyAction ? 'shot' : null,
+        actionDuration: 0.48,
+        woodwork: woodwork,
+      );
+    }
+
     if (blocker != null && _rng.nextDouble() < 0.80) {
-      _flight = _CFlight(
-        startX: shooter.x,
-        startY: shooter.y,
+      launchShot(
         endX: blocker.x,
         endY: blocker.y,
-        startTime: _simTime,
-        endTime: _simTime + flightTime * 0.55,
-        kind: 'shot',
-        team: team,
-        shooter: shooter,
-        defender: blocker,
+        targetZ: 0.85,
         outcome: 'block',
-        spin: shotSpin * 0.4,
+        woodwork: '',
+        spinScale: 0.4,
+        defender: blocker,
       );
     } else {
       String outcome;
       var woodwork = '';
       var endX = goalX;
       var endY = goalY;
-      var endTime = _simTime + flightTime;
+      var targetZ = 1.1;
       _CPlayer? flightDefender = blocker;
       final pOnTarget = isManual
           ? (0.72 + finishing * 0.22 + power01 * 0.05 - goalDist * 0.004)
@@ -5517,7 +5653,7 @@ class ContinuousMatchSession implements MatchSessionPort {
         if (flightDefender != null) {
           endX = flightDefender.x;
           endY = flightDefender.y;
-          endTime = _simTime + flightTime * 0.55;
+          targetZ = 0.85;
         } else {
           outcome = 'miss';
         }
@@ -5525,7 +5661,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       if (outcome == 'save') {
         endX = gk.x;
         endY = gk.y;
-        endTime = _simTime + flightTime * 0.92;
+        targetZ = 1.1;
       } else if (outcome == 'parry') {
         endX = goalX == 105.0 ? goalX - 5.5 : goalX + 5.5;
         endY =
@@ -5533,6 +5669,7 @@ class ContinuousMatchSession implements MatchSessionPort {
                     (_stableNoise('parry:${shooter.id}', _simTime) - 0.5) *
                         12.0)
                 .clamp(24.0, 44.0);
+        targetZ = 0.9;
       } else if (outcome == 'miss') {
         if (isManual) {
           final off = goalY - 34.0;
@@ -5540,13 +5677,15 @@ class ContinuousMatchSession implements MatchSessionPort {
             woodwork = off < 0 ? 'postLeft' : 'postRight';
             endX = goalX;
             endY = 34.0 + (off < 0 ? -3.66 : 3.66);
-            endTime = _simTime + flightTime * 0.98;
+            targetZ = 0.55;
           } else if (manualWide) {
             endX = goalX == 105.0 ? 104.7 : 0.3;
             endY = goalY.clamp(20.0, 48.0).toDouble();
+            targetZ = 0.75;
           } else {
             endX = goalX == 105.0 ? 104.7 : 0.3;
             endY = 34.0 + (off >= 0 ? 5.2 : -5.2);
+            targetZ = 2.8;
           }
         } else {
           final rollWoodwork = _stableNoise(
@@ -5564,62 +5703,77 @@ class ContinuousMatchSession implements MatchSessionPort {
             if (isBar) {
               woodwork = 'bar';
               endY = goalY.clamp(31.4, 36.6).toDouble();
-              endTime = _simTime + flightTime * 0.96;
+              targetZ = 2.44;
             } else {
               woodwork = side < 0 ? 'postLeft' : 'postRight';
               endY = 34.0 + side * 3.66;
-              endTime = _simTime + flightTime * 0.98;
+              targetZ = 0.55;
             }
           } else {
             endX = goalX == 105.0 ? 104.7 : 0.3;
             endY = goalY >= 34.0 ? 43.0 : 25.0;
+            targetZ = 2.8;
           }
         }
       }
-      _flight = _CFlight(
-        startX: shooter.x,
-        startY: shooter.y,
+      launchShot(
         endX: endX,
         endY: endY,
-        startTime: _simTime,
-        endTime: endTime,
-        kind: 'shot',
-        team: team,
-        shooter: shooter,
-        defender: flightDefender,
+        targetZ: targetZ,
         outcome: outcome,
-        spin: shotSpin,
         woodwork: woodwork,
-        endZ: isManual && outcome == 'miss'
-            ? (manualWide ? 0.75 : 2.8)
-            : 0.0,
+        spinScale: 1.0,
+        defender: flightDefender,
       );
     }
-    _ownerId = null;
-    _ownerTeam = team;
     _snapshotDirty = true;
   }
 
   void _updateFlight() {
     final f = _flight!;
-    if (_simTime >= f.endTime) {
-      _resolveFlight(f);
+    if (_simTime < f.releaseTime) {
+      // Windup: ball stays at the kicker's foot until the contact moment.
       return;
     }
-    final total = math.max(0.001, f.endTime - f.startTime);
-    final t = ((_simTime - f.startTime) / total).clamp(0.0, 1.0);
-    final pos = _flightPositionXY(f, t);
-    _ballX = pos.x;
-    _ballY = pos.y;
+    if (_ownerId == f.passer?.id || _ownerId == f.shooter?.id) {
+      _ownerId = null;
+      if (f.kind == 'pass' &&
+          f.outcome != 'receive' &&
+          f.outcome != 'offside') {
+        _ownerTeam = null;
+      } else {
+        _ownerTeam = f.team;
+      }
+    }
+    if (f.lastUpdateSim < f.releaseTime - 1e-6) {
+      f.lastUpdateSim = f.releaseTime;
+    }
+    var remaining = _simTime - f.lastUpdateSim;
+    var state = f.current;
+    while (remaining > 1e-9) {
+      final stepDt = math.min(BallPhysicsSolver.fixedStep, remaining);
+      state = BallPhysicsSolver.stepForStyle(state, stepDt, f.style);
+      remaining -= stepDt;
+    }
+    f.current = state;
+    f.lastUpdateSim = _simTime;
+    _ballX = state.x;
+    _ballY = state.y;
+    if (_simTime >= f.endTime - 1e-6) {
+      f.current = f.finalState;
+      _ballX = f.finalState.x;
+      _ballY = f.finalState.y;
+      _resolveFlight(f);
+    }
   }
 
   void _resolveFlight(_CFlight f) {
     _flight = null;
-    _ballX = f.endX;
-    _ballY = f.endY;
-    final flightTime = math.max(0.001, f.endTime - f.startTime);
-    final flightVx = (f.endX - f.startX) / flightTime;
-    final flightVy = (f.endY - f.startY) / flightTime;
+    _ballX = f.finalState.x;
+    _ballY = f.finalState.y;
+    final flightVx = f.finalState.vx;
+    final flightVy = f.finalState.vy;
+    final flightVz = f.finalState.vz;
     _looseVx = 0;
     _looseVy = 0;
     _looseZ = 0;
@@ -5633,7 +5787,7 @@ class ContinuousMatchSession implements MatchSessionPort {
             f.team != null &&
             _ownX(team, f.endX) < 16.5 &&
             (f.endY - 34.0).abs() <= 20.0 &&
-            _rng.nextDouble() < 0.40) {
+            _rng.nextDouble() < 0.80) {
           _awardCorner(f.team!);
           return;
         }
@@ -5645,9 +5799,7 @@ class ContinuousMatchSession implements MatchSessionPort {
         _ownerId = f.receiver!.id;
         _ownerTeam = team;
         _lastTouchTeam = team;
-        if (f.isLong || f.endZ > 1.0) {
-          _startAction(f.receiver!, 'header', 0.52);
-        }
+        _startReceptionAction(f.receiver!, f.finalState.z);
         _emit(
           BeatEventType.turnover,
           '${f.receiver!.player.shortName} (${team.club.shortName}) перехватывает передачу.',
@@ -5691,8 +5843,10 @@ class ContinuousMatchSession implements MatchSessionPort {
           _ownerTeam = null;
           _ballX = f.endX;
           _ballY = f.endY;
-          _looseVx = flightVx * 0.32;
-          _looseVy = flightVy * 0.32;
+          _looseVx = flightVx * 0.45;
+          _looseVy = flightVy * 0.45;
+          _looseZ = f.finalState.z.clamp(0.11, 3.0).toDouble();
+          _looseVz = flightVz * 0.35;
           _emit(
             BeatEventType.commentary,
             '${f.team!.club.shortName}: неточная передача, мяч свободен.',
@@ -5713,13 +5867,25 @@ class ContinuousMatchSession implements MatchSessionPort {
           if (gk != null &&
               _dist(f.endX, f.endY, opp.ownGoalX, 34.0) <= 16.5 &&
               (f.endY - 34.0).abs() <= 20.0 &&
-              _dist(gk.x, gk.y, f.endX, f.endY) <= 1.8) {
+              _dist(gk.x, gk.y, f.endX, f.endY) <= 2.5) {
             _ownerId = gk.id;
             _ownerTeam = opp;
             _lastPasserId = null;
             _lastTouchTeam = opp;
             gk.intent = 'claimBall';
-            _startAction(gk, 'catch', 0.52);
+            var contested = false;
+            for (final a in f.team!.activePlayers) {
+              if (_dist(a.x, a.y, f.endX, f.endY) <= 2.0) {
+                contested = true;
+                break;
+              }
+            }
+            _startAction(
+              gk,
+              contested && f.finalState.z > 1.2 ? 'gkPunch' : 'catch',
+              0.52,
+              windup: 0.05,
+            );
             _emit(
               BeatEventType.commentary,
               '${gk.player.shortName} (${opp.club.shortName}) выходит из ворот и забирает мяч.',
@@ -5733,12 +5899,32 @@ class ContinuousMatchSession implements MatchSessionPort {
         }
         if (f.receiver != null && f.receiver!.active) {
           final receiver = f.receiver!;
-          _CPlayer? marker;
-          // Aerial duel: a lofted pass is often met with a header rather than
-          // a clean ground reception. This is presentation-only.
-          if (f.isLong || f.endZ > 1.0) {
-            _startAction(receiver, 'header', 0.55);
+          final receiverDistance = _dist(
+            receiver.x,
+            receiver.y,
+            f.endX,
+            f.endY,
+          );
+          if (receiverDistance > 2.5) {
+            // Receiver did not reach the meeting point: the ball stays live
+            // instead of snapping to the player.
+            _ownerId = null;
+            _ownerTeam = f.team;
+            _lastPasserId = null;
+            _ballX = f.endX;
+            _ballY = f.endY;
+            _looseVx = flightVx * 0.55;
+            _looseVy = flightVy * 0.55;
+            _looseZ = f.finalState.z;
+            _looseVz = flightVz;
+            _lastTouchTeam = f.team;
+            _snapshotDirty = true;
+            return;
           }
+          _CPlayer? marker;
+          // Тип приёма зависит от высоты мяча: низом — первое касание,
+          // на высоте груди — chestControl, выше — прыжок и игра головой.
+          _startReceptionAction(receiver, f.finalState.z);
           var bestD = 2.6;
           for (final o in _opponentOf(f.team!).activePlayers) {
             if (o.slot == 'GK') continue;
@@ -5762,6 +5948,12 @@ class ContinuousMatchSession implements MatchSessionPort {
               0.55,
             );
             if (_rng.nextDouble() < lossChance) {
+              if (f.isLong &&
+                  _ownX(receiver.team, receiver.x) < 16.5 &&
+                  _stableNoise('crossCorner:${receiver.id}', _simTime) < 0.38) {
+                _awardCorner(f.team!);
+                return;
+              }
               if (_ownX(receiver.team, receiver.x) < 35) {
                 receiver.team.turnoversOwnThird++;
               }
@@ -5814,8 +6006,12 @@ class ContinuousMatchSession implements MatchSessionPort {
       _ownerTeam = f.team;
       _ballX = f.endX;
       _ballY = f.endY;
-      _looseVx = flightVx * 0.42;
-      _looseVy = flightVy * 0.42;
+      _looseVx = flightVx * 0.72;
+      _looseVy = flightVy * 0.72;
+      _looseZ = f.finalState.z;
+      _looseVz = flightVz;
+      _lastTouchTeam = f.team;
+      _snapshotDirty = true;
       return;
     }
     // Удар.
@@ -5896,7 +6092,12 @@ class ContinuousMatchSession implements MatchSessionPort {
       _ownerTeam = opp;
       _lastTouchTeam = opp;
       gk.intent = 'goalkeeperSave';
-      _startAction(gk, 'catch', 0.62);
+      _startAction(
+        gk,
+        f.finalState.z > 1.3 ? 'gkDiveHigh' : 'gkDiveLow',
+        0.62,
+        windup: 0.05,
+      );
       _snapshotDirty = true;
       return;
     }
@@ -5921,11 +6122,11 @@ class ContinuousMatchSession implements MatchSessionPort {
         playerId: shooter.id,
         playerName: shooter.player.shortName,
       );
-      _startAction(gk, 'punch', 0.55);
+      _startAction(gk, 'gkPunch', 0.55, windup: 0.05);
       _lastTouchTeam = opp;
       // Чаще отбиваем мяч на угловой: вместе с ростом числа ударов это
       // выводит угловые к реалистичным 8–11 за матч.
-      if (_rng.nextDouble() < 0.68) {
+      if (_rng.nextDouble() < 0.92) {
         _awardCorner(team);
         return;
       }
@@ -5997,15 +6198,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     if (f.woodwork.isNotEmpty) {
       final inward = team.goalX == 105.0 ? -1.0 : 1.0;
       final sideSign = f.woodwork == 'postLeft' ? -1.0 : 1.0;
-      final arrival = BallPhysicsState(
-        x: f.endX,
-        y: f.endY,
-        z: _flightEndHeight(f),
-        vx: flightVx,
-        vy: flightVy,
-        vz: 0.0,
-        spin: f.spin,
-      );
+      final arrival = f.finalState;
       final bounced = f.woodwork == 'bar'
           ? BallPhysicsSolver.bounceOffSurface(
               arrival,
@@ -6142,10 +6335,10 @@ class ContinuousMatchSession implements MatchSessionPort {
       _ownerTeam = best.team;
       _lastTouchTeam = best.team;
       best.intent = 'carry';
-      if (_looseZ > 1.0 && best.slot != 'GK') {
-        _startAction(best, 'header', 0.5);
-      } else if (best.slot == 'GK' && _looseZ > 0.8) {
-        _startAction(best, 'catch', 0.5);
+      if (best.slot == 'GK' && _looseZ > 0.8) {
+        _startAction(best, 'catch', 0.5, windup: 0.05);
+      } else if (_looseZ > 0.35) {
+        _startReceptionAction(best, _looseZ);
       }
       _looseVx = 0;
       _looseVy = 0;

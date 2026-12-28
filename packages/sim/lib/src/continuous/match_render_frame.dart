@@ -43,6 +43,7 @@ class RenderPlayer {
     required this.injured,
     this.action = '',
     this.actionProgress = 0.0,
+    this.actionContactFraction = 0.0,
     this.actionTargetId,
     this.facing = 0.0,
   });
@@ -78,6 +79,10 @@ class RenderPlayer {
 
   /// Progress 0..1 through the current [action], derived from sim time.
   final double actionProgress;
+
+  /// Normalized fraction of [action] at which the ball contact happens
+  /// (0 for actions without windup).
+  final double actionContactFraction;
 
   /// Optional target player id for passes/shots.
   final String? actionTargetId;
@@ -178,6 +183,10 @@ class RenderSetPiece {
     required this.attackDirection,
     required this.takerId,
     this.wallPlayerIds = const <String>[],
+    this.mode,
+    this.receiverId,
+    this.targetX,
+    this.targetY,
   });
 
   /// kickoff | corner | freeKick | throwIn | goalKick
@@ -195,6 +204,12 @@ class RenderSetPiece {
   final double attackDirection;
   final String takerId;
   final List<String> wallPlayerIds;
+
+  /// v0.39 presentation hints (optional for old replay tracks).
+  final String? mode;
+  final String? receiverId;
+  final double? targetX;
+  final double? targetY;
 }
 
 /// Complete render snapshot of the continuous simulation at the current step.
@@ -316,6 +331,11 @@ const List<String> kRenderIntentNames = <String>[
   'penaltyKick',
   'penaltyKeeper',
   'penaltyWait',
+  // v0.39+: appended only, preserving indices of older replay tracks.
+  'runOntoBall',
+  'wall',
+  'setPieceMark',
+  'setPieceCarry',
 ];
 
 int renderIntentCode(String intent) {
@@ -358,6 +378,19 @@ const List<String> kRenderActionNames = <String>[
   'applause',
   'handsOnKnees',
   'point',
+  // v0.39+: appended only, preserving indices of older replay tracks.
+  'cross',
+  'firstTouch',
+  'chestControl',
+  'jumpHeader',
+  'wallJump',
+  'gkSet',
+  'gkDiveLow',
+  'gkDiveHigh',
+  'gkPunch',
+  'volley',
+  'jockey',
+  'backpedal',
 ];
 
 int renderActionCode(String action) {

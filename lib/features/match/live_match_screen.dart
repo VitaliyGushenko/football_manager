@@ -928,6 +928,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
       sceneSeed: widget.fixture.id,
       showTactical: !minimal && _showTactical,
       focusPlayerId: followingPlayer ? c.career.careerPlayerId : null,
+      controlledId: followingPlayer ? c.career.careerPlayerId : null,
+      manualControls: c is MatchFlowController && _playerControlsEnabled(c),
       disableGestures: followingPlayer && c.manualPlayerOnPitch,
     );
   }

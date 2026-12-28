@@ -25,6 +25,20 @@ enum Pitch3DPose {
   handsOnKnees,
   applause,
   point,
+  // v0.39+: readable action poses.
+  cross,
+  longPass,
+  firstTouch,
+  chestControl,
+  jumpHeader,
+  volley,
+  jockey,
+  backpedal,
+  sprint,
+  gkSet,
+  gkDiveLow,
+  gkDiveHigh,
+  gkPunch,
 }
 
 /// Event flash overlay drawn on top of the 3D scene.
@@ -93,6 +107,7 @@ class Pitch3DPlayer {
     this.posePhase = 0.0,
     this.isOwner = false,
     this.selected = false,
+    this.isControlled = false,
     this.isGoalkeeper = false,
     this.energy = 100.0,
     this.appearanceSeed = 0,
@@ -134,6 +149,9 @@ class Pitch3DPlayer {
   final double posePhase;
   final bool isOwner;
   final bool selected;
+
+  /// Управляемый игрок карьеры (отдельно от выбранного тапом [selected]).
+  final bool isControlled;
   final bool isGoalkeeper;
 
   /// Remaining energy 0..100 (drives fatigue posture and chip indicator).
@@ -159,6 +177,7 @@ class Pitch3DBall {
     this.vz = 0.0,
     this.trail = const <Vec3>[],
     this.spin = 0.0,
+    this.flightKind = '',
   });
 
   final double x;
@@ -173,6 +192,9 @@ class Pitch3DBall {
 
   /// Accumulated spin angle in radians (roll/curve visual).
   final double spin;
+
+  /// Engine flight kind name (pass/longPass/shot/clear/parry/empty).
+  final String flightKind;
 
   double get speed => math.sqrt(vx * vx + vy * vy + vz * vz);
 }

@@ -165,6 +165,85 @@ void main() {
     r2.endRecording().dispose();
   });
 
+  test('controlled marker geometry stays above head and readable', () {
+    for (final h in [14.0, 28.0, 60.0, 120.0]) {
+      final g = controlledMarkerGeometry(
+        groundX: 180,
+        groundY: 400,
+        figureHeight: h,
+        time: 1.7,
+        seed: 42,
+      );
+      expect(g.size, inInclusiveRange(10.0, 16.0));
+      expect(g.tip.dx, 180);
+      expect(g.tip.dy, lessThan(400 - h));
+      expect(g.left.dy, lessThan(g.tip.dy));
+      expect(g.right.dy, lessThan(g.tip.dy));
+      expect(g.left.dx, lessThan(g.tip.dx));
+      expect(g.right.dx, greaterThan(g.tip.dx));
+    }
+    final a = controlledMarkerGeometry(
+      groundX: 180,
+      groundY: 400,
+      figureHeight: 30,
+      time: 0.3,
+      seed: 1,
+      reduceMotion: true,
+    );
+    final b = controlledMarkerGeometry(
+      groundX: 180,
+      groundY: 400,
+      figureHeight: 30,
+      time: 2.3,
+      seed: 1,
+      reduceMotion: true,
+    );
+    expect(a.tip, b.tip);
+  });
+
+  test('controlled marker paints separately from tap selection', () {
+    final frame = _sampleFrame();
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    final painter = Pitch3DPainter(
+      frame: frame,
+      camera: Pitch3DCamera.forViewport(
+        viewportWidth: 360,
+        viewportHeight: 640,
+        targetX: 52.5,
+        targetY: 34,
+      ),
+      selectedId: 'a1',
+      controlledId: 'h2',
+    );
+    painter.paint(canvas, const Size(360, 640));
+    recorder.endRecording().dispose();
+    final same = Pitch3DPainter(
+      frame: frame,
+      camera: Pitch3DCamera.forViewport(
+        viewportWidth: 360,
+        viewportHeight: 640,
+        targetX: 52.5,
+        targetY: 34,
+      ),
+      selectedId: 'a1',
+      controlledId: 'h2',
+    );
+    final otherControlled = Pitch3DPainter(
+      frame: frame,
+      camera: Pitch3DCamera.forViewport(
+        viewportWidth: 360,
+        viewportHeight: 640,
+        targetX: 52.5,
+        targetY: 34,
+      ),
+      selectedId: 'a1',
+      controlledId: 'a2',
+    );
+    expect(painter.shouldRepaint(same), isFalse);
+    expect(painter.shouldRepaint(otherControlled), isTrue);
+  });
+
   test('shouldRepaint reacts to frame/camera/selection/zones changes', () {
     final frame = _sampleFrame();
     final base = Pitch3DPainter(
@@ -288,6 +367,66 @@ void main() {
       ).paint(canvas, const Size(390, 220));
       recorder.endRecording().dispose();
     }
+  });
+
+  test('Pitch3DPainter paints all v0.39 action poses', () {
+    final base = _sampleFrame();
+    const poses = <Pitch3DPose>[
+      Pitch3DPose.cross,
+      Pitch3DPose.longPass,
+      Pitch3DPose.firstTouch,
+      Pitch3DPose.chestControl,
+      Pitch3DPose.jumpHeader,
+      Pitch3DPose.volley,
+      Pitch3DPose.jockey,
+      Pitch3DPose.backpedal,
+      Pitch3DPose.sprint,
+      Pitch3DPose.gkSet,
+      Pitch3DPose.gkDiveLow,
+      Pitch3DPose.gkDiveHigh,
+      Pitch3DPose.gkPunch,
+    ];
+    final players = <Pitch3DPlayer>[];
+    for (var i = 0; i < poses.length; i++) {
+      final p = base.players[i % base.players.length];
+      players.add(
+        Pitch3DPlayer(
+          id: 'pose-$i',
+          name: p.name,
+          slot: p.slot,
+          isHome: p.isHome,
+          x: 20.0 + i * 4.0,
+          y: 20.0 + (i % 4) * 7.0,
+          vx: p.vx,
+          vy: p.vy,
+          facing: p.facing,
+          stride: p.stride,
+          shirtColor: p.shirtColor,
+          shortsColor: p.shortsColor,
+          trimColor: p.trimColor,
+          pose: poses[i],
+          posePhase: 0.5,
+          previousPose: Pitch3DPose.run,
+          poseBlend: 1.0,
+          appearanceSeed: i + 1,
+        ),
+      );
+    }
+    final frame = Pitch3DFrame(
+      players: players,
+      ball: base.ball,
+      homeColor: base.homeColor,
+      awayColor: base.awayColor,
+      homeTrim: base.homeTrim,
+      awayTrim: base.awayTrim,
+    );
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    Pitch3DPainter(
+      frame: frame,
+      camera: const Pitch3DCamera(targetX: 52.5),
+    ).paint(canvas, const Size(900, 600));
+    recorder.endRecording().dispose();
   });
 
   test('figure and ball scale keep realistic pitch proportions', () {

@@ -78,6 +78,7 @@ class _CPlayer {
   // Presentation-only action timeline (never read by simulation logic).
   String action = '';
   double actionStart = -99;
+  double actionContact = -99;
   double actionEnd = -99;
   String? actionTargetId;
   double leaveUntil = -99;
@@ -165,13 +166,16 @@ class _CTeam {
 
 class _CFlight {
   _CFlight({
+    required this.initial,
+    required this.finalState,
+    required this.style,
+    required this.releaseTime,
+    required this.endTime,
+    required this.kind,
     required this.startX,
     required this.startY,
     required this.endX,
     required this.endY,
-    required this.startTime,
-    required this.endTime,
-    required this.kind,
     this.team,
     this.receiver,
     this.passer,
@@ -180,12 +184,22 @@ class _CFlight {
     this.defender,
     this.isLong = false,
     this.offside = false,
-    this.endZ = 0.0,
     this.spin = 0.0,
     this.woodwork = '',
-  });
+  }) : current = initial,
+       startTime = releaseTime,
+       lastUpdateSim = releaseTime;
 
-  final double startX, startY, endX, endY, startTime, endTime;
+  /// Launch state and integrated current physical state.
+  final BallPhysicsState initial;
+  BallPhysicsState current;
+  final BallPhysicsState finalState;
+  final BallKickStyle style;
+  final double releaseTime;
+  final double endTime;
+  double lastUpdateSim;
+
+  final double startX, startY, endX, endY, startTime;
   final String kind; // pass | shot | clear
   final _CTeam? team;
   final _CPlayer? receiver;
@@ -194,18 +208,18 @@ class _CFlight {
   final _CPlayer? defender;
   final String outcome;
 
-  /// True for a lofted/long pass (render-only hint for the ball arc).
+  /// True for a lofted/long pass (render-only hint for the ball trail/arc).
   final bool isLong;
 
   /// Pass was flagged offside at the moment it was played (presentation).
   final bool offside;
 
-  /// Presentation-only flight shape: start/end height, Magnus spin and
-  /// optional woodwork target ('postLeft' | 'postRight' | 'bar').
-  final double startZ = 0.0;
-  final double endZ;
+  /// Magnus spin and optional woodwork target ('postLeft'|'postRight'|'bar').
   final double spin;
   final String woodwork;
+
+  double get startZ => initial.z;
+  double get endZ => finalState.z;
 }
 
 /// Presentation-only penalty sequence state (foul -> referee -> setup ->
@@ -277,12 +291,45 @@ class _PendingPenalty {
   double kickEndY = 0;
 }
 
+/// Запись о розыгрыше стандарта (для тестов инвариантов и калибровки).
+/// Не влияет на симуляцию.
+class SetPiecePassRecord {
+  const SetPiecePassRecord({
+    required this.kind,
+    required this.mode,
+    required this.teamId,
+    required this.takerId,
+    required this.receiverId,
+    required this.spotX,
+    required this.spotY,
+    required this.targetX,
+    required this.targetY,
+    required this.progress,
+    required this.startSim,
+  });
+
+  final String kind;
+  final String mode;
+  final String teamId;
+  final String takerId;
+  final String? receiverId;
+  final double spotX;
+  final double spotY;
+  final double targetX;
+  final double targetY;
+
+  /// Прогресс цели в атакующей системе команды (метры к чужим воротам).
+  final double progress;
+  final double startSim;
+}
+
 /// Presentation-only set-piece sequence (setup -> ready -> kick). The same
 /// outcome logic runs after release; only the visible build-up is stretched so
 /// players can run to their positions and the wall can form before the kick.
 class _PendingSetPiece {
   _PendingSetPiece({
     required this.type,
+    required this.plan,
     required this.team,
     required this.taker,
     required this.spotX,
@@ -304,6 +351,7 @@ class _PendingSetPiece {
   });
 
   final String type;
+  final SetPiecePlan plan;
   final _CTeam team;
   final _CPlayer taker;
   final double spotX;

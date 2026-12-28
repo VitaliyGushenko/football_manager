@@ -9,6 +9,44 @@ import 'match_3d_frame.dart';
 import 'match_camera.dart';
 import 'math3d.dart';
 
+/// Геометрия стрелки над управляемым игроком (чистая функция для тестов).
+class ControlledMarkerGeometry {
+  const ControlledMarkerGeometry({
+    required this.tip,
+    required this.left,
+    required this.right,
+    required this.size,
+  });
+
+  final Offset tip;
+  final Offset left;
+  final Offset right;
+  final double size;
+}
+
+ControlledMarkerGeometry controlledMarkerGeometry({
+  required double groundX,
+  required double groundY,
+  required double figureHeight,
+  required double time,
+  required int seed,
+  bool reduceMotion = false,
+}) {
+  final h = math.max(Pitch3DPainter.minFigurePixels, figureHeight);
+  final bob = reduceMotion
+      ? 0.0
+      : math.sin(time * 3.2 + seed * 0.07) * 1.5;
+  final tipY = groundY - h * 1.10 - 10.0 + bob;
+  final size = (h * 0.14).clamp(10.0, 16.0).toDouble();
+  final halfW = size * 0.55;
+  return ControlledMarkerGeometry(
+    tip: Offset(groundX, tipY),
+    left: Offset(groundX - halfW, tipY - size),
+    right: Offset(groundX + halfW, tipY - size),
+    size: size,
+  );
+}
+
 /// Perspective 3D pitch painter. Pure Canvas: no external 3D engine needed.
 ///
 /// Draws back-to-front (painter's algorithm): backdrop/stands, ad boards,
@@ -20,6 +58,8 @@ class Pitch3DPainter extends CustomPainter {
     required this.camera,
     this.showZones = false,
     this.selectedId,
+    this.controlledId,
+    this.reduceMotion = false,
     this.cornerRadius = 10.0,
     this.lowEffects = false,
     this.tactical,
@@ -32,6 +72,10 @@ class Pitch3DPainter extends CustomPainter {
   final Pitch3DCamera camera;
   final bool showZones;
   final String? selectedId;
+
+  /// Управляемый игрок карьеры (стрелка над головой), отдельно от selectedId.
+  final String? controlledId;
+  final bool reduceMotion;
   final double cornerRadius;
   final bool lowEffects;
   final Pitch3DTacticalData? tactical;
@@ -193,6 +237,7 @@ class Pitch3DPainter extends CustomPainter {
     if (showZones) _paintZones(canvas, proj);
     if (tactical != null) _paintTactical(canvas, proj);
     _paintActors(canvas, proj);
+    _paintControlledMarker(canvas, size, proj);
     _paintShotAim(canvas, proj);
     _paintParticles(canvas, proj);
     _paintFlash(canvas, size, proj);
@@ -2898,6 +2943,94 @@ class Pitch3DPainter extends CustomPainter {
     }
   }
 
+  void _paintControlledMarker(
+    Canvas canvas,
+    Size size,
+    CameraProjection proj,
+  ) {
+    Pitch3DPlayer? controlled;
+    for (final p in frame.players) {
+      if (p.id == controlledId || p.isControlled) {
+        controlled = p;
+        break;
+      }
+    }
+    if (controlled == null) return;
+    final p = controlled;
+    final ground = proj.project(Vec3(p.x, p.y, 0));
+    final inside = ground != null &&
+        ground.x >= 8 &&
+        ground.x <= size.width - 8 &&
+        ground.y >= 8 &&
+        ground.y <= size.height - 8;
+    final fill = Paint()..color = AppColors.accent;
+    final outline = Paint()
+      ..color = Colors.black.withValues(alpha: 0.6)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeJoin = StrokeJoin.round;
+    final inner = Paint()
+      ..color = Colors.white.withValues(alpha: 0.5)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8
+      ..strokeJoin = StrokeJoin.round;
+    if (inside) {
+      final h = figureHeightPixels(
+        ground.pixelsPerMeter,
+        p.appearanceSeed,
+        energy: p.energy,
+      );
+      final g = controlledMarkerGeometry(
+        groundX: ground.x,
+        groundY: ground.y,
+        figureHeight: h,
+        time: frame.time,
+        seed: p.appearanceSeed,
+        reduceMotion: reduceMotion,
+      );
+      final path = Path()
+        ..moveTo(g.tip.dx, g.tip.dy)
+        ..lineTo(g.left.dx, g.left.dy)
+        ..lineTo(g.right.dx, g.right.dy)
+        ..close();
+      canvas.drawPath(path, fill);
+      canvas.drawPath(path, outline);
+      canvas.drawPath(path, inner);
+      return;
+    }
+    // Fallback: arrow on the nearest screen edge pointing toward the player.
+    double dirX;
+    double dirY;
+    if (ground != null) {
+      dirX = ground.x - size.width / 2;
+      dirY = ground.y - size.height / 2;
+    } else {
+      dirX = p.x >= camera.targetX ? 1.0 : -1.0;
+      dirY = p.y >= camera.targetY ? 0.35 : -0.35;
+    }
+    final angle = math.atan2(dirY, dirX).toDouble();
+    final radiusScale = math.min(size.width, size.height) * 0.36;
+    final cx = (size.width / 2 + math.cos(angle) * radiusScale)
+        .clamp(16.0, math.max(16.0, size.width - 16.0))
+        .toDouble();
+    final cy = (size.height / 2 + math.sin(angle) * radiusScale)
+        .clamp(16.0, math.max(16.0, size.height - 16.0))
+        .toDouble();
+    canvas.save();
+    canvas.translate(cx, cy);
+    canvas.rotate(angle + math.pi / 2);
+    final s = ((math.min(size.width, size.height) * 0.04).clamp(10.0, 14.0))
+        .toDouble();
+    final path = Path()
+      ..moveTo(0, s * 0.7)
+      ..lineTo(-s * 0.55, -s * 0.55)
+      ..lineTo(s * 0.55, -s * 0.55)
+      ..close();
+    canvas.drawPath(path, fill);
+    canvas.drawPath(path, outline);
+    canvas.restore();
+  }
+
   void _paintPlayer(Canvas canvas, CameraProjection proj, Pitch3DPlayer p) {
     final foot = proj.project(Vec3(p.x, p.y, 0));
     if (foot == null) return;
@@ -2946,6 +3079,30 @@ class Pitch3DPainter extends CustomPainter {
     );
 
     final isSelected = p.selected || p.id == selectedId;
+    final isControlled = p.isControlled || p.id == controlledId;
+    // Вторичное кольцо управляемого игрока: тоньше и прозрачнее, чтобы не
+    // спорить со стрелкой-маркером над головой.
+    if (isControlled) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(fx, fy),
+          width: h * 0.98,
+          height: h * 0.34,
+        ),
+        Paint()..color = AppColors.accent.withValues(alpha: 0.08),
+      );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(fx, fy),
+          width: h * 0.98,
+          height: h * 0.34,
+        ),
+        Paint()
+          ..color = AppColors.accent.withValues(alpha: 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
+    }
     if (isSelected) {
       canvas.drawOval(
         Rect.fromCenter(
@@ -3019,7 +3176,8 @@ class Pitch3DPainter extends CustomPainter {
             pose.fall * 1.30);
     final bodyOffsetY = h *
         (-0.10 * pose.dive -
-            0.18 * pose.header +
+            0.18 * pose.header -
+            0.26 * pose.jump +
             0.10 * pose.tackle +
             0.18 * pose.slide +
             0.22 * pose.fall -
@@ -3716,6 +3874,155 @@ class Pitch3DPainter extends CustomPainter {
           armsForward: 0.85,
           lean: 0.04,
         );
+      case Pitch3DPose.cross:
+        // Навес: корпус отклонён назад, высокий замах и проводка.
+        if (p < 0.42) {
+          final t = (p / 0.42).clamp(0.0, 1.0).toDouble();
+          final windup = math.sin(t * math.pi / 2);
+          return _PoseFactors(
+            kickBack: 0.82 * windup,
+            lean: -0.24 * windup,
+            armsForward: 0.34 * windup,
+          );
+        }
+        if (p < 0.72) {
+          final t = ((p - 0.42) / 0.30).clamp(0.0, 1.0).toDouble();
+          final forward = math.sin(t * math.pi / 2);
+          return _PoseFactors(
+            kickBack: 0.82 * (1.0 - forward),
+            kickForward: 0.90 * forward,
+            lean: -0.16 + 0.28 * forward,
+            armsForward: 0.34 + 0.20 * forward,
+            armsUp: 0.16 * forward,
+          );
+        }
+        final follow = math.cos(((p - 0.72) / 0.28).clamp(0.0, 1.0) * math.pi / 2);
+        return _PoseFactors(
+          kickForward: 0.90 * follow,
+          lean: 0.12 * follow,
+          armsForward: 0.34 * follow,
+          armsUp: 0.12 * follow,
+        );
+      case Pitch3DPose.longPass:
+        if (p < 0.40) {
+          final t = (p / 0.40).clamp(0.0, 1.0).toDouble();
+          final windup = math.sin(t * math.pi / 2);
+          return _PoseFactors(
+            kickBack: 0.78 * windup,
+            lean: -0.16 * windup,
+            armsForward: 0.28 * windup,
+          );
+        }
+        if (p < 0.68) {
+          final t = ((p - 0.40) / 0.28).clamp(0.0, 1.0).toDouble();
+          final forward = math.sin(t * math.pi / 2);
+          return _PoseFactors(
+            kickBack: 0.78 * (1.0 - forward),
+            kickForward: 0.84 * forward,
+            lean: 0.16 * forward,
+            armsForward: 0.44 * forward,
+          );
+        }
+        final follow = math.cos(((p - 0.68) / 0.32).clamp(0.0, 1.0) * math.pi / 2);
+        return _PoseFactors(
+          kickForward: 0.84 * follow,
+          lean: 0.16 * follow,
+          armsForward: 0.44 * follow,
+        );
+      case Pitch3DPose.firstTouch:
+        final k = math.sin(p * math.pi);
+        return _PoseFactors(
+          crouch: 0.18 * k,
+          lean: 0.06 * k,
+          armsForward: 0.14 * k,
+          bounce: 0.04 * k,
+        );
+      case Pitch3DPose.chestControl:
+        final k = math.sin(p * math.pi);
+        return _PoseFactors(
+          crouch: 0.10 * k,
+          lean: -0.12 * k,
+          armsForward: 0.22 * k,
+          armsUp: 0.12 * k,
+          header: 0.20 * k,
+        );
+      case Pitch3DPose.jumpHeader:
+        final jump = math.sin(p * math.pi).abs();
+        final contact = math.sin((p.clamp(0.25, 0.85) - 0.25) / 0.60 * math.pi).abs();
+        return _PoseFactors(
+          jump: jump,
+          header: contact * 0.85,
+          lean: 0.10 * contact,
+          armsUp: 0.24 * jump,
+          armsForward: 0.15 * contact,
+        );
+      case Pitch3DPose.volley:
+        if (p < 0.38) {
+          final t = (p / 0.38).clamp(0.0, 1.0).toDouble();
+          final windup = math.sin(t * math.pi / 2);
+          return _PoseFactors(
+            kickBack: 0.92 * windup,
+            lean: -0.20 * windup,
+            armsForward: 0.36 * windup,
+            crouch: 0.08 * windup,
+          );
+        }
+        final t = ((p - 0.38) / 0.62).clamp(0.0, 1.0).toDouble();
+        final forward = math.sin(t * math.pi);
+        return _PoseFactors(
+          kickForward: 0.96 * forward,
+          lean: -0.10 * forward,
+          armsForward: 0.30 * forward,
+          crouch: 0.06 * forward,
+        );
+      case Pitch3DPose.jockey:
+        return const _PoseFactors(
+          crouch: 0.30,
+          armsForward: 0.32,
+          lean: 0.06,
+        );
+      case Pitch3DPose.backpedal:
+        return const _PoseFactors(
+          crouch: 0.10,
+          armsForward: 0.16,
+          lean: -0.05,
+        );
+      case Pitch3DPose.sprint:
+        return const _PoseFactors(
+          lean: 0.08,
+          armsForward: 0.12,
+        );
+      case Pitch3DPose.gkSet:
+        return const _PoseFactors(
+          crouch: 0.34,
+          armsForward: 0.46,
+          lean: 0.05,
+        );
+      case Pitch3DPose.gkDiveLow:
+        final k = math.sin(p * math.pi);
+        return _PoseFactors(
+          dive: k * 0.95,
+          crouch: 0.12 * k,
+          armsForward: 0.92 * k,
+          lean: 0.08 * k,
+        );
+      case Pitch3DPose.gkDiveHigh:
+        final k = math.sin(p * math.pi);
+        return _PoseFactors(
+          dive: k * 0.75,
+          jump: k * 0.72,
+          armsForward: 0.88 * k,
+          armsUp: 0.92 * k,
+          lean: 0.05 * k,
+        );
+      case Pitch3DPose.gkPunch:
+        final k = math.sin(p * math.pi);
+        return _PoseFactors(
+          armsForward: 1.0 * k,
+          crouch: 0.10 * k,
+          lean: 0.08 * k,
+          jump: 0.18 * k,
+        );
     }
   }
 
@@ -4013,6 +4320,8 @@ class Pitch3DPainter extends CustomPainter {
         oldDelegate.camera.shakeY != camera.shakeY ||
         oldDelegate.showZones != showZones ||
         oldDelegate.selectedId != selectedId ||
+        oldDelegate.controlledId != controlledId ||
+        oldDelegate.reduceMotion != reduceMotion ||
         oldDelegate.cornerRadius != cornerRadius ||
         oldDelegate.lowEffects != lowEffects ||
         oldDelegate.tactical != tactical ||
@@ -4073,6 +4382,7 @@ class _PoseFactors {
     this.header = 0.0,
     this.throwIn = 0.0,
     this.holdCard = 0.0,
+    this.jump = 0.0,
   });
 
   final double kickBack;
@@ -4090,6 +4400,7 @@ class _PoseFactors {
   final double header;
   final double throwIn;
   final double holdCard;
+  final double jump;
 
   static _PoseFactors lerp(_PoseFactors a, _PoseFactors b, double t) {
     double mix(double x, double y) => x + (y - x) * t;
@@ -4109,6 +4420,7 @@ class _PoseFactors {
       header: mix(a.header, b.header),
       throwIn: mix(a.throwIn, b.throwIn),
       holdCard: mix(a.holdCard, b.holdCard),
+      jump: mix(a.jump, b.jump),
     );
   }
 }

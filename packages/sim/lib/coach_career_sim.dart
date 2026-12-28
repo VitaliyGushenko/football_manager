@@ -58,6 +58,7 @@ export 'src/engine/youth_engine.dart';
 export 'src/engine/youth_league_engine.dart';
 export 'src/continuous/ball_physics.dart';
 export 'src/continuous/continuous_match.dart';
+export 'src/continuous/set_piece_planner.dart';
 export 'src/continuous/player_match_input.dart';
 export 'src/continuous/match_render_frame.dart';
 export 'src/match/detailed_match.dart';
