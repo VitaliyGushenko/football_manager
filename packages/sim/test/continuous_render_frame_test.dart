@@ -570,8 +570,9 @@ void main() {
     expect(frame.penalty!.keeperId, 'a1');
     expect(frame.penalty!.victimId, isNull);
     expect(frame.penalty!.isShootout, isFalse);
-    // Old track without contactData remains readable.
+    // Old track without contactData remains readable (format version 1).
     expect(active.actionContactFraction, 0.0);
+    expect(track.version, 1);
   });
 
   test('replay contact timeline and off-balance flag survive encoding', () {
@@ -605,6 +606,7 @@ void main() {
       ballData: ballData,
       sampleCount: 1,
       contactData: Float32List.fromList([0.42]),
+      version: ReplayRenderTrack.currentVersion,
     );
     final frame = track.frameAtSimTime(
       1.0,
@@ -618,6 +620,7 @@ void main() {
     expect(p.action, 'pass');
     expect(p.actionContactFraction, closeTo(0.42, 1e-6));
     expect(p.offBalance, isTrue);
+    expect(track.version, ReplayRenderTrack.currentVersion);
   });
 
   test('match replay tracks persist contact fraction for actions', () {

@@ -63,6 +63,9 @@ void main(List<String> args) {
   var steps = 0;
   var frames = 0;
   var interpFrames = 0;
+  final advanceSamples = <int>[];
+  final frameSamples = <int>[];
+  final interpSamples = <int>[];
   for (final fixture in fixtures) {
     final session = ContinuousMatchSession(data: data, state: state, fixture: fixture);
     var guard = 0;
@@ -75,25 +78,39 @@ void main(List<String> args) {
       session.advance(0.05);
       sw.stop();
       advanceMicros += sw.elapsedMicroseconds;
+      advanceSamples.add(sw.elapsedMicroseconds);
       steps++;
       if (steps % 40 == 0) {
         final fw = Stopwatch()..start();
         session.renderFrame();
         fw.stop();
         frameMicros += fw.elapsedMicroseconds;
+        frameSamples.add(fw.elapsedMicroseconds);
         frames++;
         final iw = Stopwatch()..start();
         session.renderFrameInterpolated(0.5);
         iw.stop();
         interpMicros += iw.elapsedMicroseconds;
+        interpSamples.add(iw.elapsedMicroseconds);
         interpFrames++;
       }
     }
   }
   String ms(int micros, int n) => n == 0 ? 'n/a' : '${(micros / n / 1000).toStringAsFixed(3)} мс';
+  double percentile(List<int> values, double p) {
+    if (values.isEmpty) return 0;
+    final sorted = [...values]..sort();
+    final idx = ((sorted.length - 1) * p).round().clamp(0, sorted.length - 1);
+    return sorted[idx] / 1000.0;
+  }
+  String pLine(List<int> values) =>
+      'p50 ${percentile(values, 0.50).toStringAsFixed(3)} мс, '
+      'p95 ${percentile(values, 0.95).toStringAsFixed(3)} мс, '
+      'p99 ${percentile(values, 0.99).toStringAsFixed(3)} мс';
   stdout
     ..writeln('Матчей: ${fixtures.length}, шагов симуляции: $steps')
-    ..writeln('Шаг advance(0.05): ${ms(advanceMicros, steps)} (всего ${(advanceMicros / 1e6).toStringAsFixed(2)} с)')
-    ..writeln('renderFrame(): ${ms(frameMicros, frames)}')
-    ..writeln('renderFrameInterpolated(): ${ms(interpMicros, interpFrames)}');
+    ..writeln('Шаг advance(0.05): ${ms(advanceMicros, steps)} (всего ${(advanceMicros / 1e6).toStringAsFixed(2)} с); ${pLine(advanceSamples)}')
+    ..writeln('renderFrame(): ${ms(frameMicros, frames)}; ${pLine(frameSamples)}')
+    ..writeln('renderFrameInterpolated(): ${ms(interpMicros, interpFrames)}; ${pLine(interpSamples)}')
+    ..writeln('Бюджет: шаг симуляции < 10 мс (бюджет 20 Гц тика 50 мс), renderFrame p95 < 16.7 мс (60 fps).');
 }

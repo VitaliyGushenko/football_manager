@@ -1,6 +1,41 @@
 import 'dart:math' as math;
 
+import '../models/hash.dart';
 import 'match_balance.dart';
+
+/// Запомненное положение другого игрока: где его видели в последний раз и с
+/// какой скоростью. Используется в решениях владельца мяча, чтобы ошибки
+/// обзора и устаревшая память влияли на выбор паса.
+class PerceivedPlayer {
+  const PerceivedPlayer({
+    required this.id,
+    required this.x,
+    required this.y,
+    required this.vx,
+    required this.vy,
+    required this.observedAt,
+    required this.accuracy,
+  });
+
+  final String id;
+  final double x;
+  final double y;
+  final double vx;
+  final double vy;
+  final double observedAt;
+
+  /// Уверенность наблюдения 0..1 (падает с дистанцией и вне конуса).
+  final double accuracy;
+
+  double age(double simTime) => (simTime - observedAt).clamp(0.0, 5.0);
+
+  /// Экстраполяция запомненного положения на [simTime] с ограничением
+  /// упреждения (память не экстраполируется бесконечно).
+  ({double x, double y}) predicted(double simTime, {double maxLead = 1.0}) {
+    final dt = age(simTime).clamp(0.0, maxLead).toDouble();
+    return (x: x + vx * dt, y: y + vy * dt);
+  }
+}
 
 /// Снимок восприятия одного игрока: где он в последний раз видел мяч и
 /// когда обновлял картину. Память устаревает, но не обнуляется мгновенно.
@@ -144,6 +179,49 @@ class PerceptionSystem {
       );
     }
     return previous.copyWith(visible: false);
+  }
+
+  /// Детерминированное шумное наблюдение точки: ошибка растёт с дистанцией,
+  /// слабыми `vision/anticipation`, вне конуса обзора и зависит от seed/времени
+  /// (одинаковый вход — одинаковый результат, RNG матча не используется).
+  static ({double x, double y, double accuracy}) noisyPosition({
+    required String observerId,
+    required String targetId,
+    required double trueX,
+    required double trueY,
+    required double distance,
+    required double vision,
+    required double anticipation,
+    required bool inCone,
+    required double simTime,
+    double errorScale = 1.0,
+  }) {
+    final bucket = (simTime * 10).round();
+    final h1 = stableHash('percept|$observerId|$targetId|$bucket|0');
+    final h2 = stableHash('percept|$observerId|$targetId|$bucket|1');
+    var rx = ((h1 & 0xffff) / 0xffff) * 2.0 - 1.0;
+    var ry = ((h2 & 0xffff) / 0xffff) * 2.0 - 1.0;
+    final mag = math.sqrt(rx * rx + ry * ry);
+    if (mag > 1.0) {
+      rx /= mag;
+      ry /= mag;
+    }
+    final v = vision.clamp(0.25, 1.0);
+    final a = anticipation.clamp(0.25, 1.0);
+    final skill = v * 0.6 + a * 0.4;
+    final distanceFactor = (distance / 22.0).clamp(0.0, 1.6);
+    final coneFactor = inCone ? 1.0 : 1.9;
+    final error =
+        (0.16 + distanceFactor * (1.15 - skill) * 1.25) *
+        coneFactor *
+        errorScale;
+    final accuracy =
+        (1.0 -
+                (distanceFactor * 0.55 + (inCone ? 0.0 : 0.25)) *
+                    (1.15 - skill))
+            .clamp(0.15, 1.0)
+            .toDouble();
+    return (x: trueX + rx * error, y: trueY + ry * error, accuracy: accuracy);
   }
 
   /// Советует, пора ли обновить снимок (обновление раз в 0.1–0.3 с).

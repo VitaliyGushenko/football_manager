@@ -3433,34 +3433,78 @@ class Pitch3DPainter extends CustomPainter {
       final cardHand = Offset(fx + 0.18 * h, fy - 1.22 * h + drop);
       rightHand = Offset.lerp(rightHand, cardHand, holdCard)!;
     }
+    // Two-bone arm IK: elbow bends outward so arms do not look like sticks
+    // during running, catching, throwing and celebrating.
+    Offset elbowFor(Offset shoulder, Offset hand, double side) {
+      final dx = hand.dx - shoulder.dx;
+      final dy = hand.dy - shoulder.dy;
+      final len = math.sqrt(dx * dx + dy * dy);
+      const upper = 0.17;
+      const lower = 0.17;
+      final upperLen = upper * h;
+      final lowerLen = lower * h;
+      if (len < 1e-4) {
+        return Offset(shoulder.dx + side * 0.05 * h, shoulder.dy + 0.12 * h);
+      }
+      final d = len.clamp(
+        (upperLen - lowerLen).abs() + 0.001 * h,
+        upperLen + lowerLen - 0.001 * h,
+      );
+      final ux = dx / len;
+      final uy = dy / len;
+      final along =
+          (upperLen * upperLen - lowerLen * lowerLen + d * d) / (2 * d);
+      final bend = math.sqrt(
+        math.max(0.0, upperLen * upperLen - along * along),
+      );
+      var perp = Offset(-uy, ux);
+      if (perp.dx * side < 0) perp = Offset(uy, -ux);
+      return Offset(
+        shoulder.dx + ux * along + perp.dx * bend,
+        shoulder.dy + uy * along + perp.dy * bend,
+      );
+    }
+
+    final leftElbow = elbowFor(leftShoulder, leftHand, -1.0);
+    final rightElbow = elbowFor(rightShoulder, rightHand, 1.0);
     if (!lowEffects) {
       strokePaint
         ..color = Colors.black.withValues(alpha: 0.20)
         ..strokeWidth = 0.10 * h
         ..strokeCap = StrokeCap.round;
-      canvas.drawLine(leftShoulder, leftHand, strokePaint);
-      canvas.drawLine(rightShoulder, rightHand, strokePaint);
+      for (final arm in [
+        (leftShoulder, leftElbow, leftHand),
+        (rightShoulder, rightElbow, rightHand),
+      ]) {
+        canvas.drawLine(arm.$1, arm.$2, strokePaint);
+        canvas.drawLine(arm.$2, arm.$3, strokePaint);
+      }
     }
     strokePaint
       ..color = p.shirtColor
       ..strokeWidth = 0.075 * h
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(leftShoulder, leftHand, strokePaint);
-    canvas.drawLine(rightShoulder, rightHand, strokePaint);
+    for (final arm in [
+      (leftShoulder, leftElbow, leftHand),
+      (rightShoulder, rightElbow, rightHand),
+    ]) {
+      canvas.drawLine(arm.$1, arm.$2, strokePaint);
+      canvas.drawLine(arm.$2, arm.$3, strokePaint);
+    }
     // Sleeve cuffs in trim colour.
     strokePaint
       ..color = p.trimColor
       ..strokeWidth = 0.078 * h;
-    canvas.drawLine(
-      leftShoulder,
-      Offset.lerp(leftShoulder, leftHand, 0.34)!,
-      strokePaint,
-    );
-    canvas.drawLine(
-      rightShoulder,
-      Offset.lerp(rightShoulder, rightHand, 0.34)!,
-      strokePaint,
-    );
+    for (final arm in [
+      (leftShoulder, leftElbow),
+      (rightShoulder, rightElbow),
+    ]) {
+      canvas.drawLine(
+        arm.$1,
+        Offset.lerp(arm.$1, arm.$2, 0.62)!,
+        strokePaint,
+      );
+    }
     paint.color = skin;
     canvas.drawCircle(leftHand, 0.036 * h, paint);
     canvas.drawCircle(rightHand, 0.036 * h, paint);
@@ -3594,9 +3638,31 @@ class Pitch3DPainter extends CustomPainter {
     }
 
     // Head, personal hair style and face/back-of-head depending on facing.
+    // Head look-at: turn the head slightly toward the ball (world XY mapped
+    // to the 2.5D plane) so players watch the play, not just their facing.
+    final lookDx = frame.ball.x - p.x;
+    final lookDy = frame.ball.y - p.y;
+    final lookDist = math.sqrt(lookDx * lookDx + lookDy * lookDy);
+    var headLookX = 0.0;
+    var headLookY = 0.0;
+    if (lookDist > 0.4) {
+      headLookX =
+          (lookDx / lookDist).clamp(-1.0, 1.0) * 0.014 * h;
+      headLookY =
+          -(lookDy / lookDist).clamp(-1.0, 1.0) * 0.008 * h;
+      // Keep the look subtle during actions so poses stay readable.
+      final actionWeight = p.pose == Pitch3DPose.run ? 1.0 : 0.55;
+      headLookX *= actionWeight;
+      headLookY *= actionWeight;
+    }
     final headCenter = Offset(
-      fx + lean * 1.4 + faceDir * 0.16 * h * pose.header,
-      fy - 0.985 * h + drop - idleBob + 0.05 * h * pose.header,
+      fx + lean * 1.4 + faceDir * 0.16 * h * pose.header + headLookX,
+      fy -
+          0.985 * h +
+          drop -
+          idleBob +
+          0.05 * h * pose.header +
+          headLookY,
     );
     final headRadius = 0.09 * h;
     paint.color = hairColor;

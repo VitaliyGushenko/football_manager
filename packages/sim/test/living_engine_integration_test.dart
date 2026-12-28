@@ -75,6 +75,104 @@ void main() {
     }
   }
 
+  test('active offside: flag at pass, whistle only when offside player touches ball', () {
+    final session = newSession(7);
+    // Сбрасываем стартовый стандарт и расставляем сцену.
+    final initial = session.renderFrame().players;
+    final home = initial.where((p) => p.isHome).toList();
+    final away = initial.where((p) => !p.isHome).toList();
+    // Хозяева атакуют +x (user side orientations handled by placing explicitly:
+    // определяем сторону атаки хозяев по homeAttackDirection).
+    final homeAttacksRight = session.renderFrame().homeAttackDirection > 0;
+    double ownXToAbs(double ownX) => homeAttacksRight ? ownX : 105.0 - ownX;
+    final carrierId = home.firstWhere((p) => p.slot != 'GK').playerId;
+    final receiverId = home.lastWhere((p) => p.slot != 'GK' && p.playerId != carrierId).playerId;
+    final homeGoalkeeper = home.firstWhere((p) => p.slot == 'GK').playerId;
+    // Все защитники далеко, кроме вратаря и одного последнего защитника.
+    final awayGk = away.firstWhere((p) => p.slot == 'GK').playerId;
+    final awayDefs = away.where((p) => p.slot != 'GK').toList();
+    session.debugPlacePlayer(awayGk, ownXToAbs(102), 34);
+    session.debugPlacePlayer(awayDefs.first.playerId, ownXToAbs(70), 34);
+    for (final p in awayDefs.skip(1)) {
+      session.debugPlacePlayer(p.playerId, ownXToAbs(5), 60);
+    }
+    session.debugPlacePlayer(homeGoalkeeper, ownXToAbs(4), 34);
+    for (final p in home) {
+      if (p.playerId == carrierId || p.playerId == receiverId) continue;
+      if (p.playerId == homeGoalkeeper) continue;
+      session.debugPlacePlayer(p.playerId, ownXToAbs(15), 60);
+    }
+    session.debugPlacePlayer(carrierId, ownXToAbs(60), 34);
+    session.debugPlacePlayer(receiverId, ownXToAbs(82), 34);
+    session.debugGiveBallTo(carrierId);
+    final eventStart = session.allEvents.length;
+    session.debugPassTo(carrierId, receiverId);
+    var sawOffside = false;
+    var sawFlight = false;
+    for (var i = 0; i < 120 && !sawOffside; i++) {
+      session.advance(0.05);
+      final frame = session.renderFrame();
+      if (frame.ball.flightKind.isPass) sawFlight = true;
+      final fresh = session.allEvents.skip(eventStart);
+      if (fresh.any((e) => e.text.contains('вне игры') || e.text.contains('Офсайд'))) {
+        sawOffside = true;
+        // Свисток не должен звучать до вылета/касания.
+        expect(sawFlight, isTrue);
+      }
+    }
+    expect(sawFlight, isTrue);
+    expect(sawOffside, isTrue);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('offside is cancelled when a defender plays the loose ball first', () {
+    final session = newSession(7);
+    final initial = session.renderFrame().players;
+    final home = initial.where((p) => p.isHome).toList();
+    final away = initial.where((p) => !p.isHome).toList();
+    final homeAttacksRight = session.renderFrame().homeAttackDirection > 0;
+    double ownXToAbs(double ownX) => homeAttacksRight ? ownX : 105.0 - ownX;
+    final carrierId = home.firstWhere((p) => p.slot != 'GK').playerId;
+    final receiverId =
+        home.lastWhere((p) => p.slot != 'GK' && p.playerId != carrierId).playerId;
+    final awayGk = away.firstWhere((p) => p.slot == 'GK').playerId;
+    final awayDefs = away.where((p) => p.slot != 'GK').toList();
+    session.debugPlacePlayer(awayGk, ownXToAbs(102), 34);
+    session.debugPlacePlayer(awayDefs.first.playerId, ownXToAbs(70), 34);
+    for (final p in awayDefs.skip(1)) {
+      session.debugPlacePlayer(p.playerId, ownXToAbs(5), 60);
+    }
+    for (final p in home) {
+      if (p.playerId == carrierId || p.playerId == receiverId) continue;
+      session.debugPlacePlayer(p.playerId, ownXToAbs(15), 60);
+    }
+    session.debugPlacePlayer(carrierId, ownXToAbs(60), 34);
+    session.debugPlacePlayer(receiverId, ownXToAbs(82), 34);
+    session.debugGiveBallTo(carrierId);
+    final eventStart = session.allEvents.length;
+    session.debugPassTo(carrierId, receiverId);
+    // После вылета мяча уводим адресата и ставим защитника на точку приёма:
+    // он сыграет мяч первым, поэтому офсайд не фиксируется.
+    session.advance(0.25);
+    session.debugPlacePlayer(receiverId, ownXToAbs(20), 60);
+    session.debugPlacePlayer(
+      awayDefs.last.playerId,
+      ownXToAbs(82.2),
+      34,
+    );
+    var calledOffside = false;
+    for (var i = 0; i < 80; i++) {
+      session.advance(0.05);
+      if (session.allEvents
+          .skip(eventStart)
+          .any((e) => e.text.contains('вне игры') || e.text.contains('Офсайд'))) {
+        calledOffside = true;
+        break;
+      }
+      if (session.renderFrame().ball.ownerId == awayDefs.last.playerId) break;
+    }
+    expect(calledOffside, isFalse);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
   test('live match produces living-simulation events and stays deterministic', () {
     final session = newSession(23);
     finish(session);

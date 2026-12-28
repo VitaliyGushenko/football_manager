@@ -49,7 +49,7 @@ class MatchBalance {
 
   /// Доля заблокированных ударов, которые остаются в игре рикошетом
   /// (остальные уходят на угловой — сохраняет баланс стандартов).
-  static const double blockLooseShare = 0.15;
+  static const double blockLooseShare = 0.10;
 
   /// Вероятность ошибки первого касания при приёме свободного мяча.
   static const double looseControlBaseError = 0.08;
@@ -77,6 +77,12 @@ class MatchBalance {
   /// Фиксация решения (commitment time) для владельца мяча.
   static const double commitmentMin = 0.15;
   static const double commitmentMax = 0.40;
+
+  /// Масштаб ошибки наблюдения других игроков (0 — идеальный обзор).
+  static const double perceptionErrorScale = 0.55;
+
+  /// Память о других игроках: после этого возраста растёт риск брака паса.
+  static const double perceptionStaleAge = 0.28;
 
   // --- Командная тактика ---------------------------------------------------
   /// Минимальная длительность фазы перед переключением (гистерезис).

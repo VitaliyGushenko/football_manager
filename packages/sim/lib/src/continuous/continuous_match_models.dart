@@ -80,6 +80,8 @@ class _CPlayer {
   double perceptionUpdatedAt = -99;
   double perceptionTimer = 0;
   bool seesBall = true;
+  final Map<String, PerceivedPlayer> perceivedPlayers =
+      <String, PerceivedPlayer>{};
   bool onPitch = true;
   bool sentOff = false;
   bool injured = false;
@@ -346,6 +348,26 @@ class SetPiecePassRecord {
   /// Прогресс цели в атакующей системе команды (метры к чужим воротам).
   final double progress;
   final double startSim;
+}
+
+/// Активный офсайд: пас уже сделан, но свисток откладывается до касания
+/// мяча игроком, находившимся в офсайде (или до касания соперником).
+class _PendingOffside {
+  _PendingOffside({
+    required this.team,
+    required this.playerId,
+    required this.playerName,
+    required this.spotX,
+    required this.spotY,
+    required this.createdSim,
+  });
+
+  final _CTeam team;
+  final String playerId;
+  final String playerName;
+  final double spotX;
+  final double spotY;
+  final double createdSim;
 }
 
 /// Presentation-only set-piece sequence (setup -> ready -> kick). The same

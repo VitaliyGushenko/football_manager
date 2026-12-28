@@ -204,6 +204,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       _penaltyKickDuration;
   _PendingPenalty? _pendingPenalty;
   _PendingSetPiece? _pendingSetPiece;
+  _PendingOffside? _pendingOffside;
   final List<SetPiecePassRecord> _setPieceHistory = <SetPiecePassRecord>[];
   _CTeam? _lastTouchTeam;
   _ShootoutState? _shootout;
@@ -1380,6 +1381,7 @@ class ContinuousMatchSession implements MatchSessionPort {
           p.ty = p.y;
           p.vx = 0;
           p.vy = 0;
+          _invalidatePerception();
           _snapshotDirty = true;
           return;
         }
@@ -1393,6 +1395,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     if (p == null) return;
     _pendingSetPiece = null;
     _flight = null;
+    _invalidatePerception();
     _ownerId = p.id;
     _ownerTeam = p.team;
     _lastPossessionTeam = p.team;
@@ -1404,6 +1407,25 @@ class ContinuousMatchSession implements MatchSessionPort {
     _ballX = p.x + p.team.attackSign * 0.55;
     _ballY = p.y;
     _snapshotDirty = true;
+  }
+
+  /// Принудительный пас для сценарных тестов (включает активный офсайд,
+  /// восприятие и обычную физику полёта).
+  void debugPassTo(String fromId, String toId, {bool long = false}) {
+    final from = _findPlayer(fromId);
+    final receiver = _findPlayer(toId);
+    if (from == null || receiver == null) return;
+    _pendingSetPiece = null;
+    _pendingOffside = null;
+    _pendingPenalty = null;
+    _flight = null;
+    _ownerId = from.id;
+    _ownerTeam = from.team;
+    _lastTouchTeam = from.team;
+    _ballX = from.x;
+    _ballY = from.y;
+    _invalidatePerception();
+    _pass(from, from.team, receiver, long);
   }
 
   List<Map<String, dynamic>> get debugPlayerStates => [
@@ -1791,6 +1813,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       p.vy = 0;
       p.intent = 'shape';
     }
+    _invalidatePerception();
   }
 
   /// Smooth tactical rebuild: only retargets players, keeping their current
@@ -1939,6 +1962,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     // покинул поле и начался стандарт.
     final pendingCard = _pendingAdvantageCard;
     _pendingAdvantageCard = null;
+    _pendingOffside = null;
     _rules.reset();
     _advantageTeam = null;
     pendingCard?.call();
@@ -2071,6 +2095,7 @@ class ContinuousMatchSession implements MatchSessionPort {
   void _setKickoff(_CTeam team, {bool hardReset = false}) {
     final pendingCard = _pendingAdvantageCard;
     _pendingAdvantageCard = null;
+    _pendingOffside = null;
     _rules.reset();
     _advantageTeam = null;
     pendingCard?.call();
@@ -2169,7 +2194,7 @@ class ContinuousMatchSession implements MatchSessionPort {
             ? 1.07
             : (_hasInstr(p, IndividualInstruction.easeOffTackle) ? 0.94 : 1.0);
         final drain =
-            (0.024 + speedFrac * 0.075) * intensity * instructionFactor * dt;
+            (0.027 + speedFrac * 0.080) * intensity * instructionFactor * dt;
         p.energy = (p.energy - drain).clamp(8.0, 100.0);
       }
     }
@@ -3715,6 +3740,65 @@ class ContinuousMatchSession implements MatchSessionPort {
     // и вынужден пересканировать пространство.
     p.seesBall = snap.visible ||
         (snap.updatedAt >= 0 && _simTime - snap.updatedAt < 1.5);
+    // Снимок других игроков: своих видим шире (в пределах дальней
+    // дистанции, вне конуса — с большей ошибкой), соперников — только в
+    // конусе/вблизи; невидимые остаются в памяти до устаревания.
+    final facing = _playerFacing(team, p);
+    final vision = p.attr('vision');
+    final anticipation = p.attr('anticipation');
+    for (final side in [_home, _away]) {
+      for (final q in side.activePlayers) {
+        if (q.id == p.id) continue;
+        final dx = q.x - p.x;
+        final dy = q.y - p.y;
+        final dist = math.sqrt(dx * dx + dy * dy);
+        final inCone = PerceptionSystem.canSee(
+          observerX: p.x,
+          observerY: p.y,
+          facing: facing,
+          targetX: q.x,
+          targetY: q.y,
+        );
+        final sameTeam = q.team == team;
+        if (sameTeam) {
+          if (dist > MatchBalance.visionFarRadius * 1.15) continue;
+        } else if (!inCone && dist > MatchBalance.visionNearRadius) {
+          continue;
+        }
+        final noisy = PerceptionSystem.noisyPosition(
+          observerId: p.id,
+          targetId: q.id,
+          trueX: q.x,
+          trueY: q.y,
+          distance: dist,
+          vision: vision,
+          anticipation: anticipation,
+          inCone: inCone || (sameTeam && dist <= MatchBalance.visionNearRadius),
+          simTime: _simTime,
+          errorScale: MatchBalance.perceptionErrorScale,
+        );
+        p.perceivedPlayers[q.id] = PerceivedPlayer(
+          id: q.id,
+          x: noisy.x,
+          y: noisy.y,
+          vx: q.vx,
+          vy: q.vy,
+          observedAt: _simTime,
+          accuracy: noisy.accuracy,
+        );
+      }
+    }
+  }
+
+  void _invalidatePerception() {
+    for (final team in [_home, _away]) {
+      for (final p in team.players) {
+        p.perceivedPlayers.clear();
+        p.perceptionTimer = 0;
+        p.perceptionUpdatedAt = -99;
+        p.seesBall = true;
+      }
+    }
   }
 
   void _updateTeamPhases([double dt = 0.0]) {
@@ -4381,9 +4465,53 @@ class ContinuousMatchSession implements MatchSessionPort {
       return;
     } else {
       _defensiveShape(p, team, opp, carrier: carrier);
+      // Коллективная опека по зонам: одному защитнику — один опасный
+      // соперник goal-side, без дублирования (дальние соперники остаются
+      // в зональной структуре).
+      final opponentList = <TacticalPlayer>[
+        for (final q in opp.activePlayers)
+          if (q.slot != 'GK')
+            TacticalPlayer(
+              id: q.id,
+              x: q.x,
+              y: q.y,
+              vx: q.vx,
+              vy: q.vy,
+              slot: q.slot,
+              pace: q.attr('pace'),
+              tackling: q.attr('tackling'),
+              positioning: q.attr('positioning'),
+              anticipation: q.attr('anticipation'),
+              strength: q.attr('strength'),
+              aggression: q.attr('aggression'),
+            ),
+      ];
+      final carrierOwnX = _ownX(team, carrier.x);
+      final assignments = carrierOwnX > 35.0
+          ? TeamTactics.assignGoalSideMarks(
+              defenders: defensiveList,
+              opponents: opponentList,
+              ownGoalX: team.ownGoalX,
+              excludeOpponentId: carrier.id,
+              maxDistance: 12.0,
+              maxMarks: 3,
+            )
+          : const <MarkAssignment>[];
+      MarkAssignment? myMark;
+      for (final a in assignments) {
+        if (a.defenderId == p.id) {
+          myMark = a;
+          break;
+        }
+      }
+      if (myMark != null) {
+        p.tx = (p.tx * 0.45 + myMark.x * 0.55).clamp(3.0, 102.0);
+        p.ty = (p.ty * 0.45 + myMark.y * 0.55).clamp(3.0, 65.0);
+        p.intent = 'markOpponent';
+      }
       // Перекрытие удара: только один ближайший к линии защитник.
-      final carrierOwnX = _ownX(carrier.team, carrier.x);
-      if (carrierOwnX > 76 && carrierOwnX < 104) {
+      final carrierAttackOwnX = _ownX(carrier.team, carrier.x);
+      if (carrierAttackOwnX > 76 && carrierAttackOwnX < 104) {
         final gx = carrier.team.goalX;
         _CPlayer? laneDef;
         var laneBest = 8.0;
@@ -4741,6 +4869,7 @@ class ContinuousMatchSession implements MatchSessionPort {
   }) {
     final pendingCard = _pendingAdvantageCard;
     _pendingAdvantageCard = null;
+    _pendingOffside = null;
     _rules.reset();
     _advantageTeam = null;
     pendingCard?.call();
@@ -5361,14 +5490,27 @@ class ContinuousMatchSession implements MatchSessionPort {
     final ownProg = team.isUser ? p.x : 105 - p.x;
     final goalDist = _dist(p.x, p.y, goalX, 34);
     final defenders = opp.activePlayers.where((q) => q.slot != 'GK').toList();
-    var nearestOpp = double.infinity;
+    // Оценка давления и коридора удара — по снимку восприятия владельца
+    // (запомненные с шумом позиции), а не по идеальному обзору. Если памяти
+    // ещё нет (например, сразу после сценарной расстановки) — фолбэк на реал.
+    final perceivedDefs = <({double x, double y})>[];
     for (final d in defenders) {
+      final mem = p.perceivedPlayers[d.id];
+      if (mem == null) continue;
+      final pred = mem.predicted(_simTime, maxLead: 0.5);
+      perceivedDefs.add((x: pred.x, y: pred.y));
+    }
+    final defPositions = perceivedDefs.isNotEmpty
+        ? perceivedDefs
+        : [for (final d in defenders) (x: d.x, y: d.y)];
+    var nearestOpp = double.infinity;
+    for (final d in defPositions) {
       final dd = _dist(p.x, p.y, d.x, d.y);
       if (dd < nearestOpp) nearestOpp = dd;
     }
-    final laneClear = defenders.isEmpty
+    final laneClear = defPositions.isEmpty
         ? 99.0
-        : defenders
+        : defPositions
               .map((d) => _pointSegmentDistance(d.x, d.y, p.x, p.y, goalX, 34))
               .reduce(math.min);
 
@@ -5503,21 +5645,33 @@ class ContinuousMatchSession implements MatchSessionPort {
     final opponents = _opponentForPassSafety(team);
     for (final r in team.activePlayers) {
       if (r == from || r.slot == 'GK') continue;
-      final d = _dist(from.x, from.y, r.x, r.y);
+      // Решение опирается на снимок восприятия владельца: запомненное
+      // (с шумом/задержкой) положение партнёра и соперников, а не идеальный
+      // всевидящий обзор.
+      final memR = from.perceivedPlayers[r.id];
+      final predR = memR?.predicted(_simTime, maxLead: 0.9);
+      final rx = predR?.x ?? r.x;
+      final ry = predR?.y ?? r.y;
+      final d = _dist(from.x, from.y, rx, ry);
       if (d < 4.0 || d > 48.0) continue;
       if (longOnly && d <= 25.0) continue;
       if (shortOnly && d > 25.0) continue;
-      if (r.team.attackSign * (r.x - from.x) < -16.0) continue;
+      if (r.team.attackSign * (rx - from.x) < -16.0) continue;
       var lane = 99.0;
       var open = 99.0;
       for (final o in opponents) {
+        final memO = from.perceivedPlayers[o.id];
+        // Соперник, которого владелец вообще не видел (вне обзора/памяти),
+        // не участвует в оценке коридора — отсюда реальные «слепые» пасы.
+        if (memO == null) continue;
+        final predO = memO.predicted(_simTime, maxLead: 0.6);
         lane = math.min(
           lane,
-          _pointSegmentDistance(o.x, o.y, from.x, from.y, r.x, r.y),
+          _pointSegmentDistance(predO.x, predO.y, from.x, from.y, rx, ry),
         );
-        open = math.min(open, _dist(o.x, o.y, r.x, r.y));
+        open = math.min(open, _dist(predO.x, predO.y, rx, ry));
       }
-      final forward = team.attackSign * (r.x - from.x);
+      final forward = team.attackSign * (rx - from.x);
       final safe = lane >= 1.1 && open >= 1.4;
       if (safeOnly && !safe) continue;
       final longPass = d > 25.0;
@@ -5539,16 +5693,16 @@ class ContinuousMatchSession implements MatchSessionPort {
           lane: lane,
           safe: safe,
           fromOwnX: _ownX(team, from.x),
-          toOwnX: _ownX(team, r.x),
+          toOwnX: _ownX(team, rx),
           fromGoalDist: _dist(from.x, from.y, team.goalX, 34.0),
-          toGoalDist: _dist(r.x, r.y, team.goalX, 34.0),
+          toGoalDist: _dist(rx, ry, team.goalX, 34.0),
           fromY: from.y,
-          toY: r.y,
+          toY: ry,
           vision: vision,
           passingStyle: team.plan.passingStyle,
           mentality: team.plan.mentality,
           attackFocus: team.plan.attackFocus,
-          inAttackChannel: _inAttackChannel(team, team.plan.attackFocus, r.y),
+          inAttackChannel: _inAttackChannel(team, team.plan.attackFocus, ry),
           tempo: team.plan.tempo,
           crossMore: _hasInstr(from, IndividualInstruction.crossMore),
           throughBalls: _hasInstr(from, IndividualInstruction.throughBalls),
@@ -5727,11 +5881,30 @@ class ContinuousMatchSession implements MatchSessionPort {
       // Точность паса сильнее зависит от навыка пасующего (0.74 — уровень
       // уверенного паса): у сильных команд брак падает, у слабых — растёт,
       // что даёт реалистичный разрыв в точности между уровнями составов.
+      // Плюс риск из-за восприятия: давно не виденный/плохо разгляденный
+      // партнёр повышает шанс брака.
+      final memory = from.perceivedPlayers[receiver.id];
+      var perceptionRisk = 0.0;
+      if (memory == null) {
+        perceptionRisk = 0.035;
+      } else {
+        final age = memory.age(_simTime);
+        if (age > MatchBalance.perceptionStaleAge) {
+          perceptionRisk +=
+              ((age - MatchBalance.perceptionStaleAge) * 0.12)
+                  .clamp(0.0, 0.10)
+                  .toDouble();
+        }
+        if (memory.accuracy < 0.50) {
+          perceptionRisk += (0.50 - memory.accuracy) * 0.08;
+        }
+      }
       final misplacedChance =
-          ((0.74 - passSkill) * 1.6 * (1.0 - 0.22 * pairCohesion)) *
-          pressureMod *
-          weatherMod;
-      misplaced = _rng.nextDouble() < misplacedChance.clamp(0.0, 0.44);
+          (((0.74 - passSkill) * 1.6 * (1.0 - 0.22 * pairCohesion)) +
+                  perceptionRisk) *
+              pressureMod *
+              weatherMod;
+      misplaced = _rng.nextDouble() < misplacedChance.clamp(0.0, 0.46);
     }
     final windup = long ? 0.16 : 0.10;
     final action = long ? 'longPass' : 'pass';
@@ -5783,11 +5956,13 @@ class ContinuousMatchSession implements MatchSessionPort {
         actionTargetId: receiver.id,
       );
     } else {
+      // Активный офсайд: флаг поднимается при пасе, а свисток — только если
+      // игрок в офсайде реально коснётся мяча/вмешается в эпизод.
       _launchBall(
         team: team,
         spec: buildSpec(targetX, targetY),
         kind: 'pass',
-        outcome: offside ? 'offside' : 'receive',
+        outcome: 'receive',
         kicker: from,
         receiver: receiver,
         isLong: long,
@@ -5799,7 +5974,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       );
       receiver.tx = targetX;
       receiver.ty = targetY;
-      receiver.intent = offside ? receiver.intent : 'runOntoBall';
+      receiver.intent = 'runOntoBall';
     }
     _emit(
       BeatEventType.commentary,
@@ -6197,7 +6372,7 @@ class ContinuousMatchSession implements MatchSessionPort {
             f.team != null &&
             _ownX(team, f.endX) < 16.5 &&
             (f.endY - 34.0).abs() <= 20.0 &&
-            _rng.nextDouble() < 0.92) {
+            _rng.nextDouble() < 0.97) {
           _awardCorner(f.team!);
           return;
         }
@@ -6322,6 +6497,16 @@ class ContinuousMatchSession implements MatchSessionPort {
           if (receiverDistance > 2.5) {
             // Receiver did not reach the meeting point: the ball stays live
             // instead of snapping to the player.
+            if (f.offside && f.team != null) {
+              _pendingOffside = _PendingOffside(
+                team: f.team!,
+                playerId: receiver.id,
+                playerName: receiver.player.shortName,
+                spotX: f.endX,
+                spotY: f.endY,
+                createdSim: _simTime,
+              );
+            }
             _ownerId = null;
             _ownerTeam = f.team;
             _lastPasserId = null;
@@ -6390,7 +6575,7 @@ class ContinuousMatchSession implements MatchSessionPort {
                           'aerialCorner:${challenger.id}',
                           _simTime,
                         ) <
-                        0.45) {
+                        0.58) {
                   _emit(
                     BeatEventType.commentary,
                     '${challenger.player.shortName} (${defTeam.club.shortName}) выбивает мяч за лицевую — угловой.',
@@ -6430,6 +6615,18 @@ class ContinuousMatchSession implements MatchSessionPort {
               }
             }
           }
+          // Активный офсайд: игрок в офсайде добрался до мяча/выиграл
+          // верховую дуэль — только теперь фиксируем нарушение.
+          if (f.offside && f.team != null) {
+            _callOffside(
+              f.team!,
+              receiver.id,
+              receiver.player.shortName,
+              f.endX,
+              f.endY,
+            );
+            return;
+          }
           _CPlayer? marker;
           // Тип приёма зависит от высоты мяча: низом — первое касание,
           // на высоте груди — chestControl, выше — прыжок и игра головой.
@@ -6459,7 +6656,7 @@ class ContinuousMatchSession implements MatchSessionPort {
             if (_rng.nextDouble() < lossChance) {
               if (f.isLong &&
                   _ownX(receiver.team, receiver.x) < 16.5 &&
-                  _stableNoise('crossCorner:${receiver.id}', _simTime) < 0.65) {
+                  _stableNoise('crossCorner:${receiver.id}', _simTime) < 0.78) {
                 _awardCorner(f.team!);
                 return;
               }
@@ -6636,7 +6833,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       _lastTouchTeam = opp;
       // Чаще отбиваем мяч на угловой: вместе с ростом числа ударов это
       // выводит угловые к реалистичным 8–11 за матч.
-      if (_rng.nextDouble() < 0.98) {
+      if (_rng.nextDouble() < 0.99) {
         _awardCorner(team);
         return;
       }
@@ -6798,6 +6995,37 @@ class ContinuousMatchSession implements MatchSessionPort {
 
   double leagueClamp(double v, double minV, double maxV) => v.clamp(minV, maxV);
 
+  /// Фиксирует активный офсайд в момент касания мяча игроком в офсайде.
+  void _callOffside(
+    _CTeam attackingTeam,
+    String playerId,
+    String playerName,
+    double spotX,
+    double spotY,
+  ) {
+    _pendingOffside = null;
+    final opp = _opponentOf(attackingTeam);
+    _emit(
+      BeatEventType.info,
+      MatchCommentaryBank.offside(_commentaryCtx(
+        playerName: playerName,
+        clubName: attackingTeam.club.shortName,
+        playerId: playerId,
+        isHomeTeam: attackingTeam.isHome,
+      )),
+      clubId: opp.club.id,
+    );
+    _ownerId = null;
+    _ownerTeam = null;
+    _lastPasserId = null;
+    _lastPassTeamId = null;
+    _ballX = spotX.clamp(4.0, 101.0).toDouble();
+    _ballY = spotY.clamp(3.0, 65.0).toDouble();
+    _lastPossessionTeam = null;
+    _awardFreeKick(opp, _ballX, _ballY);
+    _snapshotDirty = true;
+  }
+
   _CTeam? _lastEntryTeam;
 
   void _advanceLooseBall(double dt) {
@@ -6915,6 +7143,21 @@ class ContinuousMatchSession implements MatchSessionPort {
       ),
     );
     if (result.controlled) {
+      final pendingOffside = _pendingOffside;
+      if (pendingOffside != null) {
+        if (best.id == pendingOffside.playerId) {
+          _callOffside(
+            pendingOffside.team,
+            pendingOffside.playerId,
+            pendingOffside.playerName,
+            _ballX,
+            _ballY,
+          );
+          return;
+        }
+        // Соперник (или другой игрок) сыграл мяч первым — офсайда нет.
+        _pendingOffside = null;
+      }
       _ownerId = best.id;
       _ownerTeam = best.team;
       _lastTouchTeam = best.team;
@@ -7803,6 +8046,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       penaltyData: penaltyData,
       setPieceData: setPieceData,
       contactData: contactData,
+      version: ReplayRenderTrack.currentVersion,
     );
   }
 

@@ -537,7 +537,14 @@ class ReplayRenderTrack {
     this.penaltyData,
     this.setPieceData,
     this.contactData,
+    this.version = 1,
   }) : roster = List<RenderPlayerInfo>.unmodifiable(roster);
+
+  /// Версия формата плотного трека: 1 — базовый (0.33+), 2 — добавлены
+  /// опциональные поля (`contactData`, флаг `offBalance` в flags).
+  /// Старые записи без версии считаются версией 1 и читаются как раньше.
+  static const int currentVersion = 2;
+  final int version;
 
   static const int playerStride = 13;
   static const int ballStride = 12;

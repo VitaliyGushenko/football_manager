@@ -33,6 +33,21 @@ class TacticalPlayer {
   final double aggression;
 }
 
+/// Назначение персональной опеки goal-side.
+class MarkAssignment {
+  const MarkAssignment({
+    required this.defenderId,
+    required this.opponentId,
+    required this.x,
+    required this.y,
+  });
+
+  final String defenderId;
+  final String opponentId;
+  final double x;
+  final double y;
+}
+
 /// Чистые тактические расчёты команды: фазы, выбор прессингующего,
 /// позиция вратаря, открывания под пас.
 class TeamTactics {
@@ -129,6 +144,68 @@ class TeamTactics {
     scored.sort((a, b) => b.utility.compareTo(a.utility));
     final cover = scored.length > 1 ? scored[1].id : null;
     return (id: bestId, utility: bestUtility, coverId: cover);
+  }
+
+  /// Жадное назначение опеки goal-side: сначала самые опасные соперники
+  /// (ближе к своим воротам), каждому — ближайший свободный защитник в
+  /// пределах [maxDistance], без дублирования. Возвращает точки опеки.
+  static List<MarkAssignment> assignGoalSideMarks({
+    required List<TacticalPlayer> defenders,
+    required List<TacticalPlayer> opponents,
+    required double ownGoalX,
+    String? excludeOpponentId,
+    double maxDistance = 14.0,
+    int maxMarks = 4,
+  }) {
+    if (defenders.isEmpty || opponents.isEmpty) return const <MarkAssignment>[];
+    double ownXOf(TacticalPlayer p) => ownGoalX <= 52.5 ? p.x : 105.0 - p.x;
+    final threats = opponents
+        .where((o) => o.id != excludeOpponentId)
+        .where((o) => ownXOf(o) < 62.0)
+        .toList()
+      ..sort((a, b) {
+        final d = ownXOf(a).compareTo(ownXOf(b));
+        return d != 0 ? d : a.id.compareTo(b.id);
+      });
+    final available = <TacticalPlayer>[...defenders];
+    final result = <MarkAssignment>[];
+    for (final opp in threats) {
+      if (result.length >= maxMarks || available.isEmpty) break;
+      TacticalPlayer? best;
+      var bestCost = double.infinity;
+      for (final def in available) {
+        final d = math.sqrt(
+          (def.x - opp.x) * (def.x - opp.x) +
+              (def.y - opp.y) * (def.y - opp.y),
+        );
+        if (d > maxDistance) continue;
+        // Небольшой бонус защитнику, который уже находится goal-side.
+        final goalSide = ownXOf(def) <= ownXOf(opp) + 1.0;
+        final cost = d + (goalSide ? 0.0 : 2.5);
+        if (cost < bestCost) {
+          bestCost = cost;
+          best = def;
+        }
+      }
+      if (best == null) continue;
+      available.remove(best);
+      final goalDist = ownXOf(opp);
+      final pt = markPoint(
+        targetX: opp.x,
+        targetY: opp.y,
+        ownGoalX: ownGoalX,
+        distance: goalDist < 28.0 ? 1.4 : 2.2,
+      );
+      result.add(
+        MarkAssignment(
+          defenderId: best.id,
+          opponentId: opp.id,
+          x: pt.x.clamp(3.0, 102.0).toDouble(),
+          y: pt.y.clamp(3.0, 65.0).toDouble(),
+        ),
+      );
+    }
+    return result;
   }
 
   /// Точка опеки goal-side: между подопечным и своими воротами.

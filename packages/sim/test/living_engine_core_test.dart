@@ -377,6 +377,88 @@ void main() {
       expect(seen.updatedAt, 2.0);
     });
 
+    test('noisy observation is deterministic, bounded and worse outside cone', () {
+      final a = PerceptionSystem.noisyPosition(
+        observerId: 'a',
+        targetId: 'b',
+        trueX: 40,
+        trueY: 30,
+        distance: 12,
+        vision: 0.8,
+        anticipation: 0.7,
+        inCone: true,
+        simTime: 12.3,
+      );
+      final b = PerceptionSystem.noisyPosition(
+        observerId: 'a',
+        targetId: 'b',
+        trueX: 40,
+        trueY: 30,
+        distance: 12,
+        vision: 0.8,
+        anticipation: 0.7,
+        inCone: true,
+        simTime: 12.3,
+      );
+      expect(a.x, b.x);
+      expect(a.y, b.y);
+      expect((a.x - 40).abs(), lessThan(2.0));
+      expect((a.y - 30).abs(), lessThan(2.0));
+      expect(a.accuracy, inInclusiveRange(0.15, 1.0));
+      // Ошибка вне конуса в среднем больше: проверяем на серии моментов.
+      var inConeErr = 0.0;
+      var outConeErr = 0.0;
+      for (var i = 0; i < 20; i++) {
+        final inside = PerceptionSystem.noisyPosition(
+          observerId: 'a',
+          targetId: 'b',
+          trueX: 40,
+          trueY: 30,
+          distance: 20,
+          vision: 0.6,
+          anticipation: 0.6,
+          inCone: true,
+          simTime: 10.0 + i.toDouble(),
+        );
+        final outside = PerceptionSystem.noisyPosition(
+          observerId: 'a',
+          targetId: 'b',
+          trueX: 40,
+          trueY: 30,
+          distance: 20,
+          vision: 0.6,
+          anticipation: 0.6,
+          inCone: false,
+          simTime: 10.0 + i.toDouble(),
+        );
+        inConeErr += math.sqrt(
+          math.pow(inside.x - 40, 2) + math.pow(inside.y - 30, 2),
+        );
+        outConeErr += math.sqrt(
+          math.pow(outside.x - 40, 2) + math.pow(outside.y - 30, 2),
+        );
+      }
+      expect(outConeErr, greaterThan(inConeErr));
+    });
+
+    test('perceived player predicts position with capped memory lead', () {
+      const p = PerceivedPlayer(
+        id: 'x',
+        x: 10,
+        y: 20,
+        vx: 6,
+        vy: 0,
+        observedAt: 5.0,
+        accuracy: 0.8,
+      );
+      expect(p.age(5.2), closeTo(0.2, 1e-9));
+      final near = p.predicted(5.2);
+      expect(near.x, closeTo(11.2, 0.01));
+      final far = p.predicted(20.0);
+      expect(far.x, closeTo(16.0, 0.01));
+      expect(far.y, closeTo(20.0, 0.01));
+    });
+
     test('refresh interval respects anticipation bounds', () {
       final high = PerceptionSystem.refreshInterval(anticipation: 0.95);
       final low = PerceptionSystem.refreshInterval(anticipation: 0.3);
@@ -608,6 +690,97 @@ void main() {
       );
       expect(choice.id, 'goalSide');
       expect(choice.coverId, 'behind');
+    });
+
+    test('assigns goal-side marks uniquely to the most dangerous opponents', () {
+      const defenders = [
+        TacticalPlayer(
+          id: 'd1',
+          x: 30,
+          y: 30,
+          vx: 0,
+          vy: 0,
+          slot: 'CB',
+          pace: 0.6,
+          tackling: 0.7,
+          positioning: 0.7,
+          anticipation: 0.7,
+          strength: 0.7,
+          aggression: 0.5,
+        ),
+        TacticalPlayer(
+          id: 'd2',
+          x: 36,
+          y: 40,
+          vx: 0,
+          vy: 0,
+          slot: 'CB',
+          pace: 0.6,
+          tackling: 0.7,
+          positioning: 0.7,
+          anticipation: 0.7,
+          strength: 0.7,
+          aggression: 0.5,
+        ),
+      ];
+      const opponents = [
+        TacticalPlayer(
+          id: 'st',
+          x: 20,
+          y: 33,
+          vx: 0,
+          vy: 0,
+          slot: 'ST',
+          pace: 0.8,
+          tackling: 0.3,
+          positioning: 0.5,
+          anticipation: 0.7,
+          strength: 0.7,
+          aggression: 0.5,
+        ),
+        TacticalPlayer(
+          id: 'am',
+          x: 24,
+          y: 39,
+          vx: 0,
+          vy: 0,
+          slot: 'AM',
+          pace: 0.7,
+          tackling: 0.3,
+          positioning: 0.5,
+          anticipation: 0.7,
+          strength: 0.6,
+          aggression: 0.5,
+        ),
+        TacticalPlayer(
+          id: 'far',
+          x: 80,
+          y: 34,
+          vx: 0,
+          vy: 0,
+          slot: 'ST',
+          pace: 0.8,
+          tackling: 0.3,
+          positioning: 0.5,
+          anticipation: 0.7,
+          strength: 0.7,
+          aggression: 0.5,
+        ),
+      ];
+      final marks = TeamTactics.assignGoalSideMarks(
+        defenders: defenders,
+        opponents: opponents,
+        ownGoalX: 0,
+        maxMarks: 4,
+      );
+      expect(marks, hasLength(2));
+      expect(marks.map((m) => m.defenderId).toSet(), {'d1', 'd2'});
+      expect(marks.map((m) => m.opponentId), isNot(contains('far')));
+      // Свои ворота слева (x=0) => точка опеки левее подопечного.
+      for (final m in marks) {
+        final opp = opponents.firstWhere((o) => o.id == m.opponentId);
+        expect(m.x, lessThan(opp.x));
+      }
     });
 
     test('goalkeeper position and goal-side mark point geometry', () {
