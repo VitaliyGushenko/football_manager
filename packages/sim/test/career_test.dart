@@ -331,7 +331,7 @@ void main() {
     // Щедрый предел только для грубой защиты от деградации: на медленных
     // CI-раннерах полный сезон может занимать больше минуты. Целевой ориентир
     // по производительности — 15–20 с на рабочей машине.
-    expect(sw.elapsed, lessThan(const Duration(seconds: 180)), reason: 'симуляция сезона слишком медленная: ${sw.elapsed}');
+    expect(sw.elapsed, lessThan(const Duration(seconds: 360)), reason: 'симуляция сезона слишком медленная: ${sw.elapsed}');
 
     var totalGoals = 0;
     for (final entry in state.results.entries) {

@@ -197,7 +197,10 @@ void main() {
     final state = newCareer(data);
     final initial = BoardAdvisor.forecast(data, state);
     expect(initial.monthlyRevenueEur, greaterThan(0));
-    expect(initial.monthlyNetEur, initial.monthlyRevenueEur - initial.monthlyWagesEur);
+    expect(
+      initial.monthlyNetEur,
+      initial.monthlyRevenueEur - initial.monthlyWagesEur - initial.monthlyOperatingCostsEur,
+    );
     // Искусственной гарантии безубыточности больше нет: у клуба с большой
     // ведомостью (Реал Мадрид) прогноз отрицательный и есть предупреждение.
     final madridState = CareerState.create(
