@@ -212,6 +212,8 @@ void main() {
 
     // Стик вниз (moveY > 0) ведёт игрока к ближней бровке (-y).
     session.clearManualInput();
+    // За время пробежки мог начаться стандарт — дожидаемся открытой игры.
+    _advanceToOpenPlay(session, 0);
     session.debugPlacePlayer(targetId, 30, 34);
     final beforeDown = yOf();
     session.setManualInput(const PlayerMatchInput(moveY: 1.0));
@@ -427,11 +429,13 @@ void main() {
         .firstWhere((p) => p.playerId == targetId);
 
     // Полный наклон стика быстрее половинного.
+    _advanceToOpenPlay(session, 0);
     session.debugPlacePlayer(targetId, 30, 34);
     session.setManualInput(const PlayerMatchInput(moveX: 1.0));
     session.advance(0.5);
     final fullDx = renderPlayer().x - 30.0;
     session.clearManualInput();
+    _advanceToOpenPlay(session, 0);
     session.debugPlacePlayer(targetId, 30, 34);
     session.setManualInput(const PlayerMatchInput(moveX: 0.5));
     session.advance(0.5);
@@ -440,6 +444,7 @@ void main() {
     expect(halfDx, lessThan(fullDx * 0.75));
 
     // Смена направления стика подхватывается на следующем шаге симуляции.
+    _advanceToOpenPlay(session, 0);
     session.debugPlacePlayer(targetId, 30, 34);
     session.setManualInput(const PlayerMatchInput(moveX: 1.0));
     session.advance(0.4);

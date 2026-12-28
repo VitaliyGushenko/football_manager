@@ -3165,15 +3165,25 @@ class Pitch3DPainter extends CustomPainter {
     final crouch = (pose.crouch + gkReady * 0.30).clamp(0.0, 1.0).toDouble();
     final drop = 0.26 * h * crouch;
     final moveDir = speed > 0.5 ? (p.vx >= 0 ? 1.0 : -1.0) : faceDir;
+    final stumble =
+        p.offBalance && !reduceMotion
+            ? (math.sin(frame.time * 14.0 + seed) * 0.030 + 0.040) * h
+            : (p.offBalance ? 0.045 * h : 0.0);
     final lean =
         moveDir * (0.010 + 0.030 * runIntensity + 0.020 * tired) * h +
         faceDir * pose.lean * h +
-        sway;
+        sway +
+        stumble * (faceDir >= 0 ? 1.0 : -1.0);
     final bodyRotation = faceDir *
         (pose.dive * 1.15 -
             pose.tackle * 0.5 -
             pose.slide * 1.05 +
-            pose.fall * 1.30);
+            pose.fall * 1.30 +
+            (p.offBalance
+                ? (reduceMotion
+                      ? 0.10
+                      : 0.08 * math.sin(frame.time * 12.0 + seed))
+                : 0.0));
     final bodyOffsetY = h *
         (-0.10 * pose.dive -
             0.18 * pose.header -

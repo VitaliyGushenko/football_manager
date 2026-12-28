@@ -1036,6 +1036,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
           previousPose: poseSample.previousPose,
           previousPosePhase: poseSample.previousPhase,
           poseBlend: poseSample.blend,
+          offBalance: rp.offBalance,
         ),
       );
     }

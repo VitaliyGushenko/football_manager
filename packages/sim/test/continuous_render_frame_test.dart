@@ -570,5 +570,80 @@ void main() {
     expect(frame.penalty!.keeperId, 'a1');
     expect(frame.penalty!.victimId, isNull);
     expect(frame.penalty!.isShootout, isFalse);
+    // Old track without contactData remains readable.
+    expect(active.actionContactFraction, 0.0);
+  });
+
+  test('replay contact timeline and off-balance flag survive encoding', () {
+    const roster = <RenderPlayerInfo>[
+      RenderPlayerInfo(
+        playerId: 'h1',
+        name: 'Home One',
+        shortName: 'H1',
+        squadNumber: 9,
+        slot: 'ST',
+        teamId: 'home',
+        isHome: true,
+        isUser: true,
+      ),
+    ];
+    final playerData = Float32List(ReplayRenderTrack.playerStride);
+    playerData[0] = 10.0;
+    playerData[1] = 20.0;
+    playerData[4] = 1.0;
+    playerData[6] = renderIntentCode('shape').toDouble();
+    playerData[7] = 90.0;
+    playerData[8] = renderActionCode('pass').toDouble();
+    playerData[9] = 0.5;
+    playerData[10] = -1.0;
+    playerData[11] = 4.0; // bit 2: offBalance
+    final ballData = Float32List(ReplayRenderTrack.ballStride);
+    final track = ReplayRenderTrack(
+      roster: roster,
+      times: Float32List.fromList([1.0]),
+      playerData: playerData,
+      ballData: ballData,
+      sampleCount: 1,
+      contactData: Float32List.fromList([0.42]),
+    );
+    final frame = track.frameAtSimTime(
+      1.0,
+      homeClubId: 'home',
+      awayClubId: 'away',
+      phase: MatchPhase.firstHalf,
+      homeScore: 0,
+      awayScore: 0,
+    )!;
+    final p = frame.players.single;
+    expect(p.action, 'pass');
+    expect(p.actionContactFraction, closeTo(0.42, 1e-6));
+    expect(p.offBalance, isTrue);
+  });
+
+  test('match replay tracks persist contact fraction for actions', () {
+    final session = ContinuousMatchSession(
+      data: data,
+      state: newCareer(),
+      fixture: fixture(),
+    );
+    var found = false;
+    for (var i = 0; i < 700 && !found; i++) {
+      session.advance(0.05);
+      for (final chunk in session.replayFrames) {
+        final track = chunk.renderTrack;
+        if (track == null || track.contactData == null) continue;
+        final frame = session.renderFrame();
+        if (frame.players.any((p) => p.action.isNotEmpty)) {
+          expect(
+            track.contactData!
+                .any((v) => v > 0.0 && v <= 1.0),
+            isTrue,
+          );
+          found = true;
+          break;
+        }
+      }
+    }
+    expect(found, isTrue);
   });
 }

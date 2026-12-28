@@ -46,6 +46,7 @@ class RenderPlayer {
     this.actionContactFraction = 0.0,
     this.actionTargetId,
     this.facing = 0.0,
+    this.offBalance = false,
   });
 
   final String playerId;
@@ -89,6 +90,10 @@ class RenderPlayer {
 
   /// Heading in radians in the pitch XY plane (0 = +x, pi/2 = +y).
   final double facing;
+
+  /// Игрок потерял равновесие после резкого разворота/столкновения
+  /// (визуальный наклон/пошатывание; на исходы не влияет).
+  final bool offBalance;
 }
 
 /// Ball state for rendering, in pitch meters. [z] is height above the grass.
@@ -531,6 +536,7 @@ class ReplayRenderTrack {
     this.metaData,
     this.penaltyData,
     this.setPieceData,
+    this.contactData,
   }) : roster = List<RenderPlayerInfo>.unmodifiable(roster);
 
   static const int playerStride = 13;
@@ -547,6 +553,10 @@ class ReplayRenderTrack {
   final Float32List? metaData;
   final Float32List? penaltyData;
   final Float32List? setPieceData;
+
+  /// v0.40 optional: sample-major, one `actionContactFraction` per roster
+  /// player per sample. Old tracks don't have it and stay readable.
+  final Float32List? contactData;
 
   double get startTime => sampleCount == 0 ? 0 : times[0];
   double get endTime => sampleCount == 0 ? 0 : times[sampleCount - 1];
@@ -641,6 +651,18 @@ class ReplayRenderTrack {
         final pR = playerData[offR + 9];
         actionProgress = (pL + (pR - pL) * alpha).clamp(0.0, 1.0).toDouble();
       }
+      var contactFraction = 0.0;
+      final contactTrack = contactData;
+      if (contactTrack != null &&
+          contactTrack.length >= sampleCount * r &&
+          actionName.isNotEmpty) {
+        final cL = contactTrack[left * r + i];
+        final cR = contactTrack[right * r + i];
+        contactFraction = playerData[offL + 8].round() ==
+                    playerData[offR + 8].round()
+            ? (cL + (cR - cL) * alpha).clamp(0.0, 1.0).toDouble()
+            : contactTrack[ref * r + i].clamp(0.0, 1.0).toDouble();
+      }
       final rp = RenderPlayer(
         playerId: info.playerId,
         name: info.name,
@@ -661,10 +683,12 @@ class ReplayRenderTrack {
         injured: injured,
         action: actionName,
         actionProgress: actionName.isEmpty ? 0.0 : actionProgress,
+        actionContactFraction: actionName.isEmpty ? 0.0 : contactFraction,
         actionTargetId: actionName.isEmpty
             ? null
             : rosterId(actionTargetIdx),
         facing: coord(12),
+        offBalance: (flags & 4) != 0,
       );
       if (activeRef) {
         players.add(rp);

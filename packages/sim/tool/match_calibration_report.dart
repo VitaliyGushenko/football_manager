@@ -77,6 +77,23 @@ void main(List<String> args) {
   var yellows = 0;
   var reds = 0;
   var homePossession = 0.0;
+  const livelinessKeys = <String>[
+    'progressivePasses',
+    'backwardPassesOwnThird',
+    'dribbles',
+    'successfulDribbles',
+    'interceptions',
+    'tackles',
+    'tacklesWon',
+    'tacklesToLoose',
+    'looseBallWins',
+    'secondBalls',
+    'aerialDuels',
+    'aerialWon',
+    'gkClaims',
+    'blocks',
+  ];
+  final liveliness = <String, num>{for (final k in livelinessKeys) k: 0};
   final sw = Stopwatch()..start();
   for (final fixture in fixtures) {
     final state = CareerState.create(
@@ -117,6 +134,10 @@ void main(List<String> args) {
     yellows += s.homeYellowCards + s.awayYellowCards;
     reds += s.homeRedCards + s.awayRedCards;
     homePossession += s.homePossession;
+    final live = session.debugLivelinessMetrics;
+    for (final k in livelinessKeys) {
+      liveliness[k] = liveliness[k]! + (live[k] ?? 0);
+    }
   }
   sw.stop();
   final n = fixtures.length;
@@ -129,5 +150,20 @@ void main(List<String> args) {
     ..writeln('xG/матч: ${f(xg / n)} (сумма xG / голы: ${f(goals == 0 ? 0 : xg / goals)})')
     ..writeln('Владение хозяев: ${f(homePossession / n, 1)}%')
     ..writeln('Пасы/матч: ${f(passes / n, 0)}, точность: ${f(passes == 0 ? 0 : completed * 100 / passes, 1)}%')
-    ..writeln('Угловые/матч: ${f(corners / n, 1)}, фолы/матч: ${f(fouls / n, 1)}, ЖК/матч: ${f(yellows / n, 2)}, КК/матч: ${f(reds / n, 3)}');
+    ..writeln('Угловые/матч: ${f(corners / n, 1)}, фолы/матч: ${f(fouls / n, 1)}, ЖК/матч: ${f(yellows / n, 2)}, КК/матч: ${f(reds / n, 3)}')
+    ..writeln(
+      'Живость/матч: прогрессивные пасы ${f(liveliness['progressivePasses']! / n, 1)}, '
+      'назад в своей трети ${f(liveliness['backwardPassesOwnThird']! / n, 1)}, '
+      'дриблинг ${f(liveliness['dribbles']! / n, 1)} (успешно ${f(liveliness['successfulDribbles']! / n, 1)}), '
+      'отборы ${f(liveliness['tackles']! / n, 1)} (чистых ${f(liveliness['tacklesWon']! / n, 1)}, в борьбу ${f(liveliness['tacklesToLoose']! / n, 1)}, '
+      'доля борьбы ${f(liveliness['tacklesWon']! + liveliness['tacklesToLoose']! == 0 ? 0 : liveliness['tacklesToLoose']! * 100 / (liveliness['tacklesWon']! + liveliness['tacklesToLoose']!), 0)}%), '
+      'перехваты ${f(liveliness['interceptions']! / n, 1)}',
+    )
+    ..writeln(
+      'Живость-2/матч: подборы ${f(liveliness['looseBallWins']! / n, 1)}, '
+      'второй темп ${f(liveliness['secondBalls']! / n, 1)}, '
+      'верховые дуэли ${f(liveliness['aerialDuels']! / n, 1)} (выиграно ${f(liveliness['aerialWon']! / n, 1)}), '
+      'выходы вратаря ${f(liveliness['gkClaims']! / n, 1)}, '
+      'блоки ${f(liveliness['blocks']! / n, 1)}',
+    );
 }

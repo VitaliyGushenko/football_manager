@@ -114,6 +114,7 @@ class Pitch3DPlayer {
     this.previousPose = Pitch3DPose.run,
     this.previousPosePhase = 0.0,
     this.poseBlend = 1.0,
+    this.offBalance = false,
   });
 
   final String id;
@@ -164,6 +165,9 @@ class Pitch3DPlayer {
   final Pitch3DPose previousPose;
   final double previousPosePhase;
   final double poseBlend;
+
+  /// Пошатывание/потеря равновесия (визуальный наклон, на исходы не влияет).
+  final bool offBalance;
 }
 
 /// Ball state in a 3D render frame. Coordinates are pitch meters, z is height.
