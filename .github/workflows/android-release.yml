@@ -273,6 +273,7 @@ jobs:
           set -o pipefail
           for attempt in 1 2; do
             if flutter build apk --release \
+              --split-per-abi \
               --build-name="${{ steps.version.outputs.version }}" \
               --build-number="${{ steps.version.outputs.code }}" \
               --obfuscate \
@@ -296,20 +297,38 @@ jobs:
           PRERELEASE: ${{ steps.version.outputs.prerelease }}
           CHANGELOG: ${{ steps.version.outputs.changelog }}
         run: |
+          set -euo pipefail
           mkdir -p release
-          APK="release/coach-career-$VERSION.apk"
-          cp build/app/outputs/flutter-apk/app-release.apk "$APK"
-          SHA256=$(sha256sum "$APK" | awk '{print $1}')
-          SIZE=$(stat -c%s "$APK")
-          export SHA256 SIZE
-          python3 tool/make_update_manifest.py
-          sha256sum "$APK" > release/checksums.txt
+          : > release/checksums.txt
+          : > release/notes.md
           {
             echo "Версия: $VERSION ($VERSION_CODE)"
-            echo "SHA-256: $SHA256"
+            echo
+          } >> release/notes.md
+          for PAIR in "arm64-v8a:ARM64" "armeabi-v7a:ARMV7" "x86_64:X64"; do
+            ABI="${PAIR%%:*}"
+            SUFFIX="${PAIR##*:}"
+            SRC="build/app/outputs/flutter-apk/app-$ABI-release.apk"
+            if [ ! -f "$SRC" ]; then
+              echo "::error::Не найден APK для $ABI: $SRC"
+              exit 1
+            fi
+            DEST="release/coach-career-$VERSION-$ABI.apk"
+            cp "$SRC" "$DEST"
+            SHA=$(sha256sum "$DEST" | awk '{print $1}')
+            SIZE=$(stat -c%s "$DEST")
+            declare "VARIANT_${SUFFIX}_SHA256=$SHA"
+            declare "VARIANT_${SUFFIX}_SIZE=$SIZE"
+            export "VARIANT_${SUFFIX}_SHA256" "VARIANT_${SUFFIX}_SIZE"
+            sha256sum "$DEST" >> release/checksums.txt
+            echo "- $ABI: $(du -h "$DEST" | awk '{print $1}'), SHA-256: $SHA" >> release/notes.md
+          done
+          export PRIMARY_ABI="arm64-v8a"
+          python3 tool/make_update_manifest.py
+          {
             echo
             echo "$CHANGELOG"
-          } > release/notes.md
+          } >> release/notes.md
 
       - name: Upload release assets
         uses: actions/upload-artifact@v4
@@ -363,7 +382,7 @@ jobs:
             FLAGS+=(--prerelease)
           fi
           gh release create "$TAG" \
-            "release/coach-career-$VERSION.apk" \
+            release/coach-career-"$VERSION"-*.apk \
             release/update.json \
             release/checksums.txt \
             --repo "$GITHUB_REPOSITORY" \

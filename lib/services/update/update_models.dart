@@ -48,6 +48,50 @@ class AppVersion {
   String toString() => '$name ($code)';
 }
 
+/// Вариант APK под конкретную архитектуру (split-per-abi).
+class UpdateApkVariant {
+  const UpdateApkVariant({
+    required this.apkUrl,
+    required this.assetName,
+    required this.sha256,
+    required this.sizeBytes,
+  });
+
+  final String apkUrl;
+  final String assetName;
+  final String sha256;
+  final int sizeBytes;
+
+  static final RegExp _assetPattern = RegExp(r'^[A-Za-z0-9._-]+\.apk$');
+
+  static UpdateApkVariant? tryParse(
+    Map<String, dynamic> json, {
+    required String fallbackVersion,
+    Set<String> extraHosts = const {},
+  }) {
+    final url = json['apkUrl']?.toString().trim() ?? '';
+    if (!UpdateInfo.isAllowedApkUrl(url, extraHosts: extraHosts)) return null;
+    final rawAsset = json['apkAsset']?.toString().trim();
+    final asset = rawAsset == null || rawAsset.isEmpty
+        ? 'coach-career-$fallbackVersion.apk'
+        : rawAsset;
+    if (!_assetPattern.hasMatch(asset)) return null;
+    return UpdateApkVariant(
+      apkUrl: url,
+      assetName: asset,
+      sha256: (json['sha256']?.toString() ?? '').toLowerCase(),
+      sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'apkUrl': apkUrl,
+        'apkAsset': assetName,
+        'sha256': sha256,
+        'sizeBytes': sizeBytes,
+      };
+}
+
 class UpdateInfo {
   const UpdateInfo({
     required this.versionName,
@@ -61,6 +105,7 @@ class UpdateInfo {
     required this.channel,
     required this.force,
     required this.rolloutPercent,
+    this.variants = const {},
   });
 
   final String versionName;
@@ -74,6 +119,47 @@ class UpdateInfo {
   final String channel;
   final bool force;
   final int rolloutPercent;
+
+  /// APK под конкретные ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`). Пусто в
+  /// старых манифестах и тестах — тогда используется основной APK.
+  final Map<String, UpdateApkVariant> variants;
+
+  /// Вариант под архитектуру [abi] с учётом алиасов (`arm64`, `arm`, `x64`).
+  UpdateApkVariant? variantForAbi(String? abi) {
+    if (abi == null || variants.isEmpty) return null;
+    final normalized = abi.trim().toLowerCase();
+    if (normalized.isEmpty) return null;
+    final direct = variants[normalized];
+    if (direct != null) return direct;
+    final aliased = switch (normalized) {
+      'arm64' || 'aarch64' => 'arm64-v8a',
+      'arm' || 'armv7' || 'armeabi' => 'armeabi-v7a',
+      'x64' || 'x86-64' || 'amd64' => 'x86_64',
+      _ => normalized,
+    };
+    return variants[aliased];
+  }
+
+  /// Копия с URL/именем/хэшем/размером выбранного варианта под [abi].
+  /// Неизвестная архитектура или отсутствие вариантов — основной APK.
+  UpdateInfo forAbi(String? abi) {
+    final variant = variantForAbi(abi);
+    if (variant == null) return this;
+    return UpdateInfo(
+      versionName: versionName,
+      versionCode: versionCode,
+      apkUrl: variant.apkUrl,
+      assetName: variant.assetName,
+      sha256: variant.sha256,
+      sizeBytes: variant.sizeBytes,
+      minSupportedVersionCode: minSupportedVersionCode,
+      changelog: changelog,
+      channel: channel,
+      force: force,
+      rolloutPercent: rolloutPercent,
+      variants: variants,
+    );
+  }
 
   bool get isBeta => channel == 'beta';
 
@@ -110,6 +196,20 @@ class UpdateInfo {
     final assetName = RegExp(r'^[A-Za-z0-9._-]+\.apk$').hasMatch(safeAssetName)
         ? safeAssetName
         : 'coach-career-$versionName.apk';
+    final variants = <String, UpdateApkVariant>{};
+    final rawVariants = json['variants'];
+    if (rawVariants is Map) {
+      for (final entry in rawVariants.entries) {
+        final raw = entry.value;
+        if (raw is! Map) continue;
+        final variant = UpdateApkVariant.tryParse(
+          raw.cast<String, dynamic>(),
+          fallbackVersion: versionName,
+          extraHosts: extraHosts,
+        );
+        if (variant != null) variants[entry.key.toString().toLowerCase()] = variant;
+      }
+    }
     return UpdateInfo(
       versionName: versionName,
       versionCode: (json['versionCode'] as num?)?.toInt() ?? versionCodeFromName(versionName),
@@ -122,6 +222,7 @@ class UpdateInfo {
       channel: json['channel']?.toString() ?? 'stable',
       force: json['force'] == true,
       rolloutPercent: ((json['rolloutPercent'] as num?)?.toInt() ?? 100).clamp(0, 100),
+      variants: variants,
     );
   }
 

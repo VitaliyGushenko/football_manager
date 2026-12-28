@@ -88,10 +88,11 @@ Workflow `.github/workflows/android-release.yml` запускается двум
 1. ставит Java 17 и Flutter 3.50.1 (Dart 3.14);
 2. декодирует keystore из секрета и создаёт `android/key.properties`;
 3. запускает `dart analyze`/`dart test` в `packages/sim`, `flutter analyze lib test` и `flutter test`;
-4. подключает зеркала Maven (`tool/ci/mirrors.gradle`) и собирает release APK с `--obfuscate`
-   и `--split-debug-info=build/symbols` (до трёх попыток при сбоях сети);
-5. готовит ассеты релиза: `coach-career-<версия>.apk`, `update.json` (скрипт
-   `tool/make_update_manifest.py`), `checksums.txt`, текст заметок;
+4. подключает зеркала Maven (`tool/ci/mirrors.gradle`) и собирает release APK с `--split-per-abi`,
+   `--obfuscate` и `--split-debug-info=build/symbols` (до трёх попыток при сбоях сети);
+5. готовит ассеты релиза: `coach-career-<версия>-arm64-v8a.apk`,
+   `coach-career-<версия>-armeabi-v7a.apk`, `coach-career-<версия>-x86_64.apk`,
+   `update.json` (скрипт `tool/make_update_manifest.py`), `checksums.txt`, текст заметок;
 6. публикует GitHub Release с тегом `game-v<версия>`; при prerelease релиз помечается как
    предварительный (бета-канал);
 7. прикладывает символы обфускации артефактом `symbols-<версия>`.
@@ -111,10 +112,24 @@ Workflow `.github/workflows/android-release.yml` запускается двум
   "force": false,
   "rolloutPercent": 100,
   "changelog": "Что изменилось…",
-  "publishedAt": "2026-12-14T00:00:00Z"
+  "publishedAt": "2026-12-14T00:00:00Z",
+  "variants": {
+    "arm64-v8a": {
+      "apkAsset": "coach-career-0.37.1-arm64-v8a.apk",
+      "apkUrl": "https://github.com/VitaliyGushenko/football_manager/releases/download/game-v0.37.1/coach-career-0.37.1-arm64-v8a.apk",
+      "sha256": "…",
+      "sizeBytes": 31000000
+    },
+    "armeabi-v7a": { "apkAsset": "…", "apkUrl": "…", "sha256": "…", "sizeBytes": 28000000 },
+    "x86_64": { "apkAsset": "…", "apkUrl": "…", "sha256": "…", "sizeBytes": 30000000 }
+  }
 }
 ```
 
+- `variants` — APK под конкретную архитектуру (`Abi.current()`): arm64-v8a, armeabi-v7a, x86_64.
+  Приложение скачивает вариант под своё устройство и проверяет его собственные `sha256`/`sizeBytes`.
+  Основные поля (`apkAsset`/`apkUrl`/`sha256`/`sizeBytes`) указывают на arm64-v8a — для старых
+  клиентов, ещё не знающих о `variants`. Если `variants` нет, используется основной APK.
 - `channel: "beta"` (или prerelease-тег) — обновление не предлагается стабильным пользователям.
 - `minSupportedVersionCode` выше текущего `versionCode` или `force: true` делает обновление
   обязательным (кнопка «Позже» скрывается).

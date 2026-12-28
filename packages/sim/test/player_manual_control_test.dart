@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:io';
 
 import 'package:footballmanager_sim/coach_career_sim.dart';
@@ -79,6 +79,18 @@ void _finish(ContinuousMatchSession session) {
   }
 }
 
+/// Продвигает матч на [seconds] секунд и, если в этот момент идёт стандарт
+/// или пауза (после наших изменений стандарты разыгрываются по-настоящему),
+/// ждёт открытой игры — иначе ручное управление в тесте не активно.
+void _advanceToOpenPlay(ContinuousMatchSession session, double seconds) {
+  session.advance(seconds);
+  for (var guard = 0; guard < 600; guard++) {
+    if (session.phase != MatchPhase.firstHalf) return;
+    final frame = session.renderFrame();
+    if (frame.ballInPlay && frame.setPieceType.isEmpty) return;
+    session.advance(0.1);
+  }
+}
 void main() {
   late Directory root;
   late GameData data;
@@ -103,7 +115,7 @@ void main() {
       final pid = state.careerPlayerId!;
       expect(session.manualPlayerId, pid);
       // Начинаем с центра: пропускаем стандарт.
-      session.advance(5.0);
+      _advanceToOpenPlay(session, 5.0);
       // Управляемый персонаж может выйти на поле со скамейки не сразу,
       // поэтому просто подаём ввод; он применяется только когда игрок на поле.
       for (var i = 0; i < 80; i++) {
@@ -137,7 +149,7 @@ void main() {
       userPlan: plan,
     );
     final pid = state.careerPlayerId!;
-    session.advance(5.0);
+    _advanceToOpenPlay(session, 5.0);
     // Если персонаж не в старте, принудительно включаем управление любым
     // активным игроком для проверки механики джойстика.
     var targetId = pid;
@@ -176,7 +188,7 @@ void main() {
       userPlan: plan,
     );
     final pid = state.careerPlayerId!;
-    session.advance(5.0);
+    _advanceToOpenPlay(session, 5.0);
     var targetId = pid;
     if (!session.manualPlayerOnPitch) {
       targetId = (session.homeClub.id == state.clubId
@@ -218,7 +230,7 @@ void main() {
       userPlan: plan,
     );
     final pid = state.careerPlayerId!;
-    session.advance(5.0);
+    _advanceToOpenPlay(session, 5.0);
     if (!session.manualPlayerOnPitch) return;
     final isHome = session.homeClub.id == state.clubId;
     final teamPlayers =
@@ -269,7 +281,7 @@ void main() {
       userPlan: plan,
     );
     final pid = state.careerPlayerId!;
-    session.advance(5.0);
+    _advanceToOpenPlay(session, 5.0);
     if (!session.manualPlayerOnPitch) return;
     final isHome = session.homeClub.id == state.clubId;
     final teamPlayers =
@@ -338,7 +350,7 @@ void main() {
       userPlan: plan,
     );
     final pid = state.careerPlayerId!;
-    session.advance(5.0);
+    _advanceToOpenPlay(session, 5.0);
     if (!session.manualPlayerOnPitch) return;
     final isHome = session.homeClub.id == state.clubId;
     final teamPlayers =
@@ -400,7 +412,7 @@ void main() {
       userPlan: plan,
     );
     final pid = state.careerPlayerId!;
-    session.advance(5.0);
+    _advanceToOpenPlay(session, 5.0);
     var targetId = pid;
     if (!session.manualPlayerOnPitch) {
       targetId = (session.homeClub.id == state.clubId
@@ -448,7 +460,7 @@ void main() {
       userPlan: plan,
     );
     final pid = state.careerPlayerId!;
-    session.advance(5.0);
+    _advanceToOpenPlay(session, 5.0);
     var targetId = pid;
     if (!session.manualPlayerOnPitch) {
       targetId = (session.homeClub.id == state.clubId
@@ -502,7 +514,7 @@ void main() {
       userPlan: plan,
     );
     final pid = state.careerPlayerId!;
-    session.advance(5.0);
+    _advanceToOpenPlay(session, 5.0);
     if (!session.manualPlayerOnPitch) return;
     // Даём мяч партнёру, чтобы запрос паса был доступен.
     final teamId = state.clubId;
@@ -535,7 +547,7 @@ void main() {
       userPlan: plan,
     );
     final pid = state.careerPlayerId!;
-    session.advance(5.0);
+    _advanceToOpenPlay(session, 5.0);
     if (!session.manualPlayerOnPitch) return;
     final isHome = session.homeClub.id == state.clubId;
     final teamPlayers =

@@ -48,11 +48,17 @@ GameData _loadData(Directory root) {
 void main(List<String> args) {
   final count = args.isNotEmpty ? (int.tryParse(args.first) ?? 30) : 30;
   final data = _loadData(_projectRoot()).cloneForCareer();
-  final fixtures = data
+  final pool = data
       .fixturesOfLeague('league:eng_premier')
       .where((f) => f.homeClubId != 'club:eng_arsenal' && f.awayClubId != 'club:eng_arsenal')
-      .take(count)
       .toList();
+  // Равномерная выборка по всему сезону, а не первые N матчей подряд: иначе
+  // в выборку попадают только первые туры и средние показатели смещаются.
+  final step = pool.isEmpty ? 1 : (pool.length / count).floor().clamp(1, pool.length);
+  final fixtures = <Fixture>[];
+  for (var i = 0; i < pool.length && fixtures.length < count; i += step) {
+    fixtures.add(pool[i]);
+  }
   if (fixtures.isEmpty) {
     stdout.writeln('Нет матчей для калибровки.');
     return;

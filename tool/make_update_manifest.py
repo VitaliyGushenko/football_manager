@@ -3,6 +3,12 @@
 
 Запускается из GitHub Actions после сборки APK. Все значения берутся из
 переменных окружения, чтобы не хранить версию в двух местах.
+
+Поддерживает split-per-abi: для каждой ABI задаются
+`VARIANT_<ABI>_SHA256` и `VARIANT_<ABI>_SIZE` (ABI: ARM64, ARMV7, X64).
+Основные поля (`apkAsset`/`apkUrl`/`sha256`/`sizeBytes`) указывают на
+основной вариант (`PRIMARY_ABI`, по умолчанию `arm64-v8a`) — для старых
+клиентов, которые ещё не знают про `variants`.
 """
 
 from __future__ import annotations
@@ -11,6 +17,13 @@ import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
+
+# Ключ в variants → суффикс переменных окружения.
+VARIANTS = (
+    ('arm64-v8a', 'ARM64'),
+    ('armeabi-v7a', 'ARMV7'),
+    ('x86_64', 'X64'),
+)
 
 
 def required(name: str) -> str:
@@ -25,14 +38,40 @@ def main() -> None:
     version_code = int(required("VERSION_CODE"))
     tag = required("TAG")
     repository = required("GITHUB_REPOSITORY")
-    sha256 = required("SHA256")
-    size_bytes = int(required("SIZE"))
     changelog = os.environ.get("CHANGELOG", "").strip() or "Автоматическая сборка."
     min_supported = int(os.environ.get("MIN_SUPPORTED_VERSION_CODE", "100"))
     channel = "beta" if os.environ.get("PRERELEASE", "").lower() == "true" else "stable"
+    base_url = f"https://github.com/{repository}/releases/download/{tag}"
 
-    apk_asset = f"coach-career-{version}.apk"
-    apk_url = f"https://github.com/{repository}/releases/download/{tag}/{apk_asset}"
+    variants: dict[str, dict] = {}
+    for abi, suffix in VARIANTS:
+        sha = os.environ.get(f"VARIANT_{suffix}_SHA256", "").strip().lower()
+        size_raw = os.environ.get(f"VARIANT_{suffix}_SIZE", "").strip()
+        if not sha or not size_raw:
+            continue
+        asset = f"coach-career-{version}-{abi}.apk"
+        variants[abi] = {
+            "apkAsset": asset,
+            "apkUrl": f"{base_url}/{asset}",
+            "sha256": sha,
+            "sizeBytes": int(size_raw),
+        }
+
+    if variants:
+        primary_abi = os.environ.get("PRIMARY_ABI", "arm64-v8a").strip()
+        if primary_abi not in variants:
+            primary_abi = next(iter(variants))
+        primary = variants[primary_abi]
+        apk_asset = primary["apkAsset"]
+        apk_url = primary["apkUrl"]
+        sha256 = primary["sha256"]
+        size_bytes = primary["sizeBytes"]
+    else:
+        # Резервный путь для ручной сборки одним универсальным APK.
+        apk_asset = f"coach-career-{version}.apk"
+        apk_url = f"{base_url}/{apk_asset}"
+        sha256 = required("SHA256").lower()
+        size_bytes = int(required("SIZE"))
 
     manifest = {
         "versionCode": version_code,
@@ -40,7 +79,7 @@ def main() -> None:
         "channel": channel,
         "apkAsset": apk_asset,
         "apkUrl": apk_url,
-        "sha256": sha256.lower(),
+        "sha256": sha256,
         "sizeBytes": size_bytes,
         "minSupportedVersionCode": min_supported,
         "force": False,
@@ -48,6 +87,8 @@ def main() -> None:
         "changelog": changelog,
         "publishedAt": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
     }
+    if variants:
+        manifest["variants"] = variants
 
     output = Path("release/update.json")
     output.parent.mkdir(parents=True, exist_ok=True)

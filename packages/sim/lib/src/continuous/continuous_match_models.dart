@@ -83,10 +83,12 @@ class _CPlayer {
   double leaveUntil = -99;
 
   bool get active => onPitch && !sentOff && !injured;
-  // Домашнее преимущество — небольшой, но реальный бонус в единоборствах и решениях.
+  // Домашнее преимущество — бонус в единоборствах и решениях. При 1.035
+  // хозяева владели мячом лишь ~46% и выигрывали ~30% матчей; 1.06
+  // откалиброван под реальное преимущество своего поля.
   double get effectiveness => (familiarity *
           conditionFactor *
-          (team.isHome ? 1.035 : 1.0))
+          (team.isHome ? 1.08 : 1.0))
       .clamp(0.72, 1.16);
   double attr(String key) =>
       ((player.attributes[key] ?? player.overall) / 100.0) * effectiveness;

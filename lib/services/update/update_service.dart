@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -32,10 +33,27 @@ class UpdateService {
     http.Client? client,
     this.rolloutSeed,
     this.extraAllowedHosts = const {},
+    this.abiOverride,
   }) : _client = client ?? http.Client();
 
   /// Необязательный идентификатор устройства/установки для rollout-гейта.
   final String? rolloutSeed;
+
+  /// Принудительный выбор ABI (для тестов); по умолчанию — `Abi.current()`.
+  final String? abiOverride;
+
+  /// ABI устройства в именах вариантов APK (`arm64-v8a`, `armeabi-v7a`, ...).
+  String? _deviceAbi() {
+    if (abiOverride != null) return abiOverride;
+    if (!Platform.isAndroid) return null;
+    final abi = Abi.current();
+    if (abi == Abi.androidArm64) return 'arm64-v8a';
+    if (abi == Abi.androidArm) return 'armeabi-v7a';
+    if (abi == Abi.androidX64) return 'x86_64';
+    if (abi == Abi.androidIA32) return 'x86';
+    if (abi == Abi.androidRiscv64) return 'riscv64';
+    return null;
+  }
 
   /// Дополнительные домены для тестов; в проде пусто, поэтому `example.test`
   /// и подобные хосты не принимаются.
@@ -260,15 +278,18 @@ class UpdateService {
     void Function(double progress)? onProgress,
     bool Function()? isCancelled,
   }) async {
-    final expectedSha = update.sha256.trim().toLowerCase();
+    // Split-per-abi: под устройство выбирается APK нужной архитектуры;
+    // старые манифесты без variants используют основной APK.
+    final target = update.forAbi(_deviceAbi());
+    final expectedSha = target.sha256.trim().toLowerCase();
     if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(expectedSha)) {
       throw const UpdateException(ArbStrings.ui_896);
     }
     // APK скачивается только с доверенных HTTPS-доменов GitHub.
-    if (!UpdateInfo.isAllowedApkUrl(update.apkUrl, extraHosts: extraAllowedHosts)) {
+    if (!UpdateInfo.isAllowedApkUrl(target.apkUrl, extraHosts: extraAllowedHosts)) {
       throw const UpdateException(ArbStrings.ui_896);
     }
-    if (!RegExp(r'^[A-Za-z0-9._-]+\.apk$').hasMatch(update.assetName)) {
+    if (!RegExp(r'^[A-Za-z0-9._-]+\.apk$').hasMatch(target.assetName)) {
       throw const UpdateException(ArbStrings.ui_896);
     }
     final directory = await _updatesDirectory();
@@ -277,12 +298,12 @@ class UpdateService {
         await entity.delete();
       }
     }
-    final file = File('${directory.path}${Platform.pathSeparator}${update.assetName}');
-    final response = await _sendDownload(Uri.parse(update.apkUrl));
+    final file = File('${directory.path}${Platform.pathSeparator}${target.assetName}');
+    final response = await _sendDownload(Uri.parse(target.apkUrl));
     if (response.statusCode != 200) {
       throw UpdateException(ArbStrings.ui_1216((response.statusCode)));
     }
-    final total = response.contentLength ?? update.sizeBytes;
+    final total = response.contentLength ?? target.sizeBytes;
     var received = 0;
     final sink = file.openWrite();
     try {
@@ -309,9 +330,9 @@ class UpdateService {
       await file.delete();
       throw const UpdateException(ArbStrings.ui_897);
     }
-    if (update.sizeBytes > 0 && received != update.sizeBytes) {
+    if (target.sizeBytes > 0 && received != target.sizeBytes) {
       await file.delete();
-      throw UpdateException(ArbStrings.ui_1217((update.sizeBytes), (received)));
+      throw UpdateException(ArbStrings.ui_1217((target.sizeBytes), (received)));
     }
     final actual = (await sha256.bind(file.openRead()).first).toString();
     if (actual.toLowerCase() != expectedSha) {

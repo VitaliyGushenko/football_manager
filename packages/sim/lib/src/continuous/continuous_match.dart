@@ -1939,7 +1939,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     // Усталость: зависит от объёма бега и интенсивности тактики.
     for (final team in [_home, _away]) {
       final intensity =
-          1.0 + (team.plan.tempo - 1) * 0.10 + (team.plan.pressing - 1) * 0.08;
+          1.0 + (team.plan.tempo - 1) * 0.24 + (team.plan.pressing - 1) * 0.08;
       for (final p in team.activePlayers) {
         final speed = math.sqrt(p.vx * p.vx + p.vy * p.vy);
         final speedFrac = (speed / 8.0).clamp(0.0, 1.0);
@@ -3824,7 +3824,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       }
     }
     // Отбор: только прессингующий вблизи владельца.
-    if (presses && distBall <= 2.2 && p.tackleCooldown <= 0) {
+    if (presses && distBall <= 2.6 && p.tackleCooldown <= 0) {
       p.tackleCooldown = 0.7 + _stableNoise(p.id, _simTime) * 0.5;
       final pressAggressive = _hasInstr(p, IndividualInstruction.pressAggressive);
       final easeOffTackle = _hasInstr(p, IndividualInstruction.easeOffTackle);
@@ -3871,15 +3871,20 @@ class ContinuousMatchSession implements MatchSessionPort {
         _ownerTeam = team;
         _lastTouchTeam = team;
         _snapshotDirty = true;
-      } else if (roll > (easeOffTackle ? 0.97 : 0.88)) {
-        // Фол.
+      } else if (roll > (easeOffTackle ? 0.95 : 0.70)) {
+        // Фол. Порог 0.70 (а не 0.88) откалиброван под 14–20 фолов за матч:
+        // при 0.88 их было ~6, и игра почти не останавливалась на штрафных.
         team.fouls++;
+        // Игрок с жёлтой карточкой осторожнее идёт в отбор — реже получает
+        // вторую жёлтую (иначе красных карточек выходило ~0.4 за матч).
+        final alreadyBooked = p.yellowCards > 0;
         final yellowChance = (0.10 + (team.plan.pressing * 0.04) +
                 (pressAggressive ? 0.025 : 0.0)) *
-            (easeOffTackle ? 0.55 : 1.0);
-        final directRedChance = (0.006 +
-                (pressAggressive ? 0.006 : 0.0) +
-                (team.plan.pressing * 0.002)) *
+            (easeOffTackle ? 0.55 : 1.0) *
+            (alreadyBooked ? 0.40 : 1.0);
+        final directRedChance = (0.002 +
+                (pressAggressive ? 0.003 : 0.0) +
+                (team.plan.pressing * 0.001)) *
             (easeOffTackle ? 0.45 : 1.0);
         if (_rng.nextDouble() < directRedChance) {
           _sendOff(p, team, secondYellow: false);
@@ -4821,20 +4826,22 @@ class ContinuousMatchSession implements MatchSessionPort {
     final shootMore = p.instructions.any(
       (i) => i.type == IndividualInstruction.shootMore,
     );
-    final centralAngle = (p.y - 34).abs() <= 26;
-    final shotChance = ((ownProg - 66) / 32.0).clamp(0.0, 1.0);
-    final inBox = ownProg >= 88.0 && (p.y - 34).abs() <= 20.0;
+    final centralAngle = (p.y - 34).abs() <= 32;
+    final shotChance = ((ownProg - 56) / 40.0).clamp(0.0, 1.0);
+    final inBox = ownProg >= 82.0 && (p.y - 34).abs() <= 24.0;
+    // Калибровка живого движка (30 матчей АПЛ до правки: 13.3 удара, 1.77 гола):
+    // зона и условия удара расширены, чтобы выйти на 20–26 ударов за матч.
     final canShoot =
-        ownProg >= 70 &&
-        goalDist <= 28 &&
+        ownProg >= 56 &&
+        goalDist <= 32 &&
         centralAngle &&
-        laneClear >= 0.8 &&
-        nearestOpp >= 0.75;
-    final dutyShoot = p.duty == PlayerDuty.attack ? 0.08 : 0.0;
+        laneClear >= 0.35 &&
+        nearestOpp >= 0.35;
+    final dutyShoot = p.duty == PlayerDuty.attack ? 0.10 : 0.0;
     if (canShoot &&
         (inBox ||
             _stableNoise('shot:${p.id}', _simTime) <
-                0.18 + shotChance * 0.32 + (shootMore ? 0.10 : 0.0) + dutyShoot)) {
+                0.40 + shotChance * 0.42 + (shootMore ? 0.12 : 0.0) + dutyShoot)) {
       _shoot(p, team, opp, goalDist, laneClear, nearestOpp);
       return;
     }
@@ -5158,10 +5165,13 @@ class ContinuousMatchSession implements MatchSessionPort {
           : 1.0;
       // Дождь влияет на игру: мокрый мяч и газон повышают процент брака.
       final weatherMod = _matchWeather == 'rain' ? 1.10 : 1.0;
-      final misplacedChance = ((0.695 - passSkill) * 1.36 * (1.0 - 0.22 * pairCohesion)) *
+      // Точность паса сильнее зависит от навыка пасующего (0.74 — уровень
+      // уверенного паса): у сильных команд брак падает, у слабых — растёт,
+      // что даёт реалистичный разрыв в точности между уровнями составов.
+      final misplacedChance = ((0.74 - passSkill) * 1.6 * (1.0 - 0.22 * pairCohesion)) *
           pressureMod *
           weatherMod;
-      misplaced = _rng.nextDouble() < misplacedChance.clamp(0.0, 0.42);
+      misplaced = _rng.nextDouble() < misplacedChance.clamp(0.0, 0.44);
     }
     final passSpin =
         (((_stableNoise('passSpin:${from.id}', _simTime) - 0.5) *
@@ -5357,7 +5367,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       if (along < 0.08 || along > 0.94) continue;
       final timeToBlock = clearance / (6.0 + d.attr('pace') * 2.0);
       final ballTime = goalDist / 26.0 * along;
-      if (clearance < 1.3 && timeToBlock < ballTime && clearance < bestBlock) {
+      if (clearance < 2.6 && timeToBlock < ballTime && clearance < bestBlock) {
         bestBlock = clearance;
         blocker = d;
       }
@@ -5390,7 +5400,7 @@ class ContinuousMatchSession implements MatchSessionPort {
             .toDouble();
     final dist = math.max(6.0, goalDist);
     final flightTime = (dist / 26.0).clamp(0.20, 1.2);
-    if (blocker != null && _rng.nextDouble() < 0.68) {
+    if (blocker != null && _rng.nextDouble() < 0.80) {
       _flight = _CFlight(
         startX: shooter.x,
         startY: shooter.y,
@@ -5412,9 +5422,9 @@ class ContinuousMatchSession implements MatchSessionPort {
       var endY = goalY;
       var endTime = _simTime + flightTime;
       _CPlayer? flightDefender = blocker;
-      final pOnTarget = (0.20 - goalDist * 0.003 + finishing * 0.32).clamp(
+      final pOnTarget = (0.27 - goalDist * 0.003 + finishing * 0.32).clamp(
         0.18,
-        0.72,
+        0.76,
       );
       final roll = _rng.nextDouble();
       if (roll < pOnTarget) {
@@ -5539,6 +5549,16 @@ class ContinuousMatchSession implements MatchSessionPort {
     if (f.kind == 'pass') {
       if (f.outcome == 'intercept' && f.receiver != null) {
         final team = f.receiver!.team;
+        // Длинный пас/навес в штрафную, перехваченный защитником в своей
+        // штрафной, нередко срезается за лицевую — угловой у атакующих.
+        if (f.isLong &&
+            f.team != null &&
+            _ownX(team, f.endX) < 16.5 &&
+            (f.endY - 34.0).abs() <= 20.0 &&
+            _rng.nextDouble() < 0.40) {
+          _awardCorner(f.team!);
+          return;
+        }
         team.interceptions++;
         if (f.team != null && _ownX(f.team!, f.endX) < 35) {
           f.team!.turnoversOwnThird++;
@@ -5825,7 +5845,9 @@ class ContinuousMatchSession implements MatchSessionPort {
       );
       _startAction(gk, 'punch', 0.55);
       _lastTouchTeam = opp;
-      if (_rng.nextDouble() < 0.35) {
+      // Чаще отбиваем мяч на угловой: вместе с ростом числа ударов это
+      // выводит угловые к реалистичным 8–11 за матч.
+      if (_rng.nextDouble() < 0.68) {
         _awardCorner(team);
         return;
       }
