@@ -10,6 +10,7 @@ import '../models/hash.dart';
 import '../models/news_models.dart';
 import '../models/player.dart';
 import '../engine/pyramid_engine.dart';
+import '../engine/wage_model.dart';
 import '../models/player_traits.dart';
 import 'transfer_calendar.dart';
 import 'transfer_models.dart';
@@ -541,6 +542,25 @@ class TransferEngine {
     return result;
   }
 
+  /// Ключевой игрок основы клуба: не в списке на трансфер/аренду, входит в
+  /// топ-3 состава по рейтингу, в расцвете сил (до 30 лет) и не ниже 80.
+  /// Такой игрок не продаётся по рыночной цене: клуб просит премию, а торг
+  /// почти не сбивает цену.
+  static bool isKeyPlayer(GameData data, CareerState state, String playerId) {
+    if (state.transferListed.contains(playerId) || state.loanListed.contains(playerId)) return false;
+    final ps = state.playerState(playerId);
+    final player = data.playerById(playerId);
+    if (ps == null || player == null || ps.clubId == null) return false;
+    // Правило действует для клубов ИИ: своими ключевыми игроками управляет
+    // пользователь, а входящие предложения по его звёздам оцениваются как раньше.
+    if (ps.clubId == state.clubId) return false;
+    if (player.age > 29 || player.overall < 80) return false;
+    final roster = _rosterPlayers(data, state, ps.clubId!)
+      ..sort((a, b) => b.overall.compareTo(a.overall));
+    final rank = roster.indexWhere((p) => p.id == playerId);
+    return rank >= 0 && rank < 3;
+  }
+
   /// Запрашиваемая цена клуба за игрока (0 для свободного агента).
   static int askingPrice(GameData data, CareerState state, String playerId) {
     final ps = state.playerState(playerId);
@@ -564,8 +584,18 @@ class TransferEngine {
     var multiplier = 1.0;
 
     final rosterRank = rank ?? rosterSorted.indexWhere((p) => p.id == playerId);
+    final listed = state.transferListed.contains(playerId) || state.loanListed.contains(playerId);
+    final keyPlayer = !listed &&
+        ps.clubId != state.clubId &&
+        rosterRank >= 0 &&
+        rosterRank < 3 &&
+        player.age <= 29 &&
+        player.overall >= 80;
     if (state.transferListed.contains(playerId)) {
       multiplier *= 0.82;
+    } else if (keyPlayer) {
+      // Клуб не продаёт ключевого игрока по рыночной цене.
+      multiplier *= 2.4;
     } else if (rosterRank >= 0 && rosterRank < 3) {
       multiplier *= 1.35;
     } else if (rosterRank >= 0 && rosterRank < 8) {
@@ -607,36 +637,21 @@ class TransferEngine {
   }
 
   /// Зарплата, которую запросит игрок при переходе в [buyingClubId].
+  /// Единая рыночная модель: уровень игрока, возраст и репутация клуба-
+  /// покупателя, а текущая зарплата — только нижняя граница.
   static int wageDemand(GameData data, CareerState state, String playerId, String buyingClubId) {
     final player = data.playerById(playerId);
     final ps = state.playerState(playerId);
     if (player == null || ps == null) return 0;
-    final base = max(ps.weeklyWageEur, 1000).toDouble();
-    final overallFactor = 1.0 + max(0, player.overall - 72) * 0.012;
-    final double ageFactor;
-    if (player.age <= 23) {
-      ageFactor = 1.08;
-    } else if (player.age <= 29) {
-      ageFactor = 1.03;
-    } else if (player.age <= 32) {
-      ageFactor = 0.98;
-    } else {
-      ageFactor = 0.90;
-    }
-    final formFactor = 1.0 + max(0.0, ps.form) * 0.12;
-    final fromClub = ps.clubId == null ? null : data.clubById(ps.clubId!);
     final toClub = data.clubById(buyingClubId);
-    final repDiff = (fromClub?.reputation ?? 55) - (toClub?.reputation ?? 60);
-    var repFactor = 1.0;
-    if (repDiff > 0) {
-      repFactor += min(0.35, repDiff * 0.012);
-    } else if (repDiff < -8) {
-      repFactor -= 0.05;
-    }
-    final unhappyFactor = (ps.morale < 45 || state.transferListed.contains(playerId)) ? 0.90 : 1.0;
-    final raw = base * overallFactor * ageFactor * formFactor * repFactor * unhappyFactor;
-    final rounded = (raw / 500).round() * 500;
-    return max(1000, min(rounded, (base * 3.0).round() + 5000));
+    return WageModel.transferDemand(
+      currentWage: ps.weeklyWageEur,
+      overall: player.overall,
+      age: player.age,
+      buyerReputation: toClub?.reputation ?? 60,
+      form: ps.form,
+      unhappy: ps.morale < 45 || state.transferListed.contains(playerId),
+    );
   }
 
   /// Средняя репутация клубов лиги — грубый показатель силы чемпионата.
@@ -1845,7 +1860,8 @@ class TransferEngine {
     if (daysLeft <= 365) floor -= 0.05;
     final player = data.playerById(playerId);
     if (player != null && player.age >= 32) floor -= 0.04;
-    return floor.clamp(0.68, 0.86).toDouble();
+    if (isKeyPlayer(data, state, playerId)) floor = max(floor, 0.93);
+    return floor.clamp(0.68, 0.95).toDouble();
   }
 
   /// Контрпредложение продавца на раунде переговоров [round].
@@ -1987,6 +2003,15 @@ class TransferEngine {
             message: '${_clubName(data, sellerId)} требует около ${formatEuroShort(asking)}.',
             askingPriceEur: asking,
             nextFeeEur: asking,
+          );
+        }
+        if (isKeyPlayer(data, state, playerId) && negotiationRound >= 5) {
+          // Ключевой игрок: после пяти раундов без встречного предложения
+          // клуб прекращает переговоры.
+          return TransferNegotiationResult(
+            accepted: false,
+            message: '${_clubName(data, sellerId)} прекращает переговоры: ${player.shortName} не продаётся.',
+            askingPriceEur: asking,
           );
         }
         return TransferNegotiationResult(
@@ -2162,7 +2187,9 @@ class TransferEngine {
     }
     final sellerRoster = _rosterPlayers(data, state, sellerId)..sort((a, b) => b.overall.compareTo(a.overall));
     final rank = sellerRoster.indexWhere((p) => p.id == playerId);
-    final isKey = rank >= 0 && rank < 3 && player.overall >= 80;
+    // В аренду не отдаются игроки основы из топ-3 состава в расцвете сил:
+    // раньше порог 80 overall позволял взять 79-го лидера клуба за 2% стоимости.
+    final isKey = rank >= 0 && rank < 3 && player.age <= 29 && player.overall >= 75;
     if (isKey) {
       return TransferNegotiationResult(
         accepted: false,
@@ -2858,9 +2885,14 @@ class TransferEngine {
     var aiTransfersToday = 0;
     var aiRumorsToday = 0;
     final clubs = data.clubs;
-    for (var i = 0; i < clubs.length; i++) {
+    // Старт обхода сдвигается каждый день: при фиксированном порядке клубы
+    // в конце списка (поздние лиги) почти никогда не успевали к дневному
+    // лимиту сделок, и их нужды (например, третий вратарь) не закрывались.
+    final startOffset = clubs.isEmpty ? 0 : (dayIndex * 13) % clubs.length;
+    for (var step = 0; step < clubs.length; step++) {
+      final i = (startOffset + step) % clubs.length;
       if (((i + dayIndex) % 4) != 0) continue;
-      if (aiTransfersToday >= 6) break;
+      if (aiTransfersToday >= 12) break;
       final club = clubs[i];
       if (club.id == state.clubId) continue; // клубом пользователя управляет только игрок
       if (PyramidEngine.isDormantPoolClub(data, club.id)) continue;
@@ -2883,8 +2915,10 @@ class TransferEngine {
 
       final needs = ctx.needs(club.id);
       if (needs.isEmpty) continue;
-      for (final need in needs.take(1)) {
-        if (aiTransfersToday >= 6) break;
+      // Пробуем до двух приоритетных нужд, пока одна не закроется сделкой:
+      // если по первой рынок не дал варианта, клуб не простаивает весь день.
+      for (final need in needs.take(2)) {
+        if (aiTransfersToday >= 12) break;
         if (totalSignings >= maxSigningsPerWindowAI) break;
         if ((signings[need.slot] ?? 0) >= maxPerSlotPerWindow) continue;
         if (squadSize(state, club.id) >= maxSquadSize) {
@@ -2926,6 +2960,14 @@ class TransferEngine {
             loanWageFits &&
             loansThisWindow(state, club.id) < maxAILoansPerClubPerWindow &&
             loanFee <= clubState.transferBudgetEur;
+        // Живая проверка зарплатного бюджета: рыночный запрос игрока мог
+        // вырасти после пересборки снимка рынка, и клуб не должен выходить
+        // за ведомость.
+        final addedWage = useLoan ? loanShareWage : candidate.wageEur;
+        if (clubState.wageBudgetEurPerWeek > 0 &&
+            ctx.wageBill(club.id) + addedWage > clubState.wageBudgetEurPerWeek) {
+          continue;
+        }
         // Слух появляется ДО сделки — из реального интереса клуба к игроку.
         if (aiRumorsToday < 2 &&
             _maybePublishRumor(
@@ -3098,9 +3140,22 @@ class TransferEngine {
       )) {
         continue;
       }
-      if (rng.nextDouble() >= target.chance) continue;
-
       final attemptsByClub = _offerAttemptsByClub(state, playerId, state.date);
+      // Если клуб уже делал предложение и пауза истекла, вероятность повторного
+      // захода повышается: иначе «улучшенное предложение после паузы» зависело
+      // бы от редкого совпадения случайных бросков.
+      var chance = target.chance;
+      if (attemptsByClub.isNotEmpty) {
+        final eligibleRepeat = attemptsByClub.values.any((list) {
+          if (list.isEmpty || list.length >= maxOfferAttemptsPerClubPlayer) return false;
+          final latest = list.reduce((a, b) => a.date.compareTo(b.date) >= 0 ? a : b);
+          if (latest.isSwap) return false;
+          return state.date.difference(parseIsoDate(latest.date)).inDays >= offerRetryCooldownDays;
+        });
+        if (eligibleRepeat) chance = max(chance, 0.35);
+      }
+      if (rng.nextDouble() >= chance) continue;
+
       final baseFee = ctx.askingPrice(playerId);
       _AICandidate? best;
       var bestScore = -1e9;
@@ -3731,10 +3786,19 @@ class TransferEngine {
       if (need.slot == 'GK' && !isFreeAgent) {
         final sellerGkCount = ctx.groupCounts[ps.clubId!]?['GK'] ?? 0;
         // ИИ-клубы не разбирают вратарскую тройку ради ещё одного вратаря:
-        // продажа вратаря ИИ возможна только из запаса (4+ голкиперов) или
-        // если игрок выставлен на трансфер. Пользователь при этом может
-        // выкупить вратаря даже из клуба с тремя вратарями.
-        if (sellerGkCount <= 3 && !state.transferListed.contains(playerId)) continue;
+        // продажа возможна из запаса (4+ голкиперов), либо третий вратарь
+        // тройки (не первый и не второй выбор), либо игрок в списке на
+        // трансфер. Пользователь при этом может выкупить вратаря даже из
+        // клуба с тремя вратарями.
+        if (sellerGkCount <= 2) continue;
+        if (sellerGkCount == 3 && !state.transferListed.contains(playerId)) {
+          final sellerGks = _rosterPlayers(data, state, ps.clubId!)
+              .where((p) => p.positionGroup == 'GK')
+              .toList()
+            ..sort((a, b) => b.overall.compareTo(a.overall));
+          final rank = sellerGks.indexWhere((p) => p.id == playerId);
+          if (rank >= 0 && rank < 2) continue;
+        }
       }
 
       final demand = wageDemand(data, state, playerId, club.id);

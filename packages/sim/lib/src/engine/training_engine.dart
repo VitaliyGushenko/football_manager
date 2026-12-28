@@ -150,6 +150,58 @@ class TrainingEngine {
     }
   }
 
+  /// База недельного развития. Едина для пользователя и ИИ: преимущество
+  /// тренера-игрока — только в осмысленном выборе фокуса, интенсивности,
+  /// индивидуальных программ и инфраструктуры, а не в скрытом множителе.
+  static const double weeklyDevelopmentBase = 0.80;
+
+  /// Опыт молодёжной команды: действует одинаково для всех клубов.
+  static double developmentYouthFactor(int age) {
+    if (age <= 18) return 1.20;
+    if (age <= 20) return 1.12;
+    if (age <= 22) return 1.05;
+    return 1.0;
+  }
+
+  /// Единая формула недельных очков развития игрока (до деления на 10).
+  static double weeklyDevelopmentPoints({
+    required Player player,
+    required PlayerState ps,
+    required int clubMatches,
+    required int trainingLevel,
+    String focusKey = 'balanced',
+    double intensityFactor = 1.0,
+    double individualBonus = 1.0,
+  }) {
+    final share = playingTimeShare(ps, clubMatches);
+    final effectiveShare = effectivePlayingTimeShare(player.age, share);
+    final averageRating = ps.ratingCount > 0 ? ps.ratingSum / ps.ratingCount : 6.5;
+    final ratingFactor = (1 + (averageRating - 6.5) * 0.11).clamp(0.78, 1.32).toDouble();
+    final apps = max(1, ps.appearances);
+    final contributionsPerMatch = (ps.goals + 0.6 * ps.assists) / apps;
+    final statsFactor = (1 + min(0.32, contributionsPerMatch * positionStatsWeight(player.positionGroup))).toDouble();
+    final timeFactor = (0.40 + effectiveShare).clamp(0.40, 1.40).toDouble();
+    final ageFactor = ageGrowthFactor(player.age);
+    final gap = max(0, player.potential - player.overall);
+    final gapFactor = gap <= 0 ? 0.40 : 1 + min(gap, 12) * 0.04;
+    final focusFactor = _focusFactor(focusKey, player) * individualBonus;
+    final facilityFactor = 1.0 + 0.07 * (trainingLevel - 1);
+    var traitFactor = PlayerTraits.has(player, PlayerTrait.workhorse) ? 1.08 : 1.0;
+    if (PlayerTraits.has(player, PlayerTrait.leader)) traitFactor += 0.04;
+    if (PlayerTraits.has(player, PlayerTrait.loyal)) traitFactor += 0.02;
+    return weeklyDevelopmentBase *
+        ageFactor *
+        gapFactor *
+        focusFactor *
+        timeFactor *
+        ratingFactor *
+        statsFactor *
+        intensityFactor *
+        facilityFactor *
+        traitFactor *
+        developmentYouthFactor(player.age);
+  }
+
   /// Еженедельное обновление тренировок клуба пользователя (по понедельникам).
   static TrainingReport weeklyUpdate(GameData data, CareerState state, DateTime date) {
     final club = data.clubById(state.clubId);
@@ -231,38 +283,19 @@ class TrainingEngine {
         final individualRaw = state.individualPrograms[player.id];
         final individualFocus = individualRaw != null && isValidIndividualFocus(individualRaw) ? individualRaw : null;
         final playerFocus = individualFocus ?? focusKey;
-        final share = playingTimeShare(ps, clubMatches);
-        // Молодые игроки получают опыт в молодёжной команде, даже если ещё
-        // не выходят в основе.
-        final effectiveShare = effectivePlayingTimeShare(player.age, share);
-        final averageRating = ps.ratingCount > 0 ? ps.ratingSum / ps.ratingCount : 6.5;
-        final ratingFactor = (1 + (averageRating - 6.5) * 0.10).clamp(0.8, 1.3).toDouble();
-        final apps = max(1, ps.appearances);
-        final contributionsPerMatch = (ps.goals + 0.6 * ps.assists) / apps;
-        final statsFactor = (1 + min(0.3, contributionsPerMatch * positionStatsWeight(player.positionGroup))).toDouble();
-        final timeFactor = (0.45 + effectiveShare).clamp(0.45, 1.45).toDouble();
-
-        final ageFactor = ageGrowthFactor(player.age);
-        final gap = max(0, player.potential - player.overall);
-        final gapFactor = gap <= 0 ? 0.45 : 1 + min(gap, 12) * 0.04;
-        // Индивидуальная программа заменяет командный фокус и даёт небольшой бонус.
-        final focusFactor = _focusFactor(playerFocus, player) * (individualFocus != null ? 1.12 : 1.0);
-        // Опыт развивающей инфраструктуры: тренировочная база ускоряет прогресс.
         final trainingFacility = state.clubState(state.clubId)?.trainingLevel ?? 1;
-        final facilityFactor = 1.0 + 0.08 * (trainingFacility - 1);
-        var traitFactor = PlayerTraits.has(player, PlayerTrait.workhorse) ? 1.08 : 1.0;
-        if (PlayerTraits.has(player, PlayerTrait.leader)) traitFactor += 0.04;
-        if (PlayerTraits.has(player, PlayerTrait.loyal)) traitFactor += 0.02;
-        final points = 1.05 *
-            ageFactor *
-            gapFactor *
-            focusFactor *
-            timeFactor *
-            ratingFactor *
-            statsFactor *
-            intensityFactor *
-            facilityFactor *
-            traitFactor;
+        // Та же формула, что и у ИИ (ProgressionEngine): пользователь
+        // выделяется только выбранным фокусом, интенсивностью и индивидуальной
+        // программой, а не скрытой надбавкой к базе.
+        final points = weeklyDevelopmentPoints(
+          player: player,
+          ps: ps,
+          clubMatches: clubMatches,
+          trainingLevel: trainingFacility,
+          focusKey: playerFocus,
+          intensityFactor: intensityFactor,
+          individualBonus: individualFocus != null ? 1.12 : 1.0,
+        );
         ps.trainingProgress += points;
 
         var guard = 0;

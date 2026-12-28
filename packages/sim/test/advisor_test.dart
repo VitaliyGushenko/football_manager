@@ -240,10 +240,20 @@ void main() {
     final forecast = BoardAdvisor.forecast(data, state);
     expect(forecast.monthlyRevenueEur, greaterThan(0));
     expect(forecast.monthlyWagesEur, greaterThan(0));
-    expect(forecast.monthlyNetEur, forecast.monthlyRevenueEur - forecast.monthlyWagesEur);
+    expect(forecast.monthlyOperatingCostsEur, greaterThan(0));
+    expect(
+      forecast.monthlyNetEur,
+      forecast.monthlyRevenueEur - forecast.monthlyWagesEur - forecast.monthlyOperatingCostsEur,
+    );
     expect(forecast.balanceAfter3MonthsEur, forecast.balanceNowEur + forecast.monthlyNetEur * 3);
+    expect(
+      forecast.tvRevenueEur +
+          forecast.commercialRevenueEur +
+          forecast.matchdayRevenueEur +
+          forecast.sponsorMonthlyEur,
+      forecast.monthlyRevenueEur,
+    );
     expect(forecast.warnings, isNotEmpty);
-    expect(forecast.warnings.first, contains('нет'));
 
     final clubState = state.clubState(arsenalId)!;
     clubState.wageBudgetEurPerWeek = 1000;

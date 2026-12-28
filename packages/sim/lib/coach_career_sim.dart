@@ -53,6 +53,7 @@ export 'src/engine/team_talk_engine.dart';
 export 'src/engine/training_engine.dart';
 export 'src/engine/trophy_engine.dart';
 export 'src/engine/value_estimator.dart';
+export 'src/engine/wage_model.dart';
 export 'src/engine/youth_engine.dart';
 export 'src/engine/youth_league_engine.dart';
 export 'src/continuous/ball_physics.dart';

@@ -526,6 +526,8 @@ class FinanceScreen extends StatelessWidget {
         return AppColors.accent;
       case 'wages':
         return AppColors.danger;
+      case 'operations':
+        return AppColors.warning;
       case 'revenue':
         return AppColors.teal;
       case 'prize':
@@ -551,6 +553,8 @@ class FinanceScreen extends StatelessWidget {
         return ArbStrings.ui_201;
       case 'wages':
         return ArbStrings.ui_202;
+      case 'operations':
+        return ArbStrings.ledgerOperations;
       case 'revenue':
         return ArbStrings.ui_203;
       case 'prize':

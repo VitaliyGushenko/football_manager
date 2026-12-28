@@ -447,8 +447,9 @@ class CareerEngine {
         table: tables[club.leagueId],
       );
       final wages = forecast.monthlyWagesEur;
+      final operating = forecast.monthlyOperatingCostsEur;
       final revenue = forecast.monthlyRevenueEur;
-      clubState.balanceEur += revenue - wages;
+      clubState.balanceEur += revenue - wages - operating;
       // Мягкий потолок привязан к текущим доходам клуба, а не к стартовому
       // балансу датасета: успешный и выросший клуб может копить на трансферы
       // и инфраструктуру, а не упираться в навсегда замороженную сумму.
@@ -477,6 +478,12 @@ class CareerEngine {
           category: 'wages',
           description: 'Зарплаты игроков за месяц',
           amountEur: -wages,
+          date: date,
+        );
+        state.addLedgerEntry(
+          category: 'operations',
+          description: 'Содержание клуба и инфраструктуры',
+          amountEur: -operating,
           date: date,
         );
       }

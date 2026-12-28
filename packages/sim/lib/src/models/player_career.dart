@@ -70,6 +70,7 @@ class PlayerCareerOffer {
     required this.contractUntil,
     required this.createdAt,
     this.squadNumber,
+    this.expiresOn,
   });
 
   final String id;
@@ -80,6 +81,19 @@ class PlayerCareerOffer {
   final String createdAt;
   final int? squadNumber;
 
+  /// ISO-дата, после которой предложение сгорает (старые сейвы без поля
+  /// считаются бессрочными до первого срока).
+  final String? expiresOn;
+
+  bool isExpiredOn(DateTime date) {
+    final expiry = expiresOn;
+    if (expiry == null || expiry.isEmpty) return false;
+    final today = '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+    return expiry.compareTo(today) < 0;
+  }
+
   factory PlayerCareerOffer.fromJson(Map<String, dynamic> json) => PlayerCareerOffer(
         id: json['id'] as String? ?? '',
         clubId: json['clubId'] as String? ?? '',
@@ -88,6 +102,7 @@ class PlayerCareerOffer {
         contractUntil: json['contractUntil'] as String? ?? '',
         createdAt: json['createdAt'] as String? ?? '',
         squadNumber: (json['squadNumber'] as num?)?.toInt(),
+        expiresOn: json['expiresOn']?.toString(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -98,6 +113,7 @@ class PlayerCareerOffer {
         'contractUntil': contractUntil,
         'createdAt': createdAt,
         if (squadNumber != null) 'squadNumber': squadNumber,
+        if (expiresOn != null) 'expiresOn': expiresOn,
       };
 }
 

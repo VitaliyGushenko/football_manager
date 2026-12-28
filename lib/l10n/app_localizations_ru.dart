@@ -5120,6 +5120,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get ledgerSponsor => 'Спонсоры';
 
   @override
+  String get ledgerOperations => 'Содержание клуба';
+
+  @override
   String get hubExitTitle => 'Выйти в главное меню?';
 
   @override

@@ -8692,6 +8692,12 @@ abstract class AppLocalizations {
   /// **'Спонсоры'**
   String get ledgerSponsor;
 
+  /// No description provided for @ledgerOperations.
+  ///
+  /// In ru, this message translates to:
+  /// **'Содержание клуба'**
+  String get ledgerOperations;
+
   /// No description provided for @hubExitTitle.
   ///
   /// In ru, this message translates to:

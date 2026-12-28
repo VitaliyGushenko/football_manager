@@ -1076,6 +1076,7 @@ class ArbStrings {
   static const String ledgerInfrastructure = 'Инфраструктура';
   static const String ledgerScouting = 'Скаутинг';
   static const String ledgerSponsor = 'Спонсоры';
+  static const String ledgerOperations = 'Содержание клуба';
   static const String hubExitTitle = 'Выйти в главное меню?';
   static const String hubExitBody = 'Текущий прогресс сохранён в автосохранении. Вы можете продолжить карьеру позже.';
   static const String hubExitConfirm = 'Выйти';

@@ -32,7 +32,6 @@ class ProgressionReport {
 class ProgressionEngine {
   const ProgressionEngine._();
 
-  static const double _weeklyBase = 0.58;
   static const double _monthlyPeriodScale = 4.4;
 
   /// Недельная оценка: клуб пользователя (тренировки) + остальные клубы его лиги.
@@ -105,42 +104,15 @@ class ProgressionEngine {
         if (ps.injuryWeeks <= 0) {
           final ageFactor = TrainingEngine.ageGrowthFactor(player.age);
           if (ageFactor > 0) {
-            final share = TrainingEngine.playingTimeShare(ps, clubMatches);
-            // Молодые игроки набирают опыт в молодёжной команде и на
-            // тренировках, даже если ещё не выходят в основе ИИ-клуба.
-            final effectiveShare = TrainingEngine.effectivePlayingTimeShare(player.age, share);
-            // Компенсация того, что ИИ-клуб не даёт перспективным молодым
-            // игровое время основы: без этого таланты «замерзают» на 70–75.
-            // Пользовательский клуб тренирует молодёжь отдельно (TrainingEngine).
-            final double youthDevelopmentFactor;
-            if (player.age <= 18) {
-              youthDevelopmentFactor = 1.35;
-            } else if (player.age <= 20) {
-              youthDevelopmentFactor = 1.20;
-            } else if (player.age <= 22) {
-              youthDevelopmentFactor = 1.05;
-            } else {
-              youthDevelopmentFactor = 1.0;
-            }
-            final averageRating = ps.ratingCount > 0 ? ps.ratingSum / ps.ratingCount : 6.5;
-            final ratingFactor = (1 + (averageRating - 6.5) * 0.12).clamp(0.75, 1.35).toDouble();
-            final apps = max(1, ps.appearances);
-            final contributionsPerMatch = (ps.goals + 0.6 * ps.assists) / apps;
-            final statsFactor =
-                (1 + min(0.35, contributionsPerMatch * TrainingEngine.positionStatsWeight(player.positionGroup))).toDouble();
-            final timeFactor = (0.3 + effectiveShare).clamp(0.3, 1.3).toDouble();
-            final gap = max(0, player.potential - player.overall);
-            final gapFactor = gap <= 0 ? 0.3 : 1 + min(gap, 12) * 0.035;
+            // Та же формула, что и у пользовательской команды: одинаковые
+            // базовые темпы, молодёжный опыт, инфраструктура и учёт минут.
             final trainingLevel = state.clubState(club.id)?.trainingLevel ?? 1;
-            final facilityFactor = 1.0 + 0.06 * (trainingLevel - 1);
-            final points = _weeklyBase *
-                ageFactor *
-                gapFactor *
-                timeFactor *
-                ratingFactor *
-                statsFactor *
-                facilityFactor *
-                youthDevelopmentFactor *
+            final points = TrainingEngine.weeklyDevelopmentPoints(
+                  player: player,
+                  ps: ps,
+                  clubMatches: clubMatches,
+                  trainingLevel: trainingLevel,
+                ) *
                 periodScale;
             ps.trainingProgress += points;
 

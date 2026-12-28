@@ -50,31 +50,35 @@ class SponsorEngine {
     final topSixTarget = leagueSize <= 12 ? 4 : 6;
     final topFourTarget = leagueSize <= 12 ? 3 : 4;
     final result = <SponsorOffer>[
+      // Долгосрочные контракты выгоднее однолетних: годовой доход растёт
+      // с сроком, а подписной бонус и бонус за место компенсируют риск.
+      // Раньше, наоборот, всегда выгоднее было перезаключать контракт на
+      // один сезон и ежегодно получать подписной бонус.
       SponsorOffer(
         id: 'sponsor:$seasonCode:$targetClubId:0',
         name: names[0],
-        annualEur: (base * 1.08).round(),
+        annualEur: (base * 0.98).round(),
         seasons: 1,
-        signingBonusEur: (base * 0.06).round(),
-        bonusEur: (base * 0.18).round(),
+        signingBonusEur: (base * 0.02).round(),
+        bonusEur: (base * 0.10).round(),
         bonusTargetPosition: topHalfTarget,
       ),
       SponsorOffer(
         id: 'sponsor:$seasonCode:$targetClubId:1',
         name: names[1],
-        annualEur: (base * 0.96).round(),
+        annualEur: (base * 1.02).round(),
         seasons: 2,
-        signingBonusEur: (base * 0.08).round(),
-        bonusEur: (base * 0.30).round(),
+        signingBonusEur: (base * 0.06).round(),
+        bonusEur: (base * 0.25).round(),
         bonusTargetPosition: topSixTarget,
       ),
       SponsorOffer(
         id: 'sponsor:$seasonCode:$targetClubId:2',
         name: names[2],
-        annualEur: (base * 0.86).round(),
+        annualEur: (base * 1.06).round(),
         seasons: 3,
-        signingBonusEur: (base * 0.10).round(),
-        bonusEur: (base * 0.45).round(),
+        signingBonusEur: (base * 0.09).round(),
+        bonusEur: (base * 0.40).round(),
         bonusTargetPosition: topFourTarget,
       ),
     ];

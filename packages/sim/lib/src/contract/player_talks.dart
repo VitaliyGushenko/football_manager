@@ -4,6 +4,7 @@ import '../models/career_state.dart';
 import '../models/game_data.dart';
 import '../models/player.dart';
 import '../models/player_traits.dart';
+import '../engine/wage_model.dart';
 
 /// Результат разговора с игроком или контрактного действия.
 class TalkOutcome {
@@ -192,20 +193,6 @@ class PlayerTalks {
     final player = data.playerById(playerId);
     final ps = state.playerState(playerId);
     if (player == null || ps == null) return 0;
-    final base = max(ps.weeklyWageEur, 1000).toDouble();
-    final overallFactor = 1.0 + max(0, player.overall - 72) * 0.012;
-    final double ageFactor;
-    if (player.age <= 23) {
-      ageFactor = 1.08;
-    } else if (player.age <= 29) {
-      ageFactor = 1.03;
-    } else if (player.age <= 32) {
-      ageFactor = 0.98;
-    } else {
-      ageFactor = 0.90;
-    }
-    final formFactor = 1.0 + max(0.0, ps.form) * 0.12;
-    final moraleFactor = ps.morale >= 80 ? 1.04 : (ps.morale < 45 ? 0.94 : 1.0);
     final end = parseIsoDate(ps.contractUntil);
     final current = DateTime(state.date.year, state.date.month, state.date.day);
     final yearsLeft = max(0, end.difference(current).inDays) / 365.0;
@@ -213,15 +200,17 @@ class PlayerTalks {
     final ambitionFactor = PlayerTraits.has(player, PlayerTrait.ambitious)
         ? 1.05
         : (PlayerTraits.has(player, PlayerTrait.loyal) ? 0.96 : 1.0);
-    final raw = base *
-        overallFactor *
-        ageFactor *
-        formFactor *
-        moraleFactor *
-        leverage *
-        ambitionFactor;
-    final rounded = (raw / 500).round() * 500;
-    return max(1000, min(rounded, (base * 2.5).round() + 5000));
+    final club = ps.clubId == null ? null : data.clubById(ps.clubId!);
+    return WageModel.renewalDemand(
+      currentWage: ps.weeklyWageEur,
+      overall: player.overall,
+      age: player.age,
+      clubReputation: club?.reputation ?? 60,
+      form: ps.form,
+      morale: ps.morale,
+      leverage: leverage,
+      ambition: ambitionFactor,
+    );
   }
 
   static int preferredContractYears(GameData data, String playerId) {

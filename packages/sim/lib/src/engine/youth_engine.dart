@@ -138,9 +138,14 @@ class YouthEngine {
       final rng = Random(stableHash('youth|${club.id}|$season|${state.careerSeed}'));
       final academyLevel = state.clubState(club.id)?.academyLevel ?? 1;
       final academyBonus = academyLevel - 1;
-      var desired = 2;
-      if (club.reputation >= 65) {
-        final thirdChance = (club.reputation >= 78 ? 0.20 : 0.08) + 0.03 * academyBonus;
+      // Число выпускников зависит от репутации клуба и уровня академии:
+      // скромные клубы с базовой академией получают 1 игрока за сезон,
+      // середняки и клубы с улучшенной академией — 2, гранды — иногда 3.
+      // Это сдерживает ежегодный приток ~590 новичков и инфляцию талантов.
+      var desired = 1;
+      if (club.reputation >= 62 || academyBonus >= 1) desired = 2;
+      if (club.reputation >= 74) {
+        final thirdChance = (club.reputation >= 82 ? 0.16 : 0.06) + 0.025 * academyBonus;
         if (rng.nextDouble() < thirdChance) desired = 3;
       }
       var freeSlots = max(0, TransferEngine.maxSquadSize - (squadSizes[club.id] ?? 0));
@@ -169,23 +174,23 @@ class YouthEngine {
 
         // Редкие вундеркинды топ-академий: сразу близки к основе и способны
         // выйти на 85+ в 18–20 лет. Обычные таланты — чуть выше среднего.
-        final wonderChance = club.reputation < 72
+        final wonderChance = club.reputation < 78
             ? 0.0
-            : (0.005 + max(0, club.reputation - 72) * 0.0009 + academyBonus * 0.003).clamp(0.0, 0.035);
+            : (0.002 + max(0, club.reputation - 78) * 0.0007 + academyBonus * 0.002).clamp(0.0, 0.02);
         final isWonderkid = rng.nextDouble() < wonderChance;
-        final highlightChance = club.reputation < 62
-            ? 0.015
-            : (0.02 + max(0, club.reputation - 62) * 0.0008 + academyBonus * 0.008).clamp(0.015, 0.08);
+        final highlightChance = club.reputation < 66
+            ? 0.01
+            : (0.015 + max(0, club.reputation - 66) * 0.0006 + academyBonus * 0.006).clamp(0.01, 0.05);
         final isHighlight = !isWonderkid && rng.nextDouble() < highlightChance;
 
         final int overall;
         final int potential;
         if (isWonderkid) {
-          overall = (79 + rng.nextInt(6) + (academyBonus >= 3 ? 1 : 0)).clamp(79, 86);
-          potential = max(overall + 4, 90 + rng.nextInt(6)).clamp(90, 97);
+          overall = (76 + rng.nextInt(6) + (academyBonus >= 3 ? 1 : 0)).clamp(76, 83);
+          potential = max(overall + 5, 88 + rng.nextInt(6)).clamp(88, 95);
         } else if (isHighlight) {
-          overall = min(80, baseOverall + 3 + rng.nextInt(4) + (academyBonus >= 2 ? 1 : 0));
-          potential = min(94, basePotential + 3 + rng.nextInt(4));
+          overall = min(78, baseOverall + 2 + rng.nextInt(4) + (academyBonus >= 2 ? 1 : 0));
+          potential = min(92, basePotential + 2 + rng.nextInt(4));
         } else {
           overall = baseOverall;
           potential = basePotential;

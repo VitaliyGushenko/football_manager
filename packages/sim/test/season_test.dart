@@ -235,11 +235,14 @@ void main() {
     expect(development.overall, data.playerById(young.id)!.overall);
     expect(development.attributes, data.playerById(young.id)!.attributes);
 
-    // Бюджеты и леджер.
+    // Бюджеты и леджер. После калибровки экономики трансферный бюджет
+    // пересчитывается от доходов (правило 0.9× от накопленного бюджета), а
+    // баланс пополняется призовыми и спонсорским бонусом.
     expect(state.clubState(arsenalId)!.balanceEur, greaterThan(balanceBefore));
     expect(state.clubState(arsenalId)!.transferBudgetEur, greaterThan(budgetBefore));
     expect(state.ledger.sublist(ledgerBefore).any((e) => e.category == 'prize'), isTrue);
     expect(state.ledger.sublist(ledgerBefore).any((e) => e.category == 'budget'), isTrue);
+    expect(state.ledger.sublist(ledgerBefore).any((e) => e.category == 'operations'), isTrue);
 
     // Заявки и позиционные минимумы после возврата аренд и истечения контрактов.
     for (final club in data.clubs) {
@@ -291,8 +294,11 @@ void main() {
     final newEntries = state.ledger.sublist(ledgerBefore);
     final revenue = newEntries.where((e) => e.category == 'revenue').fold<int>(0, (s, e) => s + e.amountEur);
     final wages = newEntries.where((e) => e.category == 'wages').fold<int>(0, (s, e) => s + e.amountEur);
+    final operations =
+        newEntries.where((e) => e.category == 'operations').fold<int>(0, (s, e) => s + e.amountEur);
     expect(revenue, greaterThan(0));
     expect(wages, lessThan(0));
-    expect(state.clubState(arsenalId)!.balanceEur, balanceBefore + revenue + wages);
+    expect(operations, lessThan(0));
+    expect(state.clubState(arsenalId)!.balanceEur, balanceBefore + revenue + wages + operations);
   });
 }

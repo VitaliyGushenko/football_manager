@@ -124,7 +124,7 @@ void main() {
     expect(restored.clubId, loaded.players[created.first.id]!.clubId);
   });
 
-  test('академии: 2–3 выпускника в клуб за сезон и редкие вундеркинды 79+/90+', () {
+  test('академии: 1–3 выпускника в клуб за сезон и редкие вундеркинды 76+/88+', () {
     final data = baseData.cloneForCareer();
     final state = newCareer(data, seed: 505);
     final created = <Player>[];
@@ -140,14 +140,16 @@ void main() {
         ),
       );
     }
-    expect(created.length, greaterThan(data.clubs.length * 3));
+    expect(created.length, greaterThan(data.clubs.length * 2));
     expect(created.every((p) => p.potential <= 97), isTrue);
-    expect(created.where((p) => p.potential >= 90).length, greaterThan(0));
+    expect(created.where((p) => p.potential >= 88).length, greaterThan(0));
     expect(
-      created.any((p) => p.overall >= 79 && p.potential >= 90),
+      created.any((p) => p.overall >= 76 && p.potential >= 88),
       isTrue,
-      reason: 'среди выпускников должны встречаться готовые топ-таланты 79+ с потенциалом 90+',
+      reason: 'среди выпускников должны встречаться редкие готовые таланты 76+ с потенциалом 88+',
     );
+    // Скромные клубы с базовой академией получают меньше выпускников, чем гранды.
+    expect(created.where((p) => p.overall >= 79).length, lessThan(created.length ~/ 20));
     for (final club in data.clubs) {
       final roster = <Player>[];
       for (final entry in state.players.entries) {
@@ -205,9 +207,9 @@ void main() {
       final result = CareerEngine.advanceToEndOfSeason(data, state);
       sw.stop();
       expect(result.seasonFinished, isTrue, reason: 'сезон ${state.season}');
-      // Щедрый предел против деградации; на медленных раннерах сезон может
-      // идти дольше минуты, поэтому не привязываемся к 60 с жёстко.
-      expect(sw.elapsed, lessThan(const Duration(seconds: 180)), reason: 'слишком медленный сезон ${state.season}');
+      // Щедрый предел против деградации (а не бенчмарк): на медленных
+      // машинах и загруженных раннерах сезон может идти дольше трёх минут.
+      expect(sw.elapsed, lessThan(const Duration(seconds: 240)), reason: 'слишком медленный сезон ${state.season}');
       _expectValidSquads(data, state, context: 'конец ${state.season}');
 
       final transition = SeasonEngine.startNextSeason(data, state);

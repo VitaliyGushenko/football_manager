@@ -1,11 +1,10 @@
-import 'dart:math';
+﻿import 'dart:math';
 
 import '../advisor/board_advisor.dart';
 import '../models/attribute_defs.dart';
 import '../models/career_state.dart';
 import '../models/fixture.dart';
 import '../models/game_data.dart';
-import '../models/hash.dart';
 import '../models/job_offer.dart';
 import '../models/league.dart';
 import '../models/player.dart';
@@ -27,6 +26,7 @@ import 'press_promise_engine.dart';
 import 'sponsor_engine.dart';
 import 'trophy_engine.dart';
 import 'value_estimator.dart';
+import 'wage_model.dart';
 import 'youth_engine.dart';
 
 class SeasonTransitionResult {
@@ -419,10 +419,13 @@ class SeasonEngine {
         table: tableByClubId[club.id] ?? tables[oldLeagueByClubId[club.id]?.id ?? ''],
       );
       final annualRevenue = forecast.monthlyRevenueEur * 12;
-      // Зарплатный бюджет считается от текущих доходов лиги и клуба. Если
-      // после вылета ведомость выше новых доходов, клуб вынужден сокращать
-      // расходы, а не получает автоматическую прибавку к старой ведомости.
-      final recalculatedWageBudget = (annualRevenue / 52 * 0.95).round();
+      // Зарплатный бюджет считается от чистой прибыли клуба (после
+      // операционных расходов). Рост ограничен +25% за сезон, чтобы
+      // исключить скачки в 2–10 раз; при падении доходов бюджет снижается.
+      final netAnnualRevenue = max(0, annualRevenue - forecast.monthlyOperatingCostsEur * 12);
+      final computedWageBudget = (netAnnualRevenue / 52 * 0.95).round();
+      final growthCap = (clubState.wageBudgetEurPerWeek * 1.25).round();
+      final recalculatedWageBudget = min(computedWageBudget, growthCap);
       clubState.wageBudgetEurPerWeek = max(150000, recalculatedWageBudget);
 
       // Трансферный бюджет и баланс — от текущих доходов, без потолков от
@@ -498,7 +501,12 @@ class SeasonEngine {
         final mustKeep = roster.length <= 20 || groupCount <= minGroup;
         if (mustKeep) {
           final years = player.age <= 24 ? 3 : (player.age <= 29 ? 2 : 1);
-          final newWage = _renewalWage(ps.weeklyWageEur, player.overall, player.age);
+          final newWage = _renewalWage(
+          ps.weeklyWageEur,
+          player.overall,
+          player.age,
+          data.clubById(clubId)?.reputation ?? 60,
+        );
           final userClubState = state.clubState(clubId);
           final projectedBill = TransferEngine.wageBill(state, clubId) -
               ps.weeklyWageEur +
@@ -527,7 +535,12 @@ class SeasonEngine {
       final teamLevel = _teamLevel(roster);
       final wageBill = TransferEngine.wageBill(state, clubId);
       final clubState = state.clubState(clubId);
-      final demand = _renewalWage(ps.weeklyWageEur, player.overall, player.age);
+      final demand = _renewalWage(
+      ps.weeklyWageEur,
+      player.overall,
+      player.age,
+      data.clubById(clubId)?.reputation ?? 60,
+    );
       final groupCount = roster.where((p) => p.positionGroup == player.positionGroup).length;
       final minGroup = player.positionGroup == 'GK'
           ? max(TransferEngine.groupMin[player.positionGroup] ?? 0, 3)
@@ -621,42 +634,18 @@ class SeasonEngine {
       final oldAge = player.age;
       final oldOverall = player.overall;
       final potential = max(player.potential, oldOverall);
-      final rng = Random(stableHash('dev|${player.id}|$newSeason|${state.careerSeed}'));
-      var delta = 0;
-      if (oldAge <= 21) {
-        final cap = max(0, potential - oldOverall);
-        // Умеренный взрослый прирост: раньше молодёжь гарантированно
-        // прибавляла 2–3 overall за сезон, что раздувало долю 80+.
-        delta = min(cap, rng.nextDouble() < 0.55 ? 1 : 0);
-        if (ps.appearances >= 18 && rng.nextDouble() < 0.35) {
-          delta = min(cap, delta + 1);
-        }
-      } else if (oldAge <= 25) {
-        final cap = max(0, potential - oldOverall);
-        delta = min(cap, rng.nextDouble() < 0.30 ? 1 : 0);
-        if (ps.appearances >= 18 && rng.nextDouble() < 0.20) {
-          delta = min(cap, delta + 1);
-        }
-      } else if (oldAge <= 28) {
-        delta = rng.nextDouble() < 0.08 ? 1 : 0;
-      } else if (oldAge <= 30) {
-        delta = -rng.nextInt(2);
-      } else if (oldAge <= 32) {
-        delta = -(rng.nextDouble() < 0.65 ? 1 : 0);
-      } else if (oldAge <= 34) {
-        delta = -1;
-      } else {
-        delta = -(1 + rng.nextInt(2));
-      }
-      final newOverall = (oldOverall + delta).clamp(40, 99);
-      final actualDelta = newOverall - oldOverall;
+      // Прирост и возрастной спад больше не дублируются в межсезонье:
+      // они идут единым образом в TrainingEngine / ProgressionEngine на
+      // протяжении сезона. Межсезонье отвечает за взросление и снижение
+      // потенциала ветеранов.
+      final newOverall = oldOverall;
+      const actualDelta = 0;
       player.age = oldAge + 1;
       player.overall = newOverall;
       player.potential = max(newOverall, potential - max(0, oldAge - 29));
 
       final attrs = Map<String, int>.of(player.attributes);
       final goalkeeping = Map<String, int>.of(player.goalkeeping);
-      _adjustAttributes(attrs, actualDelta, rng, player.isGoalkeeper ? goalkeeping : null);
       player.attributes = attrs;
       player.goalkeeping = goalkeeping;
       state.playerDevelopment[player.id] = PlayerDevelopment(
@@ -1059,80 +1048,108 @@ class SeasonEngine {
   static void _ensureClubMinimums(GameData data, CareerState state, String clubId, DateTime date) {
     final clubState = state.clubState(clubId);
     final wageBudget = clubState?.wageBudgetEurPerWeek ?? 0;
-    for (var guard = 0; guard < 40; guard++) {
-      final roster = _roster(data, state, clubId);
-      String? missingGroup;
+    final roster = _roster(data, state, clubId);
+    final groupCounts = <String, int>{};
+    for (final player in roster) {
+      groupCounts[player.positionGroup] = (groupCounts[player.positionGroup] ?? 0) + 1;
+    }
+    String? shortfallGroup() {
       for (final entry in TransferEngine.groupMin.entries) {
-        final count = roster.where((p) => p.positionGroup == entry.key).length;
-        if (count < entry.value) {
-          missingGroup = entry.key;
-          break;
-        }
+        if ((groupCounts[entry.key] ?? 0) < entry.value) return entry.key;
       }
-      final needSize = roster.length < TransferEngine.minSquadSize;
+      return null;
+    }
+
+    var missingGroup = shortfallGroup();
+    if (missingGroup == null && roster.length >= TransferEngine.minSquadSize) return;
+
+    // Пул свободных агентов собираем один раз: раньше каждый шаг подписания
+    // заново перебирал всех игроков мира (236 клубов × 6 700 игроков) и
+    // смена сезона заметно замедлялась.
+    final freeAgents = <({Player player, int wage})>[];
+    for (final entry in state.players.entries) {
+      final ps = entry.value;
+      if (ps.clubId != null || ps.loanParentClubId != null) continue;
+      final player = data.playerById(entry.key);
+      if (player == null || player.age > 34) continue;
+      freeAgents.add((
+        player: player,
+        wage: max(ps.weeklyWageEur, estimateWeeklyWage(player.overall, player.age)),
+      ));
+    }
+    freeAgents.sort((a, b) => b.player.overall.compareTo(a.player.overall));
+    final baseBill = TransferEngine.wageBill(state, clubId);
+    final signed = <String>{};
+    var size = roster.length;
+    var addedWages = 0;
+    for (var guard = 0; guard < 40; guard++) {
+      missingGroup = shortfallGroup();
+      final needSize = size < TransferEngine.minSquadSize;
       if (missingGroup == null && !needSize) break;
-      final projectedBill = TransferEngine.wageBill(state, clubId);
+      final projectedBill = baseBill + addedWages;
 
       // Приоритет: нужная позиция в рамках бюджета -> любая позиция в рамках
       // бюджета -> нужная позиция с минимальной зарплатой (правило минимальной
       // заявки важнее бюджета) -> любая позиция с минимальной зарплатой.
       // Если свободных агентов нет вовсе — экстренный выпускник академии.
-      Player? candidate;
-      var candidateWage = 0;
-      for (var pass = 0; pass < 4 && candidate == null; pass++) {
+      ({Player player, int wage})? pick;
+      for (var pass = 0; pass < 4 && pick == null; pass++) {
         final ignoreBudget = pass >= 2;
         final requireGroup = missingGroup != null && (pass == 0 || pass == 2);
-        for (final entry in state.players.entries) {
-          final ps = entry.value;
-          if (ps.clubId != null || ps.loanParentClubId != null) continue;
-          final player = data.playerById(entry.key);
-          if (player == null || player.age > 34) continue;
-          if (requireGroup && player.positionGroup != missingGroup) continue;
-          final wage = max(ps.weeklyWageEur, estimateWeeklyWage(player.overall, player.age));
-          if (!ignoreBudget && wageBudget > 0 && projectedBill + wage > wageBudget) continue;
-          if (candidate == null) {
-            candidate = player;
-            candidateWage = wage;
+        for (final fa in freeAgents) {
+          if (signed.contains(fa.player.id)) continue;
+          if (requireGroup && fa.player.positionGroup != missingGroup) continue;
+          if (!ignoreBudget && wageBudget > 0 && projectedBill + fa.wage > wageBudget) continue;
+          if (pick == null) {
+            pick = fa;
             continue;
           }
           if (ignoreBudget) {
             // Вне бюджета выбираем самого дешёвого, чтобы не раздувать ведомость.
-            if (wage < candidateWage || (wage == candidateWage && player.overall > candidate.overall)) {
-              candidate = player;
-              candidateWage = wage;
+            if (fa.wage < pick.wage ||
+                (fa.wage == pick.wage && fa.player.overall > pick.player.overall)) {
+              pick = fa;
             }
-          } else if (player.overall > candidate.overall) {
-            candidate = player;
-            candidateWage = wage;
+          } else if (fa.player.overall > pick.player.overall) {
+            pick = fa;
           }
         }
       }
-      if (candidate == null) {
+      if (pick == null) {
         // Свободных агентов нет совсем: правило минимальной заявки сильнее
         // бюджета, поэтому вызываем экстренного выпускника академии.
         final club = data.clubById(clubId);
         if (club == null) break;
         final group = missingGroup ?? 'MID';
-        YouthEngine.createEmergencyPlayer(
+        final created = YouthEngine.createEmergencyPlayer(
           data: data,
           state: state,
           club: club,
           positionGroup: group,
           date: date,
         );
+        signed.add(created.id);
+        groupCounts[group] = (groupCounts[group] ?? 0) + 1;
+        size++;
+        addedWages += created.weeklyWageEur;
         continue;
       }
-      final ps = state.players[candidate.id]!;
+      final player = pick.player;
+      final ps = state.players[player.id]!;
+      signed.add(player.id);
       ps.clubId = clubId;
-      data.reassignPlayer(candidate.id, clubId);
+      data.reassignPlayer(player.id, clubId);
       ps.squadNumber = _nextSquadNumber(state, clubId);
       ps.contractUntil = '${date.year + 1}-06-30';
-      ps.weeklyWageEur = candidateWage;
+      ps.weeklyWageEur = pick.wage;
       ps.morale = max(ps.morale, 60).clamp(15.0, 98.0).toDouble();
       ps.loanParentClubId = null;
       ps.loanEndDate = null;
-      state.transferListed.remove(candidate.id);
-      state.loanListed.remove(candidate.id);
+      state.transferListed.remove(player.id);
+      state.loanListed.remove(player.id);
+      groupCounts[player.positionGroup] = (groupCounts[player.positionGroup] ?? 0) + 1;
+      size++;
+      addedWages += pick.wage;
     }
   }
 
@@ -1279,71 +1296,13 @@ class SeasonEngine {
     }
   }
 
-  static int _renewalWage(int currentWage, int overall, int age) {
-    final base = max(currentWage, 1000).toDouble();
-    final overallFactor = 1.0 + max(0, overall - 72) * 0.012;
-    final double ageFactor;
-    if (age <= 23) {
-      ageFactor = 1.08;
-    } else if (age <= 29) {
-      ageFactor = 1.04;
-    } else if (age <= 32) {
-      ageFactor = 0.98;
-    } else {
-      ageFactor = 0.90;
-    }
-    final rounded = (base * overallFactor * ageFactor / 500).round() * 500;
-    return max(1000, rounded);
-  }
-
-  static void _adjustAttributes(
-    Map<String, int> attrs,
-    int delta,
-    Random rng,
-    Map<String, int>? goalkeeping,
-  ) {
-    if (delta == 0) return;
-    final keys = attrs.keys.toList();
-    if (keys.isEmpty) return;
-    int clampInt(int value, int lo, int hi) => value < lo ? lo : (value > hi ? hi : value);
-    if (delta > 0) {
-      final count = min(keys.length, max(1, delta * 3));
-      final shuffled = [...keys]..shuffle(rng);
-      var updated = 0;
-      if (goalkeeping != null && goalkeeping.isNotEmpty) {
-        final gkKeys = goalkeeping.keys.toList()..shuffle(rng);
-        final gkCount = min(gkKeys.length, max(1, count ~/ 2));
-        for (var i = 0; i < gkCount; i++) {
-          final key = gkKeys[i];
-          goalkeeping[key] = clampInt(goalkeeping[key]! + 1, 1, 99);
-        }
-      }
-      for (final key in shuffled) {
-        if (updated >= count) break;
-        attrs[key] = clampInt(attrs[key]! + 1, 1, 99);
-        updated++;
-      }
-    } else {
-      final drop = min(keys.length, max(1, delta.abs() * 3));
-      const physical = {'pace', 'acceleration', 'stamina', 'strength', 'agility', 'balance', 'jumping', 'flexibility'};
-      final preferred = keys.where(physical.contains).toList()..shuffle(rng);
-      final rest = keys.where((k) => !physical.contains(k)).toList()..shuffle(rng);
-      var updated = 0;
-      for (final key in [...preferred, ...rest]) {
-        if (updated >= drop) break;
-        attrs[key] = clampInt(attrs[key]! - 1, 1, 99);
-        updated++;
-      }
-      if (goalkeeping != null && goalkeeping.isNotEmpty) {
-        final gkKeys = goalkeeping.keys.toList()..shuffle(rng);
-        final gkDrop = min(gkKeys.length, max(1, drop ~/ 2));
-        for (var i = 0; i < gkDrop; i++) {
-          final key = gkKeys[i];
-          goalkeeping[key] = clampInt(goalkeeping[key]! - 1, 1, 99);
-        }
-      }
-    }
-  }
+  static int _renewalWage(int currentWage, int overall, int age, int clubReputation) =>
+      WageModel.aiRenewalWage(
+        currentWage: currentWage,
+        overall: overall,
+        age: age,
+        clubReputation: clubReputation,
+      );
 
   static List<Fixture> _generateFixtures(
     League league,

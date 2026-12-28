@@ -13,8 +13,10 @@ import '../models/player.dart';
 import '../models/player_career.dart';
 import '../tactics/tactical_plan.dart';
 import '../tactics/tactical_resolver.dart';
+import '../transfer/transfer_calendar.dart';
 import 'pyramid_engine.dart';
 import 'value_estimator.dart';
+import 'wage_model.dart';
 
 /// Результат работы AI-тренера клуба игрока на матч.
 class CoachPlanResult {
@@ -848,6 +850,10 @@ class PlayerCareerEngine {
     if (player == null || ps == null) return;
     final today = isoDate(date);
 
+    // Предложения имеют срок действия: просроченные убираем, чтобы игрок не
+    // мог принять «старое» предложение через год после его появления.
+    pc.offers.removeWhere((offer) => offer.isExpiredOn(date));
+
     // Свободный агент: предложения приходят регулярно, чтобы не было тупика.
     if (ps.clubId == null || state.clubId.isEmpty) {
       if (pc.offers.where((o) => o.kind == PlayerOfferKind.contract).isEmpty &&
@@ -945,6 +951,7 @@ class PlayerCareerEngine {
           contractUntil: _contractEndFor(date, years: player.age <= 26 ? 3 : 2),
           createdAt: today,
           squadNumber: _nextSquadNumber(data, club.id),
+          expiresOn: isoDate(date.add(const Duration(days: 30))),
         ),
       );
     }
@@ -975,11 +982,20 @@ class PlayerCareerEngine {
     final currentClub = data.clubById(ps.clubId!);
     final currentRep = currentClub?.reputation ?? 50;
     final rng = Random(stableHash('player_transfer|${pc.playerId}|${isoDate(date)}|${state.careerSeed}'));
+    // Клуб-кандидат должен реально нуждаться в позиции игрока и быть в
+    // пределах досягаемости по репутации: из слабейшего клуба нельзя уйти
+    // в гранд в первое же окно, если игрок ещё не звезда.
+    final reach = 10 +
+        (pc.transferRequested ? 10 : 0) +
+        (player.overall >= 80 ? 8 : (player.overall >= 72 ? 4 : 0));
+    final positionGroup = player.positionGroup;
     final candidates = [
       for (final club in data.clubs)
         if (club.id != ps.clubId &&
             club.reputation >= currentRep - 8 &&
+            club.reputation <= currentRep + reach &&
             data.playersOfClub(club.id).length < 30 &&
+            data.playersOfClub(club.id).where((p) => p.positionGroup == positionGroup).length < 10 &&
             !PyramidEngine.isDormantPoolClub(data, club.id) &&
             !club.id.startsWith('club:pool_'))
         club,
@@ -995,8 +1011,14 @@ class PlayerCareerEngine {
     while (added < maxCount && pool.isNotEmpty) {
       final pick = pool.removeAt(rng.nextInt(pool.length));
       if (existing.contains(pick.id)) continue;
-      final baseWage = max(ps.weeklyWageEur, estimateWeeklyWage(player.overall, player.age));
-      final wage = (baseWage * (1.2 + rng.nextDouble() * 0.5)).round();
+      final demand = WageModel.transferDemand(
+        currentWage: ps.weeklyWageEur,
+        overall: player.overall,
+        age: player.age,
+        buyerReputation: pick.reputation,
+        form: ps.form,
+      );
+      final wage = (demand * (1.03 + rng.nextDouble() * 0.10)).round();
       pc.offers.add(
         PlayerCareerOffer(
           id: 'player-offer:transfer:${pick.id}:$today:$added',
@@ -1006,6 +1028,7 @@ class PlayerCareerEngine {
           contractUntil: _contractEndFor(date, years: 3),
           createdAt: today,
           squadNumber: _nextSquadNumber(data, pick.id),
+          expiresOn: isoDate(date.add(const Duration(days: 21))),
         ),
       );
       added++;
@@ -1039,6 +1062,20 @@ class PlayerCareerEngine {
     final club = data.clubById(offer.clubId);
     if (club == null) return false;
     final today = isoDate(state.date);
+    if (offer.isExpiredOn(state.date)) {
+      pc.offers.removeAt(idx);
+      return false;
+    }
+
+    // Переход в другой клуб возможен только в трансферное окно и при
+    // свободном месте в заявке (продление и подписание свободным агентом —
+    // без этого ограничения).
+    if (offer.kind == PlayerOfferKind.transfer) {
+      if (ps.clubId != null && TransferCalendar.windowFor(state.date) == TransferWindow.closed) {
+        return false;
+      }
+      if (data.playersOfClub(club.id).length >= 30) return false;
+    }
 
     if (offer.kind == PlayerOfferKind.contract &&
         ps.clubId != null &&

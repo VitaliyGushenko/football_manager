@@ -14,7 +14,9 @@ class GameData {
     required Map<String, List<Fixture>> fixturesByLeague,
     List<Player> freeAgents = const [],
     Map<String, Map<String, int>> baselineHonours = const {},
-  })  : clubs = List<Club>.of(clubs),
+    bool ownershipMutable = false,
+  })  : _ownershipMutable = ownershipMutable,
+        clubs = List<Club>.of(clubs),
         baselineHonours = {
           for (final entry in baselineHonours.entries)
             entry.key: Map<String, int>.unmodifiable(Map<String, int>.of(entry.value)),
@@ -34,10 +36,12 @@ class GameData {
     }
     for (final player in this.freeAgents) {
       _playersById[player.id] = player;
+      _freeAgentIds.add(player.id);
     }
     for (final entry in playersByLeague.entries) {
       for (final player in entry.value) {
         _playersById[player.id] = player;
+        _leagueListedIds.add(player.id);
         final clubId = player.clubId;
         if (clubId != null) {
           _playersByClub.putIfAbsent(clubId, () => <Player>[]).add(player);
@@ -81,6 +85,7 @@ class GameData {
       fixturesByLeague: clonedFixtures,
       freeAgents: clonedFreeAgents,
       baselineHonours: baselineHonours,
+      ownershipMutable: true,
     );
   }
 
@@ -160,8 +165,10 @@ class GameData {
     }
     if (leagueId == null) {
       freeAgents.add(player);
+      _freeAgentIds.add(player.id);
     } else {
       playersByLeague.putIfAbsent(leagueId, () => <Player>[]).add(player);
+      _leagueListedIds.add(player.id);
     }
   }
 
@@ -169,6 +176,10 @@ class GameData {
   /// во всех индексах датасета: `clubId`, состав клуба и список свободных
   /// агентов остаются согласованными после трансферов, аренд и освобождений.
   void reassignPlayer(String playerId, String? clubId) {
+    // Базовый (не клонированный для карьеры) датасет — общий и неизменяемый:
+    // тесты и превью могут переиспользовать его между карьерами. Синхронизация
+    // клубной принадлежности выполняется только для клона карьеры.
+    if (!_ownershipMutable) return;
     final player = _playersById[playerId];
     if (player == null) return;
     final previous = player.clubId;
@@ -180,8 +191,8 @@ class GameData {
         if (list.isEmpty) _playersByClub.remove(previous);
       }
     }
-    final wasFreeAgent = freeAgents.any((p) => p.id == playerId);
-    freeAgents.removeWhere((p) => p.id == playerId);
+    final wasFreeAgent = _freeAgentIds.remove(playerId);
+    if (wasFreeAgent) freeAgents.removeWhere((p) => p.id == playerId);
     player.clubId = clubId;
     if (clubId != null) {
       _playersByClub.putIfAbsent(clubId, () => <Player>[]).add(player);
@@ -192,16 +203,16 @@ class GameData {
         final leagueId = _clubsById[clubId]?.leagueId;
         if (leagueId != null) {
           final leaguePlayers = playersByLeague.putIfAbsent(leagueId, () => <Player>[]);
-          if (!leaguePlayers.any((p) => p.id == playerId)) leaguePlayers.add(player);
+          if (_leagueListedIds.add(playerId)) leaguePlayers.add(player);
         } else {
           freeAgents.add(player);
+          _freeAgentIds.add(playerId);
         }
       }
     } else {
       // Игрок из лиги остаётся в списке своей лиги (allPlayers его видит);
       // если его там нет — возвращаем в пул свободных агентов.
-      final inLeague = playersByLeague.values.any((list) => list.any((p) => p.id == playerId));
-      if (!inLeague && !freeAgents.any((p) => p.id == playerId)) {
+      if (!_leagueListedIds.contains(playerId) && _freeAgentIds.add(playerId)) {
         freeAgents.add(player);
       }
     }
@@ -220,11 +231,16 @@ class GameData {
       }
     }
     freeAgents.removeWhere((p) => p.id == playerId);
+    _freeAgentIds.remove(playerId);
+    _leagueListedIds.remove(playerId);
     for (final list in playersByLeague.values) {
       list.removeWhere((p) => p.id == playerId);
     }
   }
 
+  final bool _ownershipMutable;
+  final Set<String> _freeAgentIds = {};
+  final Set<String> _leagueListedIds = {};
   final Map<String, League> _leaguesById = {};
   final Map<String, Club> _clubsById = {};
   final Map<String, Player> _playersById = {};
