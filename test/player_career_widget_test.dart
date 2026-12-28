@@ -635,7 +635,12 @@ void main() {
       continuous.firstHalfEndSimulation - continuous.simTimeSeconds - 0.2,
     );
     var guard = 0;
-    while (continuous.phase != MatchPhase.halfTime && guard++ < 100) {
+    while (continuous.phase != MatchPhase.halfTime && guard++ < 600) {
+      // Автопауза на важном событии (гол, карточка, травма, стандарт) могла
+      // сработать в добавленное время — снимаем её, как и во втором тайме.
+      if (controller.isPaused && !controller.isWaitingForUser) {
+        controller.resume();
+      }
       controller.debugTick(16);
     }
     expect(continuous.phase, MatchPhase.halfTime);
@@ -666,7 +671,9 @@ void main() {
       continuous.matchEndSimulation - continuous.simTimeSeconds - 0.2,
     );
     guard = 0;
-    while (continuous.phase != MatchPhase.finished && guard++ < 100) {
+    // Запас по тикам: в компенсированное время может идти стандарт/празднование,
+    // и матч завершается только после их окончания.
+    while (continuous.phase != MatchPhase.finished && guard++ < 3000) {
       if (controller.isPaused && !controller.isWaitingForUser) {
         controller.resume();
       }
