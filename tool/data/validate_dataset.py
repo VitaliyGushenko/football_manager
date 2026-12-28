@@ -64,15 +64,32 @@ def warn(msg: str) -> None:
     warnings.append(msg)
 
 
+_cache: dict[Path, object] = {}
+
+
 def load(path: Path):
-    return json.loads(path.read_text(encoding='utf-8'))
+    if path not in _cache:
+        _cache[path] = json.loads(path.read_text(encoding='utf-8'))
+    return _cache[path]
+
+
+LATIN = re.compile(r'[A-Za-z]')
+CYRILLIC = re.compile(r'[\u0400-\u04FF]')
+MIN_CONTRACT_UNTIL = '2026-06-30'
 
 
 def main() -> None:
     manifest = load(DATA / 'manifest.json')
     leagues = load(DATA / 'leagues.json')['leagues']
     clubs = load(DATA / 'clubs.json')['clubs']
-    fixtures_index = load(DATA / 'manifest.json')['files']['fixtures']
+    players_by_league = {
+        load(ROOT / fname).get('leagueId'): load(ROOT / fname)
+        for fname in manifest['files']['players'].values()
+    }
+    fixtures_by_league = {
+        load(ROOT / fname).get('leagueId'): load(ROOT / fname)
+        for fname in manifest['files']['fixtures'].values()
+    }
 
     club_by_id = {}
     for c in clubs:
@@ -124,14 +141,7 @@ def main() -> None:
                 err(f'{lid}: клуб {cid} приписан к {club_by_id[cid]["leagueId"]}')
 
         # players
-        file_key = next(k for k in manifest['files']['players'] if k in fixtures_index or True)
-        # find by leagueId inside players files
-        pdata = None
-        for fname in manifest['files']['players'].values():
-            d = load(ROOT / fname)
-            if d.get('leagueId') == lid:
-                pdata = d
-                break
+        pdata = players_by_league.get(lid)
         if pdata is None:
             err(f'{lid}: не найден файл игроков')
             continue
@@ -150,8 +160,19 @@ def main() -> None:
                 err(f'{pid}: potential {p["potential"]} < overall {p["overall"]}')
             if p['marketValueEur'] <= 0 or p['weeklyWageEur'] <= 0:
                 err(f'{pid}: value/wage <= 0')
-            if not re.fullmatch(r'\d{4}-06-30', str(p.get('contractUntil', ''))):
-                err(f'{pid}: contractUntil {p.get("contractUntil")}')
+            contract = str(p.get('contractUntil', ''))
+            if not re.fullmatch(r'\d{4}-06-30', contract):
+                err(f'{pid}: contractUntil {contract}')
+            elif contract < MIN_CONTRACT_UNTIL:
+                err(f'{pid}: контракт истёк до старта сезона ({contract})')
+            name = str(p.get('name', ''))
+            if LATIN.search(name) and CYRILLIC.search(name):
+                err(f'{pid}: смешанные латиница и кириллица в имени: {name}')
+            dob = str(p.get('dateOfBirth') or '')
+            if dob:
+                year = int(dob[:4])
+                if abs((2025 - year) - int(p.get('age', 2025 - year))) > 1:
+                    err(f'{pid}: возраст {p.get("age")} не согласован с датой рождения {dob}')
             attrs = p.get('attributes') or {}
             for a in OUTFIELD_ATTRS:
                 if a not in attrs:
@@ -193,7 +214,10 @@ def main() -> None:
                 err(f'{cid}: дубли номеров')
 
         # fixtures
-        fdata = load(ROOT / manifest['files']['fixtures'][next(k for k, v in manifest['files']['fixtures'].items() if load(ROOT / v).get('leagueId') == lid)])
+        fdata = fixtures_by_league.get(lid)
+        if fdata is None:
+            err(f'{lid}: не найден файл календаря')
+            continue
         fixtures = fdata['fixtures']
         all_fixtures.extend(fixtures)
         if len(fixtures) != exp_matches:
@@ -228,6 +252,49 @@ def main() -> None:
     if len(all_players) != manifest['counts']['players']:
         err(f'игроков {len(all_players)}, в манифесте {manifest["counts"]["players"]}')
 
+    # Свободные агенты: уникальные id, корректные поля и контракты.
+    free_file = manifest['files'].get('freeAgents') or 'assets/data/free_agents.json'
+    free_data = load(ROOT / free_file)
+    free_players = free_data.get('players', []) if isinstance(free_data, dict) else free_data
+    free_ids = set()
+    for p in free_players:
+        pid = p.get('id')
+        if not pid or pid in player_ids or pid in free_ids:
+            err(f'свободный агент {pid}: дубль или пустой id')
+        free_ids.add(pid)
+        if p.get('clubId') is not None:
+            err(f'{pid}: у свободного агента указан клуб {p.get("clubId")}')
+        if not (1 <= p.get('overall', 0) <= 99) or p.get('potential', 0) < p.get('overall', 0):
+            err(f'{pid}: некорректные overall/potential')
+        contract = str(p.get('contractUntil', ''))
+        if not re.fullmatch(r'\d{4}-06-30', contract):
+            err(f'{pid}: contractUntil {contract}')
+        name = str(p.get('name', ''))
+        if LATIN.search(name) and CYRILLIC.search(name):
+            err(f'{pid}: смешанные латиница и кириллица в имени: {name}')
+    if manifest['counts'].get('freeAgents') is not None and len(free_players) != manifest['counts']['freeAgents']:
+        err(f'свободных агентов {len(free_players)}, в манифесте {manifest["counts"]["freeAgents"]}')
+
+    # Трофеи клубов: clubId → competitionId → количество.
+    honours_path = DATA / 'honours.json'
+    if honours_path.exists():
+        honours_doc = load(honours_path)
+        honours = honours_doc.get('clubs', honours_doc) if isinstance(honours_doc, dict) else {}
+        for club_id, competitions in honours.items():
+            if club_id not in club_by_id:
+                warn(f'honours: клуб {club_id} не из датасета')
+                continue
+            if not isinstance(competitions, dict):
+                err(f'honours: {club_id} должен быть словарём соревнований')
+                continue
+            for comp, count in competitions.items():
+                if not isinstance(count, int) or count < 0:
+                    err(f'honours: {club_id}/{comp} — некорректное количество {count}')
+    if manifest['counts'].get('leagues') is not None and len(leagues) != manifest['counts']['leagues']:
+        err(f'лиг {len(leagues)}, в манифесте {manifest["counts"]["leagues"]}')
+    if manifest['counts'].get('clubs') is not None and len(clubs) != manifest['counts']['clubs']:
+        err(f'клубов {len(clubs)}, в манифесте {manifest["counts"]["clubs"]}')
+
     # badges
     badge_dir = ROOT / 'assets' / 'badges'
     missing_badges = [c['id'] for c in clubs if not (ROOT / c['badgeAsset']).exists()]
@@ -237,6 +304,7 @@ def main() -> None:
     print(f'Лиги: {len(leagues)}')
     print(f'Клубы: {len(clubs)}')
     print(f'Игроки: {len(all_players)} (реальных {sum(1 for p in all_players if not p["isGenerated"])}, сгенерированных {sum(1 for p in all_players if p["isGenerated"])})')
+    print(f'Свободные агенты: {len(free_players)}')
     print(f'Матчи: {len(all_fixtures)}')
     print(f'Эмблемы: {len(clubs) - len(missing_badges)}/{len(clubs)}')
     print(f'Ошибки: {len(errors)}')

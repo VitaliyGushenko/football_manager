@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Добавляет второй дивизион Испании (Ла Лига 2) в игровой датасет.
 
 Игроки и клубы берутся из FC26 CSV (league_name == 'La Liga 2'), календарь
@@ -232,7 +232,7 @@ def main() -> None:
     old_gen = manifest['counts']['generatedPlayers']
     new_real = sum(1 for p in new_players if not p['isGenerated'])
     new_gen = sum(1 for p in new_players if p['isGenerated'])
-    manifest['datasetVersion'] = '2025.26.4'
+    manifest['datasetVersion'] = '2025.26.5'
     manifest['counts']['leagues'] = len(leagues_doc['leagues'])
     manifest['counts']['clubs'] = len(clubs_doc['clubs'])
     manifest['counts']['players'] = old_players + len(new_players)

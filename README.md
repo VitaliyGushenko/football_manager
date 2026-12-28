@@ -1,4 +1,4 @@
-# Coach Career
+﻿# Coach Career
 
 Футбольный менеджер для Android на Flutter: карьера тренера и карьера игрока, реальные клубы и игроки сезона 2025/26,
 13 лиг из 11 стран Европы (включая второй дивизион Испании), еврокубки УЕФА, трансферы с реалистичным ИИ, контракты, мораль, пресса,
@@ -26,9 +26,9 @@ WebDAV, OGG-аудио с атмосферой трибун и второй ди
 телефоне и обновлённый каталог из 8 тем в трёх группах. Предыдущая версия **0.14.0** добавила
 браузер мира, штаб помощников, тактическую доску и «живой мир 2.0».
 
-Подробные планы — в [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md),
-[MATCH_ANALYSIS_PLAN.md](MATCH_ANALYSIS_PLAN.md), [LIVING_WORLD_PLAN.md](LIVING_WORLD_PLAN.md) и
-[WORLD_PLAN.md](WORLD_PLAN.md) (обозримый мир, помощники, тактическая доска; этапы 0–6 выполнены).
+Подробные планы — в [IMPLEMENTATION_PLAN.md](docs/archive/IMPLEMENTATION_PLAN.md),
+[MATCH_ANALYSIS_PLAN.md](docs/archive/MATCH_ANALYSIS_PLAN.md), [LIVING_WORLD_PLAN.md](docs/archive/LIVING_WORLD_PLAN.md) и
+[WORLD_PLAN.md](docs/archive/WORLD_PLAN.md) (обозримый мир, помощники, тактическая доска; этапы 0–6 выполнены).
 
 ## Текущий статус
 
@@ -547,7 +547,7 @@ vsync-цикл `MatchFrameClock`, автоповтор красных карто
   опыт молодёжной команды для игроков до 23 лет, скаутинг, медиа-слухи, тактическая модель, предматчевый
   анализ, помощник тренера, `insufficient`, анти-спам, сводка перерыва, адаптация ИИ и разбор
   матча, автопрогон дней, новости и сюжеты турниров, живые пресс-конференции, связка прессы и
-  новостей, разнообразие/грамматика/производительность живого мира) и **29** тестов приложения
+  новостей, разнообразие/грамматика/производительность живого мира) и **≈200** тестов приложения
   (ассеты, сквозной сценарий «клуб → хаб → пресса → установка →
   подготовка к матчу → живой матч с заменой в перерыве → отчёт → разговор после матча → тактика →
   состав → контракт → трансферы → финансы → совет → кубок → тренировки/академия/скауты»,
@@ -595,7 +595,7 @@ dart test
 ```bash
 py tool/data/fetch_raw.py        # FC 26 CSV + календарь openfootball
 py tool/data/build_dataset.py    # сборка assets/data/*.json
-py tool/data/fetch_badges.py     # 120 эмблем FCLOGO → assets/badges/*.png
+py tool/data/fetch_badges.py     # 138 оригинальных эмблем FCLOGO + 98 монограмм → assets/badges/*.png
 py tool/data/validate_dataset.py # проверки целостности
 ```
 
@@ -664,8 +664,8 @@ docs/RELEASE.md              # ключ подписи, секреты, рели
 
 ## Документы
 
-- [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) — план реализации v1.
-- [MATCH_ANALYSIS_PLAN.md](MATCH_ANALYSIS_PLAN.md) — исторический план аналитики, матча и живого помощника тренера.
+- [docs/archive/](docs/archive/) — исторические планы и аудиты версий 0.9–0.36 (выполнены и заменены текущим планом).
+- [MATCH_ANALYSIS_PLAN.md](docs/archive/MATCH_ANALYSIS_PLAN.md) — исторический план аналитики, матча и живого помощника тренера.
 - [DATA_SOURCES.md](DATA_SOURCES.md) — источники, лицензии, юридические оговорки.
 - [docs/RELEASE.md](docs/RELEASE.md) — сборка, подпись, GitHub Actions и обновления.
 - [tool/data/README.md](tool/data/README.md) — пайплайн данных.

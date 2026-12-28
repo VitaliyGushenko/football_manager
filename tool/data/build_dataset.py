@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Собирает игровой датасет Coach Career из FC 26 CSV и календаря openfootball.
 
 Запуск:
@@ -46,7 +46,7 @@ ALIASES = json.loads((ROOT / 'tool' / 'data' / 'club_aliases.json').read_text(en
 NATIONALITIES = json.loads((ROOT / 'tool' / 'data' / 'nationalities.json').read_text(encoding='utf-8'))
 
 SEASON = '2025/26'
-DATASET_VERSION = '2025.26.4'
+DATASET_VERSION = '2025.26.5'
 
 LEAGUES = [
     {
