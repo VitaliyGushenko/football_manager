@@ -894,11 +894,14 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       ),
                     ),
                     const SizedBox(width: 5),
-                    Text(
-                      ArbStrings.ui_1263((ageText(player.age)), (currentClub?.name ?? ArbStrings.ui_684)),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 9, color: AppColors.textMuted),
+                    Flexible(
+                      child: Text(
+                        ArbStrings.ui_1263((ageText(player.age)), (currentClub?.name ?? ArbStrings.ui_684)),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: TextStyle(fontSize: 9, color: AppColors.textMuted),
+                      ),
                     ),
                   ],
                 ),
