@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -24,6 +25,31 @@ class FeedEntry {
   final int homeScore;
   final int awayScore;
   final int beatIndex;
+}
+
+/// Публичное состояние прицеливания ручного удара для UI и рендера.
+class ManualShotAim {
+  const ManualShotAim({
+    required this.aim,
+    required this.targetY,
+    required this.charging,
+    required this.power,
+  });
+
+  /// Нормализованное направление -1..1 (левая/правая сторона створа).
+  final double aim;
+
+  /// Координата Y на линии ворот, куда показывает стрелка.
+  final double targetY;
+
+  /// Идёт ли сейчас заряд силы после второго нажатия.
+  final bool charging;
+
+  /// Сила удара 0..1.
+  final double power;
+
+  /// Попадает ли выбранная точка в створ ворот (между штангами).
+  bool get onTarget => targetY >= 30.34 && targetY <= 37.66;
 }
 
 /// Причина автоматической или ручной паузы матча.
@@ -199,6 +225,35 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
   /// 5/3 (~1.67×, 0.6 от базового темпа; в 1.5 раза быстрее прежних 2.5×).
   static const double playerMatchSlowdown = 5 / 3;
 
+  /// Замедление матча во время прицеливания ручного удара.
+  static const double manualAimTimeScale = 0.2;
+
+  /// Минимальная сила удара и время зарядки от минимума до максимума.
+  static const double manualShotMinPower = 0.25;
+  static const double manualShotChargeSeconds = 0.9;
+
+  bool _manualAiming = false;
+  bool _manualCharging = false;
+  double _manualAimPhase = 0.0;
+  double _manualAimValue = 0.0;
+  double _manualShotPower = 0.0;
+  double _manualAimSweepSeconds = 1.0;
+  final ValueNotifier<ManualShotAim?> _manualShotAimNotifier =
+      ValueNotifier<ManualShotAim?>(null);
+
+  /// Текущее состояние прицеливания удара или null, если прицел не активен.
+  ManualShotAim? get manualShotAim => _manualShotAimNotifier.value;
+
+  /// Уведомления об изменении прицела/силы для лёгкого обновления кнопки.
+  ValueListenable<ManualShotAim?> get manualShotAimListenable =>
+      _manualShotAimNotifier;
+
+  bool get isAimingShot => _manualAiming;
+  bool get isChargingShot => _manualAiming && _manualCharging;
+
+  /// Множитель темпа симуляции с учётом замедления при прицеливании.
+  double get playbackTimeScale => _manualAiming ? manualAimTimeScale : 1.0;
+
   /// Масштаб хода симуляции относительно реального времени.
   double get paceScale => isPlayerMatch ? 1.0 / playerMatchSlowdown : 1.0;
 
@@ -245,12 +300,128 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
   bool get manualCanShoot => _continuous?.manualCanShoot ?? false;
 
   void setManualInput(PlayerMatchInput input) {
-    if (!isPlayerMatch) return;
-    _continuous?.setManualInput(input);
+    if (!isPlayerMatch || _continuous == null) return;
+    final c = _continuous!;
+    if (_manualAiming) {
+      if (input.pass || input.callForPass) {
+        _cancelManualAim();
+        c.setManualInput(input);
+        return;
+      }
+      if (!c.manualCanShoot ||
+          _paused ||
+          _waitingForUser ||
+          c.phase == MatchPhase.halfTime ||
+          c.phase == MatchPhase.finished) {
+        _cancelManualAim();
+        c.setManualInput(input);
+        return;
+      }
+      if (!_manualCharging) {
+        if (input.shoot) {
+          _manualCharging = true;
+          _manualShotPower = manualShotMinPower;
+          _publishManualAim();
+          notifyListeners();
+        }
+      } else if (!input.shoot && !input.shootHold) {
+        final aim = _manualAimValue;
+        final power = _manualShotPower;
+        _cancelManualAim(notify: false);
+        c.setManualInput(
+          PlayerMatchInput(
+            moveX: input.moveX,
+            moveY: input.moveY,
+            shoot: true,
+            shootAim: aim,
+            shootPower: power,
+          ),
+        );
+        notifyListeners();
+        return;
+      }
+      // Движение продолжаем, но удар/отбор в симуляцию не отправляем.
+      c.setManualInput(
+        PlayerMatchInput(moveX: input.moveX, moveY: input.moveY),
+      );
+      return;
+    }
+    if (input.shoot && c.manualCanShoot && !_paused && !_waitingForUser) {
+      _beginManualAim();
+      c.setManualInput(
+        PlayerMatchInput(moveX: input.moveX, moveY: input.moveY),
+      );
+      return;
+    }
+    c.setManualInput(input);
   }
 
   void clearManualInput() {
+    _cancelManualAim();
     _continuous?.clearManualInput();
+  }
+
+  void _publishManualAim() {
+    if (!_manualAiming) {
+      if (_manualShotAimNotifier.value != null) {
+        _manualShotAimNotifier.value = null;
+      }
+      return;
+    }
+    _manualShotAimNotifier.value = ManualShotAim(
+      aim: _manualAimValue,
+      targetY: 34.0 + _manualAimValue * ContinuousMatchSession.manualAimHalfRange,
+      charging: _manualCharging,
+      power: _manualShotPower,
+    );
+  }
+
+  void _beginManualAim() {
+    if (_manualAiming) return;
+    _manualAiming = true;
+    _manualCharging = false;
+    _manualAimPhase = 0.0;
+    _manualAimValue = 0.0;
+    _manualShotPower = manualShotMinPower;
+    _manualAimSweepSeconds = _continuous?.manualAimSweepSeconds ?? 1.0;
+    _publishManualAim();
+    notifyListeners();
+  }
+
+  void _cancelManualAim({bool notify = true}) {
+    if (!_manualAiming && _manualShotAimNotifier.value == null) return;
+    _manualAiming = false;
+    _manualCharging = false;
+    _manualAimPhase = 0.0;
+    _manualAimValue = 0.0;
+    _manualShotPower = 0.0;
+    _publishManualAim();
+    if (notify) notifyListeners();
+  }
+
+  static double _triangleAim(double phase) {
+    final p = phase % 1.0;
+    if (p < 0.25) return p / 0.25;
+    if (p < 0.75) return 1.0 - (p - 0.25) / 0.25;
+    return -1.0 + (p - 0.75) / 0.25;
+  }
+
+  void _advanceManualAim(double realSeconds) {
+    if (!_manualAiming || realSeconds <= 0) return;
+    if (_manualCharging) {
+      _manualShotPower = (_manualShotPower +
+              realSeconds *
+                  (1.0 - manualShotMinPower) /
+                  manualShotChargeSeconds)
+          .clamp(manualShotMinPower, 1.0)
+          .toDouble();
+    } else {
+      _manualAimPhase =
+          (_manualAimPhase + realSeconds / math.max(0.1, _manualAimSweepSeconds)) %
+              1.0;
+      _manualAimValue = _triangleAim(_manualAimPhase);
+    }
+    _publishManualAim();
   }
 
   /// Ускоренно прогоняет матч игрока до выхода персонажа на поле (или до
@@ -371,13 +542,27 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
     }
     if (_paused || _menuDepth > 0) return;
     final effectiveMs = elapsedMs < 12.0 ? 16.0 : elapsedMs.clamp(0.0, 120.0);
-    final simDelta = effectiveMs / 1000.0 * _speed * paceScale;
+    final realSeconds = effectiveMs / 1000.0;
+    if (_manualAiming) {
+      final live = c.phase == MatchPhase.firstHalf ||
+          c.phase == MatchPhase.secondHalf;
+      if (!live || !c.manualCanShoot || !c.manualPlayerOnPitch) {
+        _cancelManualAim();
+      } else {
+        _advanceManualAim(realSeconds);
+      }
+    }
+    final simDelta = realSeconds * _speed * paceScale * playbackTimeScale;
     final wasWaiting = _waitingForUser;
     final wasPaused = _paused;
     final prevAlertId = session.activeAssistantAlert?.id;
     final prevHome = _displayHomeScore;
     final prevAway = _displayAwayScore;
     c.advance(simDelta);
+    if (_manualAiming &&
+        (c.phase == MatchPhase.halfTime || c.phase == MatchPhase.finished)) {
+      _cancelManualAim();
+    }
     final events = _drainContinuousEvents();
     // Положения игроков и мяча должны обновляться каждый тик таймера (~60 Гц):
     // иначе поле движется рывками. Боковую панель обновляем реже, через
@@ -804,6 +989,7 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
     _cancelSkip = true;
     _progressNotifier.dispose();
     _skipNotifier.dispose();
+    _manualShotAimNotifier.dispose();
     super.dispose();
   }
 }

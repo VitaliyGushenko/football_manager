@@ -79,11 +79,13 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
       _moveX = nx;
       _moveY = ny;
     });
+    final shootHeld = _pressedAction == 'shoot';
     widget.controller.setManualInput(
       PlayerMatchInput(
         moveX: nx,
         moveY: ny,
-        tackleHold: _pressedAction == 'shoot',
+        tackleHold: shootHeld,
+        shootHold: shootHeld,
       ),
     );
   }
@@ -94,15 +96,17 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
       _pressedButtons.add(pointer);
       _pressedAction = action;
     });
+    final shootHeld = action == 'shoot';
     widget.controller.setManualInput(
       PlayerMatchInput(
         moveX: _moveX,
         moveY: _moveY,
         // Объединённая кнопка: при владении сработает pass, без мяча — callForPass.
         pass: action == 'passCall',
-        shoot: action == 'shoot',
+        shoot: shootHeld,
         callForPass: action == 'passCall',
-        tackleHold: action == 'shoot',
+        tackleHold: shootHeld,
+        shootHold: shootHeld,
       ),
     );
   }
@@ -112,11 +116,13 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
     setState(() {
       if (_pressedButtons.isEmpty) _pressedAction = null;
     });
+    final shootHeld = _pressedAction == 'shoot';
     widget.controller.setManualInput(
       PlayerMatchInput(
         moveX: _moveX,
         moveY: _moveY,
-        tackleHold: _pressedAction == 'shoot',
+        tackleHold: shootHeld,
+        shootHold: shootHeld,
       ),
     );
   }
@@ -399,7 +405,13 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                                 _moveX = 0;
                                 _moveY = 0;
                               });
-                              widget.controller.setManualInput(const PlayerMatchInput());
+                              final shootHeld = _pressedAction == 'shoot';
+                              widget.controller.setManualInput(
+                                PlayerMatchInput(
+                                  tackleHold: shootHeld,
+                                  shootHold: shootHeld,
+                                ),
+                              );
                             },
                             onPointerCancel: (event) {
                               if (_joyPointer != event.pointer) return;
@@ -409,7 +421,13 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                                 _moveX = 0;
                                 _moveY = 0;
                               });
-                              widget.controller.setManualInput(const PlayerMatchInput());
+                              final shootHeld = _pressedAction == 'shoot';
+                              widget.controller.setManualInput(
+                                PlayerMatchInput(
+                                  tackleHold: shootHeld,
+                                  shootHold: shootHeld,
+                                ),
+                              );
                             },
                             child: SizedBox(
                               width: capture.width,
@@ -474,20 +492,30 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                             Positioned(
                               right: shootRight,
                               bottom: shootBottom,
-                              child: _ActionButton(
-                                key: const ValueKey('player-control-shoot'),
-                                label: owner
-                                    ? ArbStrings.playerMatchControlShoot
-                                    : ArbStrings.playerMatchControlTackle,
-                                icon: owner
-                                    ? Icons.sports_soccer_rounded
-                                    : Icons.front_hand_rounded,
-                                size: button,
-                                pressed: _pressedAction == 'shoot',
-                                enabled: active,
-                                highlight: owner,
-                                onDown: (pointer) => _pressButton('shoot', pointer),
-                                onUp: _releaseButton,
+                              child: ValueListenableBuilder<ManualShotAim?>(
+                                valueListenable:
+                                    widget.controller.manualShotAimListenable,
+                                builder: (context, aim, _) {
+                                  return _ActionButton(
+                                    key: const ValueKey('player-control-shoot'),
+                                    label: owner
+                                        ? ArbStrings.playerMatchControlShoot
+                                        : ArbStrings.playerMatchControlTackle,
+                                    icon: owner
+                                        ? Icons.sports_soccer_rounded
+                                        : Icons.front_hand_rounded,
+                                    size: button,
+                                    pressed: _pressedAction == 'shoot',
+                                    enabled: active,
+                                    highlight: owner || aim != null,
+                                    charge: aim != null && aim.charging
+                                        ? aim.power
+                                        : null,
+                                    onDown: (pointer) =>
+                                        _pressButton('shoot', pointer),
+                                    onUp: _releaseButton,
+                                  );
+                                },
                               ),
                             ),
                             Positioned(
@@ -535,6 +563,7 @@ class _ActionButton extends StatelessWidget {
     required this.onDown,
     required this.onUp,
     this.highlight = false,
+    this.charge,
   });
 
   final String label;
@@ -543,6 +572,9 @@ class _ActionButton extends StatelessWidget {
   final bool pressed;
   final bool enabled;
   final bool highlight;
+
+  /// Заряд силы 0..1 во время удержания второго нажатия удара.
+  final double? charge;
   final void Function(int pointer) onDown;
   final void Function(int pointer) onUp;
 
@@ -562,44 +594,67 @@ class _ActionButton extends StatelessWidget {
       },
       onPointerUp: (event) => onUp(event.pointer),
       onPointerCancel: (event) => onUp(event.pointer),
-      child: Container(
+      child: SizedBox(
         width: size,
         height: size,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: bg,
-          border: Border.all(
-            color: enabled
-                ? Colors.white.withValues(alpha: 0.62)
-                : Colors.white.withValues(alpha: 0.22),
-            width: 1.5,
-          ),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+        child: Stack(
+          alignment: Alignment.center,
           children: [
-            Icon(
-              icon,
-              size: size * 0.36,
-              color: Colors.white.withValues(alpha: enabled ? 1.0 : 0.5),
-            ),
-            const SizedBox(height: 1),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 3),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: size < 60 ? 8.0 : 9.5,
-                  fontWeight: FontWeight.w900,
-                  height: 1.0,
-                  color: Colors.white.withValues(alpha: enabled ? 1.0 : 0.5),
+            Container(
+              width: size,
+              height: size,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: bg,
+                border: Border.all(
+                  color: enabled
+                      ? Colors.white.withValues(alpha: 0.62)
+                      : Colors.white.withValues(alpha: 0.22),
+                  width: 1.5,
                 ),
               ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    size: size * 0.36,
+                    color: Colors.white.withValues(alpha: enabled ? 1.0 : 0.5),
+                  ),
+                  const SizedBox(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: size < 60 ? 8.0 : 9.5,
+                        fontWeight: FontWeight.w900,
+                        height: 1.0,
+                        color: Colors.white.withValues(alpha: enabled ? 1.0 : 0.5),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
+            if (charge != null)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: CircularProgressIndicator(
+                      value: charge!.clamp(0.0, 1.0).toDouble(),
+                      strokeWidth: 4,
+                      backgroundColor: Colors.white24,
+                      color: AppColors.accent,
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),

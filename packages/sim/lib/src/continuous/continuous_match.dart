@@ -201,6 +201,11 @@ class ContinuousMatchSession implements MatchSessionPort {
 
   // Ручное управление персонажем в карьере игрока.
   static const double _manualDeadZone = 0.15;
+
+  /// Полуширина сектора прицела ручного удара в метрах по оси Y.
+  /// Больше полуширины ворот (3.66 м), чтобы при поздней остановке стрелки
+  /// можно было пробить мимо створа.
+  static const double manualAimHalfRange = 5.8;
   String? _manualPlayerId;
   String? _careerPlayerId;
   int? _manualCoachSubMinute;
@@ -209,6 +214,8 @@ class ContinuousMatchSession implements MatchSessionPort {
   double _manualMoveY = 0;
   bool _manualPassQueued = false;
   bool _manualShootQueued = false;
+  double? _manualShootAim;
+  double? _manualShootPower;
   bool _manualCallQueued = false;
   bool _manualTackleHold = false;
   double _manualCallUntil = -99;
@@ -348,6 +355,8 @@ class ContinuousMatchSession implements MatchSessionPort {
     _manualMoveY = 0;
     _manualPassQueued = false;
     _manualShootQueued = false;
+    _manualShootAim = null;
+    _manualShootPower = null;
     _manualCallQueued = false;
     _manualTackleHold = false;
   }
@@ -367,7 +376,11 @@ class ContinuousMatchSession implements MatchSessionPort {
       _manualMoveY /= mag;
     }
     if (input.pass) _manualPassQueued = true;
-    if (input.shoot) _manualShootQueued = true;
+    if (input.shoot) {
+      _manualShootQueued = true;
+      _manualShootAim = input.shootAim?.clamp(-1.0, 1.0).toDouble();
+      _manualShootPower = input.shootPower?.clamp(0.0, 1.0).toDouble();
+    }
     if (input.callForPass) _manualCallQueued = true;
     _manualTackleHold = input.tackleHold;
   }
@@ -377,6 +390,8 @@ class ContinuousMatchSession implements MatchSessionPort {
     _manualMoveY = 0;
     _manualPassQueued = false;
     _manualShootQueued = false;
+    _manualShootAim = null;
+    _manualShootPower = null;
     _manualCallQueued = false;
     _manualTackleHold = false;
   }
@@ -432,6 +447,21 @@ class ContinuousMatchSession implements MatchSessionPort {
     return ownX >= 50.0 && dist <= 35.0;
   }
 
+  /// Период полного цикла стрелки прицела (секунды реального времени).
+  /// Чем лучше навыки завершения/техники/хладнокровия, тем медленнее
+  /// движется стрелка и тем проще остановить её в нужный момент.
+  double get manualAimSweepSeconds {
+    final p = _manualPlayer();
+    if (p == null) return 1.0;
+    final skill =
+        (0.50 * p.attr('finishing') +
+                0.30 * p.attr('technique') +
+                0.20 * p.attr('composure'))
+            .clamp(0.0, 1.0)
+            .toDouble();
+    return 0.55 + 1.05 * skill;
+  }
+
   _CPlayer? _manualPlayer() {
     final id = _manualPlayerId;
     if (id == null) return null;
@@ -446,9 +476,13 @@ class ContinuousMatchSession implements MatchSessionPort {
     final p = _manualPlayer();
     final passQueued = _manualPassQueued;
     final shootQueued = _manualShootQueued;
+    final shootAim = _manualShootAim;
+    final shootPower = _manualShootPower;
     final callQueued = _manualCallQueued;
     _manualPassQueued = false;
     _manualShootQueued = false;
+    _manualShootAim = null;
+    _manualShootPower = null;
     _manualCallQueued = false;
     if (p == null) return;
     _manualPlayerAppeared = true;
@@ -487,7 +521,16 @@ class ContinuousMatchSession implements MatchSessionPort {
             : defenders
                 .map((d) => _pointSegmentDistance(d.x, d.y, p.x, p.y, team.goalX, 34.0))
                 .reduce(math.min);
-        _shoot(p, team, opp, goalDist, laneClear, nearestOpp);
+        _shoot(
+          p,
+          team,
+          opp,
+          goalDist,
+          laneClear,
+          nearestOpp,
+          aim: shootAim,
+          power: shootPower,
+        );
       }
     } else if (owner != null &&
         owner.team == opp &&
@@ -5307,8 +5350,10 @@ class ContinuousMatchSession implements MatchSessionPort {
     _CTeam opp,
     double goalDist,
     double laneClear,
-    double nearestOpp,
-  ) {
+    double nearestOpp, {
+    double? aim,
+    double? power,
+  }) {
     final goalX = team.goalX;
     final central = (shooter.y - 34).abs();
     final angleFactor = (1.0 - (central / 34.0)).clamp(0.2, 1.0);
@@ -5328,20 +5373,30 @@ class ContinuousMatchSession implements MatchSessionPort {
         : 0.0;
     final qualityEdge = ((team.averageOverall - opp.averageOverall) / 65.0)
         .clamp(-0.32, 0.32);
-    final xg = ((0.03 +
-                    0.225 *
-                        angleFactor *
-                        distanceFactor *
-                        (0.30 + finishing * 1.10) *
-                        (laneClear >= 2.5 ? 1.0 : 0.72)) *
-                (1 + qualityEdge))
+    final manualAim = aim?.clamp(-1.0, 1.0).toDouble();
+    final manualPower = power?.clamp(0.0, 1.0).toDouble();
+    final isManual = manualAim != null;
+    final power01 = manualPower ?? 0.75;
+    final aimedY =
+        manualAim == null ? null : 34.0 + manualAim * manualAimHalfRange;
+    final manualWide = aimedY != null && (aimedY - 34.0).abs() > 3.66;
+    final powerFactor = isManual ? 0.82 + 0.32 * power01 : 1.0;
+    final xg = (((0.03 +
+                        0.225 *
+                            angleFactor *
+                            distanceFactor *
+                            (0.30 + finishing * 1.10) *
+                            (laneClear >= 2.5 ? 1.0 : 0.72)) *
+                    (1 + qualityEdge)) *
+                powerFactor)
         .clamp(0.015, 0.48);
     team.shots++;
     team.xg += xg;
     final channel = channelForY(shooter.y / 68.0);
     team.shotsByChannel.update(channel, (v) => v + 1, ifAbsent: () => 1);
-    final goalY =
-        (34 + (_stableNoise('shotY:${shooter.id}', _simTime) - 0.5) * 9.0)
+    final goalY = aimedY != null
+        ? aimedY.clamp(20.0, 48.0).toDouble()
+        : (34 + (_stableNoise('shotY:${shooter.id}', _simTime) - 0.5) * 9.0)
             .clamp(27.5, 40.5);
     // Геометрия блока/сейва.
     _CPlayer? blocker;
@@ -5396,10 +5451,12 @@ class ContinuousMatchSession implements MatchSessionPort {
     final shotSpin =
         (((_stableNoise('shotSpin:${shooter.id}', _simTime) - 0.5) * 5.0)
                 .clamp(-2.5, 2.5) *
-            (shooter.attr('technique') > 0.45 ? 1.0 : 0.65))
+            (shooter.attr('technique') > 0.45 ? 1.0 : 0.65) *
+            (isManual ? 0.35 : 1.0))
             .toDouble();
     final dist = math.max(6.0, goalDist);
-    final flightTime = (dist / 26.0).clamp(0.20, 1.2);
+    final shotSpeed = isManual ? 20.0 + 14.0 * power01 : 26.0;
+    final flightTime = (dist / shotSpeed).clamp(0.18, 1.2);
     if (blocker != null && _rng.nextDouble() < 0.80) {
       _flight = _CFlight(
         startX: shooter.x,
@@ -5422,12 +5479,12 @@ class ContinuousMatchSession implements MatchSessionPort {
       var endY = goalY;
       var endTime = _simTime + flightTime;
       _CPlayer? flightDefender = blocker;
-      final pOnTarget = (0.27 - goalDist * 0.003 + finishing * 0.32).clamp(
-        0.18,
-        0.76,
-      );
+      final pOnTarget = isManual
+          ? (0.72 + finishing * 0.22 + power01 * 0.05 - goalDist * 0.004)
+              .clamp(0.55, 0.97)
+          : (0.27 - goalDist * 0.003 + finishing * 0.32).clamp(0.18, 0.76);
       final roll = _rng.nextDouble();
-      if (roll < pOnTarget) {
+      if (!manualWide && roll < pOnTarget) {
         team.shotsOnTarget++;
         if (!gkInPosition) {
           // Вратарь вне створа — удар в пустые ворота.
@@ -5450,7 +5507,9 @@ class ContinuousMatchSession implements MatchSessionPort {
           }
         }
       } else {
-        outcome = blocker != null && _rng.nextDouble() < 0.35
+        outcome = !manualWide &&
+                blocker != null &&
+                _rng.nextDouble() < 0.35
             ? 'block'
             : 'miss';
       }
@@ -5475,30 +5534,46 @@ class ContinuousMatchSession implements MatchSessionPort {
                         12.0)
                 .clamp(24.0, 44.0);
       } else if (outcome == 'miss') {
-        final rollWoodwork = _stableNoise(
-          'woodwork:${shooter.id}',
-          _simTime + goalDist * 0.01,
-        );
-        if (rollWoodwork < 0.24) {
-          final side =
-              _stableNoise('woodworkSide:${shooter.id}', _simTime) < 0.5
-              ? -1.0
-              : 1.0;
-          final isBar =
-              _stableNoise('woodworkBar:${shooter.id}', _simTime) < 0.34;
-          endX = goalX;
-          if (isBar) {
-            woodwork = 'bar';
-            endY = goalY.clamp(31.4, 36.6).toDouble();
-            endTime = _simTime + flightTime * 0.96;
-          } else {
-            woodwork = side < 0 ? 'postLeft' : 'postRight';
-            endY = 34.0 + side * 3.66;
+        if (isManual) {
+          final off = goalY - 34.0;
+          if (manualWide && off.abs() <= 4.25) {
+            woodwork = off < 0 ? 'postLeft' : 'postRight';
+            endX = goalX;
+            endY = 34.0 + (off < 0 ? -3.66 : 3.66);
             endTime = _simTime + flightTime * 0.98;
+          } else if (manualWide) {
+            endX = goalX == 105.0 ? 104.7 : 0.3;
+            endY = goalY.clamp(20.0, 48.0).toDouble();
+          } else {
+            endX = goalX == 105.0 ? 104.7 : 0.3;
+            endY = 34.0 + (off >= 0 ? 5.2 : -5.2);
           }
         } else {
-          endX = goalX == 105.0 ? 104.7 : 0.3;
-          endY = goalY >= 34.0 ? 43.0 : 25.0;
+          final rollWoodwork = _stableNoise(
+            'woodwork:${shooter.id}',
+            _simTime + goalDist * 0.01,
+          );
+          if (rollWoodwork < 0.24) {
+            final side =
+                _stableNoise('woodworkSide:${shooter.id}', _simTime) < 0.5
+                ? -1.0
+                : 1.0;
+            final isBar =
+                _stableNoise('woodworkBar:${shooter.id}', _simTime) < 0.34;
+            endX = goalX;
+            if (isBar) {
+              woodwork = 'bar';
+              endY = goalY.clamp(31.4, 36.6).toDouble();
+              endTime = _simTime + flightTime * 0.96;
+            } else {
+              woodwork = side < 0 ? 'postLeft' : 'postRight';
+              endY = 34.0 + side * 3.66;
+              endTime = _simTime + flightTime * 0.98;
+            }
+          } else {
+            endX = goalX == 105.0 ? 104.7 : 0.3;
+            endY = goalY >= 34.0 ? 43.0 : 25.0;
+          }
         }
       }
       _flight = _CFlight(
@@ -5515,6 +5590,9 @@ class ContinuousMatchSession implements MatchSessionPort {
         outcome: outcome,
         spin: shotSpin,
         woodwork: woodwork,
+        endZ: isManual && outcome == 'miss'
+            ? (manualWide ? 0.75 : 2.8)
+            : 0.0,
       );
     }
     _ownerId = null;

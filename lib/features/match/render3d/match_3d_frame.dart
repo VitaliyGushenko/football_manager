@@ -283,6 +283,27 @@ double runStrideIncrement(double distance, double speed) {
   return (x: x, y: y, vx: vx, vy: vy);
 }
 
+/// Presentation-only aiming arrow for the manual player shot.
+class Pitch3DShotAim {
+  const Pitch3DShotAim({
+    required this.targetY,
+    required this.power,
+    required this.charging,
+  });
+
+  /// Цель на линии ворот по оси Y (в метрах поля).
+  final double targetY;
+
+  /// Сила удара 0..1.
+  final double power;
+
+  /// Идёт ли заряд силы.
+  final bool charging;
+
+  /// Попадает ли цель в створ ворот (штанги на 34 ± 3.66).
+  bool get onTarget => targetY >= 30.34 && targetY <= 37.66;
+}
+
 /// Complete scene snapshot consumed by [Pitch3DPainter].
 class Pitch3DFrame {
   const Pitch3DFrame({
@@ -319,6 +340,7 @@ class Pitch3DFrame {
     this.stadiumTier = 1,
     this.stadiumName = '',
     this.competitionName = '',
+    this.shotAim,
   });
 
   final List<Pitch3DPlayer> players;
@@ -374,4 +396,7 @@ class Pitch3DFrame {
   final int stadiumTier;
   final String stadiumName;
   final String competitionName;
+
+  /// Ручной прицел удара (только в матче игрока во время прицеливания).
+  final Pitch3DShotAim? shotAim;
 }

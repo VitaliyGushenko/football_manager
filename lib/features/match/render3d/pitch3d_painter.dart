@@ -193,6 +193,7 @@ class Pitch3DPainter extends CustomPainter {
     if (showZones) _paintZones(canvas, proj);
     if (tactical != null) _paintTactical(canvas, proj);
     _paintActors(canvas, proj);
+    _paintShotAim(canvas, proj);
     _paintParticles(canvas, proj);
     _paintFlash(canvas, size, proj);
     _paintWeather(canvas, size, proj);
@@ -2502,6 +2503,71 @@ class Pitch3DPainter extends CustomPainter {
     }
     for (final y in [width / 3, width * 2 / 3]) {
       _line(canvas, proj, paint, Vec3(0, y, 0.01), Vec3(length, y, 0.01));
+    }
+  }
+
+  void _paintShotAim(Canvas canvas, CameraProjection proj) {
+    final aim = frame.shotAim;
+    if (aim == null) return;
+    final ball = frame.ball;
+    final from = proj.project(Vec3(ball.x, ball.y, 0.28));
+    final to = proj.project(Vec3(105.0, aim.targetY, 0.9));
+    if (from == null || to == null) return;
+    final start = Offset(from.x, from.y);
+    final end = Offset(to.x, to.y);
+    final delta = end - start;
+    final length = delta.distance;
+    if (length < 1.0) return;
+    final dir = delta / length;
+    final charge = aim.power.clamp(0.0, 1.0).toDouble();
+    final inside = aim.onTarget;
+    final color = aim.charging
+        ? Color.lerp(AppColors.accent, Colors.white, 0.15 + 0.55 * charge)!
+        : (inside ? Colors.white : AppColors.danger);
+    final linePaint = Paint()
+      ..strokeCap = StrokeCap.round
+      ..color = Colors.black.withValues(alpha: 0.38)
+      ..strokeWidth = aim.charging ? 5.8 : 4.4;
+    canvas.drawLine(start, end, linePaint);
+    linePaint
+      ..color = color.withValues(alpha: 0.96)
+      ..strokeWidth = aim.charging ? 3.2 + 2.2 * charge : 2.6;
+    canvas.drawLine(start, end, linePaint);
+    final headLength = 10.0 + 6.0 * charge;
+    final perp = Offset(-dir.dy, dir.dx);
+    final base = end - dir * headLength;
+    final path = Path()
+      ..moveTo(end.dx, end.dy)
+      ..lineTo(
+        base.dx + perp.dx * headLength * 0.55,
+        base.dy + perp.dy * headLength * 0.55,
+      )
+      ..lineTo(
+        base.dx - perp.dx * headLength * 0.55,
+        base.dy - perp.dy * headLength * 0.55,
+      )
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+    final ringColor = inside ? AppColors.accent : AppColors.danger;
+    final ringPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..color = ringColor.withValues(alpha: 0.92);
+    canvas.drawCircle(end, inside ? 7.0 : 9.0, ringPaint);
+    canvas.drawCircle(end, 2.0, Paint()..color = ringColor);
+    if (aim.charging) {
+      final arcPaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4.0
+        ..strokeCap = StrokeCap.round
+        ..color = AppColors.accent;
+      canvas.drawArc(
+        Rect.fromCircle(center: start, radius: 18.0),
+        -math.pi / 2,
+        math.pi * 2 * charge,
+        false,
+        arcPaint,
+      );
     }
   }
 

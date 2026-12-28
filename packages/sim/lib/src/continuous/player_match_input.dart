@@ -11,6 +11,9 @@ class PlayerMatchInput {
     this.shoot = false,
     this.callForPass = false,
     this.tackleHold = false,
+    this.shootHold = false,
+    this.shootAim,
+    this.shootPower,
   });
 
   /// Оси джойстика в диапазоне -1..1. +X — в сторону чужих ворот (вправо),
@@ -24,6 +27,16 @@ class PlayerMatchInput {
   /// Удержание кнопки «Отбор»: автопогоня за соперником с мячом и попытки
   /// отбора, пока кнопка зажата.
   final bool tackleHold;
+
+  /// Кнопка удара сейчас удерживается (нужно для зарядки силы во втором этапе).
+  final bool shootHold;
+
+  /// Направление ручного удара: -1 — левая штанга/край, 0 — центр,
+  /// +1 — правая штанга/край. null — старый немедленный удар по центру.
+  final double? shootAim;
+
+  /// Сила ручного удара 0..1. null — сила по умолчанию.
+  final double? shootPower;
 
   double get magnitude => math.min(1.0, math.sqrt(moveX * moveX + moveY * moveY));
 
@@ -39,6 +52,9 @@ class PlayerMatchInput {
     bool? shoot,
     bool? callForPass,
     bool? tackleHold,
+    bool? shootHold,
+    double? shootAim,
+    double? shootPower,
   }) {
     return PlayerMatchInput(
       moveX: moveX ?? this.moveX,
@@ -47,6 +63,9 @@ class PlayerMatchInput {
       shoot: shoot ?? this.shoot,
       callForPass: callForPass ?? this.callForPass,
       tackleHold: tackleHold ?? this.tackleHold,
+      shootHold: shootHold ?? this.shootHold,
+      shootAim: shootAim ?? this.shootAim,
+      shootPower: shootPower ?? this.shootPower,
     );
   }
 }

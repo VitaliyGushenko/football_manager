@@ -7,6 +7,7 @@ import '../../services/audio/audio_service.dart';
 import '../../services/save/save_repository.dart';
 import '../board/board_screen.dart';
 import '../common/format.dart';
+import '../common/league_standings.dart';
 import '../common/widgets.dart';
 import '../coach/coach_profile_screen.dart';
 import '../finance/finance_screen.dart';
@@ -2162,65 +2163,14 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildStandings(BuildContext context, CareerState state, Club club) {
-    final league = _controller.league;
-    final table = _controller.table;
-    return Panel(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionTitle(
-            ArbStrings.ui_987((league?.shortName ?? '')),
-            icon: Icons.leaderboard_outlined,
-            trailing: TextButton(
-              key: const ValueKey('hub-all-competitions'),
-              onPressed: _openWorld,
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.accent,
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
-                minimumSize: const Size(0, 26),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: const Text(ArbStrings.ui_257, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
-            ),
-          ),
-          const SizedBox(height: 5),
-          const _StandingsHeader(),
-          const SizedBox(height: 2),
-          Expanded(
-            child: table.isEmpty
-                ? Center(
-                    child: Text(ArbStrings.ui_258, style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                  )
-                : ListView.builder(
-                    padding: EdgeInsets.zero,
-                    itemCount: table.length,
-                    itemBuilder: (context, index) {
-                      final row = table[index];
-                      final rowClub = _controller.data.clubById(row.clubId);
-                      final position = index + 1;
-                      final topZone = league == null
-                          ? 4
-                          : (league.promotionSpots > 0 ? league.promotionSpots : 4);
-                      final inTopZone = position <= topZone;
-                      final inRelegationZone = league != null &&
-                          league.relegationSpots > 0 &&
-                          position > table.length - league.relegationSpots;
-                      return _StandingsRow(
-                        key: ValueKey('hub-standings-row-${row.clubId}'),
-                        position: position,
-                        row: row,
-                        club: rowClub,
-                        isUserClub: row.clubId == club.id,
-                        inTopZone: inTopZone,
-                        inRelegationZone: inRelegationZone,
-                        onTap: () => _openClub(row.clubId),
-                      );
-                    },
-                  ),
-          ),
-        ],
-      ),
+    return LeagueStandingsPanel(
+      data: _controller.data,
+      league: _controller.league,
+      table: _controller.table,
+      userClubId: club.id,
+      rowKeyPrefix: 'hub-standings-row',
+      onClubTap: (clubId) => _openClub(clubId),
+      onAllCompetitions: _openWorld,
     );
   }
 }

@@ -302,7 +302,9 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   }
 
   double _controllerSpeed(MatchPlayback controller) {
-    if (controller is MatchFlowController) return controller.speed;
+    if (controller is MatchFlowController) {
+      return controller.speed * controller.playbackTimeScale;
+    }
     if (controller is MatchReplayController) return controller.speed;
     return 1.0;
   }
@@ -1049,6 +1051,9 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       penalty: render.penalty,
       setPiece: render.setPiece,
     );
+    final flowController = widget.controller;
+    final manualAim =
+        flowController is MatchFlowController ? flowController.manualShotAim : null;
 
     return Pitch3DFrame(
       players: players,
@@ -1097,6 +1102,13 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       offsideFlag: render.offsideFlag,
       homeScore: render.homeScore,
       awayScore: render.awayScore,
+      shotAim: manualAim == null
+          ? null
+          : Pitch3DShotAim(
+              targetY: manualAim.targetY,
+              power: manualAim.power,
+              charging: manualAim.charging,
+            ),
     );
   }
 

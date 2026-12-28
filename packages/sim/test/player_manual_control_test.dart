@@ -1,5 +1,6 @@
 ﻿import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:test/test.dart';
@@ -579,6 +580,147 @@ void main() {
     session.setManualInput(const PlayerMatchInput());
     session.advance(2.0);
     expect(session.manualPlayerIsOwner, isTrue);
+  });
+
+  test('manual shot aim can miss wide and shoot to either side', () {
+    ContinuousMatchSession createShooter() {
+      final careerData = data.cloneForCareer();
+      final state = _playerCareer(careerData);
+      final fixture = _fixture(careerData, state);
+      final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+      final session = ContinuousMatchSession(
+        data: careerData,
+        state: state,
+        fixture: fixture,
+        userPlan: plan,
+      );
+      _advanceToOpenPlay(session, 5.0);
+      final isHome = session.homeClub.id == state.clubId;
+      final teamPlayers =
+          isHome ? session.snapshot.homePlayers : session.snapshot.awayPlayers;
+      final oppPlayers =
+          isHome ? session.snapshot.awayPlayers : session.snapshot.homePlayers;
+      final pid = teamPlayers.firstWhere((p) => p.slot != 'GK').playerId;
+      if (!session.manualPlayerOnPitch) session.enableManualControl(pid);
+      final targetId = session.manualPlayerOnPitch
+          ? session.manualPlayerId ?? pid
+          : pid;
+      session.enableManualControl(targetId);
+      for (final p in teamPlayers) {
+        if (p.playerId != targetId) {
+          session.debugPlacePlayer(p.playerId, 15.0, 60.0);
+        }
+      }
+      for (final p in oppPlayers) {
+        session.debugPlacePlayer(
+          p.playerId,
+          p.slot == 'GK' ? 101.0 : 10.0,
+          60.0,
+        );
+      }
+      session.debugPlacePlayer(targetId, 94.0, 34.0);
+      session.debugGiveBallTo(targetId);
+      session.advance(0.05);
+      return session;
+    }
+
+    double extremeBallY(double aim) {
+      final session = createShooter();
+      expect(session.manualCanShoot, isTrue);
+      session.setManualInput(
+        PlayerMatchInput(shoot: true, shootAim: aim, shootPower: 0.8),
+      );
+      var extreme = 34.0;
+      for (var i = 0; i < 30; i++) {
+        session.advance(0.05);
+        final y = session.renderFrame().ball.y;
+        extreme = aim >= 0 ? math.max(extreme, y) : math.min(extreme, y);
+      }
+      return extreme;
+    }
+
+    expect(extremeBallY(0.95), greaterThan(38.5));
+    expect(extremeBallY(-0.95), lessThan(29.5));
+  });
+
+  test('manual shot power changes flight duration', () {
+    double flightDuration(double power) {
+      final careerData = data.cloneForCareer();
+      final state = _playerCareer(careerData);
+      final fixture = _fixture(careerData, state);
+      final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+      final session = ContinuousMatchSession(
+        data: careerData,
+        state: state,
+        fixture: fixture,
+        userPlan: plan,
+      );
+      _advanceToOpenPlay(session, 5.0);
+      final isHome = session.homeClub.id == state.clubId;
+      final teamPlayers =
+          isHome ? session.snapshot.homePlayers : session.snapshot.awayPlayers;
+      final oppPlayers =
+          isHome ? session.snapshot.awayPlayers : session.snapshot.homePlayers;
+      final pid = teamPlayers.firstWhere((p) => p.slot != 'GK').playerId;
+      session.enableManualControl(pid);
+      for (final p in teamPlayers) {
+        if (p.playerId != pid) session.debugPlacePlayer(p.playerId, 15.0, 60.0);
+      }
+      for (final p in oppPlayers) {
+        session.debugPlacePlayer(
+          p.playerId,
+          p.slot == 'GK' ? 101.0 : 10.0,
+          60.0,
+        );
+      }
+      session.debugPlacePlayer(pid, 94.0, 34.0);
+      session.debugGiveBallTo(pid);
+      session.advance(0.05);
+      expect(session.manualCanShoot, isTrue);
+      final start = session.simTimeSeconds;
+      session.setManualInput(
+        PlayerMatchInput(shoot: true, shootAim: 0.0, shootPower: power),
+      );
+      session.advance(0.05);
+      var elapsed = session.simTimeSeconds - start;
+      for (var i = 0; i < 200; i++) {
+        if (!session.renderFrame().ball.flightKind.isShot) break;
+        session.advance(0.01);
+        elapsed = session.simTimeSeconds - start;
+      }
+      return elapsed;
+    }
+
+    expect(flightDuration(1.0), lessThan(flightDuration(0.25)));
+  });
+
+  test('manual aim sweep is slower for a more skilled player', () {
+    final careerData = data.cloneForCareer();
+    final state = _playerCareer(careerData);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+    final session = ContinuousMatchSession(
+      data: careerData,
+      state: state,
+      fixture: fixture,
+      userPlan: plan,
+    );
+    _advanceToOpenPlay(session, 5.0);
+    final isHome = session.homeClub.id == state.clubId;
+    final teamPlayers =
+        isHome ? session.snapshot.homePlayers : session.snapshot.awayPlayers;
+    final pid = teamPlayers.firstWhere((p) => p.slot != 'GK').playerId;
+    session.enableManualControl(pid);
+    final player = careerData.playerById(pid)!;
+    player.attributes['finishing'] = 20;
+    player.attributes['technique'] = 20;
+    player.attributes['composure'] = 20;
+    final lowSkillPeriod = session.manualAimSweepSeconds;
+    player.attributes['finishing'] = 95;
+    player.attributes['technique'] = 95;
+    player.attributes['composure'] = 95;
+    final highSkillPeriod = session.manualAimSweepSeconds;
+    expect(highSkillPeriod, greaterThan(lowSkillPeriod + 0.2));
   });
 
   test('grouped player scenario: bench -> entry -> control; out of squad ignored', () {

@@ -6,6 +6,7 @@ import '../../controllers/career_controller.dart';
 import '../../services/audio/audio_service.dart';
 import '../../services/save/save_repository.dart';
 import '../common/format.dart';
+import '../common/league_standings.dart';
 import '../common/widgets.dart';
 import '../match/live_match_screen.dart';
 import '../match/match_report_dialog.dart';
@@ -891,148 +892,16 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
     final table = league == null
         ? const <TableRow>[]
         : LeagueTable.compute(data, state, league.id);
-    final compact = usePhoneLayout(context) || useShortLayout(context);
-    return Panel(
-      padding: EdgeInsets.fromLTRB(
-        compact ? 8 : 10,
-        compact ? 7 : 9,
-        compact ? 8 : 10,
-        compact ? 7 : 9,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionTitle(
-            '${ArbStrings.playerTeamTable}${league == null ? '' : ' · ${league.name}'}',
-            icon: Icons.leaderboard_rounded,
-          ),
-          SizedBox(height: compact ? 4 : 6),
-          Expanded(
-            child: table.isEmpty
-                ? Center(
-                    child: Text(
-                      ArbStrings.ui_579,
-                      style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-                    ),
-                  )
-                : ListView.builder(
-                    padding: EdgeInsets.zero,
-                    itemCount: table.length,
-                    itemBuilder: (context, index) => _buildStandingsRow(
-                      context,
-                      data,
-                      table[index],
-                      index,
-                      club.id,
-                    ),
-                  ),
-          ),
-        ],
-      ),
+    return LeagueStandingsPanel(
+      data: data,
+      league: league,
+      table: table,
+      userClubId: club.id,
+      rowKeyPrefix: 'player-hub-standing',
+      onClubTap: _openClub,
+      onAllCompetitions: _openWorld,
     );
   }
-
-  Widget _buildStandingsRow(
-    BuildContext context,
-    GameData data,
-    TableRow row,
-    int index,
-    String ownClubId,
-  ) {
-    final club = data.clubById(row.clubId);
-    final isUser = row.clubId == ownClubId;
-    final gd = row.goalDifference;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 3),
-      child: Material(
-        color: isUser
-            ? AppColors.accent.withValues(alpha: 0.10)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          key: ValueKey('player-hub-standing-${row.clubId}'),
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => _openClub(row.clubId),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: isUser
-                    ? AppColors.accent.withValues(alpha: 0.4)
-                    : AppColors.border.withValues(alpha: 0.5),
-              ),
-            ),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 22,
-                  child: Text(
-                    '${index + 1}',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                      color: isUser ? AppColors.accent : AppColors.textMuted,
-                    ),
-                  ),
-                ),
-                if (club != null) ...[
-                  ClubBadge(
-                    asset: club.badgeAsset,
-                    name: club.name,
-                    primary: colorFromHex(club.colors.primary),
-                    secondary: colorFromHex(club.colors.secondary),
-                    size: 18,
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                Expanded(
-                  child: Text(
-                    club?.shortName ?? row.clubId,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: isUser ? FontWeight.w800 : FontWeight.w700,
-                      color: isUser ? AppColors.accent : AppColors.text,
-                    ),
-                  ),
-                ),
-                SizedBox(
-                  width: 24,
-                  child: _standingCell('${row.played}'),
-                ),
-                SizedBox(
-                  width: 30,
-                  child: _standingCell(gd > 0 ? '+$gd' : '$gd'),
-                ),
-                SizedBox(
-                  width: 28,
-                  child: Text(
-                    '${row.points}',
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _standingCell(String text) => Text(
-        text,
-        textAlign: TextAlign.center,
-        maxLines: 1,
-        style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
-      );
 
   Widget _card({Key? key, required Widget child, EdgeInsets? padding}) {
     return Container(

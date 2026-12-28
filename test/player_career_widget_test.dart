@@ -7,6 +7,7 @@ import 'package:footballmanager/features/match/live_match_screen.dart';
 import 'package:footballmanager/features/match/match_flow_controller.dart';
 import 'package:footballmanager/features/match/player_match_controls.dart';
 import 'package:footballmanager/features/match/render3d/pitch3d_view.dart';
+import 'package:footballmanager/features/common/league_standings.dart';
 import 'package:footballmanager/features/player/player_hub_screen.dart';
 import 'package:footballmanager/features/player/player_press_dialog.dart';
 import 'package:footballmanager/l10n/arb_consts.dart';
@@ -115,6 +116,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('player-hub-screen')), findsOneWidget);
     expect(find.byKey(const ValueKey('player-hub-card')), findsOneWidget);
+    // Турнирная таблица на главной игрока — как в режиме тренера.
+    expect(find.byType(LeagueStandingsHeader), findsOneWidget);
+    expect(find.byKey(const ValueKey('hub-all-competitions')), findsOneWidget);
+    expect(find.text(ArbStrings.ui_264), findsWidgets);
+    expect(find.text(ArbStrings.ui_265), findsWidgets);
     // Тренерские разделы недоступны в хабе игрока.
     expect(find.byKey(const ValueKey('hub-press-conference')), findsNothing);
     expect(find.byKey(const ValueKey('player-hub-team')), findsOneWidget);
@@ -261,6 +267,111 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('player-control-shoot')));
     await tester.pump(const Duration(milliseconds: 80));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('player shot: first press aims and slows, second hold charges, release shoots', (tester) async {
+    int? starterSeed;
+    for (var seed = 1; seed <= 80 && starterSeed == null; seed++) {
+      final careerData = baseData.cloneForCareer();
+      final state = _createPlayerCareer(careerData, seed: seed);
+      final fixture = _fixture(careerData, state);
+      final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture);
+      if (plan.decision == PlayerCoachDecision.starter) starterSeed = seed;
+    }
+    expect(starterSeed, isNotNull);
+    final careerData = baseData.cloneForCareer();
+    final state = _createPlayerCareer(careerData, seed: starterSeed!);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+    final controller = MatchFlowController(
+      data: careerData,
+      career: state,
+      fixture: fixture,
+      userPlan: plan,
+    );
+    addTearDown(controller.dispose);
+    final session = controller.session as ContinuousMatchSession;
+    // Открытая игра.
+    for (var i = 0; i < 120; i++) {
+      final frame = session.renderFrame();
+      if (frame.ballInPlay && frame.setPieceType.isEmpty) break;
+      session.advance(0.1);
+    }
+    final pid = state.careerPlayerId!;
+    final isHome = session.homeClub.id == state.clubId;
+    final teamPlayers = isHome
+        ? session.snapshot.homePlayers
+        : session.snapshot.awayPlayers;
+    final oppPlayers = isHome
+        ? session.snapshot.awayPlayers
+        : session.snapshot.homePlayers;
+    for (final p in teamPlayers) {
+      if (p.playerId != pid) session.debugPlacePlayer(p.playerId, 15.0, 60.0);
+    }
+    for (final p in oppPlayers) {
+      session.debugPlacePlayer(
+        p.playerId,
+        p.slot == 'GK' ? 101.0 : 10.0,
+        60.0,
+      );
+    }
+    session.debugPlacePlayer(pid, 94.0, 34.0);
+    session.debugGiveBallTo(pid);
+    session.advance(0.05);
+    expect(controller.manualCanShoot, isTrue);
+
+    final shotsBefore = session.snapshot.homeMetrics.shots +
+        session.snapshot.awayMetrics.shots;
+    // Первое нажатие: прицел, замедление, удара ещё нет.
+    controller.setManualInput(
+      const PlayerMatchInput(shoot: true, shootHold: true),
+    );
+    expect(controller.isAimingShot, isTrue);
+    expect(controller.manualShotAim, isNotNull);
+    expect(controller.playbackTimeScale, MatchFlowController.manualAimTimeScale);
+    expect(controller.manualShotAim!.charging, isFalse);
+    // Отпускаем первую кнопку — прицел остаётся.
+    controller.setManualInput(const PlayerMatchInput());
+    expect(controller.isAimingShot, isTrue);
+
+    // Во время прицела симуляция идёт медленнее, стрелка движется.
+    final simBefore = session.simTimeSeconds;
+    final aimBefore = controller.manualShotAim!.aim;
+    for (var i = 0; i < 5; i++) {
+      controller.debugTick(100);
+    }
+    expect(
+      session.simTimeSeconds - simBefore,
+      closeTo(5 * 0.1 * 0.6 * MatchFlowController.manualAimTimeScale, 0.03),
+    );
+    expect(controller.manualShotAim!.aim, isNot(closeTo(aimBefore, 1e-6)));
+    expect(
+      session.snapshot.homeMetrics.shots + session.snapshot.awayMetrics.shots,
+      shotsBefore,
+    );
+
+    // Второе нажатие: заряд силы, стрелка замирает.
+    final frozenAim = controller.manualShotAim!.aim;
+    controller.setManualInput(
+      const PlayerMatchInput(shoot: true, shootHold: true),
+    );
+    expect(controller.isChargingShot, isTrue);
+    final powerStart = controller.manualShotAim!.power;
+    for (var i = 0; i < 3; i++) {
+      controller.debugTick(100);
+    }
+    expect(controller.manualShotAim!.power, greaterThan(powerStart));
+    expect(controller.manualShotAim!.aim, closeTo(frozenAim, 1e-6));
+
+    // Отпускание: удар уходит в симуляцию, замедление снимается.
+    controller.setManualInput(const PlayerMatchInput());
+    expect(controller.manualShotAim, isNull);
+    expect(controller.playbackTimeScale, 1.0);
+    controller.debugTick(50);
+    expect(
+      session.snapshot.homeMetrics.shots + session.snapshot.awayMetrics.shots,
+      greaterThan(shotsBefore),
+    );
   });
 
   testWidgets('player controls: buttons larger, separated and inside panel on different sizes', (tester) async {
