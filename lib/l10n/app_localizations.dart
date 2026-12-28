@@ -8698,6 +8698,48 @@ abstract class AppLocalizations {
   /// **'Содержание клуба'**
   String get ledgerOperations;
 
+  /// No description provided for @tacticsUnsavedTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выйти из тактики без сохранения?'**
+  String get tacticsUnsavedTitle;
+
+  /// No description provided for @tacticsUnsavedBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Изменения в тактике не сохранены. Они будут потеряны при выходе.'**
+  String get tacticsUnsavedBody;
+
+  /// No description provided for @tacticsUnsavedStay.
+  ///
+  /// In ru, this message translates to:
+  /// **'Остаться'**
+  String get tacticsUnsavedStay;
+
+  /// No description provided for @tacticsUnsavedLeave.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выйти без сохранения'**
+  String get tacticsUnsavedLeave;
+
+  /// No description provided for @tacticsDeletePlanTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Удалить вариант «{name}»?'**
+  String tacticsDeletePlanTitle(Object name);
+
+  /// No description provided for @tacticsDeletePlanBody.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сохранённый вариант тактики будет удалён.'**
+  String get tacticsDeletePlanBody;
+
+  /// No description provided for @tacticsDeletePlanConfirm.
+  ///
+  /// In ru, this message translates to:
+  /// **'Удалить'**
+  String get tacticsDeletePlanConfirm;
+
   /// No description provided for @hubExitTitle.
   ///
   /// In ru, this message translates to:

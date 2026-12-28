@@ -130,6 +130,10 @@ void main() {
     await tester.ensureVisible(deleteButton);
     await tester.tap(deleteButton);
     await tester.pumpAndSettle();
+    // Удаление варианта тактики подтверждается в диалоге.
+    expect(find.byKey(const ValueKey('tactics-delete-plan-confirm')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tactics-delete-plan-confirm')));
+    await tester.pumpAndSettle();
     expect(career.savedPlans, isEmpty);
     expect(tester.takeException(), isNull);
   });

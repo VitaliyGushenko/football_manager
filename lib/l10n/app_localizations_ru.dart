@@ -5123,6 +5123,31 @@ class AppLocalizationsRu extends AppLocalizations {
   String get ledgerOperations => 'Содержание клуба';
 
   @override
+  String get tacticsUnsavedTitle => 'Выйти из тактики без сохранения?';
+
+  @override
+  String get tacticsUnsavedBody =>
+      'Изменения в тактике не сохранены. Они будут потеряны при выходе.';
+
+  @override
+  String get tacticsUnsavedStay => 'Остаться';
+
+  @override
+  String get tacticsUnsavedLeave => 'Выйти без сохранения';
+
+  @override
+  String tacticsDeletePlanTitle(Object name) {
+    return 'Удалить вариант «$name»?';
+  }
+
+  @override
+  String get tacticsDeletePlanBody =>
+      'Сохранённый вариант тактики будет удалён.';
+
+  @override
+  String get tacticsDeletePlanConfirm => 'Удалить';
+
+  @override
   String get hubExitTitle => 'Выйти в главное меню?';
 
   @override

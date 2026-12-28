@@ -4,6 +4,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../l10n/l10n.dart';
 import '../common/widgets.dart';
 import 'player_comparison_dialog.dart';
 import 'player_instruction_dialog.dart';
@@ -149,6 +150,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
   TacticsReport? _advisorReport;
   String? _comparisonKey;
   TacticalComparison? _comparisonResult;
+  late final String _initialSignature;
 
   CareerState get _career => widget.career;
   Club? get _club => widget.data.clubById(_career.clubId);
@@ -224,7 +226,13 @@ class _TacticsScreenState extends State<TacticsScreen> {
     }
     _duties.removeWhere((id, _) => !starterIds.contains(id));
     _instructions.removeWhere((id, _) => !starterIds.contains(id));
+    // Отпечаток исходного черновика: нужен, чтобы предупреждать о потере
+    // несохранённых изменений только тогда, когда пользователь реально
+    // что-то поменял.
+    _initialSignature = _planSignature(_draftPlan());
   }
+
+  bool _isDraftDirty() => _planSignature(_draftPlan()) != _initialSignature;
 
   // ---------------------------------------------------------------------------
   // Состав, запас и резерв
@@ -1717,11 +1725,41 @@ class _TacticsScreenState extends State<TacticsScreen> {
     });
   }
 
-  void _handleBack() {
+  Future<void> _handleBack() async {
     if (widget.editDraft) {
       Navigator.of(context).pop();
       return;
     }
+    if (_isDraftDirty()) {
+      final leave = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          title: Text(
+            dialogContext.l10n.tacticsUnsavedTitle,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+          content: Text(
+            dialogContext.l10n.tacticsUnsavedBody,
+            style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.3),
+          ),
+          actions: [
+            TextButton(
+              key: const ValueKey('tactics-unsaved-stay'),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(dialogContext.l10n.tacticsUnsavedStay),
+            ),
+            FilledButton(
+              key: const ValueKey('tactics-unsaved-leave'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(dialogContext.l10n.tacticsUnsavedLeave),
+            ),
+          ],
+        ),
+      );
+      if (leave != true || !mounted) return;
+    }
+    if (!mounted) return;
     if (_savedPlansDirty || _careerChanged) {
       Navigator.of(context).pop(true);
     } else {
@@ -1744,7 +1782,38 @@ class _TacticsScreenState extends State<TacticsScreen> {
     if (widget.onSaved != null) await widget.onSaved!.call();
   }
 
-  void _deleteSavedPlan(String id) {
+  Future<void> _deleteSavedPlan(String id) async {
+    final name = _career.savedPlans
+        .where((plan) => plan.id == id)
+        .map((plan) => plan.name)
+        .firstOrNull;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text(
+          dialogContext.l10n.tacticsDeletePlanTitle(name ?? ''),
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          dialogContext.l10n.tacticsDeletePlanBody,
+          style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.3),
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('tactics-delete-plan-cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.l10n.cancel),
+          ),
+          FilledButton(
+            key: const ValueKey('tactics-delete-plan-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.l10n.tacticsDeletePlanConfirm),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     setState(() {
       _career.removeSavedPlan(id);
       if (_compareSavedId == id) _compareSavedId = null;
