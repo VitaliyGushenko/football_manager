@@ -47,7 +47,9 @@ void main() {
     final fixtures = data
         .fixturesOfClub(arsenalId)
         .where((f) => f.leagueId == 'league:eng_premier')
-        .take(4)
+        // Шире выборка: после изменения логики стандартов/передач пенальти
+        // в первых четырёх матчах может не встретиться (событие вероятностное).
+        .take(14)
         .toList();
     var checked = false;
     for (final fixture in fixtures) {

@@ -2133,9 +2133,160 @@ class ContinuousMatchSession implements MatchSessionPort {
       _snapshotDirty = true;
       return;
     }
+    if (sp.type == 'corner' ||
+        sp.type == 'throwIn' ||
+        sp.type == 'goalKick' ||
+        sp.type == 'freeKick') {
+      // Стандарты разыгрываются как настоящие передачи, а не возвращаются в
+      // обычный цикл владения: угловой — навес в штрафную, вбрасывание —
+      // ближнему открытому партнёру, удар от ворот — длинный пас в среднюю
+      // зону/защитникам, штрафной — навес или короткий розыгрыш.
+      _takeSetPiece(sp);
+      return;
+    }
     if (sp.type != 'kickoff') {
       _startAction(sp.taker, _setPieceAction(sp.type), 0.45);
     }
+    _snapshotDirty = true;
+  }
+
+  /// Ближайший соперник к точке/игроку (для оценки открытости при стандартах).
+  double _nearestOpponentDistance(_CPlayer player, _CTeam opp) {
+    var best = 99.0;
+    for (final o in opp.activePlayers) {
+      final d = _dist(player.x, player.y, o.x, o.y);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  void _takeSetPiece(_PendingSetPiece sp) {
+    final team = sp.team;
+    final opp = _opponentOf(team);
+    final from = sp.taker;
+    final type = sp.type;
+    _CPlayer? receiver;
+    var lofted = false;
+
+    if (type == 'corner') {
+      var bestScore = double.negativeInfinity;
+      for (final p in team.activePlayers) {
+        if (p.id == from.id || p.slot == 'GK') continue;
+        final score = p.attr('heading') * 0.50 +
+            p.attr('strength') * 0.20 +
+            p.attr('offTheBall') * 0.20 +
+            _stableNoise('cornerTarget:${p.id}', _simTime) * 0.20;
+        if (score > bestScore) {
+          bestScore = score;
+          receiver = p;
+        }
+      }
+      lofted = true;
+    } else if (type == 'throwIn') {
+      var bestScore = double.negativeInfinity;
+      for (final p in team.activePlayers) {
+        if (p.id == from.id) continue;
+        final d = _dist(sp.spotX, sp.spotY, p.x, p.y);
+        if (d > 22.0) continue;
+        final open = _nearestOpponentDistance(p, opp).clamp(0.0, 8.0);
+        final progress = (_ownX(team, p.x) - _ownX(team, sp.spotX)) * team.attackSign;
+        final score = open - d * 0.25 + progress * 0.15 - (p.slot == 'GK' ? 4.0 : 0.0);
+        if (score > bestScore) {
+          bestScore = score;
+          receiver = p;
+        }
+      }
+    } else if (type == 'goalKick') {
+      var bestScore = double.negativeInfinity;
+      for (final p in team.activePlayers) {
+        if (p.id == from.id || p.slot == 'GK') continue;
+        final ownX = _ownX(team, p.x);
+        if (ownX < 22.0 || ownX > 70.0) continue;
+        final d = _dist(sp.spotX, sp.spotY, p.x, p.y);
+        final open = _nearestOpponentDistance(p, opp).clamp(0.0, 10.0);
+        final score = open + ownX * 0.05 - (d - 30.0).abs() * 0.08;
+        if (score > bestScore) {
+          bestScore = score;
+          receiver = p;
+        }
+      }
+      if (receiver != null) {
+        lofted = _dist(sp.spotX, sp.spotY, receiver.x, receiver.y) > 28.0;
+      }
+    } else if (type == 'freeKick') {
+      final spotOwnX = _ownX(team, sp.spotX);
+      if (spotOwnX >= 62.0) {
+        // Навес в штрафную на лучшего в воздухе.
+        var bestScore = double.negativeInfinity;
+        for (final p in team.activePlayers) {
+          if (p.id == from.id || p.slot == 'GK') continue;
+          final score = p.attr('heading') * 0.50 +
+              p.attr('strength') * 0.20 +
+              _stableNoise('fkTarget:${p.id}', _simTime) * 0.20;
+          if (score > bestScore) {
+            bestScore = score;
+            receiver = p;
+          }
+        }
+        lofted = true;
+      } else {
+        var bestScore = double.negativeInfinity;
+        for (final p in team.activePlayers) {
+          if (p.id == from.id) continue;
+          final d = _dist(sp.spotX, sp.spotY, p.x, p.y);
+          if (d < 2.0 || d > 28.0) continue;
+          final open = _nearestOpponentDistance(p, opp).clamp(0.0, 8.0);
+          final progress = (_ownX(team, p.x) - spotOwnX) * team.attackSign;
+          final score = open - d * 0.18 + progress * 0.12 - (p.slot == 'GK' ? 5.0 : 0.0);
+          if (score > bestScore) {
+            bestScore = score;
+            receiver = p;
+          }
+        }
+        if (receiver != null) {
+          lofted = _dist(sp.spotX, sp.spotY, receiver.x, receiver.y) > 22.0;
+        }
+      }
+    }
+
+    if (receiver == null) {
+      // Нет подходящего адресата — оставляем прежнее поведение (мяч у бьющего).
+      _startAction(from, _setPieceAction(type), 0.45);
+      _snapshotDirty = true;
+      return;
+    }
+
+    final startX = sp.spotX;
+    final startY = sp.spotY;
+    final endX = receiver.x.clamp(2.0, 103.0).toDouble();
+    final endY = receiver.y.clamp(2.0, 66.0).toDouble();
+    final dist = _dist(startX, startY, endX, endY);
+    final passTime = math.max(0.30, dist / (lofted ? 13.0 : 16.0));
+    final spin = ((_stableNoise('setSpin:${from.id}', _simTime) - 0.5) * 1.4).toDouble();
+    _startAction(from, _setPieceAction(type), 0.50, targetId: receiver.id);
+    team.passes++;
+    if (lofted) team.longPasses++;
+    _flight = _CFlight(
+      startX: startX,
+      startY: startY,
+      endX: endX,
+      endY: endY,
+      startTime: _simTime,
+      endTime: _simTime + passTime,
+      kind: 'pass',
+      team: team,
+      receiver: receiver,
+      passer: from,
+      // Стандарты не фиксируют оффсайд (в отличие от обычной передачи _pass).
+      outcome: 'receive',
+      isLong: lofted,
+      spin: spin,
+    );
+    _ownerId = null;
+    _ownerTeam = team;
+    _lastPassTeamId = null;
+    _lastPasserId = null;
+    _lastTouchTeam = team;
     _snapshotDirty = true;
   }
 
@@ -5005,7 +5156,11 @@ class ContinuousMatchSession implements MatchSessionPort {
       final pressureMod = pressureDist < 3.0
           ? 1.0 + (3.0 - pressureDist) / 3.0
           : 1.0;
-      final misplacedChance = ((0.695 - passSkill) * 1.36 * (1.0 - 0.22 * pairCohesion)) * pressureMod;
+      // Дождь влияет на игру: мокрый мяч и газон повышают процент брака.
+      final weatherMod = _matchWeather == 'rain' ? 1.10 : 1.0;
+      final misplacedChance = ((0.695 - passSkill) * 1.36 * (1.0 - 0.22 * pairCohesion)) *
+          pressureMod *
+          weatherMod;
       misplaced = _rng.nextDouble() < misplacedChance.clamp(0.0, 0.42);
     }
     final passSpin =

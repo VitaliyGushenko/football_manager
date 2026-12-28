@@ -89,7 +89,26 @@ class CareerController extends ChangeNotifier {
     return current == null ? null : data.leagueById(current.leagueId);
   }
 
-  Fixture? get nextFixture => CareerEngine.nextUserFixture(data, _state);
+  // Кэш производных от состояния: экраны (хаб, мир, штаб) вызывают эти
+  // геттеры по несколько раз за build, а пересчёт таблиц/поиск следующего
+  // матча перебирают сотни матчей. Ключ включает всё, от чего зависит
+  // результат, и автоматически инвалидируется при изменении состояния.
+  String? _nextFixtureKey;
+  Fixture? _nextFixtureCache;
+  bool _nextFixtureCached = false;
+  String? _tableCacheKey;
+  List<TableRow> _tableCache = const [];
+
+  Fixture? get nextFixture {
+    final key = '${_state.clubId}|${_state.season}|${isoDate(_state.date)}|'
+        '${_state.results.length}|${_state.fixtures.length}';
+    if (_nextFixtureCached && _nextFixtureKey == key) return _nextFixtureCache;
+    _nextFixtureKey = key;
+    _nextFixtureCache = CareerEngine.nextUserFixture(data, _state);
+    _nextFixtureCached = true;
+    return _nextFixtureCache;
+  }
+
   bool get seasonFinished => CareerEngine.isSeasonFinished(data, _state);
 
   /// Матч пользователя уже сегодня (или дата матча в прошлом) — день нельзя
@@ -134,7 +153,12 @@ class CareerController extends ChangeNotifier {
   List<TableRow> get table {
     final currentLeague = league;
     if (currentLeague == null) return const [];
-    return LeagueTable.compute(data, _state, currentLeague.id);
+    final key = '${currentLeague.id}|${_state.season}|${_state.results.length}|${_state.clubId}';
+    if (_tableCacheKey == key) return _tableCache;
+    final computed = LeagueTable.compute(data, _state, currentLeague.id);
+    _tableCacheKey = key;
+    _tableCache = computed;
+    return computed;
   }
 
   /// Запускает автоматический переход по дням с задержкой между днями.
