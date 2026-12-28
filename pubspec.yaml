@@ -1,7 +1,7 @@
 name: footballmanager
 description: "Coach Career — футбольный менеджер для Android"
 publish_to: 'none'
-version: 0.37.1+3701
+version: 0.38.0+3800
 
 environment:
   sdk: ^3.14.0
