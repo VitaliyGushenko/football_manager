@@ -34,10 +34,14 @@ class UpdateService {
     this.rolloutSeed,
     this.extraAllowedHosts = const {},
     this.abiOverride,
+    this.retryDelay = const Duration(milliseconds: 400),
   }) : _client = client ?? http.Client();
 
   /// Необязательный идентификатор устройства/установки для rollout-гейта.
   final String? rolloutSeed;
+
+  /// Пауза перед повтором запроса при временной ошибке сети/сервера.
+  final Duration retryDelay;
 
   /// Принудительный выбор ABI (для тестов); по умолчанию — `Abi.current()`.
   final String? abiOverride;
@@ -143,9 +147,9 @@ class UpdateService {
 
   Future<UpdateInfo?> _fetchFromApi({required bool allowBeta}) async {
     final uri = Uri.parse('https://api.github.com/repos/$owner/$repo/releases?per_page=20');
-    final response = await _client.get(uri, headers: _jsonHeaders).timeout(const Duration(seconds: 15));
+    final response = await _getWithRetry(uri, headers: _jsonHeaders);
     if (response.statusCode != 200) {
-      if (response.statusCode == 403) {
+      if (response.statusCode == 403 || response.statusCode == 429) {
         throw const UpdateException(ArbStrings.ui_892);
       }
       throw UpdateException(ArbStrings.ui_1213((response.statusCode)));
@@ -184,30 +188,28 @@ class UpdateService {
       final manifestUrl = candidate.manifestUrl;
       if (manifestUrl == null) continue;
       if (!UpdateInfo.isAllowedApkUrl(manifestUrl, extraHosts: extraAllowedHosts)) continue;
-      try {
-        final manifest = await _getText(manifestUrl);
-        final info = UpdateInfo.tryParse(
-          manifest,
-          fallbackApkUrl: candidate.apkUrl,
-          extraHosts: extraAllowedHosts,
-        );
-        if (info == null || info.versionName.isEmpty) continue;
-        if (info.isBeta && !allowBeta) continue;
-        return info;
-      } catch (_) {
-        // Битый или недоступный манифест: пробуем следующий релиз.
+      final manifest = await _getText(manifestUrl);
+      final info = UpdateInfo.tryParse(
+        manifest,
+        fallbackApkUrl: candidate.apkUrl,
+        extraHosts: extraAllowedHosts,
+      );
+      if (info == null || info.versionName.isEmpty) {
+        throw const UpdateException(ArbStrings.ui_893);
       }
+      // Пропускаем только явно помеченный beta-релиз; ошибки загрузки
+      // нового манифеста не должны молча откатывать на старый stable.
+      if (info.isBeta && !allowBeta) continue;
+      return info;
     }
     return null;
   }
 
   Future<UpdateInfo> _fetchFromAtom({required bool allowBeta}) async {
-    final response = await _client
-        .get(
-          Uri.parse('https://github.com/$owner/$repo/releases.atom'),
-          headers: const {'User-Agent': 'coach-career-android'},
-        )
-        .timeout(const Duration(seconds: 15));
+    final response = await _getWithRetry(
+      Uri.parse('https://github.com/$owner/$repo/releases.atom'),
+      headers: _defaultHeaders,
+    );
     if (response.statusCode != 200) {
       throw UpdateException(ArbStrings.ui_1214((response.statusCode)));
     }
@@ -226,40 +228,69 @@ class UpdateService {
     for (final version in matches) {
       final tag = '$tagPrefix$version';
       final base = 'https://github.com/$owner/$repo/releases/download/$tag';
-      try {
-        final manifest = await _getText('$base/update.json');
-        final info = UpdateInfo.tryParse(
-          manifest,
-          fallbackApkUrl: '$base/$assetPrefix-$version.apk',
-          fallbackVersion: version,
-          extraHosts: extraAllowedHosts,
-        );
-        if (info == null || info.versionName.isEmpty) continue;
-        if (info.isBeta && !allowBeta) continue;
-        return info;
-      } catch (_) {
-        // Недоступный манифест этого релиза: пробуем следующий тег.
+      final manifest = await _getText('$base/update.json');
+      final info = UpdateInfo.tryParse(
+        manifest,
+        fallbackApkUrl: '$base/$assetPrefix-$version.apk',
+        fallbackVersion: version,
+        extraHosts: extraAllowedHosts,
+      );
+      if (info == null || info.versionName.isEmpty) {
+        throw const UpdateException(ArbStrings.ui_893);
       }
+      if (info.isBeta && !allowBeta) continue;
+      return info;
     }
     throw const UpdateException(ArbStrings.ui_895);
   }
 
   Future<String> _getText(String url) async {
-    var response = await _get(url);
-    if (response.statusCode == 404 || response.statusCode >= 500) {
-      await Future<void>.delayed(const Duration(seconds: 2));
-      response = await _get(_withCacheBuster(url));
-    }
+    final response = await _getWithRetry(
+      Uri.parse(url),
+      headers: _defaultHeaders,
+    );
     if (response.statusCode != 200) {
       throw UpdateException(ArbStrings.ui_1215((response.statusCode), (url)));
     }
     return utf8.decode(response.bodyBytes);
   }
 
-  Future<http.Response> _get(String url) {
-    return _client
-        .get(Uri.parse(url), headers: const {'User-Agent': 'coach-career-android'})
-        .timeout(const Duration(seconds: 20));
+  Future<http.Response> _getWithRetry(
+    Uri uri, {
+    required Map<String, String> headers,
+    int maxAttempts = 2,
+  }) async {
+    Object? lastError;
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      final requestUri = attempt == 1
+          ? uri
+          : Uri.parse(_withCacheBuster(uri.toString()));
+      try {
+        final response = await _client
+            .get(requestUri, headers: headers)
+            .timeout(const Duration(seconds: 15));
+        final retryable = response.statusCode == 404 ||
+            response.statusCode == 429 ||
+            response.statusCode >= 500;
+        if (retryable && attempt < maxAttempts) {
+          await Future<void>.delayed(retryDelay);
+          continue;
+        }
+        return response;
+      } on TimeoutException catch (error) {
+        lastError = error;
+      } on http.ClientException catch (error) {
+        lastError = error;
+      } on IOException catch (error) {
+        lastError = error;
+      }
+      if (attempt < maxAttempts) {
+        await Future<void>.delayed(retryDelay);
+        continue;
+      }
+      throw lastError;
+    }
+    throw const UpdateException(ArbStrings.ui_801);
   }
 
   String _withCacheBuster(String url) {
@@ -451,6 +482,14 @@ class UpdateService {
   static const Map<String, String> _jsonHeaders = {
     'Accept': 'application/vnd.github+json',
     'User-Agent': 'coach-career-android',
+    'Cache-Control': 'no-cache',
+    'Pragma': 'no-cache',
+  };
+
+  static const Map<String, String> _defaultHeaders = {
+    'User-Agent': 'coach-career-android',
+    'Cache-Control': 'no-cache',
+    'Pragma': 'no-cache',
   };
 
   static String _humanError(Object error) {

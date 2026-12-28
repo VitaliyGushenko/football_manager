@@ -14,20 +14,26 @@ class UpdatesSettingsSection extends StatefulWidget {
     super.key,
     required this.datasetVersion,
     required this.season,
+    this.service,
   });
 
   final String? datasetVersion;
   final String? season;
+
+  /// Для тестов: внедряемый сервис обновлений. В приложении создаётся сам.
+  final UpdateService? service;
 
   @override
   State<UpdatesSettingsSection> createState() => _UpdatesSettingsSectionState();
 }
 
 class _UpdatesSettingsSectionState extends State<UpdatesSettingsSection> {
-  final UpdateService _service = UpdateService();
+  late final UpdateService _service;
+  late final bool _ownsService;
   AppVersion? _current;
   UpdateCheckResult? _check;
   bool _checking = false;
+  bool _requestInFlight = false;
   bool _installing = false;
   double _progress = 0;
   bool _cancelRequested = false;
@@ -37,13 +43,18 @@ class _UpdatesSettingsSectionState extends State<UpdatesSettingsSection> {
   @override
   void initState() {
     super.initState();
+    _service = widget.service ?? UpdateService();
+    _ownsService = widget.service == null;
     _loadVersion();
+    // Открытие раздела обновлений сразу проверяет свежий релиз, чтобы не
+    // зависеть от ручного нажатия и суточного кэша прошлой проверки.
+    _checkUpdates(silent: true);
   }
 
   @override
   void dispose() {
     _cancelRequested = true;
-    _service.dispose();
+    if (_ownsService) _service.dispose();
     super.dispose();
   }
 
@@ -52,26 +63,33 @@ class _UpdatesSettingsSectionState extends State<UpdatesSettingsSection> {
     if (mounted) setState(() => _current = version);
   }
 
-  Future<void> _checkUpdates() async {
-    if (_checking) return;
-    setState(() {
-      _checking = true;
-      _message = null;
-      _check = null;
-    });
-    final result = await _service.check(force: true);
-    if (!mounted) return;
-    setState(() {
-      _checking = false;
-      _check = result;
-      if (result.status == UpdateCheckStatus.upToDate) {
-        _message = ArbStrings.ui_800;
-        _messageGood = true;
-      } else if (result.status == UpdateCheckStatus.error) {
-        _message = result.message ?? ArbStrings.ui_801;
-        _messageGood = false;
-      }
-    });
+  Future<void> _checkUpdates({bool silent = false}) async {
+    if (_requestInFlight) return;
+    _requestInFlight = true;
+    if (!silent) {
+      setState(() {
+        _checking = true;
+        _message = null;
+        _check = null;
+      });
+    }
+    try {
+      final result = await _service.check(force: true);
+      if (!mounted) return;
+      setState(() {
+        _checking = false;
+        _check = result;
+        if (result.status == UpdateCheckStatus.upToDate) {
+          _message = ArbStrings.ui_800;
+          _messageGood = true;
+        } else if (result.status == UpdateCheckStatus.error) {
+          _message = result.message ?? ArbStrings.ui_801;
+          _messageGood = false;
+        }
+      });
+    } finally {
+      _requestInFlight = false;
+    }
   }
 
   Future<bool> _confirmDownload(UpdateInfo update) async {

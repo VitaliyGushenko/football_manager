@@ -1,0 +1,213 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:footballmanager/app/theme.dart';
+import 'package:footballmanager/features/updates/updates_settings_section.dart';
+import 'package:footballmanager/services/update/update_models.dart';
+import 'package:footballmanager/services/update/update_service.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+
+const _apiHost = 'api.github.com';
+const _releaseTag = 'game-v0.38.0';
+const _manifestUrl =
+    'https://github.com/VitaliyGushenko/football_manager/releases/download/$_releaseTag/update.json';
+const _apkUrl =
+    'https://github.com/VitaliyGushenko/football_manager/releases/download/$_releaseTag/coach-career-0.38.0-arm64-v8a.apk';
+
+Map<String, dynamic> _manifest({
+  String version = '0.38.0',
+  int code = 3800,
+  String channel = 'stable',
+}) =>
+    {
+      'versionName': version,
+      'versionCode': code,
+      'apkAsset': 'coach-career-$version-arm64-v8a.apk',
+      'apkUrl': _apkUrl,
+      'sha256': 'a' * 64,
+      'sizeBytes': 12000,
+      'channel': channel,
+      'rolloutPercent': 100,
+      'force': false,
+      'minSupportedVersionCode': 100,
+      'changelog': 'Обновление $version',
+      'variants': {
+        'arm64-v8a': {
+          'apkAsset': 'coach-career-$version-arm64-v8a.apk',
+          'apkUrl': _apkUrl,
+          'sha256': 'a' * 64,
+          'sizeBytes': 12000,
+        },
+      },
+    };
+
+String _apiReleases() => jsonEncode([
+      {
+        'tag_name': _releaseTag,
+        'draft': false,
+        'assets': [
+          {'name': 'update.json', 'browser_download_url': _manifestUrl},
+          {
+            'name': 'coach-career-0.38.0-arm64-v8a.apk',
+            'browser_download_url': _apkUrl,
+          },
+        ],
+      },
+      {
+        'tag_name': 'game-v0.37.1',
+        'draft': false,
+        'assets': [
+          {
+            'name': 'update.json',
+            'browser_download_url':
+                'https://github.com/VitaliyGushenko/football_manager/releases/download/game-v0.37.1/update.json',
+          },
+          {
+            'name': 'coach-career-0.37.1-arm64-v8a.apk',
+            'browser_download_url':
+                'https://github.com/VitaliyGushenko/football_manager/releases/download/game-v0.37.1/coach-career-0.37.1-arm64-v8a.apk',
+          },
+        ],
+      },
+    ]);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const updaterChannel = MethodChannel('coachcareer/updater');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+  setUp(() {
+    messenger.setMockMethodCallHandler(updaterChannel, (call) async {
+      switch (call.method) {
+        case 'getVersion':
+          return {'versionName': '0.37.1', 'versionCode': 3701};
+        case 'getLastUpdateCheck':
+          return 0;
+        default:
+          return null;
+      }
+    });
+  });
+
+  tearDown(() {
+    messenger.setMockMethodCallHandler(updaterChannel, null);
+  });
+
+  test('ошибка нового манифеста не откатывает проверку на старый stable', () async {
+    final requests = <String>[];
+    final client = MockClient((request) async {
+      final url = request.url.toString();
+      requests.add(url);
+      if (request.url.host == _apiHost) {
+        return http.Response(_apiReleases(), 200);
+      }
+      if (url.startsWith(_manifestUrl)) {
+        return http.Response('server error', 503);
+      }
+      if (url.contains('releases.atom')) {
+        return http.Response('not found', 404);
+      }
+      // Старый манифест не должен запрашиваться вместо упавшего нового.
+      return http.Response.bytes(
+        utf8.encode(jsonEncode(_manifest(version: '0.37.1', code: 3701))),
+        200,
+      );
+    });
+    final service = UpdateService(client: client, retryDelay: Duration.zero);
+    addTearDown(service.dispose);
+
+    final result = await service.check(force: true);
+    expect(result.status, UpdateCheckStatus.error);
+    expect(result.update, isNull);
+    expect(
+      requests.where((url) => url.contains('0.37.1/update.json')),
+      isEmpty,
+    );
+  });
+
+  test('проверка обновлений повторяет 429 с cache-buster и no-cache заголовками', () async {
+    var apiRequests = 0;
+    String? retryUrl;
+    Map<String, String>? retryHeaders;
+    final client = MockClient((request) async {
+      if (request.url.host == _apiHost) {
+        apiRequests++;
+        if (apiRequests == 1) {
+          return http.Response('rate limited', 429);
+        }
+        retryUrl = request.url.toString();
+        retryHeaders = request.headers;
+        return http.Response(_apiReleases(), 200);
+      }
+      if (request.url.toString().startsWith(_manifestUrl)) {
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(_manifest())),
+          200,
+        );
+      }
+      return http.Response('not found', 404);
+    });
+    final service = UpdateService(client: client, retryDelay: Duration.zero);
+    addTearDown(service.dispose);
+
+    final result = await service.check(force: true);
+    expect(result.status, UpdateCheckStatus.available);
+    expect(result.update?.versionName, '0.38.0');
+    expect(apiRequests, 2);
+    expect(retryUrl, contains('t='));
+    expect(
+      retryHeaders!.entries.any(
+        (e) => e.key.toLowerCase() == 'cache-control' && e.value == 'no-cache',
+      ),
+      isTrue,
+    );
+  });
+
+  testWidgets('открытие раздела обновлений сразу показывает доступный релиз',
+      (tester) async {
+    final client = MockClient((request) async {
+      if (request.url.host == _apiHost) {
+        return http.Response(_apiReleases(), 200);
+      }
+      if (request.url.toString().startsWith(_manifestUrl)) {
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(_manifest())),
+          200,
+        );
+      }
+      return http.Response('not found', 404);
+    });
+    final service = UpdateService(client: client, retryDelay: Duration.zero);
+    addTearDown(service.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: UpdatesSettingsSection(
+              datasetVersion: 'test',
+              season: '2025/26',
+              service: service,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('settings-download-update')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('0.38.0'), findsWidgets);
+    expect(
+      find.byKey(const ValueKey('settings-check-updates')),
+      findsNothing,
+    );
+  });
+}
