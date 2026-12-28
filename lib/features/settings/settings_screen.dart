@@ -12,6 +12,7 @@ import '../common/widgets.dart';
 import '../match/render3d/match_camera.dart';
 import '../updates/updates_settings_section.dart';
 import 'cloud_backup_section.dart';
+import 'diagnostics_section.dart';
 
 /// Экран настроек приложения: выбор темы оформления и управление звуком.
 class SettingsScreen extends StatelessWidget {
@@ -590,6 +591,8 @@ class SettingsScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 12),
                                 const CloudBackupSection(),
+                                const SizedBox(height: 12),
+                                const DiagnosticsSection(),
                                 const SizedBox(height: 12),
                                 UpdatesSettingsSection(
                                   datasetVersion: datasetVersion,

@@ -5,6 +5,7 @@ import '../models/club.dart';
 import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/player.dart';
+import 'pyramid_engine.dart';
 import 'training_engine.dart';
 import 'value_estimator.dart';
 
@@ -82,6 +83,7 @@ class ProgressionEngine {
     final dateIso = isoDate(date);
     for (final club in data.clubs) {
       if (!clubFilter(club)) continue;
+      if (PyramidEngine.isDormantPoolClub(data, club.id)) continue;
       final roster = playersByClub[club.id];
       if (roster == null || roster.isEmpty) continue;
       final clubMatches = max(0, state.clubState(club.id)?.matchesPlayed ?? 0);

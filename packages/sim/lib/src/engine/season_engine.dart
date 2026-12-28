@@ -400,11 +400,16 @@ class SeasonEngine {
       }
     }
 
+    // Доначисляем пропущенные месяцы завершившегося сезона (июнь и стартовый
+    // июль), пока действуют ещё старые составы лиг и старые спонсоры.
+    CareerEngine.applyMissedSeasonFinances(data, state, newDate);
+
     // Спонсорские контракты ИИ-клубов продлеваются/заключаются до расчёта
     // бюджетов, чтобы их доход учитывался в финансовом прогнозе.
     SponsorEngine.processNewSeason(data, state);
 
     for (final club in data.clubs) {
+      if (PyramidEngine.isDormantPoolClub(data, club.id)) continue;
       final clubState = state.clubState(club.id);
       if (clubState == null) continue;
       final forecast = BoardAdvisor.forecastForClub(
@@ -462,6 +467,7 @@ class SeasonEngine {
       final ps = state.players[id]!;
       final parentId = ps.loanParentClubId!;
       ps.clubId = parentId;
+      data.reassignPlayer(id, parentId);
       ps.squadNumber = _nextSquadNumber(state, parentId);
       ps.loanParentClubId = null;
       ps.loanWageSharePct = 50;
@@ -509,11 +515,11 @@ class SeasonEngine {
             // Авто-продление не должно выводить ведомость за бюджет: игрок
             // покидает клуб, а заявка добирается доступными свободными агентами.
             expiredUser.add(player.shortName);
-            _releasePlayer(state, entry.key, newDate);
+            _releasePlayer(data, state, entry.key, newDate);
           }
         } else {
           expiredUser.add(player.shortName);
-          _releasePlayer(state, entry.key, newDate);
+          _releasePlayer(data, state, entry.key, newDate);
         }
         continue;
       }
@@ -546,7 +552,7 @@ class SeasonEngine {
         ps.weeklyWageEur = demand;
         ps.morale = (ps.morale + 3).clamp(15.0, 98.0).toDouble();
       } else {
-        _releasePlayer(state, entry.key, newDate);
+        _releasePlayer(data, state, entry.key, newDate);
       }
     }
     if (expiredUser.isNotEmpty) {
@@ -570,10 +576,12 @@ class SeasonEngine {
 
     // Возврат аренд мог переполнить заявку — освобождаем лишних игроков.
     for (final club in data.clubs) {
+      if (PyramidEngine.isDormantPoolClub(data, club.id)) continue;
       _enforceSquadLimit(data, state, club.id, newDate);
     }
     // Страховка: в каждом клубе должны быть заявка (18–30) и позиционные минимумы.
     for (final club in data.clubs) {
+      if (PyramidEngine.isDormantPoolClub(data, club.id)) continue;
       _ensureClubMinimums(data, state, club.id, newDate);
     }
 
@@ -600,6 +608,7 @@ class SeasonEngine {
       );
     }
     for (final club in data.clubs) {
+      if (PyramidEngine.isDormantPoolClub(data, club.id)) continue;
       _ensureClubMinimums(data, state, club.id, newDate);
     }
 
@@ -720,6 +729,7 @@ class SeasonEngine {
       }
     }
     for (final club in data.clubs) {
+      if (PyramidEngine.isDormantPoolClub(data, club.id)) continue;
       _ensureClubMinimums(data, state, club.id, newDate);
     }
 
@@ -1063,30 +1073,58 @@ class SeasonEngine {
       if (missingGroup == null && !needSize) break;
       final projectedBill = TransferEngine.wageBill(state, clubId);
 
+      // Приоритет: нужная позиция в рамках бюджета -> любая позиция в рамках
+      // бюджета -> нужная позиция с минимальной зарплатой (правило минимальной
+      // заявки важнее бюджета) -> любая позиция с минимальной зарплатой.
+      // Если свободных агентов нет вовсе — экстренный выпускник академии.
       Player? candidate;
       var candidateWage = 0;
-      for (var pass = 0; pass < 2 && candidate == null; pass++) {
+      for (var pass = 0; pass < 4 && candidate == null; pass++) {
+        final ignoreBudget = pass >= 2;
+        final requireGroup = missingGroup != null && (pass == 0 || pass == 2);
         for (final entry in state.players.entries) {
           final ps = entry.value;
           if (ps.clubId != null || ps.loanParentClubId != null) continue;
           final player = data.playerById(entry.key);
           if (player == null || player.age > 34) continue;
-          if (pass == 0 && missingGroup != null && player.positionGroup != missingGroup) continue;
+          if (requireGroup && player.positionGroup != missingGroup) continue;
           final wage = max(ps.weeklyWageEur, estimateWeeklyWage(player.overall, player.age));
-          if (wageBudget > 0 && projectedBill + wage > wageBudget) continue;
-          if (candidate == null || player.overall > candidate.overall) {
+          if (!ignoreBudget && wageBudget > 0 && projectedBill + wage > wageBudget) continue;
+          if (candidate == null) {
+            candidate = player;
+            candidateWage = wage;
+            continue;
+          }
+          if (ignoreBudget) {
+            // Вне бюджета выбираем самого дешёвого, чтобы не раздувать ведомость.
+            if (wage < candidateWage || (wage == candidateWage && player.overall > candidate.overall)) {
+              candidate = player;
+              candidateWage = wage;
+            }
+          } else if (player.overall > candidate.overall) {
             candidate = player;
             candidateWage = wage;
           }
         }
       }
       if (candidate == null) {
-        // Никто из свободных агентов не вписывается в зарплатный бюджет —
-        // не подписываем игрока в обход финансовых правил.
-        break;
+        // Свободных агентов нет совсем: правило минимальной заявки сильнее
+        // бюджета, поэтому вызываем экстренного выпускника академии.
+        final club = data.clubById(clubId);
+        if (club == null) break;
+        final group = missingGroup ?? 'MID';
+        YouthEngine.createEmergencyPlayer(
+          data: data,
+          state: state,
+          club: club,
+          positionGroup: group,
+          date: date,
+        );
+        continue;
       }
       final ps = state.players[candidate.id]!;
       ps.clubId = clubId;
+      data.reassignPlayer(candidate.id, clubId);
       ps.squadNumber = _nextSquadNumber(state, clubId);
       ps.contractUntil = '${date.year + 1}-06-30';
       ps.weeklyWageEur = candidateWage;
@@ -1177,10 +1215,11 @@ class SeasonEngine {
     }
   }
 
-  static void _releasePlayer(CareerState state, String playerId, DateTime date) {
+  static void _releasePlayer(GameData data, CareerState state, String playerId, DateTime date) {
     final ps = state.players[playerId];
     if (ps == null) return;
     ps.clubId = null;
+    data.reassignPlayer(playerId, null);
     ps.squadNumber = null;
     ps.contractUntil = isoDate(date);
     ps.loanParentClubId = null;
@@ -1236,7 +1275,7 @@ class SeasonEngine {
         }
       }
       if (candidate == null) break;
-      _releasePlayer(state, candidate.id, date);
+      _releasePlayer(data, state, candidate.id, date);
     }
   }
 

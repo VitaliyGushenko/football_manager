@@ -4,12 +4,13 @@ allprojects {
         // Репозиторий Flutter-плагина добавляется в конец списка, поэтому при
         // 429 от Maven Central до него дело не доходит — ставим его первым.
         maven { url = uri("https://storage.googleapis.com/download.flutter.io") }
-        // Зеркала против 429 от Maven Central на общих IP CI.
-        maven { url = uri("https://maven.aliyun.com/repository/google") }
-        maven { url = uri("https://maven.aliyun.com/repository/public") }
-        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        // Официальные репозитории первыми; зеркала против 429 от Maven Central
+        // на общих IP CI подключаются только как fallback.
         google()
         mavenCentral()
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        maven { url = uri("https://maven.aliyun.com/repository/google") }
+        maven { url = uri("https://maven.aliyun.com/repository/public") }
     }
 }
 

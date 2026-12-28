@@ -1300,6 +1300,15 @@ class CareerState {
     for (final id in staleIds) {
       data.removePlayer(id);
     }
+    // Синхронизируем клубную принадлежность всех игроков датасета с
+    // состоянием карьеры: трансферы, аренды и освобождения проходят только
+    // через `state.players`, а индексы `GameData` должны видеть тот же клуб.
+    for (final player in data.allPlayers) {
+      final ps = players[player.id];
+      if (ps != null && ps.clubId != player.clubId) {
+        data.reassignPlayer(player.id, ps.clubId);
+      }
+    }
     if (fixtures.isNotEmpty) {
       final grouped = <String, List<Fixture>>{};
       for (final fixture in fixtures) {

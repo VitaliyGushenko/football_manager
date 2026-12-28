@@ -2695,9 +2695,10 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
         userIsHome: _controller.userIsHome,
       ),
     );
+    if (!mounted) return;
     _controller.popMenuPause();
     _dialogOpen = false;
-    if (orders != null && mounted) _controller.applyOrders(orders);
+    if (orders != null) _controller.applyOrders(orders);
   }
 
   Future<void> _openSubstitutions() async {
@@ -2713,9 +2714,10 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
         club: _controller.userClub,
       ),
     );
+    if (!mounted) return;
     _controller.popMenuPause();
     _dialogOpen = false;
-    if (orders != null && mounted) _controller.applyOrders(orders);
+    if (orders != null) _controller.applyOrders(orders);
   }
 
   Future<void> _confirmExit() async {
@@ -2743,9 +2745,10 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
         ],
       ),
     );
+    if (!mounted) return;
     _controller.popMenuPause();
     _dialogOpen = false;
-    if (leave == true && mounted) {
+    if (leave == true) {
       Navigator.of(context).pop();
     }
   }

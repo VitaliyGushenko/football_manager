@@ -9,6 +9,7 @@ import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/news_models.dart';
 import '../models/player.dart';
+import '../engine/pyramid_engine.dart';
 import '../models/player_traits.dart';
 import 'transfer_calendar.dart';
 import 'transfer_models.dart';
@@ -1167,6 +1168,7 @@ class TransferEngine {
       ps.loanWageSharePct = loanWageSharePct.clamp(0, 100);
       ps.loanEndDate = '$endYear-06-30';
       ps.clubId = toClubId;
+      data.reassignPlayer(playerId, toClubId);
       ps.squadNumber = _nextSquadNumber(state, toClubId);
       final safeLoanFee = max(0, loanFeeEur);
       if (safeLoanFee > 0) {
@@ -1191,6 +1193,7 @@ class TransferEngine {
       ps.contractUntil = '${state.date.year + years}-06-30';
       ps.weeklyWageEur = wageEur;
       ps.clubId = toClubId;
+      data.reassignPlayer(playerId, toClubId);
       ps.squadNumber = _nextSquadNumber(state, toClubId);
       ps.loanParentClubId = null;
       ps.loanWageSharePct = 50;
@@ -1459,6 +1462,7 @@ class TransferEngine {
     void movePlayer(String playerId, String toClubId, int wageEur, int years, String rolePromise) {
       final ps = state.players[playerId]!;
       ps.clubId = toClubId;
+      data.reassignPlayer(playerId, toClubId);
       ps.squadNumber = null;
       ps.squadNumber = _nextSquadNumber(state, toClubId);
       ps.contractUntil = '${state.date.year + years}-06-30';
@@ -2256,6 +2260,7 @@ class TransferEngine {
       final ps = state.players[id]!;
       final parentId = ps.loanParentClubId!;
       ps.clubId = parentId;
+      data.reassignPlayer(id, parentId);
       ps.loanParentClubId = null;
       ps.loanWageSharePct = 50;
       ps.loanEndDate = null;
@@ -2858,6 +2863,7 @@ class TransferEngine {
       if (aiTransfersToday >= 6) break;
       final club = clubs[i];
       if (club.id == state.clubId) continue; // клубом пользователя управляет только игрок
+      if (PyramidEngine.isDormantPoolClub(data, club.id)) continue;
       final signings = signingsThisWindow(data, state, club.id);
       var totalSignings = signings.values.fold<int>(0, (sum, value) => sum + value);
       if (totalSignings >= maxSigningsPerWindowAI) continue;
@@ -3104,6 +3110,7 @@ class TransferEngine {
 
       for (final club in data.clubs) {
         if (club.id == userClubId) continue;
+        if (PyramidEngine.isDormantPoolClub(data, club.id)) continue;
         if (ctx.squadSize(club.id) >= maxSquadSize) continue;
         final clubState = state.clubState(club.id);
         if (clubState == null) continue;
@@ -3988,6 +3995,7 @@ class TransferEngine {
         if (groupCount <= minKeep) continue;
         if (roster.length <= minSquadSize + 2) continue;
         ps.clubId = null;
+        data.reassignPlayer(player.id, null);
         ps.squadNumber = null;
         ps.contractUntil = isoDate(state.date);
         ps.loanParentClubId = null;

@@ -381,6 +381,7 @@ class PlayerTalks {
     }
     club?.balanceEur -= compensation;
     ps.clubId = null;
+    data.reassignPlayer(playerId, null);
     ps.squadNumber = null;
     ps.contractUntil = isoDate(state.date);
     ps.morale = 60;

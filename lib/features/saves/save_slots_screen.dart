@@ -132,7 +132,16 @@ class _SaveSlotsScreenState extends State<SaveSlotsScreen> {
     );
     if (!ok) return;
     setState(() => _busy = true);
-    await widget.repository.delete(slot);
+    try {
+      await widget.repository.delete(slot);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.saveFailed('$error'))),
+      );
+      return;
+    }
     await _reload();
   }
 
@@ -214,7 +223,17 @@ class _SaveSlotsScreenState extends State<SaveSlotsScreen> {
         ),
       ),
     );
+    controller.dispose();
     if (!mounted || result == null) return;
+    final slots = _slots;
+    final existing = slots != null && result.slot < slots.length ? slots[result.slot] : null;
+    if (existing != null) {
+      final overwrite = await _confirm(
+        context.l10n.saveOverwriteTitle(result.slot),
+        context.l10n.saveOverwriteBody(existing.clubName, formatDateRu(existing.date)),
+      );
+      if (!overwrite || !mounted) return;
+    }
     setState(() => _busy = true);
     final ok = await widget.repository.importSlot(result.slot, result.code);
     if (!mounted) return;

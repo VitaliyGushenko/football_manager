@@ -173,7 +173,11 @@ void main() {
         }
         return http.Response('not found', 404);
       });
-      return UpdateService(client: client, rolloutSeed: 'device-1');
+      return UpdateService(
+        client: client,
+        rolloutSeed: 'device-1',
+        extraAllowedHosts: const {'example.test'},
+      );
     }
 
     final available = await serviceFor(manifest()).check(force: true);
@@ -207,7 +211,7 @@ void main() {
       rolloutPercent: 100,
     );
     final client = _StreamingClient(List<int>.filled(12000, 7));
-    final downloader = UpdateService(client: client);
+    final downloader = UpdateService(client: client, extraAllowedHosts: const {'example.test'});
     await expectLater(downloader.download(noHash), throwsA(isA<UpdateException>()));
     expect(client.requests, 0);
 
@@ -227,14 +231,14 @@ void main() {
       rolloutPercent: 100,
     );
     final cancelClient = _StreamingClient(bytes);
-    final cancelling = UpdateService(client: cancelClient);
+    final cancelling = UpdateService(client: cancelClient, extraAllowedHosts: const {'example.test'});
     await expectLater(
       cancelling.download(valid, isCancelled: () => true),
       throwsA(isA<UpdateCancelled>()),
     );
 
     final goodClient = _StreamingClient(bytes);
-    final goodDownloader = UpdateService(client: goodClient);
+    final goodDownloader = UpdateService(client: goodClient, extraAllowedHosts: const {'example.test'});
     final file = await goodDownloader.download(valid);
     expect(await file.exists(), isTrue);
     expect(await file.length(), bytes.length);

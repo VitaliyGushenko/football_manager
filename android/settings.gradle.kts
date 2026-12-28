@@ -11,14 +11,15 @@ pluginManagement {
     includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
 
     repositories {
-        // Maven Central периодически отвечает 429 для общих IP GitHub Actions.
-        // Зеркала идут первыми, официальные репозитории — как fallback.
-        maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
-        maven { url = uri("https://maven.aliyun.com/repository/google") }
-        maven { url = uri("https://maven.aliyun.com/repository/public") }
+        // Официальные репозитории всегда идут первыми: сторонние зеркала
+        // используются только как fallback, если Maven Central отвечает 429
+        // для общих IP GitHub Actions.
         google()
         mavenCentral()
         gradlePluginPortal()
+        maven { url = uri("https://maven.aliyun.com/repository/google") }
+        maven { url = uri("https://maven.aliyun.com/repository/public") }
+        maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
     }
 }
 

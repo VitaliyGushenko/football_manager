@@ -165,6 +165,48 @@ class GameData {
     }
   }
 
+  /// Переносит игрока в другой клуб (или в свободные агенты при `null`)
+  /// во всех индексах датасета: `clubId`, состав клуба и список свободных
+  /// агентов остаются согласованными после трансферов, аренд и освобождений.
+  void reassignPlayer(String playerId, String? clubId) {
+    final player = _playersById[playerId];
+    if (player == null) return;
+    final previous = player.clubId;
+    if (previous == clubId) return;
+    if (previous != null) {
+      final list = _playersByClub[previous];
+      if (list != null) {
+        list.removeWhere((p) => p.id == playerId);
+        if (list.isEmpty) _playersByClub.remove(previous);
+      }
+    }
+    final wasFreeAgent = freeAgents.any((p) => p.id == playerId);
+    freeAgents.removeWhere((p) => p.id == playerId);
+    player.clubId = clubId;
+    if (clubId != null) {
+      _playersByClub.putIfAbsent(clubId, () => <Player>[]).add(player);
+      if (wasFreeAgent) {
+        // Игрок из пула свободных агентов должен остаться в allPlayers:
+        // переносим его в список лиги клуба (или оставляем в пуле, если клуб
+        // ещё не привязан к лиге).
+        final leagueId = _clubsById[clubId]?.leagueId;
+        if (leagueId != null) {
+          final leaguePlayers = playersByLeague.putIfAbsent(leagueId, () => <Player>[]);
+          if (!leaguePlayers.any((p) => p.id == playerId)) leaguePlayers.add(player);
+        } else {
+          freeAgents.add(player);
+        }
+      }
+    } else {
+      // Игрок из лиги остаётся в списке своей лиги (allPlayers его видит);
+      // если его там нет — возвращаем в пул свободных агентов.
+      final inLeague = playersByLeague.values.any((list) => list.any((p) => p.id == playerId));
+      if (!inLeague && !freeAgents.any((p) => p.id == playerId)) {
+        freeAgents.add(player);
+      }
+    }
+  }
+
   /// Удаляет завершившего карьеру игрока из всех индексов датасета.
   void removePlayer(String playerId) {
     final player = _playersById.remove(playerId);

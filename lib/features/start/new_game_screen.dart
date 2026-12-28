@@ -2,6 +2,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../services/save/save_repository.dart';
 import '../common/widgets.dart';
 import '../player/player_hub_screen.dart';
@@ -1049,8 +1050,12 @@ class _PlayerClubConfirmScreenState extends State<PlayerClubConfirmScreen> {
         (route) => route.isFirst,
       );
     } catch (error) {
-      if (mounted) setState(() => _starting = false);
-      rethrow;
+      if (mounted) {
+        setState(() => _starting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.saveFailed('$error'))),
+        );
+      }
     }
   }
 

@@ -23,6 +23,7 @@ import 'player_career_engine.dart';
 import 'player_stats_engine.dart';
 import 'press_promise_engine.dart';
 import 'progression_engine.dart';
+import 'pyramid_engine.dart';
 import 'retrain_engine.dart';
 import 'scouting_engine.dart';
 import 'sponsor_engine.dart';
@@ -418,6 +419,17 @@ class CareerEngine {
     }
   }
 
+  /// Начисляет месячные финансы за месяцы, которые не попадают под
+  /// ежемесячный триггер `date.day == 1`: сезон стартует 1 июля (первый
+  /// `advanceOneDay` уходит на 2 июля) и заканчивается в мае. Вызывается при
+  /// переходе между сезонами, чтобы за сезон начислялись все 12 месяцев.
+  static void applyMissedSeasonFinances(GameData data, CareerState state, DateTime newSeasonStart) {
+    // Июнь завершившегося сезона.
+    _applyMonthlyFinances(data, state, DateTime(newSeasonStart.year, 6, 1));
+    // Стартовый июль сезона, который так и не был посещён 1-м числом.
+    _applyMonthlyFinances(data, state, DateTime(newSeasonStart.year, 6, 30));
+  }
+
   static void _applyMonthlyFinances(GameData data, CareerState state, DateTime date) {
     // Считаем таблицы один раз на лигу, а затем P&L для каждого клуба:
     // доходы, зарплаты и баланс меняются у всех, но леджер ведётся только для пользователя.
@@ -425,6 +437,7 @@ class CareerEngine {
       for (final league in data.leagues) league.id: LeagueTable.compute(data, state, league.id),
     };
     for (final club in data.clubs) {
+      if (PyramidEngine.isDormantPoolClub(data, club.id)) continue;
       final clubState = state.clubState(club.id);
       if (clubState == null) continue;
       final forecast = BoardAdvisor.forecastForClub(

@@ -1050,7 +1050,7 @@ class ArbStrings {
   static const String cancelSimulation = 'Отменить';
   static const String cloudClearButton = 'Удалить настройки облака';
   static const String cloudCleared = 'Настройки облака удалены';
-  static const String cloudInvalidUrl = 'Укажите адрес WebDAV, начинающийся с http:// или https://.';
+  static const String cloudInvalidUrl = 'Укажите адрес WebDAV, начинающийся с https://.';
   static const String promisesTitle = 'Обещания прессы';
   static const String mediaPressureTitle = 'Медиадавление';
   static const String inboxReadAll = 'Прочитать все';

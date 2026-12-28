@@ -143,6 +143,60 @@ abstract class AppLocalizations {
   /// **'Закрыть'**
   String get close;
 
+  /// No description provided for @diagnosticsTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Журнал ошибок'**
+  String get diagnosticsTitle;
+
+  /// No description provided for @diagnosticsHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Последние ошибки приложения сохраняются локально. Пришлите журнал разработчику, если игра работает нестабильно.'**
+  String get diagnosticsHint;
+
+  /// No description provided for @diagnosticsOpen.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыть журнал ошибок'**
+  String get diagnosticsOpen;
+
+  /// No description provided for @diagnosticsEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ошибок пока нет.'**
+  String get diagnosticsEmpty;
+
+  /// No description provided for @diagnosticsCopy.
+  ///
+  /// In ru, this message translates to:
+  /// **'Копировать'**
+  String get diagnosticsCopy;
+
+  /// No description provided for @diagnosticsCopied.
+  ///
+  /// In ru, this message translates to:
+  /// **'Журнал скопирован в буфер обмена.'**
+  String get diagnosticsCopied;
+
+  /// No description provided for @diagnosticsClear.
+  ///
+  /// In ru, this message translates to:
+  /// **'Очистить'**
+  String get diagnosticsClear;
+
+  /// No description provided for @diagnosticsCleared.
+  ///
+  /// In ru, this message translates to:
+  /// **'Журнал ошибок очищен.'**
+  String get diagnosticsCleared;
+
+  /// No description provided for @diagnosticsUnavailable.
+  ///
+  /// In ru, this message translates to:
+  /// **'Журнал недоступен на этом устройстве.'**
+  String get diagnosticsUnavailable;
+
   /// No description provided for @continueGame.
   ///
   /// In ru, this message translates to:
@@ -8479,7 +8533,7 @@ abstract class AppLocalizations {
   /// No description provided for @cloudInvalidUrl.
   ///
   /// In ru, this message translates to:
-  /// **'Укажите адрес WebDAV, начинающийся с http:// или https://.'**
+  /// **'Укажите адрес WebDAV, начинающийся с https://.'**
   String get cloudInvalidUrl;
 
   /// No description provided for @promisesTitle.

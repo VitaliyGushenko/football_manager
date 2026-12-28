@@ -13,6 +13,7 @@ import '../models/player.dart';
 import '../models/player_career.dart';
 import '../tactics/tactical_plan.dart';
 import '../tactics/tactical_resolver.dart';
+import 'pyramid_engine.dart';
 import 'value_estimator.dart';
 
 /// Результат работы AI-тренера клуба игрока на матч.
@@ -491,6 +492,7 @@ class PlayerCareerEngine {
     if (ps != null) {
       ps.isYouth = false;
       ps.clubId = club.id;
+      data.reassignPlayer(finalPlayer.id, club.id);
       ps.squadNumber = finalPlayer.squadNumber;
       ps.contractUntil = finalPlayer.contractUntil;
       ps.weeklyWageEur = finalPlayer.weeklyWageEur;
@@ -919,7 +921,9 @@ class PlayerCareerEngine {
     final rng = Random(stableHash('player_free_agent|${pc.playerId}|${isoDate(date)}|${state.careerSeed}'));
     final clubs = [
       for (final club in data.clubs)
-        if (data.playersOfClub(club.id).length < 30) club,
+        if (!PyramidEngine.isDormantPoolClub(data, club.id) &&
+            data.playersOfClub(club.id).length < 30)
+          club,
     ]..sort((a, b) => a.reputation.compareTo(b.reputation));
     if (clubs.isEmpty) return;
     final start = rng.nextInt(clubs.length);
@@ -976,6 +980,7 @@ class PlayerCareerEngine {
         if (club.id != ps.clubId &&
             club.reputation >= currentRep - 8 &&
             data.playersOfClub(club.id).length < 30 &&
+            !PyramidEngine.isDormantPoolClub(data, club.id) &&
             !club.id.startsWith('club:pool_'))
         club,
     ]..sort((a, b) => b.reputation.compareTo(a.reputation));
@@ -1068,6 +1073,7 @@ class PlayerCareerEngine {
     final oldClubId = ps.clubId;
     final number = _nextSquadNumber(data, club.id) ?? offer.squadNumber;
     ps.clubId = club.id;
+    data.reassignPlayer(pc.playerId, club.id);
     ps.squadNumber = number;
     ps.contractUntil = offer.contractUntil;
     ps.weeklyWageEur = offer.weeklyWageEur;
@@ -1158,6 +1164,7 @@ class PlayerCareerEngine {
     final expired = contractEnd == null || !contractEnd.isAfter(DateTime(endYear, 6, 30));
     if (expired) {
       ps.clubId = null;
+      data.reassignPlayer(pc.playerId, null);
       ps.squadNumber = null;
       ps.contractUntil = isoDate(newDate);
       state.clubId = '';

@@ -88,6 +88,17 @@ class PyramidEngine {
 
   static bool isPoolClub(String clubId) => clubId.startsWith('club:pyramid_');
 
+  /// Клуб пула, который сейчас не входит ни в одну лигу: он существует только
+  /// как кандидат на повышение и не должен участвовать в экономике, трансферах,
+  /// академиях и развитии состава, пока не поднимется в дивизион.
+  static bool isDormantPoolClub(GameData data, String clubId) {
+    if (!isPoolClub(clubId)) return false;
+    for (final league in data.leagues) {
+      if (league.clubIds.contains(clubId)) return false;
+    }
+    return true;
+  }
+
   /// Включает обмен с нижним дивизионом для всех лиг: 3 вверх / 3 вниз.
   /// Для вторых дивизионов Англии и Испании появляется вылет в третий.
   static void normalizeLeagues(GameData data) {

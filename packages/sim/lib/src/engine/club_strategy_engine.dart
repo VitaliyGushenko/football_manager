@@ -7,6 +7,7 @@ import '../models/game_data.dart';
 import '../models/hash.dart';
 import 'facilities_engine.dart';
 import 'league_table.dart';
+import 'pyramid_engine.dart';
 
 /// Тренеры, стиль и инфраструктура клубов ИИ.
 ///
@@ -295,6 +296,7 @@ class ClubStrategyEngine {
     // Инфраструктура ИИ: клубы вкладывают свободные средства в развитие.
     for (final club in data.clubs) {
       if (club.id == state.clubId) continue;
+      if (PyramidEngine.isDormantPoolClub(data, club.id)) continue;
       final clubState = state.clubState(club.id);
       if (clubState == null) continue;
       _maybeUpgradeAIFacility(clubState);

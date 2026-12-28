@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/debounce.dart';
 import '../../app/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../services/save/save_repository.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
@@ -189,9 +190,13 @@ class _StartScreenState extends State<StartScreen> {
       if (!mounted) return;
       setState(() => _starting = false);
       _openHub(state, careerData);
-    } catch (_) {
-      if (mounted) setState(() => _starting = false);
-      rethrow;
+    } catch (error) {
+      if (mounted) {
+        setState(() => _starting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.saveFailed('$error'))),
+        );
+      }
     }
   }
 
@@ -222,9 +227,17 @@ class _StartScreenState extends State<StartScreen> {
       ),
     );
     if (!mounted || state == null) return;
-    final careerData = widget.data.cloneForCareer();
-    SeasonEngine.applyLoadedState(careerData, state);
-    _openHub(state, careerData);
+    try {
+      final careerData = widget.data.cloneForCareer();
+      SeasonEngine.applyLoadedState(careerData, state);
+      _openHub(state, careerData);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.saveFailed('$error'))),
+        );
+      }
+    }
   }
 
   @override

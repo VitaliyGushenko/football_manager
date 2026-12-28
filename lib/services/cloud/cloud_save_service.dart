@@ -29,23 +29,33 @@ class CloudSaveConfig {
 
   String get normalizedBaseUrl => baseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
 
-  /// Шифрует пароль для локального файла настроек (не хранит его открытым).
+  /// Устаревшее обфусцированное представление пароля. Используется только как
+  /// fallback на платформах без Android Keystore (тесты/desktop) и для чтения
+  /// старых конфигов; на Android пароль хранится в Keystore (см.
+  /// [CloudSaveService]).
   String get passwordCipher => CloudSaveService.encodeSecret(password);
 
-  factory CloudSaveConfig.fromJson(Map<String, dynamic> json) {
+  factory CloudSaveConfig.fromJson(Map<String, dynamic> json, {String? passwordOverride}) {
     final cipher = json['passwordCipher']?.toString();
+    final fallback = cipher != null && cipher.isNotEmpty
+        ? CloudSaveService.decodeSecret(cipher)
+        : (json['password']?.toString() ?? '');
     return CloudSaveConfig(
       baseUrl: json['baseUrl']?.toString() ?? '',
       username: json['username']?.toString() ?? '',
-      password: cipher != null && cipher.isNotEmpty
-          ? CloudSaveService.decodeSecret(cipher)
-          : (json['password']?.toString() ?? ''),
+      password: passwordOverride ?? fallback,
     );
   }
 
+  /// JSON без пароля: на Android секрет пишется в Keystore-хранилище
+  /// (`CloudSaveService._writeSecret`), в файле остаются только адрес и логин.
   Map<String, dynamic> toJson() => {
         'baseUrl': baseUrl,
         'username': username,
+      };
+
+  Map<String, dynamic> toLegacyFallbackJson() => {
+        ...toJson(),
         'passwordCipher': passwordCipher,
       };
 }
@@ -65,9 +75,12 @@ class CloudSaveService {
 
   static const String _cipherPrefix = 'enc1:';
   static const String _cipherKey = 'coach-career-webdav-secret-v1';
+  static const String _passwordSecretKey = 'webdav_password';
+  static const int maxDownloadBytes = 16 * 1024 * 1024;
 
-  /// Обратимое шифрование пароля для локального хранения: в файле нет
-  /// открытого текста пароля и он не попадает в системный бэкап.
+  /// Обфускация пароля для fallback-хранилища (платформы без Android Keystore:
+  /// тесты, desktop). Не является шифрованием; на Android пароль хранится
+  /// в Keystore через `putSecret`/`getSecret`.
   static String encodeSecret(String value) {
     if (value.isEmpty) return '';
     final key = utf8.encode(_cipherKey);
@@ -94,11 +107,11 @@ class CloudSaveService {
     }
   }
 
+  /// WebDAV работает только по HTTPS: Basic Auth по открытому HTTP передаёт
+  /// логин и пароль в открытом виде.
   static void validateBaseUrl(String value) {
     final uri = Uri.tryParse(value.trim());
-    if (uri == null ||
-        !(uri.scheme == 'https' || uri.scheme == 'http') ||
-        uri.host.isEmpty) {
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       throw const CloudSaveException(ArbStrings.cloudInvalidUrl);
     }
   }
@@ -109,7 +122,11 @@ class CloudSaveService {
       if (!file.existsSync()) return null;
       final decoded = jsonDecode(file.readAsStringSync());
       if (decoded is! Map) return null;
-      final config = CloudSaveConfig.fromJson(decoded.cast<String, dynamic>());
+      final secure = await _readSecret();
+      final config = CloudSaveConfig.fromJson(
+        decoded.cast<String, dynamic>(),
+        passwordOverride: secure,
+      );
       return config.isConfigured ? config : null;
     } catch (_) {
       return null;
@@ -120,7 +137,11 @@ class CloudSaveService {
     if (config.isConfigured) validateBaseUrl(config.normalizedBaseUrl);
     final directory = await _baseDirectory();
     final file = File('$directory${Platform.pathSeparator}$_configFileName');
-    file.writeAsStringSync(jsonEncode(config.toJson()), flush: true);
+    final storedSecurely = await _writeSecret(config.password);
+    _writeAtomically(
+      file,
+      jsonEncode(storedSecurely ? config.toJson() : config.toLegacyFallbackJson()),
+    );
   }
 
   Future<void> clearConfig() async {
@@ -129,6 +150,65 @@ class CloudSaveService {
       if (file.existsSync()) file.deleteSync();
     } catch (_) {
       // Нечего удалять.
+    }
+    await _deleteSecret();
+  }
+
+  /// Атомарная запись через временный файл и rename (синхронно, как и
+  /// остальные локальные настройки: файл крошечный, а sync-I/O гарантирует
+  /// завершение внутри widget-тестов и не зависит от планировщика).
+  void _writeAtomically(File file, String content) {
+    final temp = File('${file.path}.${DateTime.now().microsecondsSinceEpoch}.tmp');
+    temp.writeAsStringSync(content, flush: true);
+    try {
+      temp.renameSync(file.path);
+    } catch (_) {
+      if (file.existsSync()) file.deleteSync();
+      temp.renameSync(file.path);
+    }
+  }
+
+  /// Пишет пароль в защищённое хранилище. На Android это Keystore (AES/GCM),
+  /// канал возвращает `true`; если канал недоступен (тесты/desktop), пароль
+  /// сохраняется обфусцированным в самом файле настроек.
+  Future<bool> _writeSecret(String value) async {
+    if (value.isEmpty) {
+      await _deleteSecret();
+      return true;
+    }
+    try {
+      final ok = await _channel.invokeMethod<bool>('putSecret', {
+        'key': _passwordSecretKey,
+        'value': value,
+      });
+      return ok == true;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<String?> _readSecret() async {
+    try {
+      final value = await _channel.invokeMethod<String>('getSecret', {
+        'key': _passwordSecretKey,
+      });
+      return value;
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<void> _deleteSecret() async {
+    try {
+      await _channel.invokeMethod<void>('deleteSecret', {'key': _passwordSecretKey});
+    } on PlatformException {
+      // Не критично.
+    } on MissingPluginException {
+      // Не критично.
     }
   }
 
@@ -173,6 +253,9 @@ class CloudSaveService {
     if (response.statusCode == 404) return null;
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw CloudSaveException(ArbStrings.ui_1205((response.statusCode)));
+    }
+    if (response.bodyBytes.length > maxDownloadBytes) {
+      throw const CloudSaveException(ArbStrings.ui_891);
     }
     return utf8.decode(response.bodyBytes);
   }

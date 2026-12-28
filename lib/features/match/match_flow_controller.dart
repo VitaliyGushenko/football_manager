@@ -647,6 +647,14 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
     setSpeed(availableSpeeds[(index + 1) % availableSpeeds.length]);
   }
 
+  /// После `dispose()` контроллер мог ещё получить отложенный ответ диалога
+  /// или таймера: уведомления слушателей в этом состоянии недопустимы.
+  @override
+  void notifyListeners() {
+    if (_disposed) return;
+    super.notifyListeners();
+  }
+
   /// Открытие/закрытие оверлея (тактика, замена, подтверждение выхода).
   void pushMenuPause() {
     _menuDepth++;

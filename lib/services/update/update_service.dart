@@ -28,10 +28,18 @@ class UpdateCancelled implements Exception {
 /// кэш APK, системный установщик, обязательная проверка SHA-256 и отдельный
 /// `update.json` в ассетах релиза.
 class UpdateService {
-  UpdateService({http.Client? client, this.rolloutSeed}) : _client = client ?? http.Client();
+  UpdateService({
+    http.Client? client,
+    this.rolloutSeed,
+    this.extraAllowedHosts = const {},
+  }) : _client = client ?? http.Client();
 
   /// Необязательный идентификатор устройства/установки для rollout-гейта.
   final String? rolloutSeed;
+
+  /// Дополнительные домены для тестов; в проде пусто, поэтому `example.test`
+  /// и подобные хосты не принимаются.
+  final Set<String> extraAllowedHosts;
 
   static const String owner = 'VitaliyGushenko';
   static const String repo = 'football_manager';
@@ -106,7 +114,7 @@ class UpdateService {
       apiError = error;
     }
     try {
-      return await _fetchFromAtom();
+      return await _fetchFromAtom(allowBeta: allowBeta);
     } catch (error) {
       if (apiError != null) {
         throw UpdateException('${_humanError(apiError)}; ${_humanError(error)}');
@@ -155,10 +163,16 @@ class UpdateService {
     }
     candidates.sort((a, b) => compareVersions(b.version, a.version));
     for (final candidate in candidates) {
-      if (candidate.manifestUrl == null) continue;
+      final manifestUrl = candidate.manifestUrl;
+      if (manifestUrl == null) continue;
+      if (!UpdateInfo.isAllowedApkUrl(manifestUrl, extraHosts: extraAllowedHosts)) continue;
       try {
-        final manifest = await _getText(candidate.manifestUrl!);
-        final info = UpdateInfo.tryParse(manifest, fallbackApkUrl: candidate.apkUrl);
+        final manifest = await _getText(manifestUrl);
+        final info = UpdateInfo.tryParse(
+          manifest,
+          fallbackApkUrl: candidate.apkUrl,
+          extraHosts: extraAllowedHosts,
+        );
         if (info == null || info.versionName.isEmpty) continue;
         if (info.isBeta && !allowBeta) continue;
         return info;
@@ -169,7 +183,7 @@ class UpdateService {
     return null;
   }
 
-  Future<UpdateInfo> _fetchFromAtom() async {
+  Future<UpdateInfo> _fetchFromAtom({required bool allowBeta}) async {
     final response = await _client
         .get(
           Uri.parse('https://github.com/$owner/$repo/releases.atom'),
@@ -188,19 +202,28 @@ class UpdateService {
       throw const UpdateException(ArbStrings.ui_894);
     }
     matches.sort((a, b) => compareVersions(b, a));
-    final version = matches.first;
-    final tag = '$tagPrefix$version';
-    final base = 'https://github.com/$owner/$repo/releases/download/$tag';
-    final manifest = await _getText('$base/update.json');
-    final info = UpdateInfo.tryParse(
-      manifest,
-      fallbackApkUrl: '$base/$assetPrefix-$version.apk',
-      fallbackVersion: version,
-    );
-    if (info == null || info.versionName.isEmpty) {
-      throw const UpdateException(ArbStrings.ui_895);
+    // Перебираем релизы от новых к старым: если последний релиз — beta,
+    // стабильный пользователь должен получить предыдущий stable, а не
+    // «обновлений нет».
+    for (final version in matches) {
+      final tag = '$tagPrefix$version';
+      final base = 'https://github.com/$owner/$repo/releases/download/$tag';
+      try {
+        final manifest = await _getText('$base/update.json');
+        final info = UpdateInfo.tryParse(
+          manifest,
+          fallbackApkUrl: '$base/$assetPrefix-$version.apk',
+          fallbackVersion: version,
+          extraHosts: extraAllowedHosts,
+        );
+        if (info == null || info.versionName.isEmpty) continue;
+        if (info.isBeta && !allowBeta) continue;
+        return info;
+      } catch (_) {
+        // Недоступный манифест этого релиза: пробуем следующий тег.
+      }
     }
-    return info;
+    throw const UpdateException(ArbStrings.ui_895);
   }
 
   Future<String> _getText(String url) async {
@@ -242,7 +265,7 @@ class UpdateService {
       throw const UpdateException(ArbStrings.ui_896);
     }
     // APK скачивается только с доверенных HTTPS-доменов GitHub.
-    if (!UpdateInfo.isAllowedApkUrl(update.apkUrl)) {
+    if (!UpdateInfo.isAllowedApkUrl(update.apkUrl, extraHosts: extraAllowedHosts)) {
       throw const UpdateException(ArbStrings.ui_896);
     }
     if (!RegExp(r'^[A-Za-z0-9._-]+\.apk$').hasMatch(update.assetName)) {
@@ -255,9 +278,7 @@ class UpdateService {
       }
     }
     final file = File('${directory.path}${Platform.pathSeparator}${update.assetName}');
-    final request = http.Request('GET', Uri.parse(update.apkUrl));
-    request.headers['User-Agent'] = 'coach-career-android';
-    final response = await _client.send(request).timeout(const Duration(seconds: 30));
+    final response = await _sendDownload(Uri.parse(update.apkUrl));
     if (response.statusCode != 200) {
       throw UpdateException(ArbStrings.ui_1216((response.statusCode)));
     }
@@ -298,6 +319,33 @@ class UpdateService {
       throw const UpdateException(ArbStrings.ui_898);
     }
     return file;
+  }
+
+  /// Скачивание APK с ручной обработкой редиректов: каждый следующий хоп
+  /// (включая итоговый CDN-адрес) проверяется по тому же allowlist, что и
+  /// исходный URL, чтобы релиз-ссылка не могла увести загрузку на чужой хост.
+  Future<http.StreamedResponse> _sendDownload(Uri start) async {
+    var uri = start;
+    for (var hop = 0; hop < 6; hop++) {
+      if (!UpdateInfo.isAllowedApkUrl(uri.toString(), extraHosts: extraAllowedHosts)) {
+        throw const UpdateException(ArbStrings.ui_896);
+      }
+      final request = http.Request('GET', uri)
+        ..headers['User-Agent'] = 'coach-career-android'
+        ..followRedirects = false;
+      final response = await _client.send(request).timeout(const Duration(seconds: 30));
+      const redirectCodes = {301, 302, 303, 307, 308};
+      if (!redirectCodes.contains(response.statusCode)) {
+        return response;
+      }
+      final location = response.headers['location'];
+      await response.stream.drain<void>();
+      if (location == null || location.isEmpty) {
+        throw UpdateException(ArbStrings.ui_1216((response.statusCode)));
+      }
+      uri = uri.resolve(location);
+    }
+    throw const UpdateException(ArbStrings.ui_896);
   }
 
   Future<void> install(File file) async {

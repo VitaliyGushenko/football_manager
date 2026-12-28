@@ -7,6 +7,7 @@ import '../models/hash.dart';
 import '../models/nationality.dart';
 import '../models/player.dart';
 import '../transfer/transfer_engine.dart';
+import 'pyramid_engine.dart';
 import 'value_estimator.dart';
 
 /// Ежегодный выпуск академий: по 1–2 молодых игрока в каждый клуб.
@@ -133,6 +134,7 @@ class YouthEngine {
     final arrivalIndex = TransferEngine.permanentArrivalIndex(state);
     final seasonCode = season.replaceAll('/', '');
     for (final club in data.clubs) {
+      if (PyramidEngine.isDormantPoolClub(data, club.id)) continue;
       final rng = Random(stableHash('youth|${club.id}|$season|${state.careerSeed}'));
       final academyLevel = state.clubState(club.id)?.academyLevel ?? 1;
       final academyBonus = academyLevel - 1;
@@ -283,6 +285,114 @@ class YouthEngine {
     return created;
   }
 
+  /// Экстренное пополнение заявки: если в пуле нет ни одного доступного
+  /// свободного агента, клуб получает молодого игрока из академии на
+  /// минимальном контракте. Детерминирован по клубу, дате и состоянию.
+  static Player createEmergencyPlayer({
+    required GameData data,
+    required CareerState state,
+    required Club club,
+    required String positionGroup,
+    required DateTime date,
+  }) {
+    final seed = stableHash(
+      'emergency|${club.id}|$positionGroup|${isoDate(date)}|${state.players.length}|${state.careerSeed}',
+    );
+    final rng = Random(seed);
+    final position = _pickPosition(rng, positionGroup);
+    final age = 18 + rng.nextInt(3);
+    final base = (48 + (club.reputation - 48) * 0.22).round().clamp(46, 64);
+    final overall = (base + rng.nextInt(5) - 2).clamp(42, 68);
+    final potential = min(90, overall + 8 + rng.nextInt(14));
+    final attributes = _buildAttributes(rng, position, overall);
+    final goalkeeping = positionGroup == 'GK' ? _buildGoalkeeping(rng, overall) : <String, int>{};
+    final countryCode = _namesByCountry.containsKey(club.country) ? club.country : 'ENG';
+    final (firstNames, lastNames) = _namesByCountry[countryCode]!;
+    final (natName, natNameRu) = _nationalityNames[countryCode]!;
+    final natIso3 = _nationalityIso3[countryCode] ?? countryCode;
+    final first = firstNames[rng.nextInt(firstNames.length)];
+    final last = lastNames[rng.nextInt(lastNames.length)];
+    final isGoalkeeper = position == 'GK';
+    final heightCm = isGoalkeeper
+        ? 183 + rng.nextInt(14)
+        : (positionGroup == 'DEF' || position == 'ST'
+            ? 176 + rng.nextInt(18)
+            : 168 + rng.nextInt(20));
+    final weightKg = isGoalkeeper
+        ? 76 + rng.nextInt(15)
+        : 60 + ((heightCm - 160) * 0.55).round() + rng.nextInt(6);
+    final usedNumbers = <int>{
+      for (final entry in state.players.entries)
+        if (entry.value.clubId == club.id && entry.value.squadNumber != null)
+          entry.value.squadNumber!,
+    };
+    var squadNumber = 99;
+    for (var n = 30; n <= 99; n++) {
+      if (!usedNumbers.contains(n)) {
+        squadNumber = n;
+        break;
+      }
+    }
+    final contractUntil = '${date.year + 2}-06-30';
+    final wage = max(1000, estimateWeeklyWage(overall, age));
+    final value = estimateMarketValue(overall, potential, age);
+    final clubSlug = club.id.replaceFirst('club:', '');
+    var playerId = 'player:emergency_${clubSlug}_${state.players.length}';
+    var suffix = 0;
+    while (data.playerById(playerId) != null || state.players.containsKey(playerId)) {
+      suffix++;
+      playerId = 'player:emergency_${clubSlug}_${state.players.length}_$suffix';
+    }
+    final player = Player(
+      id: playerId,
+      sourceId: null,
+      name: '$first $last',
+      shortName: '$first ${last[0]}.',
+      nationality: Nationality(name: natName, nameRu: natNameRu, iso3: natIso3),
+      age: age,
+      dateOfBirth: '${date.year - age}-01-01',
+      heightCm: heightCm,
+      weightKg: weightKg,
+      preferredFoot: rng.nextDouble() < 0.2 ? 'left' : 'right',
+      positions: [position],
+      primaryPosition: position,
+      overall: overall,
+      potential: potential,
+      attributes: attributes,
+      goalkeeping: goalkeeping,
+      marketValueEur: value,
+      weeklyWageEur: wage,
+      contractUntil: contractUntil,
+      morale: 65,
+      fitness: 100,
+      form: 0,
+      isGenerated: true,
+      isLoanedIn: false,
+      squadNumber: squadNumber,
+      clubId: club.id,
+    );
+    data.registerPlayer(player, club.leagueId);
+    state.players[player.id] = PlayerState(
+      clubId: club.id,
+      squadNumber: squadNumber,
+      morale: 65,
+      fitness: 100,
+      form: 0,
+      injuryWeeks: 0,
+      suspensionMatches: 0,
+      contractUntil: contractUntil,
+      weeklyWageEur: wage,
+      marketValueEur: value,
+      yellowCards: 0,
+      goals: 0,
+      assists: 0,
+      appearances: 0,
+      isYouth: false,
+    );
+    state.newPlayers.add(player);
+    return player;
+  }
+
   /// Генерирует стартовый состав клуба нижнего дивизиона (20 игроков:
   /// 2 вратаря, 6 защитников, 7 полузащитников, 5 форвардов). Используется
   /// PyramidEngine для клубов, поднимающихся из пула нижних дивизионов.
@@ -399,6 +509,7 @@ class YouthEngine {
         final minKeep = group == 'GK' ? 3 : (TransferEngine.groupMin[group] ?? 0);
         if (groupCount <= minKeep) continue;
         ps.clubId = null;
+        data.reassignPlayer(player.id, null);
         ps.squadNumber = null;
         ps.contractUntil = isoDate(state.date);
         ps.loanParentClubId = null;

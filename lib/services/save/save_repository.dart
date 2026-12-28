@@ -105,12 +105,19 @@ class SaveRepository {
     };
   }
 
+  /// Выполняет операцию записи строго после предыдущих записей/удалений,
+  /// чтобы автосейв, импорт и удаление не работали с одними и теми же файлами
+  /// одновременно.
+  Future<T> _serializedWrite<T>(Future<T> Function() action) {
+    final task = _writeChain.then((_) => action());
+    _writeChain = task.then<void>((_) {}, onError: (Object _) {});
+    return task;
+  }
+
   Future<void> save(int slot, CareerState state) async {
     final encoded = SaveCodec.encode(state);
     final meta = _metaFor(state, DateTime.now());
-    final task = _writeChain.then((_) => _writeCompressed(slot, encoded, meta: meta));
-    _writeChain = task.catchError((_) {});
-    return task;
+    return _serializedWrite(() => _writeCompressed(slot, encoded, meta: meta));
   }
 
   Future<void> _writeCompressed(int slot, String encoded, {Map<String, dynamic>? meta}) async {
@@ -173,17 +180,34 @@ class SaveRepository {
 
   Future<void> delete(int slot) async {
     final file = await _file(slot);
-    final paths = [
-      file.path,
-      '${file.path}.bak',
-      '${file.path}.$pid.tmp',
-      _metaFile(file).path,
-    ];
-    if (_useIsolate) {
-      await _deletePathsAsync(paths);
-      return;
-    }
-    _deletePathsSync(paths);
+    return _serializedWrite(() async {
+      final paths = <String>[
+        file.path,
+        '${file.path}.bak',
+        _metaFile(file).path,
+      ];
+      // Подчищаем и временные файлы прошлых версий/незавершённых записей.
+      try {
+        final directory = file.parent;
+        if (directory.existsSync()) {
+          final baseName = file.uri.pathSegments.last;
+          for (final entity in directory.listSync(followLinks: false)) {
+            if (entity is! File) continue;
+            final name = entity.uri.pathSegments.last;
+            if (name.startsWith('$baseName.') && name.endsWith('.tmp')) {
+              paths.add(entity.path);
+            }
+          }
+        }
+      } catch (_) {
+        // Подчистка временных файлов не критична для удаления слота.
+      }
+      if (_useIsolate) {
+        await _deletePathsAsync(paths);
+      } else {
+        _deletePathsSync(paths);
+      }
+    });
   }
 
   Future<void> autosave(CareerState state) => save(autosaveSlot, state);
@@ -195,7 +219,8 @@ class SaveRepository {
       try {
         final decoded = jsonDecode(metaFile.readAsStringSync());
         if (decoded is Map) {
-          final savedAt = DateTime.tryParse(decoded['savedAt']?.toString() ?? '') ?? _modifiedAt(file);
+          final savedAt =
+              DateTime.tryParse(decoded['savedAt']?.toString() ?? '') ?? _modifiedAt(file);
           return SaveSlotInfo(
             slot: slot,
             clubName: decoded['clubName']?.toString() ?? ArbStrings.ui_79,
@@ -284,16 +309,20 @@ class SaveRepository {
           _lastError = ArbStrings.ui_891;
           return false;
         }
-        await _writeCompressed(slot, encoded, meta: _metaFromEncoded(encoded));
-        return true;
+        return await _serializedWrite(() async {
+          await _writeCompressed(slot, encoded, meta: _metaFromEncoded(encoded));
+          return true;
+        });
       }
       final encoded = _decodeTransferCodeSync(rawInput);
       if (encoded == null) {
         _lastError = ArbStrings.ui_891;
         return false;
       }
-      await _writeCompressed(slot, encoded, meta: _metaFromEncoded(encoded));
-      return true;
+      return await _serializedWrite(() async {
+        await _writeCompressed(slot, encoded, meta: _metaFromEncoded(encoded));
+        return true;
+      });
     } catch (error) {
       _lastError ??= ArbStrings.ui_1211((error));
       return false;
@@ -348,24 +377,42 @@ bool _isValidSaveBytes(List<int> bytes) {
   }
 }
 
+File _tempFileFor(File target) => File(
+      '${target.path}.$pid.${DateTime.now().microsecondsSinceEpoch}.tmp',
+    );
+
+/// Атомарно заменяет [target] временным файлом [temp] без окна, в котором
+/// основной файл отсутствует. `rename` поверх существующего файла поддерживается
+/// и на POSIX, и на Windows; fallback нужен только для экзотических ФС.
+void _replaceWithTemp(File temp, File target) {
+  try {
+    temp.renameSync(target.path);
+  } catch (_) {
+    if (target.existsSync()) target.deleteSync();
+    temp.renameSync(target.path);
+  }
+}
+
 void _writeBytesSync(File file, Uint8List bytes, {String? metaJson}) {
   final backup = File('${file.path}.bak');
-  final temp = File('${file.path}.$pid.tmp');
+  final temp = _tempFileFor(file);
   temp.writeAsBytesSync(bytes, flush: true);
   if (file.existsSync()) {
     // Резервную копию перезаписываем только из валидного основного файла,
     // иначе повреждённый main уничтожит последнюю хорошую копию.
     if (_isValidSaveBytes(file.readAsBytesSync())) {
-      file.copySync(backup.path);
+      final backupTemp = _tempFileFor(backup);
+      file.copySync(backupTemp.path);
+      _replaceWithTemp(backupTemp, backup);
     }
   }
-  if (file.existsSync()) {
-    file.deleteSync();
-  }
-  temp.renameSync(file.path);
+  _replaceWithTemp(temp, file);
   if (metaJson != null) {
     try {
-      File('${file.path}.meta.json').writeAsStringSync(metaJson, flush: true);
+      final metaFile = File('${file.path}.meta.json');
+      final metaTemp = _tempFileFor(metaFile);
+      metaTemp.writeAsStringSync(metaJson, flush: true);
+      _replaceWithTemp(metaTemp, metaFile);
     } catch (_) {
       // Кэш метаданных не критичен: при отсутствии файла info() прочитает сейв.
     }
@@ -374,24 +421,27 @@ void _writeBytesSync(File file, Uint8List bytes, {String? metaJson}) {
 
 Map<String, dynamic> _writeSaveFile(Map<String, dynamic> args) {
   final path = args['path'] as String;
-  final pid = args['pid'] as int;
   final bytes = Uint8List.fromList((args['bytes'] as List).cast<int>());
   final metaPath = args['metaPath'] as String?;
   final metaJson = args['metaJson'] as String?;
   final file = File(path);
   final backup = File('$path.bak');
-  final temp = File('$path.$pid.tmp');
+  final temp = _tempFileFor(file);
   temp.writeAsBytesSync(bytes, flush: true);
   if (file.existsSync()) {
     if (_isValidSaveBytes(file.readAsBytesSync())) {
-      file.copySync(backup.path);
+      final backupTemp = _tempFileFor(backup);
+      file.copySync(backupTemp.path);
+      _replaceWithTemp(backupTemp, backup);
     }
   }
-  if (file.existsSync()) file.deleteSync();
-  temp.renameSync(path);
+  _replaceWithTemp(temp, file);
   if (metaPath != null && metaJson != null) {
     try {
-      File(metaPath).writeAsStringSync(metaJson, flush: true);
+      final metaFile = File(metaPath);
+      final metaTemp = _tempFileFor(metaFile);
+      metaTemp.writeAsStringSync(metaJson, flush: true);
+      _replaceWithTemp(metaTemp, metaFile);
     } catch (_) {
       // Некритичный кэш метаданных.
     }
@@ -421,10 +471,9 @@ Map<String, dynamic> _loadSaveFileSync(File file) {
         // Восстанавливаем основной файл из резервной копии, чтобы следующее
         // сохранение не приняло битый main за актуальную версию.
         try {
-          final temp = File('${file.path}.$pid.restore.tmp');
+          final temp = _tempFileFor(file);
           temp.writeAsBytesSync(bytes, flush: true);
-          if (file.existsSync()) file.deleteSync();
-          temp.renameSync(file.path);
+          _replaceWithTemp(temp, file);
         } catch (_) {
           // Даже если восстановить файл не удалось, загруженное состояние валидно.
         }
@@ -440,7 +489,6 @@ Map<String, dynamic> _loadSaveFileSync(File file) {
 
 Map<String, dynamic> _loadSaveFile(Map<String, dynamic> args) {
   final path = args['path'] as String;
-  final pid = args['pid'] as int;
   final file = File(path);
   final candidates = [file, File('$path.bak')];
   String? lastError;
@@ -452,10 +500,9 @@ Map<String, dynamic> _loadSaveFile(Map<String, dynamic> args) {
       SaveCodec.decode(text);
       if (!identical(candidate, file)) {
         try {
-          final temp = File('$path.$pid.restore.tmp');
+          final temp = _tempFileFor(file);
           temp.writeAsBytesSync(bytes, flush: true);
-          if (file.existsSync()) file.deleteSync();
-          temp.renameSync(path);
+          _replaceWithTemp(temp, file);
         } catch (_) {
           // Восстановление не критично для чтения.
         }

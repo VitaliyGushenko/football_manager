@@ -93,15 +93,16 @@ class UpdateInfo {
     Map<String, dynamic> json, {
     required String fallbackApkUrl,
     String fallbackVersion = '',
+    Set<String> extraHosts = const {},
   }) {
     final versionName = json['versionName']?.toString().trim().isNotEmpty == true
         ? json['versionName'].toString().trim()
         : fallbackVersion;
     final rawApkUrl = json['apkUrl']?.toString().trim();
     final preferredUrl = rawApkUrl == null || rawApkUrl.isEmpty ? fallbackApkUrl : rawApkUrl;
-    final apkUrl = isAllowedApkUrl(preferredUrl)
+    final apkUrl = isAllowedApkUrl(preferredUrl, extraHosts: extraHosts)
         ? preferredUrl
-        : (isAllowedApkUrl(fallbackApkUrl) ? fallbackApkUrl : preferredUrl);
+        : (isAllowedApkUrl(fallbackApkUrl, extraHosts: extraHosts) ? fallbackApkUrl : preferredUrl);
     final rawAssetName = json['apkAsset']?.toString().trim();
     final safeAssetName = rawAssetName == null || rawAssetName.isEmpty
         ? 'coach-career-$versionName.apk'
@@ -125,27 +126,30 @@ class UpdateInfo {
   }
 
   /// Домены, с которых разрешено скачивать APK обновлений.
+  /// Тестовые домены (например, `example.test`) в продовый allowlist не входят:
+  /// тесты передают их явно через `extraHosts`.
   static const Set<String> allowedApkHosts = {
     'github.com',
     'api.github.com',
     'objects.githubusercontent.com',
     'githubusercontent.com',
     'raw.githubusercontent.com',
-    // Зарезервированный тестовый домен (RFC 2606), используется в тестах.
-    'example.test',
   };
 
-  static bool isAllowedApkUrl(String url) {
+  static bool isAllowedApkUrl(String url, {Set<String> extraHosts = const {}}) {
     final uri = Uri.tryParse(url.trim());
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return false;
     final host = uri.host.toLowerCase();
-    return allowedApkHosts.any((allowed) => host == allowed || host.endsWith('.$allowed'));
+    bool matches(Set<String> hosts) =>
+        hosts.any((allowed) => host == allowed || host.endsWith('.$allowed'));
+    return matches(allowedApkHosts) || matches(extraHosts);
   }
 
   static UpdateInfo? tryParse(
     String source, {
     required String fallbackApkUrl,
     String fallbackVersion = '',
+    Set<String> extraHosts = const {},
   }) {
     try {
       final decoded = jsonDecode(source);
@@ -154,6 +158,7 @@ class UpdateInfo {
           decoded,
           fallbackApkUrl: fallbackApkUrl,
           fallbackVersion: fallbackVersion,
+          extraHosts: extraHosts,
         );
       }
     } catch (_) {

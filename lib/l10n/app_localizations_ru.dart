@@ -36,6 +36,34 @@ class AppLocalizationsRu extends AppLocalizations {
   String get close => 'Закрыть';
 
   @override
+  String get diagnosticsTitle => 'Журнал ошибок';
+
+  @override
+  String get diagnosticsHint =>
+      'Последние ошибки приложения сохраняются локально. Пришлите журнал разработчику, если игра работает нестабильно.';
+
+  @override
+  String get diagnosticsOpen => 'Открыть журнал ошибок';
+
+  @override
+  String get diagnosticsEmpty => 'Ошибок пока нет.';
+
+  @override
+  String get diagnosticsCopy => 'Копировать';
+
+  @override
+  String get diagnosticsCopied => 'Журнал скопирован в буфер обмена.';
+
+  @override
+  String get diagnosticsClear => 'Очистить';
+
+  @override
+  String get diagnosticsCleared => 'Журнал ошибок очищен.';
+
+  @override
+  String get diagnosticsUnavailable => 'Журнал недоступен на этом устройстве.';
+
+  @override
   String get continueGame => 'Продолжить';
 
   @override
@@ -5003,7 +5031,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get cloudInvalidUrl =>
-      'Укажите адрес WebDAV, начинающийся с http:// или https://.';
+      'Укажите адрес WebDAV, начинающийся с https://.';
 
   @override
   String get promisesTitle => 'Обещания прессы';

@@ -6,6 +6,7 @@ import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/sponsor_models.dart';
 import 'league_table.dart';
+import 'pyramid_engine.dart';
 
 /// Спонсорские контракты: сезонные предложения, подписной бонус, срок и
 /// влияние репутации/инфраструктуры на годовой доход.
@@ -159,6 +160,7 @@ class SponsorEngine {
   /// Дозаполняет спонсорские контракты всех клубов ИИ.
   static void ensureAIContracts(GameData data, CareerState state) {
     for (final club in data.clubs) {
+      if (PyramidEngine.isDormantPoolClub(data, club.id)) continue;
       _ensureAIClubSponsor(data, state, club.id);
     }
   }
@@ -172,6 +174,7 @@ class SponsorEngine {
   /// автоматически продлевает/заключает спонсорские контракты ИИ-клубов.
   static void processNewSeason(GameData data, CareerState state) {
     for (final club in data.clubs) {
+      if (PyramidEngine.isDormantPoolClub(data, club.id)) continue;
       final clubState = state.clubState(club.id);
       if (clubState == null || clubState.sponsorName.isEmpty) continue;
       if (clubState.sponsorSeasonsLeft > 0) {
@@ -198,6 +201,7 @@ class SponsorEngine {
     required DateTime date,
   }) {
     for (final club in data.clubs) {
+      if (PyramidEngine.isDormantPoolClub(data, club.id)) continue;
       final clubState = state.clubState(club.id);
       if (clubState == null) continue;
       if (clubState.sponsorName.isEmpty || clubState.sponsorSeasonsLeft <= 0) continue;

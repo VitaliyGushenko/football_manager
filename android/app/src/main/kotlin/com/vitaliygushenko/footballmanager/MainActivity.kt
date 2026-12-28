@@ -10,10 +10,18 @@ import android.media.SoundPool
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 class MainActivity : FlutterActivity() {
 
@@ -67,10 +75,33 @@ class MainActivity : FlutterActivity() {
         val messenger = flutterEngine.dartExecutor.binaryMessenger
 
         MethodChannel(messenger, storageChannel).setMethodCallHandler { call, result ->
-            when (call.method) {
-                "getFilesDir" -> result.success(filesDir.absolutePath)
-                "getCacheDir" -> result.success(cacheDir.absolutePath)
-                else -> result.notImplemented()
+            try {
+                when (call.method) {
+                    "getFilesDir" -> result.success(filesDir.absolutePath)
+                    "getCacheDir" -> result.success(cacheDir.absolutePath)
+                    "putSecret" -> {
+                        val key = call.argument<String>("key") ?: ""
+                        val value = call.argument<String>("value") ?: ""
+                        if (key.isBlank()) {
+                            result.error("bad_key", "Пустой ключ секрета", null)
+                        } else {
+                            putSecret(key, value)
+                            result.success(true)
+                        }
+                    }
+                    "getSecret" -> {
+                        val key = call.argument<String>("key") ?: ""
+                        result.success(if (key.isBlank()) null else getSecret(key))
+                    }
+                    "deleteSecret" -> {
+                        val key = call.argument<String>("key") ?: ""
+                        if (key.isNotBlank()) deleteSecret(key)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (error: Exception) {
+                result.error("storage_error", error.message, null)
             }
         }
 
@@ -188,10 +219,14 @@ class MainActivity : FlutterActivity() {
                     }
                     "openUrl" -> {
                         val url = call.argument<String>("url")
-                        if (url.isNullOrBlank()) {
-                            result.error("bad_url", "URL пуст", null)
+                        val uri = if (url.isNullOrBlank()) null else Uri.parse(url)
+                        val host = uri?.host?.lowercase() ?: ""
+                        if (uri == null || uri.scheme != "https" ||
+                            !(host == "github.com" || host.endsWith(".github.com"))
+                        ) {
+                            result.error("bad_url", "Разрешены только HTTPS-ссылки GitHub", null)
                         } else {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            startActivity(Intent(Intent.ACTION_VIEW, uri))
                             result.success(true)
                         }
                     }
@@ -200,6 +235,66 @@ class MainActivity : FlutterActivity() {
             } catch (error: Exception) {
                 result.error("updater_error", error.message, null)
             }
+        }
+    }
+
+    // --- Секреты (пароль WebDAV) в Android Keystore: AES-256/GCM, ключ не
+    // покидает Keystore, шифртекст и IV лежат в приватных SharedPreferences.
+    private fun secretPrefs() = getSharedPreferences("coachcareer_secrets", MODE_PRIVATE)
+
+    private fun secretAlias(key: String) = "coachcareer_secret_$key"
+
+    private fun getOrCreateSecretKey(alias: String): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = keyStore.getEntry(alias, null) as? KeyStore.SecretKeyEntry
+        if (existing != null) return existing.secretKey
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                alias,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build(),
+        )
+        return generator.generateKey()
+    }
+
+    private fun putSecret(key: String, value: String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey(secretAlias(key)))
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        secretPrefs().edit()
+            .putString("${key}_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("${key}_ct", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .apply()
+    }
+
+    private fun getSecret(key: String): String? {
+        val prefs = secretPrefs()
+        val iv = prefs.getString("${key}_iv", null) ?: return null
+        val cipherText = prefs.getString("${key}_ct", null) ?: return null
+        return try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                getOrCreateSecretKey(secretAlias(key)),
+                GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)),
+            )
+            String(cipher.doFinal(Base64.decode(cipherText, Base64.NO_WRAP)), Charsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun deleteSecret(key: String) {
+        secretPrefs().edit().remove("${key}_iv").remove("${key}_ct").apply()
+        try {
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(secretAlias(key))
+        } catch (_: Exception) {
+            // Ключа могло не быть.
         }
     }
 

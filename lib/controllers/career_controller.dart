@@ -550,17 +550,32 @@ class CareerController extends ChangeNotifier {
   }
 
   Future<bool> loadFromSlot(int slot) async {
-    final loaded = await repository.load(slot);
-    if (loaded == null) {
-      _error = repository.lastError ?? ArbStrings.ui_24;
+    try {
+      final loaded = await repository.load(slot);
+      if (loaded == null) {
+        _error = repository.lastError ?? ArbStrings.ui_24;
+        _notify();
+        return false;
+      }
+      replaceState(loaded);
+      return true;
+    } catch (error) {
+      _error = ArbStrings.ui_908('$error');
       _notify();
       return false;
     }
-    replaceState(loaded);
-    return true;
   }
 
-  Future<void> deleteSlot(int slot) => repository.delete(slot);
+  Future<bool> deleteSlot(int slot) async {
+    try {
+      await repository.delete(slot);
+      return true;
+    } catch (error) {
+      _error = ArbStrings.ui_908('$error');
+      _notify();
+      return false;
+    }
+  }
 
   /// Автосохранение и уведомление после изменений, сделанных во вложенных экранах
   /// (тактика, разговоры с игроками, пресса).
