@@ -91,6 +91,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
   double _cameraY = Pitch3DCamera.halfwayY;
   bool _cameraYReady = false;
   double _lastViewportWidth = 0;
+  double _lastViewportHeight = 0;
   Size _viewportSize = const Size(320, 200);
   double _userZoom = 1.0;
   double _zoomAtScaleStart = 1.0;
@@ -415,6 +416,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
               _refreshScene(0.0, size);
             }
             _lastViewportWidth = size.width;
+            _lastViewportHeight = size.height;
             return ValueListenableBuilder<int>(
               valueListenable: _frameTick,
               builder: (context, tick, child) {
@@ -1614,7 +1616,11 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         targetX: _cameraX,
         targetY: _cameraY,
         multiplier: (_lastCamera.distanceScale /
-                Pitch3DCamera.distanceScaleForWidth(size.width, mode: mode))
+                Pitch3DCamera.distanceScaleForWidth(
+                  size.width,
+                  viewportHeight: size.height,
+                  mode: mode,
+                ))
             .clamp(0.85, 1.6),
       );
     }
@@ -1627,6 +1633,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     }
     final baseFollow = Pitch3DCamera.followFactorForWidth(
       size.width,
+      viewportHeight: size.height,
       mode: mode,
     );
     final zoomFollow = ((_userZoom - 1.0) / 0.75).clamp(0.0, 1.0).toDouble();
@@ -1641,6 +1648,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         mode == Pitch3DCameraMode.follow) {
       final baseScale = (Pitch3DCamera.distanceScaleForWidth(
                 size.width,
+                viewportHeight: size.height,
                 mode: mode,
               ) *
               (1.0 - dangerZoom * _dangerBlend - goalZoom * _goalZoom))
@@ -1758,7 +1766,11 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       }
       targetX = _cameraX;
       targetY = _cameraY;
-      scale = Pitch3DCamera.distanceScaleForWidth(size.width, mode: mode);
+      scale = Pitch3DCamera.distanceScaleForWidth(
+        size.width,
+        viewportHeight: size.height,
+        mode: mode,
+      );
       if (mode == Pitch3DCameraMode.tactical) {
         scale = (scale *
                 (1.0 - dangerZoom * _dangerBlend - goalZoom * _goalZoom))
@@ -1824,6 +1836,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     if (MatchViewSettingsController.instance.reduceMotion) return 0.0;
     final follow = Pitch3DCamera.followFactorForWidth(
       _lastViewportWidth,
+      viewportHeight: _lastViewportHeight,
       mode: widget.cameraMode,
     );
     return Pitch3DCamera.leadSeconds * (1.0 - 0.3 * follow);

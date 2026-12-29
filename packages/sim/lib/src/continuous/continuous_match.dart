@@ -2120,10 +2120,21 @@ class ContinuousMatchSession implements MatchSessionPort {
     var best = double.infinity;
     for (final p in team.activePlayers) {
       if (p.slot == 'GK') continue;
+      if (_manualEnabled && p.id == _manualPlayerId) continue;
       final d = _dist(p.x, p.y, 52.5, 34);
       if (d < best) {
         best = d;
         kicker = p;
+      }
+    }
+    if (kicker == null) {
+      for (final p in team.activePlayers) {
+        if (p.slot == 'GK') continue;
+        final d = _dist(p.x, p.y, 52.5, 34);
+        if (d < best) {
+          best = d;
+          kicker = p;
+        }
       }
     }
     if (kicker == null) {
@@ -2251,6 +2262,14 @@ class ContinuousMatchSession implements MatchSessionPort {
     }
     _ownerId = null;
     _ownerTeam = sp.team;
+    // Ручной игрок сохраняет управление и во время стандартов: активный
+    // стик перекрывает роль стандарта, без ввода он возвращается к роли.
+    if (_manualEnabled) {
+      _manualPassQueued = false;
+      _manualShootQueued = false;
+      _manualCallQueued = false;
+      _applyManualSetPieceTarget(sp);
+    }
     for (final team in [_home, _away]) {
       for (final p in team.activePlayers) {
         _movePlayer(p, dt);
@@ -2263,6 +2282,37 @@ class ContinuousMatchSession implements MatchSessionPort {
 
   /// A kick-off is always a pass to a team-mate from the centre; the taker
   /// never dribbles or shoots straight from the restart.
+  /// Управление ручным игроком во время стандарта. Если стик активен,
+  /// направление задаёт игрок; если отпущен — возвращаем плановую цель роли.
+  void _applyManualSetPieceTarget(_PendingSetPiece sp) {
+    if (!_manualEnabled || _manualPlayerId == null) return;
+    final p = _manualPlayer();
+    if (p == null || p.id == sp.taker.id) return;
+    if (_manualIntensity > 0.01) {
+      _manualMove(p, p.team, _opponentOf(p.team), null);
+      return;
+    }
+    if (sp.readyPrepared) {
+      final run = sp.plan.runTargets[p.id];
+      if (run != null) {
+        p.tx = run.x.clamp(2.0, 103.0).toDouble();
+        p.ty = run.y.clamp(2.0, 66.0).toDouble();
+        p.intent = 'runOntoBall';
+        return;
+      }
+    }
+    final t = sp.plan.targets[p.id];
+    if (t == null) return;
+    p.tx = t.x.clamp(2.0, 103.0).toDouble();
+    p.ty = t.y.clamp(2.0, 66.0).toDouble();
+    p.intent = _setPieceRoleIntent(
+      t.role,
+      isTaker: false,
+      type: sp.type,
+      isReceiver: p.id == sp.plan.receiverId,
+    );
+  }
+
   void _passKickoff(_PendingSetPiece sp) {
     final team = sp.team;
     final from = sp.taker;
@@ -2418,8 +2468,13 @@ class ContinuousMatchSession implements MatchSessionPort {
 
     final startX = sp.spotX;
     final startY = sp.spotY;
-    final endX = (plan.targetX ?? receiver.x).clamp(2.0, 103.0).toDouble();
-    final endY = (plan.targetY ?? receiver.y).clamp(2.0, 66.0).toDouble();
+    final receiverIsManual = _manualEnabled && receiver.id == _manualPlayerId;
+    final endX = (receiverIsManual ? receiver.x : (plan.targetX ?? receiver.x))
+        .clamp(2.0, 103.0)
+        .toDouble();
+    final endY = (receiverIsManual ? receiver.y : (plan.targetY ?? receiver.y))
+        .clamp(2.0, 66.0)
+        .toDouble();
     final dist = _dist(startX, startY, endX, endY);
     final spin =
         ((_stableNoise('setSpin:${from.id}', _simTime) - 0.5) * 1.4)
@@ -4758,11 +4813,18 @@ class ContinuousMatchSession implements MatchSessionPort {
   // Стандартные положения
   // ---------------------------------------------------------------------------
 
-  _CPlayer? _nearestActive(_CTeam team, double x, double y, {bool includeGk = true}) {
+  _CPlayer? _nearestActive(
+    _CTeam team,
+    double x,
+    double y, {
+    bool includeGk = true,
+    String? excludeId,
+  }) {
     _CPlayer? best;
     var bestD = double.infinity;
     for (final p in team.activePlayers) {
       if (!includeGk && p.slot == 'GK') continue;
+      if (excludeId != null && p.id == excludeId) continue;
       final d = _dist(p.x, p.y, x, y);
       if (d < bestD) {
         bestD = d;
@@ -4772,6 +4834,11 @@ class ContinuousMatchSession implements MatchSessionPort {
     return best;
   }
 
+  /// Управляемый вручную игрок не назначается исполнителем стандарта,
+  /// пока есть альтернатива — так он остаётся полностью управляемым.
+  String? get _manualExcludeId =>
+      _manualEnabled && _manualPlayerId != null ? _manualPlayerId : null;
+
   void _awardCorner(_CTeam team) {
     team.corners++;
     final opp = _opponentOf(team);
@@ -4779,7 +4846,20 @@ class ContinuousMatchSession implements MatchSessionPort {
     final fromRight = _stableNoise('corner:${team.club.id}', _simTime) < 0.5;
     final cornerX = goalX == 105.0 ? 103.6 : 1.4;
     final cornerY = fromRight ? 1.6 : 66.4;
-    final taker = _nearestActive(team, cornerX, cornerY, includeGk: false) ??
+    final taker =
+        _nearestActive(
+          team,
+          cornerX,
+          cornerY,
+          includeGk: false,
+          excludeId: _manualExcludeId,
+        ) ??
+        _nearestActive(
+          team,
+          cornerX,
+          cornerY,
+          includeGk: false,
+        ) ??
         _nearestActive(team, cornerX, cornerY);
     if (taker == null) return;
     final plan = SetPiecePlanner.planCorner(
@@ -4820,12 +4900,26 @@ class ContinuousMatchSession implements MatchSessionPort {
     var bestScore = -1.0;
     for (final p in team.activePlayers) {
       if (p.slot == 'GK') continue;
+      if (_manualEnabled && p.id == _manualPlayerId) continue;
       final score = p.attr('finishing') * 0.45 +
           p.attr('longShots') * 0.45 +
           p.attr('composure') * 0.10;
       if (score > bestScore) {
         bestScore = score;
         taker = p;
+      }
+    }
+    if (taker == null) {
+      // Запасной путь, если кроме управляемого игрока бить некому.
+      for (final p in team.activePlayers) {
+        if (p.slot == 'GK') continue;
+        final score = p.attr('finishing') * 0.45 +
+            p.attr('longShots') * 0.45 +
+            p.attr('composure') * 0.10;
+        if (score > bestScore) {
+          bestScore = score;
+          taker = p;
+        }
       }
     }
     if (taker == null) return;
@@ -5187,12 +5281,30 @@ class ContinuousMatchSession implements MatchSessionPort {
       }
     }
 
+    if (_manualEnabled) {
+      _manualPassQueued = false;
+      _manualShootQueued = false;
+      _manualCallQueued = false;
+    }
     for (final team in [_home, _away]) {
       for (final p in team.activePlayers) {
         if (p == pp.shooter || p == pp.keeper) continue;
         if (p == pp.victim) {
           p.vx = 0;
           p.vy = 0;
+          continue;
+        }
+        if (_manualEnabled && p.id == _manualPlayerId) {
+          // Управляемый игрок не привязан к точке ожидания пенальти.
+          if (_manualIntensity > 0.01) {
+            _manualMove(p, p.team, _opponentOf(p.team), null);
+            _movePlayer(p, dt);
+          } else {
+            final target = pp.waitTargets[p.id];
+            if (target != null) {
+              _movePenaltyActor(p, target.x, target.y, 4.6, dt);
+            }
+          }
           continue;
         }
         final target = pp.waitTargets[p.id];
@@ -5387,7 +5499,15 @@ class ContinuousMatchSession implements MatchSessionPort {
     final opp = _opponentOf(team);
     final spotX = x.clamp(3.0, 102.0).toDouble();
     final spotY = y <= 34.0 ? 2.4 : 65.6;
-    final thrower = _nearestActive(team, spotX, spotY, includeGk: false) ??
+    final thrower =
+        _nearestActive(
+          team,
+          spotX,
+          spotY,
+          includeGk: false,
+          excludeId: _manualExcludeId,
+        ) ??
+        _nearestActive(team, spotX, spotY, includeGk: false) ??
         _nearestActive(team, spotX, spotY);
     if (thrower == null) return;
     final plan = SetPiecePlanner.planThrowIn(

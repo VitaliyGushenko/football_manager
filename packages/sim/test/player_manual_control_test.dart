@@ -138,6 +138,51 @@ void main() {
     expect(run(), run());
   });
 
+  test('manual player stays controllable during set pieces and restarts', () {
+    final careerData = data.cloneForCareer();
+    final state = _playerCareer(careerData);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+    final session = ContinuousMatchSession(
+      data: careerData,
+      state: state,
+      fixture: fixture,
+      userPlan: plan,
+    );
+    final initial = session.renderFrame();
+    expect(initial.setPiece, isNotNull, reason: 'старт матча — начальный удар');
+    final takerId = initial.setPiece!.takerId;
+    final userIsHome = session.userIsHome;
+    final target = initial.players.firstWhere(
+      (p) =>
+          p.isHome == userIsHome &&
+          p.slot != 'GK' &&
+          p.playerId != takerId,
+    );
+    session.enableManualControl(target.playerId);
+    session.debugPlacePlayer(target.playerId, 30, 34);
+    // Стик вправо-вниз: игрок должен идти вправо-вниз, а не к цели роли.
+    session.setManualInput(const PlayerMatchInput(moveX: 1.0, moveY: 1.0));
+    session.advance(0.5);
+    final frame = session.renderFrame();
+    expect(frame.setPiece, isNotNull, reason: 'розыгрыш ещё идёт');
+    final after = frame.players.firstWhere(
+      (p) => p.playerId == target.playerId,
+    );
+    expect(after.x, greaterThan(30.2));
+    expect(after.y, lessThan(33.8));
+    // Меняем направление на влево-вверх: управление не залипает.
+    session.debugPlacePlayer(target.playerId, 30, 34);
+    session.setManualInput(const PlayerMatchInput(moveX: -1.0, moveY: -1.0));
+    session.advance(0.4);
+    final back = session.renderFrame().players.firstWhere(
+      (p) => p.playerId == target.playerId,
+    );
+    expect(back.x, lessThan(29.8));
+    expect(back.y, greaterThan(34.2));
+    session.clearManualInput();
+  });
+
   test('joystick moves controlled player and releases to stop', () {
     final careerData = data.cloneForCareer();
     final state = _playerCareer(careerData);

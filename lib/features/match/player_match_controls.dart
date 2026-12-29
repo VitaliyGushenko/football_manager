@@ -166,7 +166,8 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
         final onPitch = c.manualPlayerOnPitch;
         return LayoutBuilder(
           builder: (context, constraints) {
-            final compact = constraints.maxHeight < 300 || constraints.maxWidth < 520;
+            final compact = constraints.maxHeight < 520 ||
+                constraints.maxWidth < 520;
             final base = compact
                 ? (constraints.maxWidth < 360 ? 108.0 : 124.0)
                 : 146.0;

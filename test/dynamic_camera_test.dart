@@ -23,7 +23,11 @@ void main() {
     Pitch3DCameraMode mode = Pitch3DCameraMode.auto,
     bool snap = false,
   }) {
-    final base = Pitch3DCamera.distanceScaleForWidth(size.width, mode: mode);
+    final base = Pitch3DCamera.distanceScaleForWidth(
+      size.width,
+      viewportHeight: size.height,
+      mode: mode,
+    );
     final input = CameraFramingInput(
       viewport: size,
       safeRect: CameraFramingSolver.safeRectFor(
@@ -38,7 +42,11 @@ void main() {
       baseScale: base,
       currentMultiplier: state.multiplier,
       mode: mode,
-      followFactor: Pitch3DCamera.followFactorForWidth(size.width, mode: mode),
+      followFactor: Pitch3DCamera.followFactorForWidth(
+        size.width,
+        viewportHeight: size.height,
+        mode: mode,
+      ),
       reduceMotion: reduceMotion,
       userZoom: userZoom,
       dt: dt,
@@ -54,7 +62,10 @@ void main() {
     Vec3 head, {
     double margin = 0.0,
   }) {
-    final base = Pitch3DCamera.distanceScaleForWidth(size.width);
+    final base = Pitch3DCamera.distanceScaleForWidth(
+      size.width,
+      viewportHeight: size.height,
+    );
     final scale = (base * result.multiplier).clamp(0.5, 1.0).toDouble();
     final camera = Pitch3DCamera.forViewport(
       viewportWidth: size.width,

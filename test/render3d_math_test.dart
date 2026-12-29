@@ -213,6 +213,36 @@ void main() {
       expect(Pitch3DCamera.followFactorForWidth(1100), 0.0);
     });
 
+    test('landscape phone uses short side for zoomed follow framing', () {
+      // 844x390 и 800x360 — телефон в ландшафте: короткая сторона <430,
+      // поэтому камера должна быть приближенной, а не широкой.
+      for (final size in const [(844.0, 390.0), (800.0, 360.0)]) {
+        expect(
+          Pitch3DCamera.distanceScaleForWidth(
+            size.$1,
+            viewportHeight: size.$2,
+          ),
+          Pitch3DCamera.zoomMinScale,
+        );
+        expect(
+          Pitch3DCamera.followFactorForWidth(
+            size.$1,
+            viewportHeight: size.$2,
+          ),
+          1.0,
+        );
+      }
+      // Большой планшет/десктоп по-прежнему получает широкий план.
+      expect(
+        Pitch3DCamera.distanceScaleForWidth(1366, viewportHeight: 768),
+        1.0,
+      );
+      expect(
+        Pitch3DCamera.followFactorForWidth(1366, viewportHeight: 768),
+        0.0,
+      );
+    });
+
     test(
       'desiredTargetY follows ball on phones and stays fixed on wide panels',
       () {

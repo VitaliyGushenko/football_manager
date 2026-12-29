@@ -401,7 +401,12 @@ void main() {
     );
     addTearDown(controller.dispose);
 
-    for (final size in const [Size(640, 300), Size(360, 230), Size(320, 210)]) {
+    for (final size in const [
+      Size(640, 300),
+      Size(800, 360),
+      Size(360, 230),
+      Size(320, 210),
+    ]) {
       tester.view.physicalSize = size;
       await tester.pumpWidget(
         MaterialApp(

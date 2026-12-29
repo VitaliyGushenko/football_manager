@@ -115,7 +115,11 @@ class Pitch3DCamera {
     double zoom = 1.0,
     double cameraHeight = targetHeight,
   }) {
-    final baseScale = distanceScaleForWidth(viewportWidth, mode: mode);
+    final baseScale = distanceScaleForWidth(
+      viewportWidth,
+      viewportHeight: viewportHeight,
+      mode: mode,
+    );
     return Pitch3DCamera(
       targetX: targetX,
       targetY: targetY,
@@ -194,14 +198,28 @@ class Pitch3DCamera {
     );
   }
 
-  static double _widthT(double viewportWidth) =>
-      ((viewportWidth - followMinWidth) / (followMaxWidth - followMinWidth))
-          .clamp(0.0, 1.0)
-          .toDouble();
+  /// Эффективная ширина кадра для выбора масштаба: на телефоне в
+  /// ландшафте ширина экрана большая (~800 px), но высота маленькая (~360 px),
+  /// поэтому ориентируемся на короткую сторону кадра. Без [viewportHeight]
+  /// сохраняется прежнее поведение по ширине (для старых вызовов/тестов).
+  static double framingExtent(double viewportWidth, double? viewportHeight) {
+    if (viewportHeight == null || viewportHeight <= 0) return viewportWidth;
+    return math.min(viewportWidth, viewportHeight);
+  }
 
-  /// Camera distance scale for a panel of [viewportWidth] logical pixels.
+  static double _widthT(double viewportWidth, [double? viewportHeight]) {
+    final extent = framingExtent(viewportWidth, viewportHeight);
+    return ((extent - followMinWidth) / (followMaxWidth - followMinWidth))
+        .clamp(0.0, 1.0)
+        .toDouble();
+  }
+
+  /// Camera distance scale for a panel of [viewportWidth] logical pixels
+  /// (and optional [viewportHeight], чтобы ландшафтный телефон не считался
+  /// широким планшетом).
   static double distanceScaleForWidth(
     double viewportWidth, {
+    double? viewportHeight,
     Pitch3DCameraMode mode = Pitch3DCameraMode.auto,
   }) {
     switch (mode) {
@@ -214,7 +232,7 @@ class Pitch3DCamera {
       case Pitch3DCameraMode.follow:
         return zoomMinScale;
       case Pitch3DCameraMode.auto:
-        final t = _widthT(viewportWidth);
+        final t = _widthT(viewportWidth, viewportHeight);
         return zoomMinScale + (1.0 - zoomMinScale) * t;
     }
   }
@@ -223,6 +241,7 @@ class Pitch3DCamera {
   /// 0 = fixed halfway line (wide framing), 1 = follows the ball (zoom mode).
   static double followFactorForWidth(
     double viewportWidth, {
+    double? viewportHeight,
     Pitch3DCameraMode mode = Pitch3DCameraMode.auto,
   }) {
     switch (mode) {
@@ -235,7 +254,7 @@ class Pitch3DCamera {
       case Pitch3DCameraMode.follow:
         return 1.0;
       case Pitch3DCameraMode.auto:
-        return 1.0 - _widthT(viewportWidth);
+        return 1.0 - _widthT(viewportWidth, viewportHeight);
     }
   }
 
