@@ -102,6 +102,43 @@ class Pitch3DCamera {
   /// Look-at height in metres (raised slightly when the ball is in the air).
   final double lookHeight;
 
+  /// Aiming camera: sits behind the controlled player and slightly above,
+  /// looking towards the opponent goal so the goal mouth and the end of the
+  /// manual shot arrow stay readable. Used only while a manual shot is aimed.
+  static const double aimBackOffset = 12.0;
+  static const double aimHeight = 7.5;
+  static const double aimLookAhead = 5.0;
+  static const double aimLookHeight = 0.9;
+
+  factory Pitch3DCamera.forManualAim({
+    required double playerX,
+    required double playerY,
+    required double attackDirection,
+    required double aimTargetY,
+    double zoom = 1.0,
+    double shakeX = 0.0,
+    double shakeY = 0.0,
+  }) {
+    final dir = attackDirection >= 0 ? 1.0 : -1.0;
+    final position = Vec3(playerX - dir * aimBackOffset, playerY, aimHeight);
+    final lookX = (playerX + dir * aimLookAhead)
+        .clamp(0.0, fieldLength)
+        .toDouble();
+    final lookY = playerY + (aimTargetY - playerY) * 0.45;
+    return Pitch3DCamera(
+      targetX: playerX,
+      targetY: playerY,
+      distanceScale: zoomMinScale,
+      viewMode: Pitch3DCameraMode.auto,
+      shakeX: shakeX,
+      shakeY: shakeY,
+      zoom: zoom,
+      explicitPosition: position,
+      explicitTarget: Vec3(lookX, lookY, aimLookHeight),
+      lookHeight: aimLookHeight,
+    );
+  }
+
   factory Pitch3DCamera.forViewport({
     required double viewportWidth,
     required double viewportHeight,

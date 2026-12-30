@@ -134,6 +134,12 @@ class _Pitch3DViewState extends State<Pitch3DView> {
     targetX: Pitch3DCamera.fieldLength / 2,
   );
   CameraFramingState _framingState = const CameraFramingState();
+  bool _aimEngaged = false;
+  bool _aimReleasing = false;
+  double _aimMix = 0.0;
+  double _aimRelease = 0.0;
+  Pitch3DCamera? _aimFromCamera;
+  Pitch3DCamera? _aimReleaseFromCamera;
 
   // Event/action effects (real-time timers, frozen while the match is paused).
   final Map<String, _PoseState> _poses = <String, _PoseState>{};
@@ -245,6 +251,12 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       _modeFromCamera = null;
       _modeBlend = 1.0;
       _directorMode = widget.cameraMode;
+      _aimEngaged = false;
+      _aimReleasing = false;
+      _aimMix = 0.0;
+      _aimRelease = 0.0;
+      _aimFromCamera = null;
+      _aimReleaseFromCamera = null;
       _sceneDirty = true;
       if (widget.controller is MatchFlowController) {
         _seenFeedCount =
@@ -1817,6 +1829,7 @@ class _Pitch3DViewState extends State<Pitch3DView> {
       zoom: zoom,
       cameraHeight: lookHeight,
     );
+    Pitch3DCamera normalCamera = rawCamera;
     if (_modeBlend < 1.0) {
       final from = _modeFromCamera ?? rawCamera;
       _modeBlend = (_modeBlend + (dt > 0 ? dt / 0.45 : 1.0))
@@ -1824,11 +1837,90 @@ class _Pitch3DViewState extends State<Pitch3DView> {
           .toDouble();
       if (_modeBlend < 1.0) {
         final t = _modeBlend * _modeBlend * (3.0 - 2.0 * _modeBlend);
-        return Pitch3DCamera.blend(from, rawCamera, t);
+        normalCamera = Pitch3DCamera.blend(from, rawCamera, t);
+      } else {
+        _modeFromCamera = null;
       }
-      _modeFromCamera = null;
     }
-    return rawCamera;
+    return _applyAimCamera(
+      normalCamera: normalCamera,
+      frame: frame,
+      size: size,
+      focus: focus,
+      dt: dt,
+      reduceMotion: reduceMotion,
+    );
+  }
+
+  /// Blends a player-focused camera behind the shooter while the manual shot
+  /// aim is active, then returns smoothly to the normal match camera.
+  Pitch3DCamera _applyAimCamera({
+    required Pitch3DCamera normalCamera,
+    required Pitch3DFrame frame,
+    required Size size,
+    required Pitch3DPlayer? focus,
+    required double dt,
+    required bool reduceMotion,
+  }) {
+    final aim = frame.shotAim;
+    Pitch3DPlayer? shooter = focus;
+    if (aim != null && shooter == null && frame.ownerId != null) {
+      for (final p in frame.players) {
+        if (p.id == frame.ownerId) {
+          shooter = p;
+          break;
+        }
+      }
+    }
+    final duration = reduceMotion ? 0.12 : 0.28;
+    if (aim != null && shooter != null) {
+      _aimReleasing = false;
+      _aimRelease = 0.0;
+      _aimReleaseFromCamera = null;
+      if (!_aimEngaged) {
+        _aimEngaged = true;
+        _aimFromCamera = _lastCamera;
+        _aimMix = 0.0;
+      }
+      _aimMix = (_aimMix + (dt > 0 ? dt / duration : 0.0))
+          .clamp(0.0, 1.0)
+          .toDouble();
+      final homeDir = frame.homeAttackDirection >= 0 ? 1.0 : -1.0;
+      final attackDir = shooter.isHome ? homeDir : -homeDir;
+      final aimCamera = Pitch3DCamera.forManualAim(
+        playerX: shooter.x,
+        playerY: shooter.y,
+        attackDirection: attackDir,
+        aimTargetY: aim.targetY,
+        zoom: _userZoom,
+        shakeX: normalCamera.shakeX,
+        shakeY: normalCamera.shakeY,
+      );
+      if (_aimMix >= 1.0 || _aimFromCamera == null) return aimCamera;
+      final t = _aimMix * _aimMix * (3.0 - 2.0 * _aimMix);
+      return Pitch3DCamera.blend(_aimFromCamera!, aimCamera, t);
+    }
+    if (_aimEngaged) {
+      _aimEngaged = false;
+      _aimFromCamera = null;
+      _aimMix = 0.0;
+      _aimReleasing = true;
+      _aimRelease = 0.0;
+      _aimReleaseFromCamera = _lastCamera;
+    }
+    if (!_aimReleasing || _aimReleaseFromCamera == null) {
+      return normalCamera;
+    }
+    _aimRelease = (_aimRelease + (dt > 0 ? dt / duration : 0.0))
+        .clamp(0.0, 1.0)
+        .toDouble();
+    if (_aimRelease >= 1.0) {
+      _aimReleasing = false;
+      _aimReleaseFromCamera = null;
+      return normalCamera;
+    }
+    final t = _aimRelease * _aimRelease * (3.0 - 2.0 * _aimRelease);
+    return Pitch3DCamera.blend(_aimReleaseFromCamera!, normalCamera, t);
   }
 
   /// Shorter look-ahead when zoomed in, so the ball stays comfortably in view.

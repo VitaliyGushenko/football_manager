@@ -509,4 +509,78 @@ void main() {
       );
     });
   });
+
+  group('Pitch3DCamera manual aim view', () {
+    test('sits behind the shooter and above the pitch', () {
+      final right = Pitch3DCamera.forManualAim(
+        playerX: 70,
+        playerY: 34,
+        attackDirection: 1,
+        aimTargetY: 34,
+      );
+      expect(
+        right.position.x,
+        closeTo(70 - Pitch3DCamera.aimBackOffset, 1e-9),
+      );
+      expect(right.position.y, 34);
+      expect(right.position.z, Pitch3DCamera.aimHeight);
+      expect(right.position.z, greaterThan(1.9));
+
+      final left = Pitch3DCamera.forManualAim(
+        playerX: 35,
+        playerY: 34,
+        attackDirection: -1,
+        aimTargetY: 34,
+      );
+      expect(
+        left.position.x,
+        closeTo(35 + Pitch3DCamera.aimBackOffset, 1e-9),
+      );
+      expect(left.target.x, lessThan(35));
+      expect(right.target.x, greaterThan(70));
+    });
+
+    test('keeps the shooter, goal mouth and arrow endpoint in frame', () {
+      const viewports = <(double, double)>[(900, 506), (390, 220)];
+      const cases = <(double, double, double, double)>[
+        (70, 34, 1, 34),
+        (70, 12, 1, 39.8),
+        (35, 34, -1, 34),
+        (35, 56, -1, 28.2),
+      ];
+      for (final viewport in viewports) {
+        for (final c in cases) {
+          final camera = Pitch3DCamera.forManualAim(
+            playerX: c.$1,
+            playerY: c.$2,
+            attackDirection: c.$3,
+            aimTargetY: c.$4,
+          );
+          final proj = camera.projection(viewport.$1, viewport.$2);
+          final goalX = c.$3 > 0 ? Pitch3DCamera.fieldLength : 0.0;
+          final points = <Vec3>[
+            Vec3(c.$1, c.$2, 0),
+            Vec3(c.$1, c.$2, 1.9),
+            Vec3(goalX, c.$4, Pitch3DCamera.aimLookHeight),
+            Vec3(goalX, 30.34, Pitch3DCamera.aimLookHeight),
+            Vec3(goalX, 37.66, Pitch3DCamera.aimLookHeight),
+          ];
+          for (final p in points) {
+            final q = proj.project(p);
+            expect(
+              q,
+              isNotNull,
+              reason: 'case $c point $p viewport $viewport',
+            );
+            expect(q!.x, inInclusiveRange(0, viewport.$1), reason: 'x $c $p');
+            expect(
+              q.y,
+              inInclusiveRange(0, viewport.$2),
+              reason: 'y $c $p',
+            );
+          }
+        }
+      }
+    });
+  });
 }
