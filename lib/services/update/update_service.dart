@@ -97,7 +97,10 @@ class UpdateService {
     }
 
     try {
-      final update = await _fetchLatest(allowBeta: allowBeta);
+      final update = await _fetchLatest(
+        allowBeta: allowBeta,
+        current: current,
+      );
       await _markChecked();
       if (update == null) {
         return UpdateCheckResult(status: UpdateCheckStatus.upToDate, current: current);
@@ -127,17 +130,34 @@ class UpdateService {
     }
   }
 
-  Future<UpdateInfo?> _fetchLatest({required bool allowBeta}) async {
+  Future<UpdateInfo?> _fetchLatest({
+    required bool allowBeta,
+    required AppVersion current,
+  }) async {
     Object? apiError;
+    UpdateInfo? fromApi;
     try {
-      final fromApi = await _fetchFromApi(allowBeta: allowBeta);
-      if (fromApi != null) return fromApi;
+      fromApi = await _fetchFromApi(allowBeta: allowBeta);
     } catch (error) {
       apiError = error;
     }
+    if (fromApi != null && fromApi.isNewerThan(current)) {
+      return fromApi;
+    }
+    // API мог вернуть закэшированный старый список (у GitHub API
+    // cache-control: max-age=60). Если в нём нет версии новее установленной,
+    // дополнительно проверяем Atom-ленту, которая не отдаёт старый список.
     try {
-      return await _fetchFromAtom(allowBeta: allowBeta);
+      final fromAtom = await _fetchFromAtom(allowBeta: allowBeta);
+      if (fromApi == null ||
+          fromAtom.versionCode > fromApi.versionCode ||
+          (fromAtom.versionCode == fromApi.versionCode &&
+              compareVersions(fromAtom.versionName, fromApi.versionName) > 0)) {
+        return fromAtom;
+      }
+      return fromApi;
     } catch (error) {
+      if (fromApi != null) return fromApi;
       if (apiError != null) {
         throw UpdateException('${_humanError(apiError)}; ${_humanError(error)}');
       }
@@ -146,7 +166,11 @@ class UpdateService {
   }
 
   Future<UpdateInfo?> _fetchFromApi({required bool allowBeta}) async {
-    final uri = Uri.parse('https://api.github.com/repos/$owner/$repo/releases?per_page=20');
+    final baseUri = Uri.parse(
+      'https://api.github.com/repos/$owner/$repo/releases?per_page=20',
+    );
+    // Уникальный URL с первой попытки: обходит кэш GitHub API и прокси.
+    final uri = Uri.parse(_withCacheBuster(baseUri.toString()));
     final response = await _getWithRetry(uri, headers: _jsonHeaders);
     if (response.statusCode != 200) {
       if (response.statusCode == 403 || response.statusCode == 429) {

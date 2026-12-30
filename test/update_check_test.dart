@@ -74,6 +74,35 @@ String _apiReleases() => jsonEncode([
       },
     ]);
 
+String _staleApiReleases() => jsonEncode([
+      {
+        'tag_name': 'game-v0.37.1',
+        'draft': false,
+        'assets': [
+          {
+            'name': 'update.json',
+            'browser_download_url':
+                'https://github.com/VitaliyGushenko/football_manager/releases/download/game-v0.37.1/update.json',
+          },
+          {
+            'name': 'coach-career-0.37.1-arm64-v8a.apk',
+            'browser_download_url':
+                'https://github.com/VitaliyGushenko/football_manager/releases/download/game-v0.37.1/coach-career-0.37.1-arm64-v8a.apk',
+          },
+        ],
+      },
+    ]);
+
+String _atomFeed(String version) => '''
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <link rel="alternate" type="text/html"
+      href="https://github.com/VitaliyGushenko/football_manager/releases/tag/game-v$version"/>
+  </entry>
+</feed>
+''';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const updaterChannel = MethodChannel('coachcareer/updater');
@@ -165,6 +194,75 @@ void main() {
       ),
       isTrue,
     );
+  });
+
+  test('закэшированный старый список API не мешает найти релиз через Atom', () async {
+    final apiRequests = <String>[];
+    var atomRequested = false;
+    final client = MockClient((request) async {
+      final url = request.url.toString();
+      if (request.url.host == _apiHost) {
+        apiRequests.add(url);
+        return http.Response(_staleApiReleases(), 200);
+      }
+      if (url.contains('releases.atom')) {
+        atomRequested = true;
+        return http.Response(_atomFeed('0.38.0'), 200);
+      }
+      if (url.contains('game-v0.37.1/update.json')) {
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(_manifest(version: '0.37.1', code: 3701))),
+          200,
+        );
+      }
+      if (url.startsWith(_manifestUrl)) {
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(_manifest())),
+          200,
+        );
+      }
+      return http.Response('not found', 404);
+    });
+    final service = UpdateService(client: client, retryDelay: Duration.zero);
+    addTearDown(service.dispose);
+
+    final result = await service.check(force: true);
+    expect(atomRequested, isTrue);
+    expect(apiRequests, hasLength(1));
+    expect(apiRequests.single, contains('t='));
+    expect(
+      result.status,
+      UpdateCheckStatus.available,
+      reason: result.message ?? '',
+    );
+    expect(result.update?.versionName, '0.38.0');
+  });
+
+  test('если API вернул старый список и Atom недоступен, это не ошибка', () async {
+    var atomRequested = false;
+    final client = MockClient((request) async {
+      final url = request.url.toString();
+      if (request.url.host == _apiHost) {
+        return http.Response(_staleApiReleases(), 200);
+      }
+      if (url.contains('releases.atom')) {
+        atomRequested = true;
+        return http.Response('unavailable', 404);
+      }
+      if (url.contains('game-v0.37.1/update.json')) {
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(_manifest(version: '0.37.1', code: 3701))),
+          200,
+        );
+      }
+      return http.Response('not found', 404);
+    });
+    final service = UpdateService(client: client, retryDelay: Duration.zero);
+    addTearDown(service.dispose);
+
+    final result = await service.check(force: true);
+    expect(atomRequested, isTrue);
+    expect(result.status, UpdateCheckStatus.upToDate);
   });
 
   testWidgets('открытие раздела обновлений сразу показывает доступный релиз',
