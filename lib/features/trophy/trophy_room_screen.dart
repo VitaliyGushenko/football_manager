@@ -2,6 +2,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../app/ui/atmosphere.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 
@@ -399,7 +400,9 @@ class TrophyRoomScreen extends StatelessWidget {
 
     return Scaffold(
       key: const ValueKey('trophy-room-screen'),
-      body: SafeArea(
+      body: AtmosphereScene(
+        kind: AtmosphereKind.trophyHall,
+        child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
           child: Column(
@@ -467,6 +470,7 @@ class TrophyRoomScreen extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

@@ -1,13 +1,15 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../../app/theme_controller.dart';
+import '../../app/ui/club_identity.dart';
+import '../../app/ui/scenes/stadium_scene.dart';
 import '../../l10n/l10n.dart';
 import '../../services/audio/audio_service.dart';
+import '../../services/audio/ui_feedback.dart';
 import '../../services/save/save_repository.dart';
 import '../common/widgets.dart';
 import '../help/help_screen.dart';
@@ -44,7 +46,8 @@ class _FeatureSlide {
 
 class _MainMenuScreenState extends State<MainMenuScreen> {
   late final SaveRepository _repository;
-  final PageController _featureController = PageController();
+  final PageController _featureController = PageController(viewportFraction: 0.92);
+  final ValueNotifier<Offset> _parallax = ValueNotifier(Offset.zero);
   Timer? _featureTimer;
   int _featurePage = 0;
   SaveSlotInfo? _latestSave;
@@ -95,7 +98,18 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   void dispose() {
     _featureTimer?.cancel();
     _featureController.dispose();
+    _parallax.dispose();
     super.dispose();
+  }
+
+  void _updateParallax(Offset position) {
+    final size = MediaQuery.sizeOf(context);
+    if (size.width <= 0 || size.height <= 0) return;
+    final nx = ((position.dx / size.width) - 0.5) * 2;
+    final ny = ((position.dy / size.height) - 0.5) * 2;
+    final next = Offset(nx.clamp(-1.0, 1.0), ny.clamp(-1.0, 1.0));
+    if ((next - _parallax.value).distanceSquared < 0.0004) return;
+    _parallax.value = next;
   }
 
   Future<void> _maybeShowOnboarding() async {
@@ -280,33 +294,49 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       key: const ValueKey('main-menu-screen'),
-      body: AppBackground(
-        child: SafeArea(
-          child: AnimatedBuilder(
-            animation: AppThemeController.instance,
-            builder: (context, _) {
-              return LayoutBuilder(
-                builder: (context, constraints) {
-                  final compact = constraints.maxWidth < 760 || usePhoneLayout(context);
-                  return Padding(
-                    padding: EdgeInsets.fromLTRB(compact ? 12 : 20, compact ? 8 : 14, compact ? 12 : 20, compact ? 8 : 14),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: kAppMaxContentWidth),
-                        child: AdaptiveSplit(
-                          breakpoint: 760,
-                          firstFlex: 6,
-                          secondFlex: 4,
-                          spacing: compact ? 10 : 20,
-                          first: _buildBrandPanel(context, compact),
-                          second: _buildMenuPanel(context, compact),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              );
-            },
+      body: MouseRegion(
+        onHover: (event) => _updateParallax(event.position),
+        child: Listener(
+          onPointerMove: (event) => _updateParallax(event.position),
+          onPointerDown: (event) => _updateParallax(event.position),
+          child: AppBackground(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ValueListenableBuilder<Offset>(
+                  valueListenable: _parallax,
+                  builder: (context, offset, _) => StadiumParallax(parallax: offset),
+                ),
+                SafeArea(
+                  child: AnimatedBuilder(
+                    animation: AppThemeController.instance,
+                    builder: (context, _) {
+                      return LayoutBuilder(
+                        builder: (context, constraints) {
+                          final compact = constraints.maxWidth < 760 || usePhoneLayout(context);
+                          return Padding(
+                            padding: EdgeInsets.fromLTRB(compact ? 12 : 20, compact ? 8 : 14, compact ? 12 : 20, compact ? 8 : 14),
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: kAppMaxContentWidth),
+                                child: AdaptiveSplit(
+                                  breakpoint: 760,
+                                  firstFlex: 6,
+                                  secondFlex: 4,
+                                  spacing: compact ? 10 : 20,
+                                  first: _buildBrandPanel(context, compact),
+                                  second: _buildMenuPanel(context, compact),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -403,56 +433,98 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   }
 
   Widget _buildFeatureCarousel(BuildContext context, bool compact) {
-    final height = compact ? 82.0 : 96.0;
+    final height = compact ? 94.0 : 110.0;
+    final reduce = MotionScope.reduceMotionOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
           height: height,
-          child: PageView.builder(
-            key: const ValueKey('main-menu-features'),
-            controller: _featureController,
-            itemCount: _featureSlides.length,
-            onPageChanged: (index) => setState(() => _featurePage = index),
-            itemBuilder: (context, index) {
-              final slide = _featureSlides[index];
-              return Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: Panel(
-                  variant: PanelVariant.accent,
-                  padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 14, vertical: compact ? 7 : 10),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: compact ? 54 : 70,
-                        height: height,
-                        child: OnboardingIllustration(index: index, height: height),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
+          child: AnimatedBuilder(
+            animation: _featureController,
+            builder: (context, _) {
+              double page = _featurePage.toDouble();
+              if (_featureController.hasClients && _featureController.position.hasContentDimensions) {
+                page = _featureController.page ?? page;
+              }
+              return PageView.builder(
+                key: const ValueKey('main-menu-features'),
+                controller: _featureController,
+                padEnds: false,
+                itemCount: _featureSlides.length,
+                onPageChanged: (index) => setState(() => _featurePage = index),
+                itemBuilder: (context, index) {
+                  final slide = _featureSlides[index];
+                  final delta = (page - index).clamp(-1.0, 1.0);
+                  final tilt = reduce ? 0.0 : delta * 0.045;
+                  final scale = reduce ? 1.0 : (1 - delta.abs() * 0.07).clamp(0.88, 1.0);
+                  return Transform(
+                    alignment: Alignment.center,
+                    transform: Matrix4.diagonal3Values(scale, scale, 1)
+                      ..setEntry(3, 2, 0.0012)
+                      ..rotateZ(tilt),
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Panel(
+                        variant: PanelVariant.accent,
+                        padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 12, vertical: compact ? 6 : 9),
+                        child: Row(
                           children: [
-                            Text(
-                              slide.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTypography.title(size: compact ? 11.5 : 13.5, color: AppColors.text),
+                            SizedBox(
+                              width: compact ? 54 : 68,
+                              height: height,
+                              child: OnboardingIllustration(index: index, height: height),
                             ),
-                            const SizedBox(height: 3),
-                            Text(
-                              slide.body,
-                              maxLines: compact ? 2 : 3,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTypography.body(size: compact ? 9.5 : 10.5, color: AppColors.textMuted),
+                            SizedBox(width: compact ? 8 : 10),
+                            Expanded(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.accent.withValues(alpha: 0.16),
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        child: Text(
+                                          '0${index + 1}/${_featureSlides.length}',
+                                          style: AppTypography.caption(
+                                            size: 8,
+                                            color: AppColors.accent,
+                                            weight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Expanded(
+                                        child: Text(
+                                          slide.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTypography.title(size: compact ? 11 : 12.5, color: AppColors.text),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    slide.body,
+                                    maxLines: compact ? 2 : 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.body(size: compact ? 9 : 10, color: AppColors.textMuted),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+                },
               );
             },
           ),
@@ -462,7 +534,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           children: [
             for (var i = 0; i < _featureSlides.length; i++)
               AnimatedContainer(
-                duration: MotionScope.reduceMotionOf(context) ? Duration.zero : AppMotion.normal,
+                duration: reduce ? Duration.zero : AppMotion.normal,
                 curve: AppMotion.curve,
                 width: i == _featurePage ? 16 : 6,
                 height: 5,
@@ -484,6 +556,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     final padding = EdgeInsets.fromLTRB(compact ? 10 : 16, compact ? 9 : 18, compact ? 10 : 16, compact ? 9 : 18);
     final save = _latestSave;
     final saveClub = save == null ? null : widget.data.clubById(save.clubId);
+    final saveIdentity = saveClub == null ? null : ClubIdentity.fromClub(saveClub);
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -538,6 +611,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             primary: save != null,
             compact: compact,
             enabled: save != null && !_continuing,
+            identity: saveIdentity,
             onTap: _continueGame,
           ),
           SizedBox(height: gap),
@@ -679,8 +753,7 @@ class _MenuIconButton extends StatelessWidget {
         child: PressableScale(
           borderRadius: BorderRadius.circular(12),
           onTap: () {
-            HapticFeedback.selectionClick();
-            AudioService.instance.playClick();
+            UiFeedback.instance.tap();
             onTap();
           },
           child: Container(
@@ -710,6 +783,7 @@ class _MenuButton extends StatelessWidget {
     this.enabled = true,
     this.leading,
     this.detail,
+    this.identity,
   });
 
   final IconData icon;
@@ -721,6 +795,7 @@ class _MenuButton extends StatelessWidget {
   final bool enabled;
   final Widget? leading;
   final String? detail;
+  final ClubIdentity? identity;
 
   @override
   Widget build(BuildContext context) {
@@ -729,20 +804,34 @@ class _MenuButton extends StatelessWidget {
         ? AppColors.onAccent.withValues(alpha: 0.82)
         : AppColors.textMuted;
     final radius = BorderRadius.circular(AppRadii.md);
+    final ticketTint = identity?.primary;
     final content = Container(
       constraints: const BoxConstraints(minHeight: 44),
-      padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 12, vertical: compact ? 7 : 9),
       decoration: BoxDecoration(
         borderRadius: radius,
-        gradient: primary ? AppGradients.accent() : null,
+        gradient: primary ? AppGradients.accent(color: ticketTint) : null,
         color: primary ? null : AppColors.surface.withValues(alpha: 0.55),
         border: Border.all(
           color: primary ? AppColors.accent : AppColors.border,
         ),
-        boxShadow: primary ? AppShadows.glow(null, AppColors.isLight ? 0.18 : 0.24) : null,
+        boxShadow: primary ? AppShadows.glow(ticketTint, AppColors.isLight ? 0.18 : 0.24) : null,
       ),
-      child: Row(
-        children: [
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Stack(
+          children: [
+            if (primary && identity != null)
+              Positioned.fill(
+                child: KitPatternOverlay(
+                  identity: identity!,
+                  opacity: 0.14,
+                  borderRadius: radius,
+                ),
+              ),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 12, vertical: compact ? 7 : 9),
+              child: Row(
+                children: [
           Container(
             width: compact ? 30 : 36,
             height: compact ? 30 : 36,
@@ -817,7 +906,11 @@ class _MenuButton extends StatelessWidget {
                 ? AppColors.onAccent.withValues(alpha: 0.8)
                 : AppColors.textDim,
           ),
-        ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
     final animated = Appear(
@@ -831,8 +924,7 @@ class _MenuButton extends StatelessWidget {
             borderRadius: radius,
             onTap: enabled
                 ? () {
-                    HapticFeedback.selectionClick();
-                    AudioService.instance.playClick();
+                    UiFeedback.instance.tap();
                     onTap();
                   }
                 : null,

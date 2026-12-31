@@ -2,6 +2,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../app/ui/motion_kit.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 
@@ -115,13 +116,7 @@ class CoachProfileScreen extends StatelessWidget {
         spacing: 6,
         runSpacing: 6,
         children: [
-          MetricPill(
-            key: const ValueKey('coach-legacy-score'),
-            label: ArbStrings.ui_80,
-            value: '${legacy.legacyScore}',
-            icon: Icons.auto_awesome_rounded,
-            valueColor: AppColors.gold,
-          ),
+          _LegacyScoreTile(score: legacy.legacyScore),
           MetricPill(label: ArbStrings.ui_81, value: '${legacy.seasonsManaged}'),
           MetricPill(label: ArbStrings.ui_82, value: '${legacy.matches}'),
           MetricPill(label: ArbStrings.ui_83, value: '${legacy.wins}', valueColor: AppColors.teal),
@@ -193,19 +188,67 @@ class CoachProfileScreen extends StatelessWidget {
           if (clubs.isEmpty)
             Text(ArbStrings.ui_94, style: TextStyle(fontSize: 11, color: AppColors.textMuted))
           else
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final club in clubs)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceHigh,
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Text(club, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                for (var i = 0; i < clubs.length; i++)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 18,
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 12,
+                              height: 12,
+                              margin: const EdgeInsets.only(top: 3),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: (i == clubs.length - 1 ? AppColors.accent : AppColors.teal)
+                                    .withValues(alpha: 0.25),
+                                border: Border.all(
+                                  color: i == clubs.length - 1 ? AppColors.accent : AppColors.teal,
+                                  width: 1.4,
+                                ),
+                              ),
+                            ),
+                            if (i < clubs.length - 1)
+                              Container(width: 2, height: 18, color: AppColors.border),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceHigh,
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                i == clubs.length - 1 ? Icons.shield_rounded : Icons.history_rounded,
+                                size: 13,
+                                color: i == clubs.length - 1 ? AppColors.accent : AppColors.textMuted,
+                              ),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
+                                  clubs[i],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
               ],
             ),
@@ -305,9 +348,9 @@ class CoachProfileScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(
-                      achievement.unlocked ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                      size: 16,
-                      color: achievement.unlocked ? AppColors.accent : AppColors.textDim,
+                      achievement.unlocked ? Icons.star_rounded : Icons.star_border_rounded,
+                      size: 18,
+                      color: achievement.unlocked ? AppColors.gold : AppColors.textDim,
                     ),
                     const SizedBox(width: 7),
                     Expanded(
@@ -358,5 +401,68 @@ class CoachProfileScreen extends StatelessWidget {
     if (count % 10 == 1 && count % 100 != 11) return ArbStrings.ui_99;
     if (count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14)) return ArbStrings.ui_100;
     return ArbStrings.ui_101;
+  }
+}
+
+/// Плитка наследия тренера с анимированным счётчиком (`CountUp`).
+class _LegacyScoreTile extends StatelessWidget {
+  const _LegacyScoreTile({required this.score});
+
+  final int score;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: '${ArbStrings.ui_80}: $score',
+      excludeSemantics: true,
+      child: Container(
+        key: const ValueKey('coach-legacy-score'),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color.lerp(AppColors.surfaceHigh, AppColors.gold, 0.12)!,
+              AppColors.surface,
+            ],
+          ),
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          border: Border.all(color: AppColors.gold.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                color: AppColors.gold.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(AppRadii.sm),
+              ),
+              child: Icon(Icons.auto_awesome_rounded, size: 15, color: AppColors.gold),
+            ),
+            const SizedBox(width: 7),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CountUp(
+                  value: score,
+                  duration: MotionTokens.dramatic,
+                  style: AppTypography.title(size: 15, color: AppColors.gold),
+                ),
+                Text(
+                  ArbStrings.ui_80,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.caption(size: 10, color: AppColors.textMuted),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

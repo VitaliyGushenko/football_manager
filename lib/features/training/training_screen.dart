@@ -2,6 +2,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../app/ui/charts.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 
@@ -356,6 +357,66 @@ class _TrainingScreenState extends State<TrainingScreen> {
     );
   }
 
+  Widget _buildWeekBoard() {
+    final today = widget.career.date.weekday;
+    final tint = switch (_focus) {
+      'attack' => AppColors.danger,
+      'defense' => AppColors.info,
+      'physical' => AppColors.warning,
+      'tactical' => AppColors.teal,
+      _ => AppColors.accent,
+    };
+    final focusSeed = _focus.codeUnits.fold<int>(0, (sum, unit) => sum + unit);
+    return Container(
+      key: const ValueKey('training-week-board'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceHigh,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (var day = 1; day <= 7; day++) ...[
+            if (day > 1) const SizedBox(width: 4),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    height: 12 + ((focusSeed + day * 7) % 14).toDouble() + _intensity * 4,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          tint.withValues(alpha: day == today ? 0.9 : 0.55),
+                          tint.withValues(alpha: day == today ? 0.45 : 0.2),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(4),
+                      border: day == today ? Border.all(color: tint, width: 1.4) : null,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '$day',
+                    style: TextStyle(
+                      fontSize: 8,
+                      fontWeight: day == today ? FontWeight.w900 : FontWeight.w600,
+                      color: day == today ? tint : AppColors.textDim,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildTrainingTab() {
     final focusInfo = TrainingEngine.focusInfo(_focus);
     final advice = TacticsAdvisor.trainingAdvice(widget.data, widget.career);
@@ -371,6 +432,10 @@ class _TrainingScreenState extends State<TrainingScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const SectionTitle(ArbStrings.trainingWeekBoard, icon: Icons.calendar_view_week_rounded),
+                  const SizedBox(height: 5),
+                  _buildWeekBoard(),
+                  const SizedBox(height: 8),
                   const SectionTitle(ArbStrings.ui_671, icon: Icons.fitness_center_rounded),
                   const SizedBox(height: 5),
                   for (final focus in TrainingEngine.focuses)
@@ -538,6 +603,97 @@ class _TrainingScreenState extends State<TrainingScreen> {
     );
   }
 
+  Map<String, double> _playerRadar(Player player) {
+    final labels = {for (final def in player.displayAttributes) def.key: def.label};
+    final keys = player.isGoalkeeper
+        ? const ['reflexes', 'handling', 'oneOnOnes', 'aerialReach', 'kicking', 'commandOfArea']
+        : player.positionGroup == 'DEF'
+            ? const ['tackling', 'marking', 'heading', 'strength', 'pace', 'positioning']
+            : player.positionGroup == 'MID'
+                ? const ['passing', 'dribbling', 'vision', 'stamina', 'firstTouch', 'decisions']
+                : const ['finishing', 'pace', 'dribbling', 'offTheBall', 'composure', 'longShots'];
+    return {
+      for (final key in keys)
+        if (labels[key] != null) labels[key]!: (player.attributeValue(key) ?? 0).toDouble(),
+    };
+  }
+
+  int _scoutConfidenceStars(ScoutRecommendation rec) {
+    final spread = (rec.estimatedMax - rec.estimatedMin).clamp(0, 59);
+    final confidence = 1.0 - spread / 59.0;
+    return (confidence * 5).round().clamp(1, 5);
+  }
+
+  Widget _buildAcademyPath(int youthCount, int graduates) {
+    Widget step(String label, String value, Color color, bool done, bool last) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 20,
+            child: Column(
+              children: [
+                Container(
+                  width: 14,
+                  height: 14,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: color.withValues(alpha: done ? 0.22 : 0.10),
+                    border: Border.all(color: color.withValues(alpha: 0.75)),
+                  ),
+                  child: Icon(done ? Icons.check_rounded : Icons.circle, size: done ? 9 : 4, color: color),
+                ),
+                if (!last) Container(width: 2, height: 22, color: color.withValues(alpha: 0.35)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.text),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    value,
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: color),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Container(
+      key: const ValueKey('academy-path'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceHigh,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          step(ArbStrings.academyStageU18, '$youthCount', AppColors.accent, youthCount > 0, false),
+          step(ArbStrings.academyStageU21, '$graduates', AppColors.teal, graduates > 0, false),
+          step(ArbStrings.academyStageFirst, '$graduates', AppColors.gold, graduates > 0, true),
+        ],
+      ),
+    );
+  }
+
   Widget _buildAcademyTab() {
     final players = _academySquad;
     final graduates = widget.career.newPlayers.where((p) {
@@ -585,6 +741,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
                         ),
                     ],
                   ),
+                  const SizedBox(height: 8),
+                  _buildAcademyPath(players.length, graduates),
                   if (youthTable.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     const SectionTitle(ArbStrings.ui_678, icon: Icons.emoji_events_outlined),
@@ -935,6 +1093,30 @@ class _TrainingScreenState extends State<TrainingScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(width: 4),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    RadarChart(
+                      attributes: _playerRadar(player),
+                      size: 54,
+                      showLabels: false,
+                      color: posColor,
+                    ),
+                    const SizedBox(height: 1),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < 5; i++)
+                          Icon(
+                            i < _scoutConfidenceStars(rec) ? Icons.star_rounded : Icons.star_border_rounded,
+                            size: 9,
+                            color: i < _scoutConfidenceStars(rec) ? AppColors.gold : AppColors.textDim,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -1023,6 +1205,14 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       const SizedBox(height: 3),
                       Row(
                         children: [
+                          RingGauge(
+                            value: injured ? 0 : progress,
+                            size: 22,
+                            strokeWidth: 3,
+                            color: injured ? AppColors.textDim : AppColors.teal,
+                            center: const SizedBox.shrink(),
+                          ),
+                          const SizedBox(width: 5),
                           Expanded(
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(3),

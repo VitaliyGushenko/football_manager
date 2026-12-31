@@ -4,6 +4,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../app/ui/charts.dart';
 import '../common/widgets.dart';
 import '../tactics/tactics_screen.dart';
 
@@ -663,21 +664,42 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
             ],
           ),
           const SizedBox(height: 5),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(5),
-            child: SizedBox(
-              height: 8,
-              child: Row(
-                children: [
-                  Expanded(flex: (win * 1000).round().clamp(1, 1000), child: Container(color: AppColors.accent)),
-                  if (draw > 0.001)
-                    Expanded(flex: (draw * 1000).round().clamp(1, 1000), child: Container(color: AppColors.textDim)),
-                  Expanded(
-                      flex: (loss * 1000).round().clamp(1, 1000),
-                      child: Container(color: AppColors.warning.withValues(alpha: 0.85))),
-                ],
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              RingGauge(
+                value: win.clamp(0.0, 1.0),
+                size: 44,
+                strokeWidth: 5,
+                color: AppColors.accent,
+                center: Text(formatMetricPercent(win), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w900)),
               ),
-            ),
+              const SizedBox(width: 10),
+              RingGauge(
+                value: draw.clamp(0.0, 1.0),
+                size: 44,
+                strokeWidth: 5,
+                color: AppColors.textDim,
+                center: Text(formatMetricPercent(draw), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w900)),
+              ),
+              const SizedBox(width: 10),
+              RingGauge(
+                value: loss.clamp(0.0, 1.0),
+                size: 44,
+                strokeWidth: 5,
+                color: AppColors.warning,
+                center: Text(formatMetricPercent(loss), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w900)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          DualBar(
+            leftValue: win,
+            rightValue: loss,
+            leftColor: AppColors.accent,
+            rightColor: AppColors.warning,
+            height: 5,
+            showLabels: false,
           ),
           const SizedBox(height: 3),
           Row(

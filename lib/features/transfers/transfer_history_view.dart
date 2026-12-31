@@ -2,6 +2,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../app/ui/broadcast_widgets.dart';
 import '../../l10n/arb_consts.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
@@ -270,6 +271,11 @@ class _HistoryEntry extends StatelessWidget {
     final directionColor = record.isSwap || record.isLoan
         ? AppColors.info
         : (incoming ? AppColors.accent : AppColors.danger);
+    final dealStamp = record.isSwap
+        ? 'SWAP'
+        : record.isLoan
+            ? 'LOAN'
+            : (record.fromClubId == null ? 'FREE' : 'DONE');
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 3),
@@ -347,6 +353,8 @@ class _HistoryEntry extends StatelessWidget {
                               overflow: TextOverflow.clip,
                               style: TextStyle(fontSize: 9, color: AppColors.textDim),
                             ),
+                            const SizedBox(height: 2),
+                            Stamp(label: dealStamp, color: directionColor, fontSize: 7.5, angle: 0),
                           ],
                         ),
                       ],

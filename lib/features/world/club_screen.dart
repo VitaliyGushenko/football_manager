@@ -2,6 +2,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../app/ui/club_identity.dart';
 import '../advisor/advisor_screen.dart';
 import '../board/board_screen.dart';
 import '../common/format.dart';
@@ -225,9 +226,24 @@ class _ClubScreenState extends State<ClubScreen> {
         MetricPill(label: ArbStrings.ui_201, value: formatEuro(clubState.transferBudgetEur), valueColor: AppColors.accent),
       ],
     ];
-    return Scaffold(
+    return ClubIdentityScope(
+      identity: ClubIdentity.fromClub(club),
+      child: Scaffold(
       key: ValueKey('club-screen-${club.id}'),
-      body: SafeArea(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CrestWatermark(
+                asset: club.badgeAsset,
+                size: 200,
+                opacity: 0.06,
+                alignment: Alignment.topRight,
+              ),
+            ),
+          ),
+          SafeArea(
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             phone ? 8 : 12,
@@ -327,6 +343,9 @@ class _ClubScreenState extends State<ClubScreen> {
             ],
           ),
         ),
+      ),
+        ],
+      ),
       ),
     );
   }

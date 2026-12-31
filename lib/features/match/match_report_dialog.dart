@@ -2,6 +2,8 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../app/ui/broadcast_widgets.dart';
+import '../../app/ui/club_identity.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 
@@ -48,6 +50,7 @@ class _MatchReportDialog extends StatefulWidget {
 
 class _MatchReportDialogState extends State<_MatchReportDialog> {
   int _tab = 0; // 0 — отчёт, 1 — разбор матча
+  bool _motmDismissed = false;
 
   @override
   Widget build(BuildContext context) {
@@ -76,7 +79,10 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
       ..sort((a, b) => b.value.compareTo(a.value));
 
     final phone = usePhoneLayout(context);
-    return Dialog(
+    final userClub = data.clubById(userClubId);
+    final headerClub = userClub ?? home ?? away;
+    final identity = headerClub == null ? null : ClubIdentity.fromClub(headerClub);
+    final dialog = Dialog(
       insetPadding: EdgeInsets.all(phone ? 6 : 10),
       backgroundColor: Colors.transparent,
       child: ConstrainedBox(
@@ -92,7 +98,7 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   gradient: AppGradients.club(
                     colorFromHex(home?.colors.primary ?? '#1B5E20'),
@@ -103,7 +109,30 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
                     color: colorFromHex(home?.colors.primary ?? '#1B5E20').withValues(alpha: 0.42),
                   ),
                 ),
-                child: Column(
+                child: Stack(
+                  children: [
+                    if (identity != null)
+                      Positioned.fill(
+                        child: KitPatternOverlay(
+                          identity: identity,
+                          opacity: 0.14,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    if (identity != null)
+                      Positioned(
+                        right: -10,
+                        top: -14,
+                        child: CrestWatermark(
+                          asset: identity.crestAsset,
+                          size: 96,
+                          opacity: 0.10,
+                          alignment: Alignment.topRight,
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                      child: Column(
                   children: [
                     Row(
                       children: [
@@ -194,7 +223,22 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
                     ],
                   ],
                 ),
+                    ),
+                  ],
+                ),
               ),
+              if (!_motmDismissed && report.motmPlayerName != null && report.motmPlayerName!.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                SwipeDismissible(
+                  onDismissed: () => setState(() => _motmDismissed = true),
+                  child: LowerThird(
+                    title: ArbStrings.matchBestPlayer,
+                    subtitle: report.motmPlayerName,
+                    icon: Icons.star_rounded,
+                    color: AppColors.gold,
+                  ),
+                ),
+              ],
               if (review != null) ...[
                 const SizedBox(height: 5),
                 Row(
@@ -310,6 +354,8 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
         ),
       ),
     );
+    if (identity == null) return dialog;
+    return ClubIdentityScope(identity: identity, child: dialog);
   }
 
   Widget _reportTab(String label, int index, Key key) {

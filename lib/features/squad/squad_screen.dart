@@ -2,6 +2,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../app/ui/charts.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 import '../start/coach_profile.dart';
@@ -764,6 +765,27 @@ class _SquadScreenState extends State<SquadScreen> {
                     valueColor: AppColors.danger,
                   ),
               ],
+            ),
+            Builder(
+              builder: (context) {
+                final labels = {for (final def in player.displayAttributes) def.key: def.label};
+                final keys = player.isGoalkeeper
+                    ? const ['reflexes', 'handling', 'oneOnOnes', 'aerialReach', 'kicking', 'commandOfArea']
+                    : player.positionGroup == 'DEF'
+                        ? const ['tackling', 'marking', 'heading', 'strength', 'pace', 'positioning']
+                        : player.positionGroup == 'MID'
+                            ? const ['passing', 'dribbling', 'vision', 'stamina', 'firstTouch', 'decisions']
+                            : const ['finishing', 'pace', 'dribbling', 'offTheBall', 'composure', 'longShots'];
+                final radar = <String, double>{
+                  for (final key in keys)
+                    if (labels[key] != null) labels[key]!: (player.attributeValue(key) ?? 0).toDouble(),
+                };
+                if (radar.length < 3) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Center(child: RadarChart(attributes: radar, size: 140)),
+                );
+              },
             ),
             if (contractExpiring) ...[
               const SizedBox(height: 7),

@@ -11,6 +11,7 @@ import 'app/theme.dart';
 import 'app/theme_controller.dart';
 import 'features/start/globe_view.dart' show warmUpGlobeGeometryInIsolate;
 import 'services/audio/audio_service.dart';
+import 'services/audio/ui_feedback.dart';
 import 'services/diagnostics/crash_log_service.dart';
 
 Future<void> main() async {
@@ -36,6 +37,7 @@ Future<void> main() async {
     brightness: WidgetsBinding.instance.platformDispatcher.platformBrightness,
   );
   await AudioService.instance.load();
+  await UiFeedback.instance.load();
   await NewsSettingsController.instance.load();
   await MatchViewSettingsController.instance.load();
   await warmUpGlobeGeometryInIsolate();

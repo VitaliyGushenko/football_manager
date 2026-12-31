@@ -5,7 +5,10 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../app/ui/broadcast_widgets.dart';
+import '../../app/ui/charts.dart';
 import '../../services/audio/audio_service.dart';
+import '../../services/audio/ui_feedback.dart';
 import '../common/widgets.dart';
 import '../tactics/tactical_board.dart';
 import 'match_flow_controller.dart';
@@ -88,6 +91,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   late final MatchFlowController _controller;
   late final AnimationController _assistantPulse;
   late final AnimationController _goalFlash;
+  late final AnimationController _intro;
   int _lastHomeScore = 0;
   int _lastAwayScore = 0;
   final ScrollController _feedScroll = ScrollController();
@@ -106,6 +110,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   String? _lastAutoAlertId;
   EvaluationMetric? _analysisHighlight;
   bool _benchWaiting = false;
+  MatchPhase? _lastPhase;
 
   @override
   void initState() {
@@ -121,6 +126,16 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     );
+    _intro = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    );
+    if (MotionController.instance.reduceMotion) {
+      _intro.value = 1;
+    } else {
+      _intro.forward(from: 0);
+      AudioService.instance.playSfxScaled('whistle', 0.45);
+    }
     _controller = widget.controller ??
         MatchFlowController(
           data: widget.data,
@@ -132,6 +147,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     _lastReplayAutoCount = _controller.replayFrameCount;
     _lastHomeScore = _controller.homeScore;
     _lastAwayScore = _controller.awayScore;
+    _lastPhase = _controller.phase;
     _controller.addListener(_onControllerChanged);
   }
 
@@ -152,6 +168,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     if (_fullscreen) _restoreSystemUi();
     _assistantPulse.dispose();
     _goalFlash.dispose();
+    _intro.dispose();
     AudioService.instance.stopAmbience();
     AudioService.instance.playMusic('menu');
     WidgetsBinding.instance.removeObserver(this);
@@ -245,6 +262,15 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
       _lastAwayScore = _controller.awayScore;
       if (!MotionScope.reduceMotionOf(context)) {
         _goalFlash.forward(from: 0);
+      }
+      HapticFeedback.mediumImpact();
+      AudioService.instance.playSfxScaled('goal', 0.8);
+      AudioService.instance.pulseCrowd(boost: 0.24, holdMs: 1400);
+    }
+    if (_controller.phase != _lastPhase) {
+      _lastPhase = _controller.phase;
+      if (_controller.phase == MatchPhase.halfTime || _controller.phase == MatchPhase.finished) {
+        UiFeedback.instance.whistle();
       }
     }
     final count = _controller.feed.length;
@@ -418,9 +444,233 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
                       if (_goalFlash.value <= 0 || _goalFlash.value >= 1) return const SizedBox.shrink();
                       return CustomPaint(
                         key: const ValueKey('goal-celebration'),
-                        painter: _GoalCelebrationPainter(progress: _goalFlash.value),
+                        painter: _GoalCelebrationPainter(
+                          progress: _goalFlash.value,
+                          colors: [
+                            colorFromHex(_homeClub.colors.primary),
+                            colorFromHex(_homeClub.colors.secondary),
+                            colorFromHex(_awayClub.colors.primary),
+                            colorFromHex(_awayClub.colors.secondary),
+                            AppColors.gold,
+                          ],
+                        ),
                       );
                     },
+                  ),
+                ),
+                AnimatedBuilder(
+                  animation: _intro,
+                  builder: (context, _) {
+                    if (_intro.value <= 0 || _intro.value >= 1) return const SizedBox.shrink();
+                    final reduce = MotionScope.reduceMotionOf(context);
+                    if (reduce) return const SizedBox.shrink();
+                    final t = _intro.value;
+                    final fade = t < 0.72 ? 1.0 : (1 - (t - 0.72) / 0.28).clamp(0.0, 1.0);
+                    return Positioned.fill(
+                      child: IgnorePointer(
+                        child: Opacity(
+                          opacity: fade,
+                          child: _buildBroadcastIntro(context, t),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          left: 8,
+                          right: 8,
+                          bottom: _fullscreen ? 8 : 58,
+                        ),
+                        child: AnimatedBuilder(
+                          animation: _controller,
+                          builder: (context, _) {
+                            if (_fullscreen || _controller.isWaitingForUser) {
+                              return const SizedBox.shrink();
+                            }
+                            final feed = _controller.feed;
+                            if (feed.isEmpty) return const SizedBox.shrink();
+                            final entry = feed.last;
+                            if (!_isBannerEvent(entry.event.type)) {
+                              return const SizedBox.shrink();
+                            }
+                            return ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 460),
+                              child: LowerThird(
+                                key: ValueKey(
+                                  'match-lower-third-${entry.clockLabel}-${entry.event.type.name}',
+                                ),
+                                title: entry.event.text,
+                                subtitle: entry.clockLabel,
+                                icon: _eventIcon(entry.event.type),
+                                color: _eventColor(entry.event.type),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  IconData _eventIcon(BeatEventType type) {
+    switch (type) {
+      case BeatEventType.goal:
+        return Icons.sports_soccer_rounded;
+      case BeatEventType.redCard:
+      case BeatEventType.yellowCard:
+        return Icons.style_rounded;
+      case BeatEventType.substitution:
+        return Icons.swap_horiz_rounded;
+      case BeatEventType.halftime:
+      case BeatEventType.fulltime:
+        return Icons.sports_rounded;
+      case BeatEventType.save:
+      case BeatEventType.miss:
+      case BeatEventType.woodwork:
+        return Icons.track_changes_rounded;
+      default:
+        return Icons.campaign_rounded;
+    }
+  }
+
+  Color _eventColor(BeatEventType type) {
+    switch (type) {
+      case BeatEventType.goal:
+        return AppColors.gold;
+      case BeatEventType.redCard:
+        return AppColors.danger;
+      case BeatEventType.yellowCard:
+        return AppColors.warning;
+      case BeatEventType.substitution:
+        return AppColors.info;
+      default:
+        return AppColors.accent;
+    }
+  }
+
+  /// «Эфирная заставка» перед матчем: логотип турнира, гербы клубов, LIVE
+  /// и тонкая полоса эфира. Длится ~1.2s и схлопывается при reduceMotion.
+  Widget _buildBroadcastIntro(BuildContext context, double t) {
+    final competition = CupEngine.competitionForFixture(widget.fixture)?.shortName ??
+        EuropeanCupEngine.competitionForFixture(widget.fixture)?.shortName ??
+        widget.data.leagueById(widget.fixture.leagueId)?.name ??
+        '';
+    final homePrimary = colorFromHex(_homeClub.colors.primary);
+    final awayPrimary = colorFromHex(_awayClub.colors.primary);
+    final appear = Curves.easeOutCubic.transform((t / 0.35).clamp(0.0, 1.0));
+    final slide = (1 - appear) * 18;
+    return DecoratedBox(
+      key: const ValueKey('match-broadcast-intro'),
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          center: Alignment.center,
+          radius: 1.15,
+          colors: [
+            Color.lerp(AppColors.bg, homePrimary, AppColors.isLight ? 0.16 : 0.24)!,
+            AppColors.bg.withValues(alpha: 0.96),
+            AppColors.bg,
+          ],
+        ),
+      ),
+      child: Center(
+        child: Transform.translate(
+          offset: Offset(0, slide),
+          child: Opacity(
+            opacity: appear.clamp(0.0, 1.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.danger.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                    border: Border.all(color: AppColors.danger.withValues(alpha: 0.5)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(color: AppColors.danger, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        ArbStrings.liveBroadcast,
+                        style: AppTypography.caption(size: 9.5, color: AppColors.danger, weight: FontWeight.w800),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (competition.isNotEmpty) ...[
+                  Text(
+                    competition.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.caption(size: 10.5, color: AppColors.accent, weight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ClubBadge(
+                      asset: _homeClub.badgeAsset,
+                      name: _homeClub.name,
+                      primary: homePrimary,
+                      secondary: colorFromHex(_homeClub.colors.secondary),
+                      size: 56,
+                      ring: true,
+                      glow: true,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Text(
+                        'VS',
+                        style: AppTypography.display.copyWith(fontSize: 18, color: AppColors.text),
+                      ),
+                    ),
+                    ClubBadge(
+                      asset: _awayClub.badgeAsset,
+                      name: _awayClub.name,
+                      primary: awayPrimary,
+                      secondary: colorFromHex(_awayClub.colors.secondary),
+                      size: 56,
+                      ring: true,
+                      glow: true,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  '${_homeClub.shortName}  ·  ${_awayClub.shortName}',
+                  style: AppTypography.title(size: 15, color: AppColors.text),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: 180,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(
+                      value: t.clamp(0.0, 1.0),
+                      minHeight: 3,
+                      backgroundColor: AppColors.surfaceHigher,
+                      color: AppColors.accent,
+                    ),
                   ),
                 ),
               ],
@@ -504,43 +754,19 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
             bottom: 0,
             child: SafeArea(
               child: Center(
-                child: Container(
-                  key: const ValueKey('match-fullscreen-event-overlay'),
+                child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 520),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.72),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.white24),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        bannerEvent.clockLabel,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                          color: AppColors.accent,
-                        ),
+                  child: KeyedSubtree(
+                    key: const ValueKey('match-fullscreen-event-overlay'),
+                    child: LowerThird(
+                      key: ValueKey(
+                        'match-fullscreen-lower-third-${bannerEvent.clockLabel}-${bannerEvent.event.type.name}',
                       ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          bannerEvent.event.text,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ],
+                      title: bannerEvent.event.text,
+                      subtitle: bannerEvent.clockLabel,
+                      icon: _eventIcon(bannerEvent.event.type),
+                      color: _eventColor(bannerEvent.event.type),
+                    ),
                   ),
                 ),
               ),
@@ -594,7 +820,10 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: Colors.white24),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
@@ -663,8 +892,32 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
             ),
           ],
         ],
+          ),
+          const SizedBox(height: 3),
+          SizedBox(
+            width: 170,
+            child: MomentumBar(value: _matchMomentum(c), height: 3),
+          ),
+        ],
       ),
     );
+  }
+
+  /// Импульс матча для момент-бара: перевес по xG, а при равенстве — по
+  /// владению. Значение в диапазоне -1..1 (хозяева..гости).
+  double _matchMomentum(MatchFlowController c) {
+    final snap = c.snapshot;
+    final home = snap.homeMetrics;
+    final away = snap.awayMetrics;
+    final totalXg = home.xg + away.xg;
+    if (totalXg > 0.05) {
+      return ((home.xg - away.xg) / totalXg).clamp(-1.0, 1.0).toDouble();
+    }
+    final totalPoss = home.possessionSeconds + away.possessionSeconds;
+    if (totalPoss > 0.01) {
+      return ((home.possessionSeconds - away.possessionSeconds) / totalPoss).clamp(-1.0, 1.0).toDouble();
+    }
+    return 0;
   }
 
   Widget _buildFullscreenAssistantIndicator({
@@ -931,10 +1184,16 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
             children: [
               TweenAnimationBuilder<double>(
                 key: ValueKey('${c.homeScore}:${c.awayScore}'),
-                tween: Tween(begin: 0.82, end: 1.0),
+                tween: Tween(begin: 0.0, end: 1.0),
                 duration: MotionScope.reduceMotionOf(context) ? Duration.zero : AppMotion.normal,
                 curve: AppMotion.curve,
-                builder: (context, value, child) => Transform.scale(scale: value, child: child),
+                builder: (context, value, child) => Transform(
+                  alignment: Alignment.center,
+                  transform: Matrix4.identity()
+                    ..setEntry(3, 2, 0.0014)
+                    ..rotateY((1 - value) * math.pi),
+                  child: child,
+                ),
                 child: Text(
                   '${c.homeScore} : ${c.awayScore}',
                   style: AppTypography.scoreboard.copyWith(
@@ -954,6 +1213,11 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
                     height: 1.0,
                   ),
                 ),
+              const SizedBox(height: 2),
+              SizedBox(
+                width: narrow ? 64 : 86,
+                child: MomentumBar(value: _matchMomentum(c), height: 2),
+              ),
             ],
           ),
         ),
@@ -2368,6 +2632,20 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
           ),
         ),
+        if (summary != null) ...[
+          const SizedBox(height: 4),
+          DualBar(
+            leftValue: summary.userXg,
+            rightValue: summary.opponentXg,
+            leftLabel: '${_homeClub.shortName} xG ${formatMetricNumber(summary.userXg)}',
+            rightLabel: '${_awayClub.shortName} xG ${formatMetricNumber(summary.opponentXg)}',
+            leftColor: AppColors.accent,
+            rightColor: AppColors.warning,
+            height: 5,
+          ),
+          const SizedBox(height: 4),
+          _corridorBoard(summary.opponentEntriesByCorridor),
+        ],
         const SizedBox(height: 3),
         Expanded(
           child: SingleChildScrollView(
@@ -2474,7 +2752,10 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
           height: 36,
           child: FilledButton.icon(
             key: const ValueKey('start-second-half'),
-            onPressed: c.startSecondHalf,
+            onPressed: () {
+              UiFeedback.instance.whistle();
+              c.startSecondHalf();
+            },
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               minimumSize: const Size(0, 36),
@@ -2492,6 +2773,48 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
         padding: const EdgeInsets.only(bottom: 2),
         child: Text(text, style: TextStyle(fontSize: 10.5, color: AppColors.text, height: 1.22)),
       );
+
+  /// Мини-планшет зон входа соперника на перерыве: три коридора (левый,
+  /// центр, правый), высота столбика — доля входов.
+  Widget _corridorBoard(List<int> entries) {
+    if (entries.length < 3) return const SizedBox.shrink();
+    final maxValue = entries.reduce(math.max);
+    final total = entries.fold<int>(0, (sum, value) => sum + value);
+    if (total <= 0) return const SizedBox.shrink();
+    return Semantics(
+      label: entries.join(' '),
+      excludeSemantics: true,
+      child: SizedBox(
+        height: 22,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (var i = 0; i < 3; i++) ...[
+              if (i > 0) const SizedBox(width: 4),
+              Expanded(
+                child: FractionallySizedBox(
+                  heightFactor: (entries[i] / math.max(1, maxValue)).clamp(0.12, 1.0).toDouble(),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.topCenter,
+                        colors: [
+                          AppColors.warning.withValues(alpha: 0.35),
+                          AppColors.warning.withValues(alpha: 0.8),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _buildFullTimePanel(MatchFlowController c, MatchSnapshot snap) {
     final report = c.session.report;
@@ -4203,9 +4526,10 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
 
 /// Вспышка и конфетти при забитом голе (одна короткая анимация без blur).
 class _GoalCelebrationPainter extends CustomPainter {
-  const _GoalCelebrationPainter({required this.progress});
+  const _GoalCelebrationPainter({required this.progress, required this.colors});
 
   final double progress;
+  final List<Color> colors;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -4223,14 +4547,7 @@ class _GoalCelebrationPainter extends CustomPainter {
       ).createShader(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, flash);
 
-    // Конфетти: детерминированные частицы с гравитацией.
-    const colors = [
-      Color(0xFFFFD166),
-      Color(0xFFB6F36B),
-      Color(0xFF5FD3C4),
-      Color(0xFF6DB3FF),
-      Color(0xFFFF6B6B),
-    ];
+    // Конфетти: детерминированные частицы в цветах клубов.
     final rng = math.Random(17);
     final count = 46;
     for (var i = 0; i < count; i++) {
@@ -4239,6 +4556,7 @@ class _GoalCelebrationPainter extends CustomPainter {
       final drift = (rng.nextDouble() - 0.5) * 0.5;
       final rotation = rng.nextDouble() * math.pi;
       final color = colors[i % colors.length];
+
       final x = (startX + drift * progress) * size.width;
       final y = (-0.08 + speed * progress + 0.55 * progress * progress) * size.height;
       final particleSize = (3.0 + rng.nextDouble() * 4.0);
@@ -4259,5 +4577,5 @@ class _GoalCelebrationPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _GoalCelebrationPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress || oldDelegate.colors != colors;
 }

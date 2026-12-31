@@ -5,8 +5,11 @@ import '../../app/news_settings_controller.dart';
 import '../../app/theme.dart';
 import '../../app/theme_controller.dart';
 import '../../app/theme_picker.dart';
+import '../../l10n/arb_consts.dart';
 import '../../l10n/l10n.dart';
 import '../../services/audio/audio_service.dart';
+import '../../services/audio/ui_feedback.dart';
+import '../../services/haptics.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 import '../match/render3d/match_camera.dart';
@@ -44,6 +47,8 @@ class SettingsScreen extends StatelessWidget {
             AudioService.instance,
             NewsSettingsController.instance,
             MatchViewSettingsController.instance,
+            UiFeedback.instance,
+            HapticsService.instance,
           ]),
           builder: (context, _) {
             final current = AppThemeController.instance.theme;
@@ -372,6 +377,24 @@ class SettingsScreen extends StatelessWidget {
                                   onChanged: AudioService.instance.ambienceEnabled
                                       ? AudioService.instance.setAmbienceVolume
                                       : null,
+                                ),
+                                const SizedBox(height: 10),
+                                SectionTitle(
+                                  ArbStrings.uiFeedbackSection,
+                                  icon: Icons.touch_app_rounded,
+                                ),
+                                const SizedBox(height: 4),
+                                _AudioToggleRow(
+                                  label: ArbStrings.uiSoundToggle,
+                                  value: UiFeedback.instance.soundEnabled,
+                                  onChanged: (value) => UiFeedback.instance.setSoundEnabled(value),
+                                  toggleKey: const ValueKey('settings-ui-sound-toggle'),
+                                ),
+                                _AudioToggleRow(
+                                  label: ArbStrings.hapticsToggle,
+                                  value: HapticsService.instance.enabled,
+                                  onChanged: (value) => HapticsService.instance.setEnabled(value),
+                                  toggleKey: const ValueKey('settings-haptics-toggle'),
                                 ),
                                 const SizedBox(height: 12),
                                 SectionTitle(

@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/debounce.dart';
 import '../../app/theme.dart';
+import '../../app/ui/club_identity.dart';
+import '../../app/ui/motion_kit.dart';
 import '../../l10n/l10n.dart';
 import '../../services/save/save_repository.dart';
 import '../common/format.dart';
@@ -246,8 +248,13 @@ class _StartScreenState extends State<StartScreen> {
   Widget build(BuildContext context) {
     final selected = _selectedClub;
     final reduceMotion = MotionScope.reduceMotionOf(context);
-    return Scaffold(
-      body: AppBackground(
+    final identity = selected == null ? null : ClubIdentity.fromClub(selected);
+    final scaffold = Scaffold(
+      body: TweenAnimationBuilder<Color?>(
+        tween: Tween<Color?>(end: identity?.primary ?? AppColors.accent),
+        duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 400),
+        curve: MotionTokens.enter,
+        builder: (context, tint, child) => AppBackground(accent: tint, child: child ?? const SizedBox.shrink()),
         child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
@@ -296,6 +303,8 @@ class _StartScreenState extends State<StartScreen> {
         ),
       ),
     );
+    if (identity == null) return scaffold;
+    return ClubIdentityScope(identity: identity, child: scaffold);
   }
 
   Widget _buildTopBar(BuildContext context) {
@@ -668,6 +677,7 @@ class _StartScreenState extends State<StartScreen> {
     final topPlayers = players.take(5).toList(growable: false);
     final primary = colorFromHex(club.colors.primary);
     final secondary = colorFromHex(club.colors.secondary);
+    final identity = ClubIdentity.fromClub(club);
 
     return Panel(
       variant: PanelVariant.hero,
@@ -677,13 +687,34 @@ class _StartScreenState extends State<StartScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsets.all(9),
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppRadii.md),
               gradient: AppGradients.club(primary, secondary),
               border: Border.all(color: primary.withValues(alpha: 0.42)),
             ),
-            child: Row(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: KitPatternOverlay(
+                    identity: identity,
+                    opacity: 0.16,
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                  ),
+                ),
+                Positioned(
+                  right: -6,
+                  top: -12,
+                  child: CrestWatermark(
+                    asset: club.badgeAsset,
+                    size: 96,
+                    opacity: 0.10,
+                    alignment: Alignment.topRight,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(9),
+                  child: Row(
               children: [
                 ClubBadge(
                   asset: club.badgeAsset,
@@ -737,6 +768,9 @@ class _StartScreenState extends State<StartScreen> {
                 ),
               ],
             ),
+              ),
+            ],
+          ),
           ),
           const SizedBox(height: 8),
           Expanded(

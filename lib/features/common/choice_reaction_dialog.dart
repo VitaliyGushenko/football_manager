@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../app/ui/charts.dart';
+import '../../l10n/arb_consts.dart';
+import '../../services/audio/ui_feedback.dart';
 import '../common/widgets.dart';
 
 /// Вариант выбора в общем диалоге «ситуация → выбор → реакция».
@@ -9,11 +12,17 @@ class ChoiceReactionOption {
     required this.id,
     required this.label,
     required this.description,
+    this.icon,
+    this.color,
   });
 
   final String id;
   final String label;
   final String description;
+
+  /// Иконка тональности/типа выбора (например, для установки на матч).
+  final IconData? icon;
+  final Color? color;
 }
 
 /// Реплика/строка реакции игрока или клуба на выбранный вариант.
@@ -37,11 +46,15 @@ class ChoiceReactionResult {
     required this.message,
     this.lines = const [],
     this.effects = const [],
+    this.charge,
   });
 
   final String message;
   final List<ChoiceReactionLine> lines;
   final List<String> effects;
+
+  /// Уровень заряда/мотивации команды (0..1) для сцены раздевалки.
+  final double? charge;
 }
 
 /// Общий двухшаговый диалог: выбор варианта → экран реакции и последствий.
@@ -61,6 +74,7 @@ Future<String?> showChoiceReactionDialog(
   List<String> contextLines = const [],
   String keyPrefix = 'choice',
   IconData icon = Icons.campaign_outlined,
+  bool lockerRoom = false,
 }) {
   return showDialog<String>(
     context: context,
@@ -78,6 +92,7 @@ Future<String?> showChoiceReactionDialog(
       continueLabel: continueLabel,
       keyPrefix: keyPrefix,
       icon: icon,
+      lockerRoom: lockerRoom,
       onOptionSelected: onOptionSelected,
     ),
   );
@@ -97,9 +112,11 @@ class _ChoiceReactionDialog extends StatefulWidget {
     required this.continueLabel,
     required this.keyPrefix,
     required this.icon,
+    this.lockerRoom = false,
     this.onOptionSelected,
   });
 
+  final bool lockerRoom;
   final String title;
   final String subtitle;
   final String body;
@@ -133,6 +150,7 @@ class _ChoiceReactionDialogState extends State<_ChoiceReactionDialog> {
       _selected = option;
       _result = result;
     });
+    UiFeedback.instance.confirm();
   }
 
   @override
@@ -147,21 +165,42 @@ class _ChoiceReactionDialogState extends State<_ChoiceReactionDialog> {
           namesRoute: true,
           label: widget.title,
           child: Panel(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            padding: EdgeInsets.zero,
             color: AppColors.surface,
             radius: 18,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _header(),
-                if (widget.contextLines.isNotEmpty && result == null) ...[
-                  const SizedBox(height: 7),
-                  _contextChips(widget.contextLines),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Stack(
+                fit: StackFit.passthrough,
+                children: [
+                  if (widget.lockerRoom)
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: _LockerRoomPainter(
+                          isLight: AppColors.isLight,
+                          accent: AppColors.accent,
+                          warning: AppColors.warning,
+                        ),
+                      ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _header(),
+                        if (widget.contextLines.isNotEmpty && result == null) ...[
+                          const SizedBox(height: 7),
+                          _contextChips(widget.contextLines),
+                        ],
+                        const SizedBox(height: 8),
+                        if (result == null) ..._buildChoice() else ..._buildReaction(result),
+                      ],
+                    ),
+                  ),
                 ],
-                const SizedBox(height: 8),
-                if (result == null) ..._buildChoice() else ..._buildReaction(result),
-              ],
+              ),
             ),
           ),
         ),
@@ -281,6 +320,22 @@ class _ChoiceReactionDialogState extends State<_ChoiceReactionDialog> {
                       ),
                       child: Row(
                         children: [
+                          if (option.icon != null) ...[
+                            Container(
+                              width: 30,
+                              height: 30,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: (option.color ?? AppColors.accent).withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(9),
+                                border: Border.all(
+                                  color: (option.color ?? AppColors.accent).withValues(alpha: 0.4),
+                                ),
+                              ),
+                              child: Icon(option.icon, size: 16, color: option.color ?? AppColors.accent),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -331,6 +386,51 @@ class _ChoiceReactionDialogState extends State<_ChoiceReactionDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (widget.lockerRoom && result.charge != null) ...[
+                Row(
+                  children: [
+                    RingGauge(
+                      value: result.charge!.clamp(0.0, 1.0),
+                      size: 46,
+                      strokeWidth: 5,
+                      color: result.charge! >= 0.65 ? AppColors.accent : AppColors.warning,
+                      center: Icon(
+                        Icons.bolt_rounded,
+                        size: 18,
+                        color: result.charge! >= 0.65 ? AppColors.accent : AppColors.warning,
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            ArbStrings.teamTalkCharge,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: result.charge!.clamp(0.0, 1.0),
+                              minHeight: 6,
+                              backgroundColor: AppColors.surfaceHigher,
+                              color: result.charge! >= 0.65 ? AppColors.accent : AppColors.warning,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
               if (result.message.isNotEmpty)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -427,4 +527,110 @@ class _ChoiceReactionDialogState extends State<_ChoiceReactionDialog> {
       ),
     ];
   }
+}
+
+/// Задник раздевалки для командной установки: шкафчики, висящие футболки,
+/// лавка и световой конус под потолком. Статичная отрисовка без blur.
+class _LockerRoomPainter extends CustomPainter {
+  const _LockerRoomPainter({
+    required this.isLight,
+    required this.accent,
+    required this.warning,
+  });
+
+  final bool isLight;
+  final Color accent;
+  final Color warning;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final top = Color.lerp(AppColors.surface, AppColors.surfaceHigh, 0.65)!;
+    final bottom = Color.lerp(AppColors.surface, AppColors.bg, 0.35)!;
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [top, bottom],
+        ).createShader(Offset.zero & size),
+    );
+
+    // Световой конус сверху.
+    final light = Path()
+      ..moveTo(w * 0.42, 0)
+      ..lineTo(w * 0.58, 0)
+      ..lineTo(w * 0.78, h * 0.62)
+      ..lineTo(w * 0.22, h * 0.62)
+      ..close();
+    canvas.drawPath(
+      light,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            warning.withValues(alpha: isLight ? 0.10 : 0.14),
+            warning.withValues(alpha: 0),
+          ],
+        ).createShader(Rect.fromLTWH(0, 0, w, h * 0.62)),
+    );
+
+    // Шкафчики слева и справа.
+    final locker = Paint()
+      ..color = (isLight ? Colors.black : Colors.white).withValues(alpha: isLight ? 0.035 : 0.055)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    final doorW = w * 0.10;
+    for (var i = 0; i < 3; i++) {
+      final topY = h * (0.12 + i * 0.015);
+      final hRect = h * 0.52;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.02 + i * (doorW + 4), topY, doorW, hRect), const Radius.circular(4)),
+        locker,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(w * 0.98 - doorW - i * (doorW + 4), topY, doorW, hRect),
+          const Radius.circular(4),
+        ),
+        locker,
+      );
+    }
+
+    // Висящие футболки.
+    final shirt = Paint()..color = accent.withValues(alpha: isLight ? 0.10 : 0.14);
+    for (var i = 0; i < 3; i++) {
+      final cx = w * (0.33 + i * 0.17);
+      final cy = h * 0.26;
+      final shirtW = w * 0.085;
+      final shirtH = h * 0.20;
+      final path = Path()
+        ..moveTo(cx - shirtW * 0.28, cy)
+        ..lineTo(cx - shirtW * 0.5, cy + shirtH * 0.22)
+        ..lineTo(cx - shirtW * 0.36, cy + shirtH * 0.36)
+        ..lineTo(cx - shirtW * 0.26, cy + shirtH * 0.24)
+        ..lineTo(cx - shirtW * 0.24, cy + shirtH)
+        ..lineTo(cx + shirtW * 0.24, cy + shirtH)
+        ..lineTo(cx + shirtW * 0.26, cy + shirtH * 0.24)
+        ..lineTo(cx + shirtW * 0.36, cy + shirtH * 0.36)
+        ..lineTo(cx + shirtW * 0.5, cy + shirtH * 0.22)
+        ..lineTo(cx + shirtW * 0.28, cy)
+        ..close();
+      canvas.drawPath(path, shirt);
+    }
+
+    // Лавка внизу.
+    final bench = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.12, h * 0.80, w * 0.76, h * 0.10),
+      const Radius.circular(8),
+    );
+    canvas.drawRRect(bench, Paint()..color = warning.withValues(alpha: isLight ? 0.10 : 0.14));
+  }
+
+  @override
+  bool shouldRepaint(covariant _LockerRoomPainter old) =>
+      old.isLight != isLight || old.accent != accent || old.warning != warning;
 }

@@ -2,6 +2,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart' hide TableRow;
 
 import '../../app/theme.dart';
+import '../../app/ui/charts.dart';
 import '../../l10n/l10n.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
@@ -35,6 +36,14 @@ class BoardScreen extends StatelessWidget {
     final overBudget = wageBudget > 0 && wages > wageBudget;
     final balance = clubState?.balanceEur ?? 0;
     final forecast = BoardAdvisor.forecast(data, career);
+    final objectiveProgress = career.objectiveTarget <= 0
+        ? 0.0
+        : (played == 0 || position == 0
+            ? 0.0
+            : ((career.objectiveTarget + 1 - position)
+                    .clamp(0, career.objectiveTarget) /
+                career.objectiveTarget)
+                .toDouble());
 
     final body = AdaptiveRow(
       breakpoint: 760,
@@ -48,45 +57,63 @@ class BoardScreen extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const SectionTitle(ArbStrings.ui_44, icon: Icons.flag_outlined),
+                              const SectionTitle(ArbStrings.boardAgendaTitle, icon: Icons.event_note_rounded),
                               const SizedBox(height: 6),
                               Container(
+                                key: const ValueKey('board-agenda'),
                                 padding: const EdgeInsets.all(11),
                                 decoration: BoxDecoration(
                                   color: AppColors.accent.withValues(alpha: 0.10),
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(color: AppColors.accent.withValues(alpha: 0.4)),
                                 ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
-                                    Text(
-                                      career.objectiveText.isEmpty ? ArbStrings.ui_45 : career.objectiveText,
-                                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.accent, height: 1.15),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      ArbStrings.ui_928((career.objectiveTarget)),
-                                      style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
-                                    ),
-                                    if (career.cupObjectiveText.isNotEmpty || career.euroObjectiveText.isNotEmpty) ...[
-                                      const SizedBox(height: 6),
-                                      if (career.cupObjectiveText.isNotEmpty)
-                                        Text(
-                                          context.l10n.boardCupObjective(career.cupObjectiveText),
-                                          key: const ValueKey('board-cup-objective'),
-                                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.text),
-                                        ),
-                                      if (career.euroObjectiveText.isNotEmpty)
-                                        Padding(
-                                          padding: const EdgeInsets.only(top: 2),
-                                          child: Text(
-                                            context.l10n.boardEuroObjective(career.euroObjectiveText),
-                                            key: const ValueKey('board-euro-objective'),
-                                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.text),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          const SectionTitle(ArbStrings.ui_44, icon: Icons.flag_outlined),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            career.objectiveText.isEmpty ? ArbStrings.ui_45 : career.objectiveText,
+                                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: AppColors.accent, height: 1.15),
                                           ),
-                                        ),
-                                    ],
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            ArbStrings.ui_928((career.objectiveTarget)),
+                                            style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                                          ),
+                                          if (career.cupObjectiveText.isNotEmpty || career.euroObjectiveText.isNotEmpty) ...[
+                                            const SizedBox(height: 6),
+                                            if (career.cupObjectiveText.isNotEmpty)
+                                              Text(
+                                                context.l10n.boardCupObjective(career.cupObjectiveText),
+                                                key: const ValueKey('board-cup-objective'),
+                                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.text),
+                                              ),
+                                            if (career.euroObjectiveText.isNotEmpty)
+                                              Padding(
+                                                padding: const EdgeInsets.only(top: 2),
+                                                child: Text(
+                                                  context.l10n.boardEuroObjective(career.euroObjectiveText),
+                                                  key: const ValueKey('board-euro-objective'),
+                                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.text),
+                                                ),
+                                              ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    RingGauge(
+                                      value: objectiveProgress,
+                                      size: 56,
+                                      strokeWidth: 6,
+                                      color: AppColors.accent,
+                                      center: Icon(Icons.flag_rounded, size: 20, color: AppColors.accent),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -110,24 +137,82 @@ class BoardScreen extends StatelessWidget {
                               const SizedBox(height: 10),
                               SectionTitle(ArbStrings.ui_931((confidence)), icon: Icons.favorite_outline_rounded),
                               const SizedBox(height: 6),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(6),
-                                child: LinearProgressIndicator(
-                                  value: (confidence / 100).clamp(0.0, 1.0),
-                                  minHeight: 9,
-                                  backgroundColor: AppColors.surfaceHigher,
-                                  color: _confidenceColor(confidence),
-                                ),
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                _confidenceLabel(confidence),
-                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _confidenceColor(confidence)),
+                              Row(
+                                children: [
+                                  RingGauge(
+                                    value: (confidence / 100).clamp(0.0, 1.0),
+                                    size: 68,
+                                    strokeWidth: 8,
+                                    color: _confidenceColor(confidence),
+                                    center: Text(
+                                      '$confidence',
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w900,
+                                        color: _confidenceColor(confidence),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(6),
+                                          child: LinearProgressIndicator(
+                                            value: (confidence / 100).clamp(0.0, 1.0),
+                                            minHeight: 9,
+                                            backgroundColor: AppColors.surfaceHigher,
+                                            color: _confidenceColor(confidence),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 5),
+                                        Text(
+                                          _confidenceLabel(confidence),
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                            color: _confidenceColor(confidence),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
                               const SizedBox(height: 8),
                               Text(
                                 ArbStrings.ui_932,
                                 style: TextStyle(fontSize: 10.5, color: AppColors.textDim, height: 1.35),
+                              ),
+                              const SizedBox(height: 8),
+                              InkWell(
+                                key: const ValueKey('board-letter'),
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () => _showBoardLetter(context, confidence),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceHigh,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: AppColors.gold.withValues(alpha: 0.4)),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.mark_email_unread_outlined, size: 17, color: AppColors.gold),
+                                      const SizedBox(width: 7),
+                                      Expanded(
+                                        child: Text(
+                                          ArbStrings.boardLetterTitle,
+                                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                                        ),
+                                      ),
+                                      Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.textDim),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ],
                           ),
@@ -328,6 +413,82 @@ class BoardScreen extends StatelessWidget {
               const SizedBox(height: 6),
               Expanded(child: body),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showBoardLetter(BuildContext context, int confidence) {
+    final color = _confidenceColor(confidence);
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        insetPadding: const EdgeInsets.all(14),
+        backgroundColor: Colors.transparent,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Panel(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.mark_email_read_outlined, size: 22, color: AppColors.gold),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        ArbStrings.boardLetterTitle,
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '${career.objectiveText.isEmpty ? ArbStrings.ui_45 : career.objectiveText} · ${ArbStrings.ui_928(career.objectiveTarget)}',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, height: 1.3),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _confidenceLabel(confidence),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: color),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  ArbStrings.ui_932,
+                  style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
+                ),
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        career.coachName,
+                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                      ),
+                      Text(
+                        ArbStrings.boardLetterSignature,
+                        style: TextStyle(fontSize: 10, color: AppColors.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FilledButton(
+                    key: const ValueKey('board-letter-close'),
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    child: const Text(ArbStrings.close),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

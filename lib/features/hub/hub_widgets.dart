@@ -198,21 +198,26 @@ class _NextMatchCard extends StatelessWidget {
         ],
           ),
           if (steps.isNotEmpty) ...[
-            SizedBox(height: compact ? 2 : 4),
+            SizedBox(height: compact ? 3 : 5),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   for (var i = 0; i < steps.length; i++) ...[
                     if (i > 0)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: Text(
-                          '·',
-                          style: TextStyle(fontSize: 9, color: AppColors.textDim),
+                      Container(
+                        width: compact ? 5 : 9,
+                        height: 2,
+                        margin: EdgeInsets.symmetric(horizontal: compact ? 1 : 3),
+                        decoration: BoxDecoration(
+                          color: (steps[i].isDone || steps[i - 1].isDone)
+                              ? AppColors.accent.withValues(alpha: 0.55)
+                              : AppColors.border,
+                          borderRadius: BorderRadius.circular(1),
                         ),
                       ),
-                    _stepChip(steps[i]),
+                    _stepNode(steps[i], compact),
                   ],
                 ],
               ),
@@ -237,22 +242,51 @@ class _NextMatchCard extends StatelessWidget {
     );
   }
 
-  Widget _stepChip(MatchDayStep step) {
+  Widget _stepNode(MatchDayStep step, bool compact) {
     final color = step.isDone
         ? AppColors.accent
         : (step.isAvailable ? AppColors.teal : AppColors.textDim);
-    return Container(
+    final current = step.isAvailable && !step.isDone;
+    return Column(
       key: ValueKey('match-step-${step.id}'),
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Text(
-        '${step.label}: ${step.statusLabel}',
-        style: TextStyle(fontSize: compact ? 8 : 8.5, fontWeight: FontWeight.w700, color: color, height: 1.1),
-      ),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: compact ? 14 : 16,
+          height: compact ? 14 : 16,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: color.withValues(alpha: step.isDone ? 0.24 : 0.12),
+            border: Border.all(
+              color: color.withValues(alpha: current ? 0.9 : 0.55),
+              width: current ? 1.6 : 1,
+            ),
+            boxShadow: current ? AppShadows.glow(color, 0.25) : null,
+          ),
+          child: Icon(
+            step.isDone ? Icons.check_rounded : (current ? Icons.circle : Icons.circle_outlined),
+            size: step.isDone ? (compact ? 9 : 11) : (compact ? 4 : 5),
+            color: color,
+          ),
+        ),
+        const SizedBox(height: 1),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: compact ? 62 : 84),
+          child: Text(
+            '${step.label}: ${step.statusLabel}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: compact ? 7.5 : 8.5,
+              fontWeight: FontWeight.w700,
+              color: color,
+              height: 1.1,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -506,10 +540,13 @@ class _NewsSliderState extends State<_NewsSlider> {
               final article = widget.articles[index];
               return Padding(
                 padding: EdgeInsets.only(right: widget.articles.length > 1 ? 6 : 0),
-                child: _MainNewsCard(
-                  article: article,
-                  compact: widget.compact,
-                  onTap: () => widget.onOpen(article),
+                child: _KenBurns(
+                  active: index == _page,
+                  child: _MainNewsCard(
+                    article: article,
+                    compact: widget.compact,
+                    onTap: () => widget.onOpen(article),
+                  ),
                 ),
               );
             },
@@ -519,22 +556,100 @@ class _NewsSliderState extends State<_NewsSlider> {
           const SizedBox(height: 4),
           Row(
             children: [
-              for (var i = 0; i < widget.articles.length; i++)
-                AnimatedContainer(
-                  duration: reduce ? Duration.zero : AppMotion.normal,
-                  curve: AppMotion.curve,
-                  width: i == _page ? 16 : 6,
-                  height: 5,
-                  margin: const EdgeInsets.only(right: 4),
-                  decoration: BoxDecoration(
-                    color: i == _page ? AppColors.accent : AppColors.border,
-                    borderRadius: BorderRadius.circular(3),
+              for (var i = 0; i < widget.articles.length; i++) ...[
+                if (i > 0) const SizedBox(width: 3),
+                Expanded(
+                  child: AnimatedContainer(
+                    duration: reduce ? Duration.zero : AppMotion.normal,
+                    curve: AppMotion.curve,
+                    height: i == _page ? 5 : 3,
+                    decoration: BoxDecoration(
+                      color: i == _page ? AppColors.accent : AppColors.border,
+                      borderRadius: BorderRadius.circular(3),
+                      boxShadow: i == _page ? AppShadows.glow(null, 0.3) : null,
+                    ),
                   ),
                 ),
+              ],
             ],
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Медленный Ken Burns для активной новости: одноразовый конечный зум
+/// 1.0 → 1.035, который не мешает `pumpAndSettle` и отключается при
+/// `reduceMotion`.
+class _KenBurns extends StatefulWidget {
+  const _KenBurns({required this.active, required this.child});
+
+  final bool active;
+  final Widget child;
+
+  @override
+  State<_KenBurns> createState() => _KenBurnsState();
+}
+
+class _KenBurnsState extends State<_KenBurns> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Короткий входной зум: длинная анимация продлевала бы pumpAndSettle
+    // и могла бы «прокручивать» таймеры автопрогона в тестах.
+    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _KenBurns oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active != widget.active) _sync();
+  }
+
+  void _sync() {
+    if (widget.active && !MotionScope.reduceMotionOf(context)) {
+      _controller.forward(from: 0);
+    } else {
+      _controller.stop();
+      _controller.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.active || MotionScope.reduceMotionOf(context)) return widget.child;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(11),
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) {
+          final t = Curves.easeOut.transform(_controller.value);
+          return Transform.scale(
+            scale: 1 + 0.035 * t,
+            alignment: Alignment.centerLeft,
+            child: child,
+          );
+        },
+        child: widget.child,
+      ),
     );
   }
 }
@@ -551,9 +666,14 @@ class _MainNewsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final outlet = NewsOutlets.resolve(article.outletId);
+    final urgent = article.category == 'transfer' || article.category == 'injury';
+    final categoryTint = urgent ? AppColors.danger : AppColors.accent;
     return PressableScale(
       borderRadius: BorderRadius.circular(11),
-      onTap: onTap,
+      onTap: () {
+        UiFeedback.instance.tap();
+        onTap();
+      },
       child: Container(
         padding: EdgeInsets.fromLTRB(compact ? 7 : 9, compact ? 5 : 8, compact ? 8 : 10, compact ? 5 : 8),
         decoration: BoxDecoration(
@@ -582,16 +702,19 @@ class _MainNewsCard extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                         decoration: BoxDecoration(
-                          color: AppColors.accent.withValues(alpha: 0.16),
+                          color: categoryTint.withValues(alpha: urgent ? 0.22 : 0.16),
                           borderRadius: BorderRadius.circular(5),
+                          border: urgent
+                              ? Border.all(color: AppColors.danger.withValues(alpha: 0.45))
+                              : null,
                         ),
                         child: Text(
-                          categoryLabel(article.category),
+                          urgent ? ArbStrings.hubUrgentBadge : categoryLabel(article.category),
                           style: TextStyle(
                             fontFamily: AppTypography.bodyFamily,
                             fontSize: 8,
                             fontWeight: FontWeight.w900,
-                            color: AppColors.accent,
+                            color: categoryTint,
                           ),
                         ),
                       ),

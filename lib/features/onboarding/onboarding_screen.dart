@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../app/ui/motion_kit.dart';
 import '../../l10n/arb_consts.dart';
+import '../../services/audio/ui_feedback.dart';
 import '../common/widgets.dart';
 import '../help/help_screen.dart';
 
@@ -38,12 +40,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   void _next() {
     if (_page >= _pages.length - 1) {
+      UiFeedback.instance.confirm();
       _finish();
       return;
     }
+    UiFeedback.instance.tap();
     _pageController.nextPage(
-      duration: const Duration(milliseconds: 280),
-      curve: AppMotion.curve,
+      duration: MotionTokens.normal,
+      curve: MotionTokens.enter,
     );
   }
 
@@ -82,32 +86,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ],
                     ),
                     const SizedBox(height: 6),
-                    // Прогресс-бар: плавно растёт по мере пролистывания.
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: SizedBox(
-                        height: 4,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            ColoredBox(color: AppColors.surfaceHigher),
-                            TweenAnimationBuilder<double>(
-                              tween: Tween(end: (_page + 1) / _pages.length),
-                              duration: MotionScope.reduceMotionOf(context)
-                                  ? Duration.zero
-                                  : AppMotion.normal,
-                              curve: AppMotion.curve,
-                              builder: (context, value, _) => FractionallySizedBox(
-                                alignment: Alignment.centerLeft,
-                                widthFactor: value,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(gradient: AppGradients.accent()),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    // Сегментированный таймлайн из 5 секций с бегущим бликом.
+                    AnimatedBuilder(
+                      animation: _pageController,
+                      builder: (context, _) {
+                        double page = _page.toDouble();
+                        if (_pageController.hasClients && _pageController.position.hasContentDimensions) {
+                          page = _pageController.page ?? page;
+                        }
+                        return _OnboardingTimeline(page: page, count: _pages.length);
+                      },
                     ),
                     const SizedBox(height: 10),
                     Expanded(
@@ -175,6 +163,65 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 }
 
+/// Сегментированный таймлайн онбординга: 5 секций, заполнение следует за
+/// пальцем, у активной секции — бегущий блик.
+class _OnboardingTimeline extends StatelessWidget {
+  const _OnboardingTimeline({required this.page, required this.count});
+
+  final double page;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = page.round().clamp(0, count - 1);
+    return Row(
+      children: [
+        for (var i = 0; i < count; i++) ...[
+          if (i > 0) const SizedBox(width: 5),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: SizedBox(
+                height: 5,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ColoredBox(color: AppColors.surfaceHigher),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FractionallySizedBox(
+                        widthFactor: (page - i + 1).clamp(0.0, 1.0),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: AppGradients.accent(),
+                            boxShadow: i == active ? AppShadows.glow(null, 0.35) : null,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (i == active)
+                      Align(
+                        alignment: const Alignment(0.98, 0),
+                        child: Container(
+                          width: 3,
+                          height: 3,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.9),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 class _OnboardingSlide extends StatelessWidget {
   const _OnboardingSlide({
     required this.index,
@@ -206,34 +253,43 @@ class _OnboardingSlide extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Transform.translate(
-                  offset: Offset(parallax * 44, 0),
-                  child: OnboardingIllustration(index: index, height: illustrationHeight),
+                  offset: Offset(parallax * 56, parallax.abs() * 4),
+                  child: Transform.scale(
+                    scale: 1 - parallax.abs() * 0.04,
+                    child: OnboardingIllustration(index: index, height: illustrationHeight),
+                  ),
                 ),
                 SizedBox(height: shortScreen ? 6 : 12),
-                Row(
-                  children: [
-                    GlassChip(
-                      label: '${index + 1} / 5',
-                      icon: Icons.auto_awesome_rounded,
-                      dense: shortScreen,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.title(size: shortScreen ? 15 : 19, color: AppColors.text),
+                Transform.translate(
+                  offset: Offset(parallax * 26, 0),
+                  child: Row(
+                    children: [
+                      GlassChip(
+                        label: '${index + 1} / 5',
+                        icon: Icons.auto_awesome_rounded,
+                        dense: shortScreen,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.title(size: shortScreen ? 15 : 19, color: AppColors.text),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 SizedBox(height: shortScreen ? 4 : 8),
-                Text(
-                  body,
-                  style: AppTypography.body(
-                    size: shortScreen ? 11 : 12.5,
-                    color: AppColors.textMuted,
+                Transform.translate(
+                  offset: Offset(parallax * 12, 0),
+                  child: Text(
+                    body,
+                    style: AppTypography.body(
+                      size: shortScreen ? 11 : 12.5,
+                      color: AppColors.textMuted,
+                    ),
                   ),
                 ),
               ],

@@ -2,6 +2,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../services/audio/ui_feedback.dart';
 import '../common/widgets.dart';
 
 import '../../l10n/arb_consts.dart';
@@ -29,7 +30,8 @@ class _PressDialog extends StatefulWidget {
   State<_PressDialog> createState() => _PressDialogState();
 }
 
-class _PressDialogState extends State<_PressDialog> {
+class _PressDialogState extends State<_PressDialog> with SingleTickerProviderStateMixin {
+  late final AnimationController _flash;
   int _index = 0;
   bool _isFollowUp = false;
   bool _nextIsFollowUp = false;
@@ -42,6 +44,18 @@ class _PressDialogState extends State<_PressDialog> {
   PressOutcome? _outcome;
   String? _reaction;
   final List<PressResponseRecord> _responses = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _flash = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
+  }
+
+  @override
+  void dispose() {
+    _flash.dispose();
+    super.dispose();
+  }
 
   Fixture? _fixtureFor(String fixtureId) {
     if (fixtureId.isEmpty) return null;
@@ -103,6 +117,8 @@ class _PressDialogState extends State<_PressDialog> {
       _pendingFollowUp = pending;
       _nextIsFollowUp = pending != null;
     });
+    _flash.forward(from: 0);
+    UiFeedback.instance.confirm();
   }
 
   void _next() {
@@ -117,6 +133,8 @@ class _PressDialogState extends State<_PressDialog> {
         _reaction = null;
         _outcome = null;
       });
+      _flash.forward(from: 0);
+      UiFeedback.instance.tap();
       return;
     }
     if (_isFollowUp) {
@@ -134,6 +152,8 @@ class _PressDialogState extends State<_PressDialog> {
         _pendingFollowUp = null;
         _nextIsFollowUp = false;
       });
+      _flash.forward(from: 0);
+      UiFeedback.instance.tap();
       return;
     }
     if (_isLastMain) {
@@ -150,6 +170,8 @@ class _PressDialogState extends State<_PressDialog> {
       _pendingFollowUp = null;
       _nextIsFollowUp = false;
     });
+    _flash.forward(from: 0);
+    UiFeedback.instance.tap();
   }
 
   void _finish({required bool skipped}) {
@@ -183,7 +205,26 @@ class _PressDialogState extends State<_PressDialog> {
           constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
           child: Panel(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-            child: _showSummary ? _buildSummary(conference) : _buildQuestion(conference),
+            child: Stack(
+              fit: StackFit.passthrough,
+              children: [
+                _showSummary ? _buildSummary(conference) : _buildQuestion(conference),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: AnimatedBuilder(
+                      animation: _flash,
+                      builder: (context, _) {
+                        if (_flash.value <= 0 || _flash.value >= 1) return const SizedBox.shrink();
+                        if (MotionScope.reduceMotionOf(context)) return const SizedBox.shrink();
+                        return ColoredBox(
+                          color: Colors.white.withValues(alpha: 0.30 * (1 - _flash.value)),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -2,8 +2,11 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart' hide TableRow;
 
 import '../../app/theme.dart';
+import '../../app/ui/atmosphere.dart';
+import '../../app/ui/club_identity.dart';
 import '../../controllers/career_controller.dart';
 import '../../services/audio/audio_service.dart';
+import '../../services/audio/ui_feedback.dart';
 import '../../services/save/save_repository.dart';
 import '../board/board_screen.dart';
 import '../common/format.dart';
@@ -25,6 +28,7 @@ import '../world/club_screen.dart';
 import '../world/competition_screen.dart';
 import '../world/world_screen.dart';
 import '../transfers/transfers_screen.dart';
+import 'season_ceremony_dialog.dart';
 
 import '../../l10n/arb_consts.dart';
 part 'hub_widgets.dart';
@@ -436,6 +440,12 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
       _showError();
       return;
     }
+    await showSeasonCeremonyDialog(
+      context,
+      data: _controller.data,
+      career: _controller.state,
+    );
+    if (!mounted) return;
     _snack(ArbStrings.ui_208);
   }
 
@@ -1036,13 +1046,16 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
             body: Center(child: Text(ArbStrings.ui_224)),
           );
         }
-        return PopScope(
+        return ClubIdentityScope(
+          identity: ClubIdentity.fromClub(club),
+          child: PopScope(
           canPop: false,
           onPopInvokedWithResult: (didPop, result) {
             if (!didPop) _confirmExitHub();
           },
           child: Scaffold(
-            body: AppBackground(
+            body: AtmosphereScene(
+              kind: _atmosphereKind(state),
               child: SafeArea(
                 child: Stack(
                   children: [
@@ -1137,24 +1150,145 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
+        ),
         );
       },
     );
+  }
+
+  /// Мини-церемония награждения в хабе после завершения сезона: кубок на
+  /// подиуме и заголовок церемонии.
+  Widget _buildSeasonCeremony() {
+    Widget podium(int place, double height, Color color) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$place',
+            style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: color),
+          ),
+          const SizedBox(height: 1),
+          Container(
+            width: 22,
+            height: height,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [color.withValues(alpha: 0.75), color.withValues(alpha: 0.25)],
+              ),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+              border: Border.all(color: color.withValues(alpha: 0.6)),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Row(
+      key: const ValueKey('season-ceremony'),
+      children: [
+        Container(
+          width: 48,
+          height: 48,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(
+              colors: [
+                AppColors.gold.withValues(alpha: 0.35),
+                Color.lerp(AppColors.surface, AppColors.gold, 0.15)!,
+              ],
+            ),
+            border: Border.all(color: AppColors.gold.withValues(alpha: 0.8), width: 1.6),
+            boxShadow: AppShadows.glow(AppColors.gold, 0.28),
+          ),
+          child: Icon(Icons.emoji_events_rounded, size: 26, color: AppColors.gold),
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                ArbStrings.seasonCeremonyTitle,
+                style: AppTypography.title(size: 13.5, color: AppColors.gold),
+              ),
+              Text(
+                ArbStrings.seasonCeremonySubtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.caption(size: 9.5, color: AppColors.textMuted),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            podium(2, 14, AppColors.info),
+            const SizedBox(width: 3),
+            podium(1, 20, AppColors.gold),
+            const SizedBox(width: 3),
+            podium(3, 10, AppColors.teal),
+          ],
+        ),
+      ],
+    );
+  }
+
+  AtmosphereKind _atmosphereKind(CareerState state) {
+    if (_controller.seasonFinished) return AtmosphereKind.trophyHall;
+    final next = _controller.nextFixture;
+    if (next != null) {
+      final cup = CupEngine.competitionForFixture(next);
+      final euro = EuropeanCupEngine.competitionForFixture(next);
+      if (cup != null || euro != null) return AtmosphereKind.cupNight;
+      if (next.date == isoDate(state.date)) return AtmosphereKind.eveningStadium;
+    }
+    return AtmosphereKind.dayStadium;
   }
 
   Widget _buildHeader(BuildContext context, CareerState state, Club club) {
     final league = _controller.data.leagueById(club.leagueId);
     final primary = colorFromHex(club.colors.primary);
     final secondary = colorFromHex(club.colors.secondary);
+    final identity = ClubIdentity.fromClub(club);
     Widget frame(Widget child) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             gradient: AppGradients.club(primary, secondary),
             borderRadius: BorderRadius.circular(AppRadii.lg),
             border: Border.all(color: primary.withValues(alpha: 0.42)),
             boxShadow: AppShadows.card,
           ),
-          child: child,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: KitPatternOverlay(
+                  identity: identity,
+                  opacity: 0.13,
+                  borderRadius: BorderRadius.circular(AppRadii.lg),
+                ),
+              ),
+              Positioned(
+                right: -8,
+                top: -10,
+                child: CrestWatermark(
+                  asset: club.badgeAsset,
+                  size: 88,
+                  opacity: 0.10,
+                  alignment: Alignment.topRight,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                child: child,
+              ),
+            ],
+          ),
         );
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1393,6 +1527,10 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (seasonFinished && !state.careerOver) ...[
+                      _buildSeasonCeremony(),
+                      const SizedBox(height: 8),
+                    ],
                     Text(
                       state.careerOver
                           ? ArbStrings.ui_218

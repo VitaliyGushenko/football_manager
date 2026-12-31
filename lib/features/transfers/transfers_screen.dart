@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/debounce.dart';
 import '../../app/theme.dart';
+import '../../app/ui/charts.dart';
+import '../../app/ui/motion_kit.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 import '../world/club_screen.dart';
@@ -302,6 +304,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _buildDeadlineBanner(),
           _buildTabs(),
           SizedBox(height: phone ? 5 : 6),
           Expanded(child: _buildBody()),
@@ -317,12 +320,83 @@ class _TransfersScreenState extends State<TransfersScreen> {
             children: [
               _buildHeader(),
               SizedBox(height: phone ? 5 : 6),
+              _buildDeadlineBanner(),
               _buildTabs(),
               SizedBox(height: phone ? 5 : 6),
               Expanded(child: _buildBody()),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  int? _deadlineDaysLeft() {
+    final date = widget.career.date;
+    final now = DateTime(date.year, date.month, date.day);
+    DateTime? close;
+    if (now.month == 7 || now.month == 8) {
+      close = DateTime(now.year, 8, 31);
+    } else if (now.month == 1 || (now.month == 2 && now.day == 1)) {
+      close = DateTime(now.year, 2, 1);
+    }
+    if (close == null) return null;
+    final days = close.difference(now).inDays;
+    return days < 0 ? 0 : days;
+  }
+
+  /// Сцена дедлайн-дня: обратный отсчёт до закрытия трансферного окна.
+  Widget _buildDeadlineBanner() {
+    if (!_windowOpen) return const SizedBox.shrink();
+    final days = _deadlineDaysLeft();
+    if (days == null) return const SizedBox.shrink();
+    final urgent = days <= 3;
+    final tint = urgent ? AppColors.danger : AppColors.warning;
+    return Container(
+      key: const ValueKey('transfer-deadline-banner'),
+      margin: const EdgeInsets.only(bottom: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [tint.withValues(alpha: 0.18), AppColors.surfaceHigh],
+        ),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: tint.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.timer_outlined, size: 16, color: tint),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  days == 0 ? ArbStrings.transferDeadlineTitle : ArbStrings.transferDeadlineDays,
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.4,
+                    color: tint,
+                  ),
+                ),
+                Text(
+                  TransferCalendar.labelRu(widget.career.date),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 9.5, color: AppColors.textMuted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          CountUp(
+            value: days,
+            duration: MotionTokens.dramatic,
+            style: AppTypography.display.copyWith(fontSize: 18, color: tint),
+          ),
+        ],
       ),
     );
   }
@@ -931,6 +1005,21 @@ class _TransfersScreenState extends State<TransfersScreen> {
     );
   }
 
+  Map<String, double> _playerRadar(Player player) {
+    final labels = {for (final def in player.displayAttributes) def.key: def.label};
+    final keys = player.isGoalkeeper
+        ? const ['reflexes', 'handling', 'oneOnOnes', 'aerialReach', 'kicking', 'commandOfArea']
+        : player.positionGroup == 'DEF'
+            ? const ['tackling', 'marking', 'heading', 'strength', 'pace', 'positioning']
+            : player.positionGroup == 'MID'
+                ? const ['passing', 'dribbling', 'vision', 'stamina', 'firstTouch', 'decisions']
+                : const ['finishing', 'pace', 'dribbling', 'offTheBall', 'composure', 'longShots'];
+    return {
+      for (final key in keys)
+        if (labels[key] != null) labels[key]!: (player.attributeValue(key) ?? 0).toDouble(),
+    };
+  }
+
   Widget _buildMarketDetail() {
     final id = _marketSelectedId;
     final player = id == null ? null : widget.data.playerById(id);
@@ -982,7 +1071,14 @@ class _TransfersScreenState extends State<TransfersScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                gradient: AppGradients.club(primary, secondary),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: primary.withValues(alpha: 0.45)),
+              ),
+              child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 PlayerAvatar(seed: player.id, primary: primary, secondary: secondary, size: 56),
@@ -1027,6 +1123,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
                   ),
                 ),
               ],
+              ),
             ),
             const SizedBox(height: 7),
             Wrap(
@@ -1048,6 +1145,46 @@ class _TransfersScreenState extends State<TransfersScreen> {
                   valueColor: isFree ? AppColors.accent : AppColors.warning,
                 ),
                 MetricPill(label: ArbStrings.ui_704, value: formatWage(demand), valueColor: AppColors.teal),
+              ],
+            ),
+            const SizedBox(height: 7),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                RadarChart(attributes: _playerRadar(player), size: 116, color: primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        ArbStrings.ui_542,
+                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+                      ),
+                      const SizedBox(height: 3),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: (player.potential / 99).clamp(0.0, 1.0),
+                          minHeight: 7,
+                          backgroundColor: AppColors.surfaceHigher,
+                          color: ratingColor(player.potential),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        ArbStrings.ui_548,
+                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+                      ),
+                      CountUp(
+                        value: ps.marketValueEur,
+                        formatter: (value) => formatEuro(value.round()),
+                        duration: MotionTokens.dramatic,
+                        style: AppTypography.title(size: 16, color: AppColors.accent),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 7),

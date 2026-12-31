@@ -4,6 +4,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../app/ui/charts.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 
@@ -158,14 +159,35 @@ class FinanceScreen extends StatelessWidget {
               icon: Icons.payments_outlined,
             ),
             const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(5),
-              child: LinearProgressIndicator(
-                value: utilization,
-                minHeight: 7,
-                backgroundColor: AppColors.surfaceHigher,
-                color: utilization > 0.95 ? AppColors.danger : AppColors.warning,
-              ),
+            Row(
+              children: [
+                RingGauge(
+                  value: utilization,
+                  size: 52,
+                  strokeWidth: 6,
+                  color: utilization > 0.95 ? AppColors.danger : AppColors.warning,
+                  center: Text(
+                    '${(utilization * 100).round()}%',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      color: utilization > 0.95 ? AppColors.danger : AppColors.warning,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: DualBar(
+                    leftValue: wageBill.toDouble(),
+                    rightValue: math.max(0, wageBudget - wageBill).toDouble(),
+                    leftLabel: formatEuro(wageBill),
+                    rightLabel: formatEuro(wageRoom),
+                    leftColor: utilization > 0.95 ? AppColors.danger : AppColors.warning,
+                    rightColor: AppColors.accent,
+                    height: 6,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
             Wrap(

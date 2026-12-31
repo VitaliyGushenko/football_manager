@@ -5,6 +5,7 @@ import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../app/ui/broadcast_widgets.dart';
 import '../common/format.dart';
 import '../common/widgets.dart';
 
