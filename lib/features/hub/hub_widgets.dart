@@ -105,27 +105,35 @@ class _NextMatchCard extends StatelessWidget {
     final euro = EuropeanCupEngine.competitionForFixture(fixture);
     final competitionName =
         cup?.shortName ?? euro?.shortName ?? data.leagueById(fixture.leagueId)?.name ?? league?.name ?? '';
+    final homeClub = data.clubById(fixture.homeClubId);
+    final awayClub = data.clubById(fixture.awayClubId);
+    final clubPrimary = colorFromHex(club.colors.primary);
+    final badgeSize = compact ? 30.0 : 42.0;
     return Container(
       padding: EdgeInsets.all(compact ? 6 : 10),
       decoration: BoxDecoration(
-        color: AppColors.surfaceHigh,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        gradient: AppGradients.club(
+          clubPrimary,
+          colorFromHex(club.colors.secondary),
+        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: clubPrimary.withValues(alpha: 0.45)),
+        boxShadow: AppShadows.card,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
         children: [
-          if (opponent != null)
+          if (homeClub != null)
             ClubBadge(
-              asset: opponent.badgeAsset,
-              name: opponent.name,
-              primary: colorFromHex(opponent.colors.primary),
-              secondary: colorFromHex(opponent.colors.secondary),
-              size: compact ? 32 : 42,
+              asset: homeClub.badgeAsset,
+              name: homeClub.name,
+              primary: colorFromHex(homeClub.colors.primary),
+              secondary: colorFromHex(homeClub.colors.secondary),
+              size: badgeSize,
             ),
-          SizedBox(width: compact ? 7 : 10),
+          SizedBox(width: compact ? 6 : 9),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -136,12 +144,13 @@ class _NextMatchCard extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: (isHome ? AppColors.accent : AppColors.info).withValues(alpha: 0.14),
+                        color: (isHome ? AppColors.accent : AppColors.info).withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         isHome ? ArbStrings.ui_259 : ArbStrings.ui_260,
                         style: TextStyle(
+                          fontFamily: AppTypography.bodyFamily,
                           fontSize: 8.5,
                           fontWeight: FontWeight.w900,
                           letterSpacing: 0.5,
@@ -165,7 +174,7 @@ class _NextMatchCard extends StatelessWidget {
                   opponent?.name ?? opponentId,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: compact ? 13.5 : 14.5, fontWeight: FontWeight.w900),
+                  style: AppTypography.title(size: compact ? 13 : 14.5, color: AppColors.text),
                 ),
                 SizedBox(height: compact ? 1 : 2),
                 Text(
@@ -177,6 +186,15 @@ class _NextMatchCard extends StatelessWidget {
               ],
             ),
           ),
+          SizedBox(width: compact ? 6 : 9),
+          if (awayClub != null)
+            ClubBadge(
+              asset: awayClub.badgeAsset,
+              name: awayClub.name,
+              primary: colorFromHex(awayClub.colors.primary),
+              secondary: colorFromHex(awayClub.colors.secondary),
+              size: badgeSize,
+            ),
         ],
           ),
           if (steps.isNotEmpty) ...[
@@ -447,6 +465,80 @@ class _InboxDialog extends StatelessWidget {
   }
 }
 
+/// Горизонтальный слайдер новостей с обложками и точками-индикаторами.
+class _NewsSlider extends StatefulWidget {
+  const _NewsSlider({required this.articles, required this.compact, required this.onOpen});
+
+  final List<NewsArticle> articles;
+  final bool compact;
+  final void Function(NewsArticle article) onOpen;
+
+  @override
+  State<_NewsSlider> createState() => _NewsSliderState();
+}
+
+class _NewsSliderState extends State<_NewsSlider> {
+  final PageController _controller = PageController();
+  int _page = 0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.articles.isEmpty) return const SizedBox.shrink();
+    final height = widget.compact ? 82.0 : 112.0;
+    final reduce = MotionScope.reduceMotionOf(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: height,
+          child: PageView.builder(
+            key: const ValueKey('hub-news-slider'),
+            controller: _controller,
+            itemCount: widget.articles.length,
+            onPageChanged: (index) => setState(() => _page = index),
+            itemBuilder: (context, index) {
+              final article = widget.articles[index];
+              return Padding(
+                padding: EdgeInsets.only(right: widget.articles.length > 1 ? 6 : 0),
+                child: _MainNewsCard(
+                  article: article,
+                  compact: widget.compact,
+                  onTap: () => widget.onOpen(article),
+                ),
+              );
+            },
+          ),
+        ),
+        if (widget.articles.length > 1) ...[
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              for (var i = 0; i < widget.articles.length; i++)
+                AnimatedContainer(
+                  duration: reduce ? Duration.zero : AppMotion.normal,
+                  curve: AppMotion.curve,
+                  width: i == _page ? 16 : 6,
+                  height: 5,
+                  margin: const EdgeInsets.only(right: 4),
+                  decoration: BoxDecoration(
+                    color: i == _page ? AppColors.accent : AppColors.border,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 /// Компактное окно главной новости в меню карьеры. Нажатие открывает раздел
 /// «Новости» сразу на этой публикации.
 class _MainNewsCard extends StatelessWidget {
@@ -459,80 +551,113 @@ class _MainNewsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final outlet = NewsOutlets.resolve(article.outletId);
-    return InkWell(
+    return PressableScale(
       borderRadius: BorderRadius.circular(11),
       onTap: onTap,
       child: Container(
-        padding: EdgeInsets.fromLTRB(compact ? 9 : 10, compact ? 5 : 8, compact ? 9 : 10, compact ? 5 : 8),
+        padding: EdgeInsets.fromLTRB(compact ? 7 : 9, compact ? 5 : 8, compact ? 8 : 10, compact ? 5 : 8),
         decoration: BoxDecoration(
-          color: AppColors.surfaceHigh,
+          gradient: AppGradients.card(),
           borderRadius: BorderRadius.circular(11),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: Color.lerp(AppColors.border, AppColors.accent, 0.22)!),
+          boxShadow: AppShadows.card,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColors.accent.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(5),
+            NewsCoverIllustration(
+              category: article.category,
+              width: compact ? 46 : 82,
+              height: compact ? 52 : 92,
+              compact: compact,
+            ),
+            SizedBox(width: compact ? 7 : 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                        decoration: BoxDecoration(
+                          color: AppColors.accent.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        child: Text(
+                          categoryLabel(article.category),
+                          style: TextStyle(
+                            fontFamily: AppTypography.bodyFamily,
+                            fontSize: 8,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.accent,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          '${outlet.name} · ${formatDateRu(article.date)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AppTypography.bodyFamily,
+                            fontSize: compact ? 8.5 : 9.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ),
+                      if (!article.isRead)
+                        Container(
+                          width: 7,
+                          height: 7,
+                          margin: const EdgeInsets.only(left: 5),
+                          decoration: BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+                        ),
+                    ],
                   ),
-                  child: Text(
-                    categoryLabel(article.category),
-                    style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w900, color: AppColors.accent),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    '${outlet.name} · ${formatDateRu(article.date)}',
-                    maxLines: 1,
+                  SizedBox(height: compact ? 2 : 4),
+                  Text(
+                    article.headline,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: AppColors.textMuted),
+                    style: TextStyle(
+                      fontFamily: AppTypography.bodyFamily,
+                      fontSize: compact ? 11.5 : 13,
+                      fontWeight: article.isRead ? FontWeight.w700 : FontWeight.w800,
+                      height: 1.2,
+                      color: AppColors.text,
+                    ),
                   ),
-                ),
-                if (!article.isRead)
-                  Container(
-                    width: 7,
-                    height: 7,
-                    margin: const EdgeInsets.only(left: 6),
-                    decoration: BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
-                  ),
-              ],
-            ),
-            SizedBox(height: compact ? 3 : 4),
-            Text(
-              article.headline,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: compact ? 12 : 12.5,
-                fontWeight: article.isRead ? FontWeight.w700 : FontWeight.w900,
-                height: 1.2,
+                  if (!compact) ...[
+                    if (article.lead.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        article.lead,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.body(size: 10.5, color: AppColors.textMuted),
+                      ),
+                    ],
+                    const SizedBox(height: 2),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        ArbStrings.ui_273,
+                        style: TextStyle(
+                          fontFamily: AppTypography.bodyFamily,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.accent,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-            if (!compact) ...[
-              if (article.lead.isNotEmpty) ...[
-                const SizedBox(height: 3),
-                Text(
-                  article.lead,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
-                ),
-              ],
-              const SizedBox(height: 3),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  ArbStrings.ui_273,
-                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accent),
-                ),
-              ),
-            ],
           ],
         ),
       ),

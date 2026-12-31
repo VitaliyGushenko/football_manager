@@ -84,9 +84,12 @@ class LiveMatchScreen extends StatefulWidget {
 }
 
 class _LiveMatchScreenState extends State<LiveMatchScreen>
-    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+    with WidgetsBindingObserver, TickerProviderStateMixin {
   late final MatchFlowController _controller;
   late final AnimationController _assistantPulse;
+  late final AnimationController _goalFlash;
+  int _lastHomeScore = 0;
+  int _lastAwayScore = 0;
   final ScrollController _feedScroll = ScrollController();
   int _lastFeedCount = 0;
   int _tab = 0; // 0 — матч, 1 — анализ, 2 — состав, 3 — помощник
@@ -114,6 +117,10 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
       vsync: this,
       duration: const Duration(milliseconds: 750),
     );
+    _goalFlash = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
     _controller = widget.controller ??
         MatchFlowController(
           data: widget.data,
@@ -123,6 +130,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
           expectation: widget.expectation,
         );
     _lastReplayAutoCount = _controller.replayFrameCount;
+    _lastHomeScore = _controller.homeScore;
+    _lastAwayScore = _controller.awayScore;
     _controller.addListener(_onControllerChanged);
   }
 
@@ -142,6 +151,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     _miniReplay = null;
     if (_fullscreen) _restoreSystemUi();
     _assistantPulse.dispose();
+    _goalFlash.dispose();
     AudioService.instance.stopAmbience();
     AudioService.instance.playMusic('menu');
     WidgetsBinding.instance.removeObserver(this);
@@ -230,6 +240,13 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
 
   void _onControllerChanged() {
     if (!mounted) return;
+    if (_controller.homeScore != _lastHomeScore || _controller.awayScore != _lastAwayScore) {
+      _lastHomeScore = _controller.homeScore;
+      _lastAwayScore = _controller.awayScore;
+      if (!MotionScope.reduceMotionOf(context)) {
+        _goalFlash.forward(from: 0);
+      }
+    }
     final count = _controller.feed.length;
     if (count != _lastFeedCount) {
       _lastFeedCount = count;
@@ -385,11 +402,28 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
           autofocus: true,
           child: Scaffold(
             backgroundColor: AppColors.bg,
-            body: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) => _fullscreen
-                  ? _buildFullscreenView(context)
-                  : SafeArea(child: _buildBody(context)),
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, _) => _fullscreen
+                      ? _buildFullscreenView(context)
+                      : SafeArea(child: _buildBody(context)),
+                ),
+                IgnorePointer(
+                  child: AnimatedBuilder(
+                    animation: _goalFlash,
+                    builder: (context, _) {
+                      if (_goalFlash.value <= 0 || _goalFlash.value >= 1) return const SizedBox.shrink();
+                      return CustomPaint(
+                        key: const ValueKey('goal-celebration'),
+                        painter: _GoalCelebrationPainter(progress: _goalFlash.value),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -803,8 +837,19 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
       height: narrow ? 40 : 42,
       padding: EdgeInsets.symmetric(horizontal: narrow ? 4 : 6),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.lerp(AppColors.surface, AppColors.accent, AppColors.isLight ? 0.10 : 0.12)!,
+            AppColors.surface,
+            AppColors.bg,
+          ],
+        ),
+        border: Border(
+          bottom: BorderSide(color: AppColors.accent.withValues(alpha: 0.32)),
+        ),
+        boxShadow: AppShadows.card,
       ),
       child: Row(
         children: [
@@ -867,22 +912,35 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
         ),
         SizedBox(width: narrow ? 3 : 6),
         Container(
-          padding: EdgeInsets.symmetric(horizontal: narrow ? 7 : 10, vertical: 3),
+          padding: EdgeInsets.symmetric(horizontal: narrow ? 8 : 11, vertical: 3),
           decoration: BoxDecoration(
-            color: AppColors.bg,
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(color: AppColors.border),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                AppColors.surfaceHigh,
+                Color.lerp(AppColors.bg, AppColors.accent, AppColors.isLight ? 0.08 : 0.12)!,
+              ],
+            ),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.accent.withValues(alpha: 0.45)),
+            boxShadow: AppShadows.glow(null, 0.18),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                '${c.homeScore} : ${c.awayScore}',
-                style: TextStyle(
-                  fontSize: narrow ? 15 : 17,
-                  fontWeight: FontWeight.w900,
-                  height: 1.05,
-                  letterSpacing: 0.4,
+              TweenAnimationBuilder<double>(
+                key: ValueKey('${c.homeScore}:${c.awayScore}'),
+                tween: Tween(begin: 0.82, end: 1.0),
+                duration: MotionScope.reduceMotionOf(context) ? Duration.zero : AppMotion.normal,
+                curve: AppMotion.curve,
+                builder: (context, value, child) => Transform.scale(scale: value, child: child),
+                child: Text(
+                  '${c.homeScore} : ${c.awayScore}',
+                  style: AppTypography.scoreboard.copyWith(
+                    fontSize: narrow ? 15 : 17,
+                    color: AppColors.text,
+                  ),
                 ),
               ),
               if (c.shootoutHome != null && c.shootoutAway != null)
@@ -4141,4 +4199,65 @@ class _InMatchSubstitutionDialogState extends State<InMatchSubstitutionDialog> {
       ),
     );
   }
+}
+
+/// Вспышка и конфетти при забитом голе (одна короткая анимация без blur).
+class _GoalCelebrationPainter extends CustomPainter {
+  const _GoalCelebrationPainter({required this.progress});
+
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fade = (1 - progress).clamp(0.0, 1.0);
+    // Мягкая вспышка по краям экрана.
+    final flash = Paint()
+      ..shader = RadialGradient(
+        center: Alignment.center,
+        radius: 1.05,
+        colors: [
+          Colors.transparent,
+          AppColors.accent.withValues(alpha: 0.30 * fade),
+        ],
+        stops: const [0.45, 1.0],
+      ).createShader(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, flash);
+
+    // Конфетти: детерминированные частицы с гравитацией.
+    const colors = [
+      Color(0xFFFFD166),
+      Color(0xFFB6F36B),
+      Color(0xFF5FD3C4),
+      Color(0xFF6DB3FF),
+      Color(0xFFFF6B6B),
+    ];
+    final rng = math.Random(17);
+    final count = 46;
+    for (var i = 0; i < count; i++) {
+      final startX = rng.nextDouble();
+      final speed = 0.35 + rng.nextDouble() * 0.55;
+      final drift = (rng.nextDouble() - 0.5) * 0.5;
+      final rotation = rng.nextDouble() * math.pi;
+      final color = colors[i % colors.length];
+      final x = (startX + drift * progress) * size.width;
+      final y = (-0.08 + speed * progress + 0.55 * progress * progress) * size.height;
+      final particleSize = (3.0 + rng.nextDouble() * 4.0);
+      final paint = Paint()..color = color.withValues(alpha: fade);
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(rotation + progress * 7);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset.zero, width: particleSize * 1.7, height: particleSize * 0.7),
+          const Radius.circular(1.5),
+        ),
+        paint,
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _GoalCelebrationPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }

@@ -1042,96 +1042,98 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
             if (!didPop) _confirmExitHub();
           },
           child: Scaffold(
-            body: SafeArea(
-              child: Stack(
-                children: [
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      phone ? 8 : 12,
-                      phone ? 4 : 8,
-                      phone ? 8 : 12,
-                      phone ? 5 : 10,
-                    ),
-                    child: Column(
-                      children: [
-                        _buildHeader(context, state, club),
-                        SizedBox(height: phone ? 5 : 8),
-                        Expanded(
-                          child: AdaptiveRow(
-                            breakpoint: 760,
+            body: AppBackground(
+              child: SafeArea(
+                child: Stack(
+                  children: [
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: kAppMaxContentWidth),
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            phone ? 8 : 12,
+                            phone ? 4 : 8,
+                            phone ? 8 : 12,
+                            phone ? 5 : 10,
+                          ),
+                          child: Column(
                             children: [
-                              Expanded(flex: 5, child: _buildOverview(context, state, club)),
-                              SizedBox(width: phone ? 6 : 10),
-                              Expanded(flex: 6, child: _buildStandings(context, state, club)),
+                              _buildHeader(context, state, club),
+                              SizedBox(height: phone ? 5 : 8),
+                              Expanded(
+                                child: AdaptiveRow(
+                                  breakpoint: 760,
+                                  children: [
+                                    Expanded(flex: 5, child: _buildOverview(context, state, club)),
+                                    SizedBox(width: phone ? 6 : 10),
+                                    Expanded(flex: 6, child: _buildStandings(context, state, club)),
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                  if (_controller.busy && !_controller.autoRunning)
-                    Positioned.fill(
-                      child: AbsorbPointer(
-                        absorbing: !_controller.simulatingSeason,
-                        child: ColoredBox(
-                          color: const Color(0x99000000),
-                          child: Center(
-                            child: Container(
-                              key: const ValueKey('season-progress'),
-                              padding: const EdgeInsets.all(18),
-                              margin: const EdgeInsets.symmetric(horizontal: 24),
-                              decoration: BoxDecoration(
-                                color: AppColors.surface,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: AppColors.border),
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (_controller.simulatingSeason) ...[
-                                    const Text(
-                                      ArbStrings.seasonSimulating,
-                                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    LinearProgressIndicator(
-                                      value: _controller.simulationProgress,
-                                      minHeight: 7,
-                                      backgroundColor: AppColors.surfaceHigher,
-                                      color: AppColors.accent,
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      '${(_controller.simulationProgress * 100).round()}% · '
-                                      '${_controller.simulationDaysDone} / 400',
-                                      style: TextStyle(fontSize: 11, color: AppColors.textMuted),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    OutlinedButton(
-                                      key: const ValueKey('season-cancel'),
-                                      onPressed: _controller.cancelSeasonSimulation,
-                                      child: const Text(ArbStrings.cancelSimulation),
-                                    ),
-                                  ] else ...[
-                                    const SizedBox(
-                                      width: 30,
-                                      height: 30,
-                                      child: CircularProgressIndicator(strokeWidth: 2.5),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      ArbStrings.ui_225,
-                                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                                    ),
+                    if (_controller.busy && !_controller.autoRunning)
+                      Positioned.fill(
+                        child: AbsorbPointer(
+                          absorbing: !_controller.simulatingSeason,
+                          child: ColoredBox(
+                            color: const Color(0x99000000),
+                            child: Center(
+                              child: Panel(
+                                key: const ValueKey('season-progress'),
+                                variant: PanelVariant.hero,
+                                padding: const EdgeInsets.all(18),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (_controller.simulatingSeason) ...[
+                                      const Text(
+                                        ArbStrings.seasonSimulating,
+                                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      LinearProgressIndicator(
+                                        value: _controller.simulationProgress,
+                                        minHeight: 7,
+                                        backgroundColor: AppColors.surfaceHigher,
+                                        color: AppColors.accent,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        '${(_controller.simulationProgress * 100).round()}% · '
+                                        '${_controller.simulationDaysDone} / 400',
+                                        style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      OutlinedButton(
+                                        key: const ValueKey('season-cancel'),
+                                        onPressed: _controller.cancelSeasonSimulation,
+                                        child: const Text(ArbStrings.cancelSimulation),
+                                      ),
+                                    ] else ...[
+                                      const SizedBox(
+                                        width: 30,
+                                        height: 30,
+                                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        ArbStrings.ui_225,
+                                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                                      ),
+                                    ],
                                   ],
-                                ],
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -1144,6 +1146,16 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     final league = _controller.data.leagueById(club.leagueId);
     final primary = colorFromHex(club.colors.primary);
     final secondary = colorFromHex(club.colors.secondary);
+    Widget frame(Widget child) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          decoration: BoxDecoration(
+            gradient: AppGradients.club(primary, secondary),
+            borderRadius: BorderRadius.circular(AppRadii.lg),
+            border: Border.all(color: primary.withValues(alpha: 0.42)),
+            boxShadow: AppShadows.card,
+          ),
+          child: child,
+        );
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 1500;
@@ -1163,12 +1175,16 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
           ),
           icon: const Icon(Icons.arrow_back_rounded, size: 18),
         );
-        final badge = ClubBadge(
-          asset: club.badgeAsset,
-          name: club.name,
-          primary: primary,
-          secondary: secondary,
-          size: narrow ? 36 : 40,
+        final badge = Hero(
+          tag: 'club-badge-${club.id}',
+          child: ClubBadge(
+            asset: club.badgeAsset,
+            name: club.name,
+            primary: primary,
+            secondary: secondary,
+            size: narrow ? 36 : 40,
+            ring: true,
+          ),
         );
         final title = InkWell(
           key: const ValueKey('hub-open-profile'),
@@ -1251,47 +1267,51 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
           ),
         ];
         if (narrow) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  backButton,
-                  const SizedBox(width: 6),
-                  badge,
-                  const SizedBox(width: 7),
-                  Expanded(child: title),
-                  const SizedBox(width: 5),
-                  dateChip,
-                ],
-              ),
-              const SizedBox(height: 5),
-              Row(
-                children: [
-                  for (var i = 0; i < actions.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 6),
-                    Expanded(child: Center(child: actions[i])),
+          return frame(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    backButton,
+                    const SizedBox(width: 6),
+                    badge,
+                    const SizedBox(width: 7),
+                    Expanded(child: title),
+                    const SizedBox(width: 5),
+                    dateChip,
                   ],
-                ],
-              ),
-            ],
+                ),
+                const SizedBox(height: 5),
+                Row(
+                  children: [
+                    for (var i = 0; i < actions.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 6),
+                      Expanded(child: Center(child: actions[i])),
+                    ],
+                  ],
+                ),
+              ],
+            ),
           );
         }
-        return Row(
-          children: [
-            backButton,
-            const SizedBox(width: 8),
-            badge,
-            const SizedBox(width: 9),
-            Expanded(child: title),
-            const SizedBox(width: 6),
-            dateChip,
-            SizedBox(width: gap),
-            for (var i = 0; i < actions.length; i++) ...[
-              if (i > 0) SizedBox(width: gap),
-              actions[i],
+        return frame(
+          Row(
+            children: [
+              backButton,
+              const SizedBox(width: 8),
+              badge,
+              const SizedBox(width: 9),
+              Expanded(child: title),
+              const SizedBox(width: 6),
+              dateChip,
+              SizedBox(width: gap),
+              for (var i = 0; i < actions.length; i++) ...[
+                if (i > 0) SizedBox(width: gap),
+                actions[i],
+              ],
             ],
-          ],
+          ),
         );
       },
     );
@@ -1305,7 +1325,14 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     final fixtures = league == null ? const <Fixture>[] : _controller.data.fixturesOfLeague(league.id);
     final played = fixtures.where((fixture) => state.results.containsKey(fixture.id)).length;
     final topScorer = _topScorer(state, club.id);
-    final mainArticle = NewsEngine.frontPageArticle(state.visibleNews(_controller.data));
+    final visibleNews = state.visibleNews(_controller.data);
+    final mainArticle = NewsEngine.frontPageArticle(visibleNews);
+    final newsSliderItems = mainArticle == null
+        ? visibleNews.take(8).toList(growable: false)
+        : [
+            mainArticle,
+            ...visibleNews.where((article) => article.id != mainArticle.id).take(7),
+          ];
     final compact = usePhoneLayout(context) || useShortLayout(context);
     final lastReport = state.lastMatchReport;
     final postPressPending = lastReport != null &&
@@ -1539,10 +1566,10 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
             if (mainArticle == null)
               Text(ArbStrings.ui_243, style: TextStyle(fontSize: 11.5, color: AppColors.textMuted))
             else
-              _MainNewsCard(
-                article: mainArticle,
+              _NewsSlider(
+                articles: newsSliderItems,
                 compact: compact,
-                onTap: () => _openNews(articleId: mainArticle.id),
+                onOpen: (article) => _openNews(articleId: article.id),
               ),
             SizedBox(height: compact ? 5 : 8),
             _buildSaveStatus(),

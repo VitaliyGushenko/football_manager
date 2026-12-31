@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:footballmanager/app/theme.dart';
 import 'package:footballmanager/features/board/board_screen.dart';
+import 'package:footballmanager/features/onboarding/onboarding_screen.dart';
 import 'package:footballmanager/features/start/main_menu_screen.dart';
+import 'package:footballmanager/features/start/start_screen.dart';
 import 'package:footballmanager/l10n/l10n.dart';
 import 'package:footballmanager/services/save/save_repository.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
@@ -83,6 +85,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await _expectGolden(tester, find.byType(MainMenuScreen), 'goldens/main_menu.png');
+  });
+
+  testWidgets('golden: онбординг на телефоне', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(_wrap(const OnboardingScreen()));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await _expectGolden(tester, find.byType(OnboardingScreen), 'goldens/onboarding_phone.png');
+  });
+
+  testWidgets('golden: выбор клуба на планшете', (tester) async {
+    tester.view.physicalSize = const Size(800, 1280);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final data = _loadDatasetFromFiles();
+    final tempDir = Directory.systemTemp.createTempSync('coach_career_golden_start_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+    final repository = SaveRepository(directoryOverride: tempDir, data: data);
+    await tester.pumpWidget(_wrap(StartScreen(data: data, repository: repository)));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await _expectGolden(tester, find.byType(StartScreen), 'goldens/start_tablet.png');
   });
 
   testWidgets('golden: совет директоров с целями сезона', (tester) async {

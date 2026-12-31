@@ -16,5 +16,6 @@ SoFIFA, клубами, лигами или их правообладателя�
 | Иконки трофеев (26 PNG) | Woopicx.com | см. `assets/trophies/CREDITS.md` |
 | Аудио (9 OGG) | синтезировано/подготовлено для проекта | собственная генерация |
 | Шрифты и UI-фреймворк | Flutter / Material (пакет `material_ui`) | BSD-3-Clause |
+| Шрифты интерфейса Russo One и Manrope | Google Fonts / `assets/fonts/` | SIL Open Font License 1.1 (`OFL-RussoOne.txt`, `OFL-Manrope.txt`) |
 
 Полное описание пайплайна и юридические оговорки — в `DATA_SOURCES.md`.

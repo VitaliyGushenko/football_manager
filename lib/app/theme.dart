@@ -2,6 +2,164 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/arb_consts.dart';
+
+/// Шкала отступов интерфейса.
+class AppSpacing {
+  const AppSpacing._();
+
+  static const double xs = 4;
+  static const double sm = 8;
+  static const double md = 12;
+  static const double lg = 16;
+  static const double xl = 24;
+  static const double xxl = 32;
+}
+
+/// Радиусы скругления компонентов.
+class AppRadii {
+  const AppRadii._();
+
+  static const double sm = 10;
+  static const double md = 14;
+  static const double lg = 18;
+  static const double xl = 24;
+  static const double pill = 999;
+}
+
+/// Фирменные градиенты «Premium Broadcast».
+class AppGradients {
+  const AppGradients._();
+
+  static LinearGradient hero({Color? accent}) => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color.lerp(AppColors.surfaceHigh, accent ?? AppColors.accent, AppColors.isLight ? 0.14 : 0.10)!,
+          Color.lerp(AppColors.surface, AppColors.bg, 0.35)!,
+        ],
+      );
+
+  static LinearGradient card({Color? tint}) => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color.lerp(AppColors.surfaceHigh, tint ?? AppColors.accent, AppColors.isLight ? 0.04 : 0.03)!,
+          AppColors.surface,
+        ],
+      );
+
+  static LinearGradient accent({Color? color}) => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color.lerp(color ?? AppColors.accent, Colors.white, AppColors.isLight ? 0.12 : 0.18)!,
+          color ?? AppColors.accent,
+          Color.lerp(color ?? AppColors.accent, AppColors.accentDark, 0.75)!,
+        ],
+      );
+
+  static RadialGradient glow({Color? color, double alpha = 0.22}) => RadialGradient(
+        colors: [
+          (color ?? AppColors.accent).withValues(alpha: alpha),
+          (color ?? AppColors.accent).withValues(alpha: 0),
+        ],
+      );
+
+  static LinearGradient club(Color primary, Color secondary) => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color.lerp(AppColors.surface, primary, AppColors.isLight ? 0.22 : 0.30)!,
+          Color.lerp(AppColors.surface, secondary, AppColors.isLight ? 0.12 : 0.16)!,
+          AppColors.surface,
+        ],
+      );
+}
+
+/// Тени и свечение: статичные, без живого размытия.
+class AppShadows {
+  const AppShadows._();
+
+  static List<BoxShadow> get card => [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: AppColors.isLight ? 0.08 : 0.28),
+          blurRadius: 18,
+          offset: const Offset(0, 8),
+        ),
+        BoxShadow(
+          color: AppColors.accent.withValues(alpha: AppColors.isLight ? 0.04 : 0.06),
+          blurRadius: 26,
+          offset: const Offset(0, -4),
+        ),
+      ];
+
+  static List<BoxShadow> glow([Color? color, double alpha = 0.28]) => [
+        BoxShadow(
+          color: (color ?? AppColors.accent).withValues(alpha: alpha),
+          blurRadius: 22,
+          spreadRadius: 0,
+        ),
+      ];
+}
+
+/// Тайминги и кривые анимаций.
+class AppMotion {
+  const AppMotion._();
+
+  static const Duration fast = Duration(milliseconds: 140);
+  static const Duration normal = Duration(milliseconds: 240);
+  static const Duration slow = Duration(milliseconds: 420);
+  static const Curve curve = Curves.easeOutCubic;
+}
+
+/// Фирменная типографика: Russo One для заголовков и счёта, Manrope для текста.
+class AppTypography {
+  const AppTypography._();
+
+  static const String displayFamily = 'RussoOne';
+  static const String bodyFamily = 'Manrope';
+
+  static const TextStyle display = TextStyle(
+    fontFamily: displayFamily,
+    fontWeight: FontWeight.w400,
+    letterSpacing: 0.6,
+    height: 1.08,
+  );
+
+  static const TextStyle scoreboard = TextStyle(
+    fontFamily: displayFamily,
+    fontWeight: FontWeight.w400,
+    letterSpacing: 1.0,
+    height: 1.0,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+
+  static TextStyle title({double size = 15, Color? color}) => TextStyle(
+        fontFamily: displayFamily,
+        fontWeight: FontWeight.w400,
+        fontSize: size,
+        letterSpacing: 0.5,
+        height: 1.12,
+        color: color,
+      );
+
+  static TextStyle body({double size = 12, Color? color, FontWeight weight = FontWeight.w500}) => TextStyle(
+        fontFamily: bodyFamily,
+        fontWeight: weight,
+        fontSize: size,
+        height: 1.32,
+        color: color,
+      );
+
+  static TextStyle caption({double size = 10.5, Color? color, FontWeight weight = FontWeight.w600}) => TextStyle(
+        fontFamily: bodyFamily,
+        fontWeight: weight,
+        fontSize: size,
+        letterSpacing: 0.2,
+        color: color,
+      );
+}
+
 /// Настроение темы: тёмная, светлая или необычная (экспериментальная).
 enum AppThemeMood {
   dark(ArbStrings.ui_1),
@@ -487,6 +645,36 @@ Color colorFromHex(String hex, {Color? fallback}) {
   return parsed == null ? (fallback ?? AppColors.accent) : Color(parsed);
 }
 
+/// Плавный переход экранов: fade + лёгкий shared-axis сдвиг.
+class AppPageTransitionsBuilder extends PageTransitionsBuilder {
+  const AppPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduce) return child;
+    final curved = CurvedAnimation(parent: animation, curve: AppMotion.curve);
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final slide = Tween<Offset>(
+      begin: Offset(isRtl ? -0.035 : 0.035, 0.02),
+      end: Offset.zero,
+    ).animate(curved);
+    final fade = Tween<double>(begin: 0, end: 1).animate(
+      CurvedAnimation(parent: animation, curve: const Interval(0, 0.72, curve: Curves.easeOut)),
+    );
+    return FadeTransition(
+      opacity: fade,
+      child: SlideTransition(position: slide, child: child),
+    );
+  }
+}
+
 ThemeData buildAppTheme() {
   final brightness = AppColors.brightness;
   final scheme = ColorScheme(
@@ -504,8 +692,44 @@ ThemeData buildAppTheme() {
     useMaterial3: true,
     brightness: brightness,
     colorScheme: scheme,
+    fontFamily: AppTypography.bodyFamily,
   );
   final overlayStyle = brightness == Brightness.light ? Brightness.dark : Brightness.light;
+  final textTheme = base.textTheme
+      .apply(
+        bodyColor: AppColors.text,
+        displayColor: AppColors.text,
+        fontFamily: AppTypography.bodyFamily,
+      )
+      .copyWith(
+        displayLarge: AppTypography.display.copyWith(fontSize: 44, color: AppColors.text),
+        displayMedium: AppTypography.display.copyWith(fontSize: 34, color: AppColors.text),
+        displaySmall: AppTypography.display.copyWith(fontSize: 26, color: AppColors.text),
+        headlineLarge: AppTypography.display.copyWith(fontSize: 22, color: AppColors.text),
+        headlineMedium: AppTypography.display.copyWith(fontSize: 18, color: AppColors.text),
+        headlineSmall: AppTypography.display.copyWith(fontSize: 16, color: AppColors.text),
+        titleLarge: AppTypography.title(size: 17, color: AppColors.text),
+        titleMedium: AppTypography.title(size: 14, color: AppColors.text),
+        titleSmall: TextStyle(
+          fontFamily: AppTypography.bodyFamily,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+          color: AppColors.text,
+        ),
+        bodyLarge: AppTypography.body(size: 14, color: AppColors.text),
+        bodyMedium: AppTypography.body(size: 12.5, color: AppColors.text),
+        bodySmall: AppTypography.body(size: 11.5, color: AppColors.textMuted),
+        labelLarge: TextStyle(
+          fontFamily: AppTypography.bodyFamily,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.2,
+          color: AppColors.text,
+        ),
+        labelMedium: AppTypography.caption(size: 11, color: AppColors.textMuted),
+        labelSmall: AppTypography.caption(size: 10, color: AppColors.textMuted),
+      );
+  final buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md));
   return base.copyWith(
     extensions: [AppPaletteTheme.fromPalette(AppColors.palette)],
     scaffoldBackgroundColor: AppColors.bg,
@@ -513,11 +737,21 @@ ThemeData buildAppTheme() {
     dividerColor: AppColors.border,
     splashColor: AppColors.accent.withValues(alpha: 0.10),
     highlightColor: AppColors.accent.withValues(alpha: 0.06),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: AppPageTransitionsBuilder(),
+        TargetPlatform.iOS: AppPageTransitionsBuilder(),
+        TargetPlatform.windows: AppPageTransitionsBuilder(),
+        TargetPlatform.macOS: AppPageTransitionsBuilder(),
+        TargetPlatform.linux: AppPageTransitionsBuilder(),
+      },
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: AppColors.bg,
       foregroundColor: AppColors.text,
       elevation: 0,
       surfaceTintColor: Colors.transparent,
+      titleTextStyle: AppTypography.title(size: 17, color: AppColors.text),
       systemOverlayStyle: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: overlayStyle,
@@ -526,27 +760,51 @@ ThemeData buildAppTheme() {
         systemNavigationBarIconBrightness: overlayStyle,
       ),
     ),
-    textTheme: base.textTheme.apply(
-      bodyColor: AppColors.text,
-      displayColor: AppColors.text,
+    textTheme: textTheme,
+    dialogTheme: DialogThemeData(
+      backgroundColor: AppColors.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        side: BorderSide(color: AppColors.border),
+      ),
+      titleTextStyle: AppTypography.title(size: 17, color: AppColors.text),
+      contentTextStyle: AppTypography.body(size: 12.5, color: AppColors.textMuted),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: AppColors.surface,
+      surfaceTintColor: Colors.transparent,
+      modalBackgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xl)),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: AppColors.surfaceHigher,
+      contentTextStyle: AppTypography.body(size: 12, color: AppColors.text, weight: FontWeight.w600),
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        side: BorderSide(color: AppColors.border),
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: AppColors.surfaceHigh,
       isDense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      hintStyle: TextStyle(color: AppColors.textDim),
-      labelStyle: TextStyle(color: AppColors.textMuted),
+      hintStyle: TextStyle(color: AppColors.textDim, fontFamily: AppTypography.bodyFamily),
+      labelStyle: TextStyle(color: AppColors.textMuted, fontFamily: AppTypography.bodyFamily),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadii.sm),
         borderSide: BorderSide(color: AppColors.border),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadii.sm),
         borderSide: BorderSide(color: AppColors.border),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadii.sm),
         borderSide: BorderSide(color: AppColors.accent, width: 1.5),
       ),
     ),
@@ -554,24 +812,64 @@ ThemeData buildAppTheme() {
       style: FilledButton.styleFrom(
         backgroundColor: AppColors.accent,
         foregroundColor: AppColors.onAccent,
-        textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+        disabledBackgroundColor: AppColors.surfaceHigher,
+        disabledForegroundColor: AppColors.textDim,
+        elevation: 0,
+        textStyle: const TextStyle(
+          fontFamily: AppTypography.bodyFamily,
+          fontWeight: FontWeight.w800,
+          fontSize: 13.5,
+          letterSpacing: 0.2,
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: buttonShape,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: AppColors.text,
         side: BorderSide(color: AppColors.border),
+        backgroundColor: AppColors.surfaceHigh.withValues(alpha: 0.6),
+        textStyle: const TextStyle(
+          fontFamily: AppTypography.bodyFamily,
+          fontWeight: FontWeight.w700,
+          fontSize: 12.5,
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: buttonShape,
       ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: AppColors.accent,
+        textStyle: const TextStyle(
+          fontFamily: AppTypography.bodyFamily,
+          fontWeight: FontWeight.w700,
+          fontSize: 12.5,
+        ),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        foregroundColor: AppColors.text,
+        highlightColor: AppColors.accent.withValues(alpha: 0.14),
+      ),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: AppColors.accent,
+      linearTrackColor: AppColors.surfaceHigher,
+      circularTrackColor: AppColors.surfaceHigher,
     ),
     chipTheme: base.chipTheme.copyWith(
       backgroundColor: AppColors.surfaceHigh,
       side: BorderSide(color: AppColors.border),
-      labelStyle: TextStyle(color: AppColors.text, fontSize: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      labelStyle: TextStyle(
+        color: AppColors.text,
+        fontSize: 12,
+        fontFamily: AppTypography.bodyFamily,
+        fontWeight: FontWeight.w600,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.sm)),
     ),
     scrollbarTheme: ScrollbarThemeData(
       thumbColor: WidgetStateProperty.all(AppColors.border),

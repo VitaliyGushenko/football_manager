@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -33,10 +36,27 @@ class MainMenuScreen extends StatefulWidget {
   State<MainMenuScreen> createState() => _MainMenuScreenState();
 }
 
+class _FeatureSlide {
+  const _FeatureSlide(this.title, this.body);
+  final String title;
+  final String body;
+}
+
 class _MainMenuScreenState extends State<MainMenuScreen> {
   late final SaveRepository _repository;
+  final PageController _featureController = PageController();
+  Timer? _featureTimer;
+  int _featurePage = 0;
   SaveSlotInfo? _latestSave;
   bool _continuing = false;
+
+  static const List<_FeatureSlide> _featureSlides = [
+    _FeatureSlide(ArbStrings.onboardingPage1Title, ArbStrings.onboardingPage1Body),
+    _FeatureSlide(ArbStrings.onboardingPage2Title, ArbStrings.onboardingPage2Body),
+    _FeatureSlide(ArbStrings.onboardingPage3Title, ArbStrings.onboardingPage3Body),
+    _FeatureSlide(ArbStrings.onboardingPage4Title, ArbStrings.onboardingPage4Body),
+    _FeatureSlide(ArbStrings.onboardingPage5Title, ArbStrings.onboardingPage5Body),
+  ];
 
   @override
   void initState() {
@@ -48,6 +68,34 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowOnboarding());
     }
     _maybeCheckForcedUpdate();
+    _scheduleFeatureTick();
+  }
+
+  void _scheduleFeatureTick() {
+    _featureTimer?.cancel();
+    _featureTimer = Timer(const Duration(seconds: 5), () {
+      if (!mounted) return;
+      if (MotionController.instance.reduceMotion) {
+        _scheduleFeatureTick();
+        return;
+      }
+      if (_featureController.hasClients) {
+        final next = (_featurePage + 1) % _featureSlides.length;
+        _featureController.animateToPage(
+          next,
+          duration: AppMotion.slow,
+          curve: AppMotion.curve,
+        );
+      }
+      _scheduleFeatureTick();
+    });
+  }
+
+  @override
+  void dispose() {
+    _featureTimer?.cancel();
+    _featureController.dispose();
+    super.dispose();
   }
 
   Future<void> _maybeShowOnboarding() async {
@@ -232,27 +280,34 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       key: const ValueKey('main-menu-screen'),
-      body: SafeArea(
-        child: AnimatedBuilder(
-          animation: AppThemeController.instance,
-          builder: (context, _) {
-            return LayoutBuilder(
-              builder: (context, constraints) {
-                final compact = constraints.maxWidth < 760 || usePhoneLayout(context);
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-                  child: AdaptiveSplit(
-                    breakpoint: 760,
-                    firstFlex: 6,
-                    secondFlex: 4,
-                    spacing: compact ? 12 : 20,
-                    first: _buildBrandPanel(context, compact),
-                    second: _buildMenuPanel(context, compact),
-                  ),
-                );
-              },
-            );
-          },
+      body: AppBackground(
+        child: SafeArea(
+          child: AnimatedBuilder(
+            animation: AppThemeController.instance,
+            builder: (context, _) {
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 760 || usePhoneLayout(context);
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(compact ? 12 : 20, compact ? 8 : 14, compact ? 12 : 20, compact ? 8 : 14),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: kAppMaxContentWidth),
+                        child: AdaptiveSplit(
+                          breakpoint: 760,
+                          firstFlex: 6,
+                          secondFlex: 4,
+                          spacing: compact ? 10 : 20,
+                          first: _buildBrandPanel(context, compact),
+                          second: _buildMenuPanel(context, compact),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -263,49 +318,18 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     final leagues = widget.data.leagues.length;
     final clubs = widget.data.clubs.length;
     final players = widget.data.allPlayers.length;
-    return Container(
-      padding: EdgeInsets.fromLTRB(compact ? 18 : 28, compact ? 16 : 24, compact ? 18 : 28, compact ? 14 : 22),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            AppColors.surfaceHigh,
-            Color.lerp(AppColors.surface, AppColors.accent, 0.08)!,
-          ],
-        ),
-        border: Border.all(color: AppColors.border),
-      ),
+    final short = useShortLayout(context, maxHeight: 520);
+    return Panel(
+      variant: PanelVariant.hero,
+      padding: EdgeInsets.fromLTRB(compact ? 14 : 26, compact ? 12 : 22, compact ? 14 : 26, compact ? 10 : 20),
+      glow: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                width: compact ? 58 : 72,
-                height: compact ? 58 : 72,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.accent.withValues(alpha: 0.16),
-                  border: Border.all(
-                    color: AppColors.accent.withValues(alpha: 0.5),
-                    width: 1.5,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.accent.withValues(alpha: 0.22),
-                      blurRadius: 22,
-                    ),
-                  ],
-                ),
-                child: Icon(
-                  Icons.sports_soccer_rounded,
-                  size: compact ? 32 : 40,
-                  color: AppColors.accent,
-                ),
-              ),
-              const SizedBox(width: 14),
+              AppLogoMark(size: compact ? 44 : 68),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -313,22 +337,23 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                   children: [
                     Text(
                       'COACH CAREER',
-                      style: TextStyle(
-                        fontSize: compact ? 24 : 34,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: compact ? 1.2 : 2.0,
-                        height: 1.0,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.display.copyWith(
+                        fontSize: compact ? 21 : 34,
+                        letterSpacing: compact ? 1.0 : 1.9,
+                        color: AppColors.text,
                       ),
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 4),
                     Text(
                       l10n.brandSubtitle(widget.data.season),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: compact ? 11.5 : 13.5,
-                        fontWeight: FontWeight.w600,
+                      style: AppTypography.caption(
+                        size: compact ? 10.5 : 12.5,
                         color: AppColors.accent,
+                        weight: FontWeight.w700,
                       ),
                     ),
                   ],
@@ -336,42 +361,37 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
               ),
             ],
           ),
-          SizedBox(height: compact ? 10 : 20),
+          SizedBox(height: compact ? 8 : 14),
           Expanded(
             child: SingleChildScrollView(
               padding: EdgeInsets.zero,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    l10n.brandTagline,
-                    style: TextStyle(
-                      fontSize: compact ? 11.5 : 14,
-                      color: AppColors.textMuted,
-                      height: 1.35,
+                  if (!short)
+                    StadiumIllustration(
+                      height: compact ? 70 : 118,
+                      accent: AppColors.accent,
                     ),
-                  ),
-                  SizedBox(height: compact ? 12 : 20),
+                  if (!short) SizedBox(height: compact ? 8 : 12),
+                  _buildFeatureCarousel(context, compact),
+                  SizedBox(height: compact ? 8 : 12),
                   Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                    spacing: 7,
+                    runSpacing: 7,
                     children: [
-                      _StatPill(label: l10n.statLeagues, value: '$leagues'),
-                      _StatPill(label: l10n.statClubs, value: '$clubs'),
-                      _StatPill(label: l10n.statPlayers, value: '$players'),
-                      _StatPill(label: l10n.statSeason, value: widget.data.season),
+                      _StatPill(label: l10n.statLeagues, value: '$leagues', icon: Icons.public_rounded),
+                      _StatPill(label: l10n.statClubs, value: '$clubs', icon: Icons.shield_outlined),
+                      _StatPill(label: l10n.statPlayers, value: '$players', icon: Icons.groups_rounded),
+                      _StatPill(label: l10n.statSeason, value: widget.data.season, icon: Icons.calendar_month_rounded),
                     ],
                   ),
-                  SizedBox(height: compact ? 8 : 12),
+                  SizedBox(height: compact ? 6 : 10),
                   Text(
                     l10n.featuresLine,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: compact ? 10 : 11,
-                      color: AppColors.textDim,
-                      height: 1.3,
-                    ),
+                    style: AppTypography.caption(size: compact ? 9.5 : 10.5, color: AppColors.textDim),
                   ),
                 ],
               ),
@@ -382,36 +402,142 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     );
   }
 
+  Widget _buildFeatureCarousel(BuildContext context, bool compact) {
+    final height = compact ? 82.0 : 96.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: height,
+          child: PageView.builder(
+            key: const ValueKey('main-menu-features'),
+            controller: _featureController,
+            itemCount: _featureSlides.length,
+            onPageChanged: (index) => setState(() => _featurePage = index),
+            itemBuilder: (context, index) {
+              final slide = _featureSlides[index];
+              return Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Panel(
+                  variant: PanelVariant.accent,
+                  padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 14, vertical: compact ? 7 : 10),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: compact ? 54 : 70,
+                        height: height,
+                        child: OnboardingIllustration(index: index, height: height),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              slide.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.title(size: compact ? 11.5 : 13.5, color: AppColors.text),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              slide.body,
+                              maxLines: compact ? 2 : 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.body(size: compact ? 9.5 : 10.5, color: AppColors.textMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            for (var i = 0; i < _featureSlides.length; i++)
+              AnimatedContainer(
+                duration: MotionScope.reduceMotionOf(context) ? Duration.zero : AppMotion.normal,
+                curve: AppMotion.curve,
+                width: i == _featurePage ? 16 : 6,
+                height: 5,
+                margin: const EdgeInsets.only(right: 4),
+                decoration: BoxDecoration(
+                  color: i == _featurePage ? AppColors.accent : AppColors.border,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _buildMenuPanel(BuildContext context, bool compact) {
     final l10n = context.l10n;
-    final gap = compact ? 7.0 : 10.0;
+    final gap = compact ? 6.0 : 10.0;
     final padding = EdgeInsets.fromLTRB(compact ? 10 : 16, compact ? 9 : 18, compact ? 10 : 16, compact ? 9 : 18);
+    final save = _latestSave;
+    final saveClub = save == null ? null : widget.data.clubById(save.clubId);
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-          Text(
-            l10n.mainMenu,
-            style: TextStyle(
-              fontSize: compact ? 10.5 : 12,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.8,
-              color: AppColors.textMuted,
-            ),
+          Row(
+            children: [
+              Container(
+                width: 4,
+                height: 14,
+                decoration: BoxDecoration(
+                  gradient: AppGradients.accent(),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  l10n.mainMenu.toUpperCase(),
+                  style: AppTypography.caption(
+                    size: compact ? 10 : 11.5,
+                    color: AppColors.textMuted,
+                    weight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
           ),
-          SizedBox(height: compact ? 7 : 16),
+          SizedBox(height: compact ? 6 : 14),
           _MenuButton(
             key: const ValueKey('main-menu-continue'),
             icon: Icons.play_circle_fill_rounded,
+            leading: saveClub == null
+                ? null
+                : Hero(
+                    tag: 'club-badge-${saveClub.id}',
+                    child: ClubBadge(
+                      asset: saveClub.badgeAsset,
+                      name: saveClub.name,
+                      primary: colorFromHex(saveClub.colors.primary),
+                      secondary: colorFromHex(saveClub.colors.secondary),
+                      size: compact ? 32 : 38,
+                      ring: true,
+                    ),
+                  ),
             title: l10n.continueGame,
             subtitle: _continuing
                 ? l10n.loadingSave
-                : (_latestSave == null
+                : (save == null
                     ? l10n.noSavesYet
-                    : '${_latestSave!.clubName} · ${_latestSave!.season} · ${_latestSave!.date}'),
-            primary: _latestSave != null,
+                    : '${save.clubName} · ${save.season} · ${save.date}'),
+            detail: save == null ? null : '${save.coachName} · ${_formatSavedAt(save.savedAt)}',
+            primary: save != null,
             compact: compact,
-            enabled: _latestSave != null && !_continuing,
+            enabled: save != null && !_continuing,
             onTap: _continueGame,
           ),
           SizedBox(height: gap),
@@ -478,30 +604,34 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           Text(
             l10n.datasetVersion(widget.data.datasetVersion),
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 10,
-              color: AppColors.textDim,
-            ),
+            style: AppTypography.caption(size: 9.5, color: AppColors.textDim),
           ),
         ],
     );
     return Panel(
       padding: padding,
+      variant: PanelVariant.normal,
       child: SingleChildScrollView(child: content),
     );
+  }
+
+  String _formatSavedAt(DateTime time) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${two(time.day)}.${two(time.month)} ${two(time.hour)}:${two(time.minute)}';
   }
 }
 
 class _StatPill extends StatelessWidget {
-  const _StatPill({required this.label, required this.value});
+  const _StatPill({required this.label, required this.value, required this.icon});
 
   final String label;
   final String value;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
         color: AppColors.surface.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(10),
@@ -510,22 +640,16 @@ class _StatPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w900,
-              color: AppColors.accent,
-            ),
-          ),
+          Icon(icon, size: 12, color: AppColors.accent),
           const SizedBox(width: 5),
           Text(
+            value,
+            style: AppTypography.title(size: 11.5, color: AppColors.accent),
+          ),
+          const SizedBox(width: 4),
+          Text(
             label.toLowerCase(),
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textMuted,
-            ),
+            style: AppTypography.caption(size: 9.5, color: AppColors.textMuted),
           ),
         ],
       ),
@@ -552,23 +676,21 @@ class _MenuIconButton extends StatelessWidget {
       child: Semantics(
         button: true,
         label: label,
-        child: Material(
-          color: AppColors.surfaceHigh,
+        child: PressableScale(
           borderRadius: BorderRadius.circular(12),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () {
-              AudioService.instance.playClick();
-              onTap();
-            },
-            child: Container(
-              height: 44,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Icon(icon, size: 19, color: AppColors.accent),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            AudioService.instance.playClick();
+            onTap();
+          },
+          child: Container(
+            height: 42,
+            decoration: BoxDecoration(
+              color: AppColors.surfaceHigh,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.border),
             ),
+            child: Icon(icon, size: 19, color: AppColors.accent),
           ),
         ),
       ),
@@ -586,6 +708,8 @@ class _MenuButton extends StatelessWidget {
     this.primary = false,
     this.compact = false,
     this.enabled = true,
+    this.leading,
+    this.detail,
   });
 
   final IconData icon;
@@ -595,105 +719,128 @@ class _MenuButton extends StatelessWidget {
   final bool primary;
   final bool compact;
   final bool enabled;
+  final Widget? leading;
+  final String? detail;
 
   @override
   Widget build(BuildContext context) {
-    final bg = primary
-        ? AppColors.accent
-        : AppColors.surfaceHigh;
     final fg = primary ? AppColors.onAccent : AppColors.text;
     final sub = primary
-        ? AppColors.onAccent.withValues(alpha: 0.78)
+        ? AppColors.onAccent.withValues(alpha: 0.82)
         : AppColors.textMuted;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: '$title. $subtitle',
-      child: Opacity(
-        opacity: enabled ? 1.0 : 0.55,
-        child: Material(
-          color: bg,
-          borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
+    final radius = BorderRadius.circular(AppRadii.md);
+    final content = Container(
+      constraints: const BoxConstraints(minHeight: 44),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 12, vertical: compact ? 7 : 9),
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        gradient: primary ? AppGradients.accent() : null,
+        color: primary ? null : AppColors.surface.withValues(alpha: 0.55),
+        border: Border.all(
+          color: primary ? AppColors.accent : AppColors.border,
+        ),
+        boxShadow: primary ? AppShadows.glow(null, AppColors.isLight ? 0.18 : 0.24) : null,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: compact ? 30 : 36,
+            height: compact ? 30 : 36,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: primary
+                  ? AppColors.onAccent.withValues(alpha: 0.16)
+                  : AppColors.accent.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: leading ??
+                Icon(
+                  icon,
+                  size: compact ? 17 : 19,
+                  color: primary ? AppColors.onAccent : AppColors.accent,
+                ),
+          ),
+          SizedBox(width: compact ? 8 : 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTypography.bodyFamily,
+                    fontSize: compact ? 12.5 : 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: fg,
+                    height: 1.1,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTypography.bodyFamily,
+                    fontSize: compact ? 9.5 : 10.5,
+                    color: sub,
+                    height: 1.15,
+                  ),
+                ),
+                if (detail != null) ...[
+                  const SizedBox(height: 1),
+                  Text(
+                    detail!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTypography.bodyFamily,
+                      fontSize: compact ? 8.5 : 9.5,
+                      fontWeight: FontWeight.w600,
+                      color: primary
+                          ? AppColors.onAccent.withValues(alpha: 0.7)
+                          : AppColors.textDim,
+                      height: 1.15,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 18,
+            color: primary
+                ? AppColors.onAccent.withValues(alpha: 0.8)
+                : AppColors.textDim,
+          ),
+        ],
+      ),
+    );
+    final animated = Appear(
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        label: '$title. $subtitle',
+        child: Opacity(
+          opacity: enabled ? 1.0 : 0.55,
+          child: PressableScale(
+            borderRadius: radius,
             onTap: enabled
                 ? () {
+                    HapticFeedback.selectionClick();
                     AudioService.instance.playClick();
                     onTap();
                   }
                 : null,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 44),
-              padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 12, vertical: compact ? 8 : 10),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: primary
-                      ? AppColors.accent
-                      : AppColors.border,
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: compact ? 29 : 34,
-                    height: compact ? 29 : 34,
-                    decoration: BoxDecoration(
-                      color: primary
-                          ? AppColors.onAccent.withValues(alpha: 0.16)
-                          : AppColors.accent.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      icon,
-                      size: compact ? 17 : 19,
-                      color: primary ? AppColors.onAccent : AppColors.accent,
-                    ),
-                  ),
-                  SizedBox(width: compact ? 8 : 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: compact ? 12.5 : 13.5,
-                            fontWeight: FontWeight.w900,
-                            color: fg,
-                            height: 1.1,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: compact ? 9.5 : 10.5,
-                            color: sub,
-                            height: 1.15,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: primary
-                        ? AppColors.onAccent.withValues(alpha: 0.8)
-                        : AppColors.textDim,
-                  ),
-                ],
-              ),
-            ),
+            child: content,
           ),
         ),
       ),
     );
+    return animated;
   }
 }

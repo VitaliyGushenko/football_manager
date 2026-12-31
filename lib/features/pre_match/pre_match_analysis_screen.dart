@@ -286,27 +286,29 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
         if (!didPop) _confirmBack();
       },
       child: Scaffold(
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 5, 8, 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildHeader(analysis),
-                const SizedBox(height: 4),
-                Expanded(
-                  child: AdaptiveRow(
-                    breakpoint: 760,
-                    children: [
-                      Expanded(flex: 42, child: _buildLeftColumn(analysis)),
-                      const SizedBox(width: 6),
-                      Expanded(flex: 58, child: _buildRightPanel(analysis)),
-                    ],
+        body: AppBackground(
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 5, 8, 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildHeader(analysis),
+                  const SizedBox(height: 4),
+                  Expanded(
+                    child: AdaptiveRow(
+                      breakpoint: 760,
+                      children: [
+                        Expanded(flex: 42, child: _buildLeftColumn(analysis)),
+                        const SizedBox(width: 6),
+                        Expanded(flex: 58, child: _buildRightPanel(analysis)),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                _buildActionBar(),
-              ],
+                  const SizedBox(height: 4),
+                  _buildActionBar(),
+                ],
+              ),
             ),
           ),
         ),
@@ -396,8 +398,16 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
     final opponent = _opponentClub;
     final fixture = widget.fixture;
     final league = widget.data.leagueById(fixture.leagueId);
-    return SizedBox(
+    final userPrimary = colorFromHex(user?.colors.primary ?? '#1B5E20');
+    final opponentPrimary = colorFromHex(opponent?.colors.primary ?? '#4FA3FF');
+    return Container(
       height: 40,
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      decoration: BoxDecoration(
+        gradient: AppGradients.club(userPrimary, opponentPrimary),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: userPrimary.withValues(alpha: 0.4)),
+      ),
       child: Row(
         children: [
           _headerIcon(Icons.arrow_back_rounded, ArbStrings.back, _confirmBack),
@@ -412,7 +422,7 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
                   ArbStrings.ui_1025((opponent?.shortName ?? '')),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, height: 1.05),
+                  style: AppTypography.title(size: 13.5, color: AppColors.text),
                 ),
                 Text(
                   '${user?.shortName ?? ''} — ${opponent?.shortName ?? ''} · ${fixture.date}'
@@ -467,9 +477,10 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
     return Container(
       padding: padding ?? const EdgeInsets.fromLTRB(9, 7, 9, 7),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        gradient: AppGradients.card(),
         borderRadius: BorderRadius.circular(13),
         border: Border.all(color: AppColors.border),
+        boxShadow: AppShadows.card,
       ),
       child: child,
     );
@@ -708,29 +719,53 @@ class _PreMatchAnalysisScreenState extends State<PreMatchAnalysisScreen> {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, fontWeight: FontWeight.w700),
         ),
-        Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: color, height: 1.0)),
+        Text(value, style: AppTypography.scoreboard.copyWith(fontSize: 20, color: color)),
       ],
     );
   }
 
   Widget _metricRow(String label, String left, String right) {
+    final l = double.tryParse(left.replaceAll('%', '').replaceAll(',', '.')) ?? 0;
+    final r = double.tryParse(right.replaceAll('%', '').replaceAll(',', '.')) ?? 0;
+    final sum = l + r;
+    final ratio = sum > 0 ? l / sum : 0.5;
+    final lf = (ratio * 1000).round().clamp(10, 990);
+    final rf = (1000 - lf).clamp(10, 990);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1.5),
-      child: Row(
+      child: Column(
         children: [
-          SizedBox(width: 40, child: Text(left, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900))),
-          Expanded(
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
-            ),
+          Row(
+            children: [
+              SizedBox(width: 40, child: Text(left, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900))),
+              Expanded(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                ),
+              ),
+              SizedBox(
+                width: 40,
+                child: Text(right, textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900)),
+              ),
+            ],
           ),
-          SizedBox(
-            width: 40,
-            child: Text(right, textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 2),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: SizedBox(
+              height: 4,
+              child: Row(
+                children: [
+                  Expanded(flex: lf, child: ColoredBox(color: AppColors.accent)),
+                  const SizedBox(width: 2),
+                  Expanded(flex: rf, child: ColoredBox(color: AppColors.warning.withValues(alpha: 0.85))),
+                ],
+              ),
+            ),
           ),
         ],
       ),

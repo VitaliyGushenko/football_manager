@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -115,6 +116,7 @@ class _StartScreenState extends State<StartScreen> {
   }
 
   void _randomClub() {
+    HapticFeedback.selectionClick();
     final random = math.Random();
     final club = widget.data.clubs[random.nextInt(widget.data.clubs.length)];
     final leagueIndex = widget.data.leagues.indexWhere((l) => l.id == club.leagueId);
@@ -243,27 +245,53 @@ class _StartScreenState extends State<StartScreen> {
   @override
   Widget build(BuildContext context) {
     final selected = _selectedClub;
+    final reduceMotion = MotionScope.reduceMotionOf(context);
     return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-          child: Column(
-            children: [
-              _buildTopBar(context),
-              const SizedBox(height: 8),
-              _buildLeagueTabs(context),
-              const SizedBox(height: 8),
-              Expanded(
-                child: AdaptiveRow(
-                  breakpoint: 760,
+      body: AppBackground(
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: kAppMaxContentWidth),
+                child: Column(
                   children: [
-                    Expanded(flex: 6, child: _buildClubList(context)),
-                    const SizedBox(width: 10),
-                    Expanded(flex: 5, child: _buildClubDetail(context, selected)),
+                    _buildTopBar(context),
+                    const SizedBox(height: 8),
+                    _buildLeagueTabs(context),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: AdaptiveRow(
+                        breakpoint: 760,
+                        children: [
+                          Expanded(flex: 6, child: _buildClubList(context)),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 5,
+                            child: AnimatedSwitcher(
+                              duration: reduceMotion ? Duration.zero : AppMotion.normal,
+                              switchInCurve: AppMotion.curve,
+                              switchOutCurve: Curves.easeIn,
+                              transitionBuilder: (child, animation) => FadeTransition(
+                                opacity: animation,
+                                child: ScaleTransition(
+                                  scale: Tween<double>(begin: 0.985, end: 1).animate(animation),
+                                  child: child,
+                                ),
+                              ),
+                              child: KeyedSubtree(
+                                key: ValueKey('club-detail-${selected?.id ?? 'none'}'),
+                                child: _buildClubDetail(context, selected),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -642,61 +670,73 @@ class _StartScreenState extends State<StartScreen> {
     final secondary = colorFromHex(club.colors.secondary);
 
     return Panel(
+      variant: PanelVariant.hero,
+      tint: primary,
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              ClubBadge(
-                asset: club.badgeAsset,
-                name: club.name,
-                primary: primary,
-                secondary: secondary,
-                size: 50,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      club.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, height: 1.05),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${league?.name ?? ''} · ${countryNameRu(club.country)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: AppColors.textMuted),
-                    ),
-                  ],
+          Container(
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              gradient: AppGradients.club(primary, secondary),
+              border: Border.all(color: primary.withValues(alpha: 0.42)),
+            ),
+            child: Row(
+              children: [
+                ClubBadge(
+                  asset: club.badgeAsset,
+                  name: club.name,
+                  primary: primary,
+                  secondary: secondary,
+                  size: 56,
+                  ring: true,
+                  glow: true,
                 ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(9),
-                  border: Border.all(color: AppColors.accent.withValues(alpha: 0.4)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        club.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.title(size: 17, color: AppColors.text),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${league?.name ?? ''} · ${countryNameRu(club.country)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.caption(size: 10.5, color: AppColors.textMuted),
+                      ),
+                    ],
+                  ),
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '${club.reputation}',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.accent, height: 1),
-                    ),
-                    Text(ArbStrings.ui_591, style: TextStyle(fontSize: 8.5, color: AppColors.textMuted)),
-                  ],
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: primary.withValues(alpha: 0.55)),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${club.reputation}',
+                        style: AppTypography.display.copyWith(fontSize: 16, color: AppColors.accent, height: 1),
+                      ),
+                      Text(ArbStrings.ui_591, style: AppTypography.caption(size: 8.5, color: AppColors.textMuted)),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           Expanded(
@@ -824,30 +864,46 @@ class _ClubRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final primary = colorFromHex(club.colors.primary);
+    final secondary = colorFromHex(club.colors.secondary);
     return Padding(
       padding: const EdgeInsets.only(bottom: 3),
       child: Material(
-        color: selected ? AppColors.accent.withValues(alpha: 0.10) : Colors.transparent,
+        color: selected ? primary.withValues(alpha: 0.14) : AppColors.surface.withValues(alpha: 0.35),
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
           onTap: onTap,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+            padding: const EdgeInsets.fromLTRB(0, 5, 7, 5),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color: selected ? AppColors.accent.withValues(alpha: 0.55) : Colors.transparent,
+                color: selected ? primary.withValues(alpha: 0.70) : AppColors.border.withValues(alpha: 0.5),
               ),
             ),
             child: Row(
               children: [
+                Container(
+                  width: 4,
+                  height: 34,
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [primary, secondary],
+                    ),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
                 ClubBadge(
                   asset: club.badgeAsset,
                   name: club.name,
-                  primary: colorFromHex(club.colors.primary),
-                  secondary: colorFromHex(club.colors.secondary),
+                  primary: primary,
+                  secondary: secondary,
                   size: 32,
+                  ring: selected,
                 ),
                 const SizedBox(width: 8),
                 Expanded(

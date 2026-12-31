@@ -86,94 +86,115 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
         ),
         child: Panel(
           padding: EdgeInsets.fromLTRB(phone ? 10 : 14, 10, phone ? 10 : 14, 10),
-          color: AppColors.surface,
+          variant: PanelVariant.hero,
           radius: 18,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            report.homeClubName,
-                            textAlign: TextAlign.right,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        ClubBadge(
-                          asset: home?.badgeAsset ?? '',
-                          name: report.homeClubName,
-                          primary: colorFromHex(home?.colors.primary ?? '#1B5E20'),
-                          secondary: colorFromHex(home?.colors.secondary ?? '#FFFFFF'),
-                          size: 34,
-                        ),
-                      ],
-                    ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                decoration: BoxDecoration(
+                  gradient: AppGradients.club(
+                    colorFromHex(home?.colors.primary ?? '#1B5E20'),
+                    colorFromHex(away?.colors.primary ?? '#4FA3FF'),
                   ),
-                  Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 12),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceHigh,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Text(
-                      '${report.homeScore} : ${report.awayScore}$shootoutSuffix',
-                      key: const ValueKey('report-score'),
-                      style: TextStyle(
-                        fontSize: report.decidedOnPenalties ? 20 : 26,
-                        fontWeight: FontWeight.w900,
-                        height: 1.1,
-                      ),
-                    ),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: colorFromHex(home?.colors.primary ?? '#1B5E20').withValues(alpha: 0.42),
                   ),
-                  Expanded(
-                    child: Row(
-                      children: [
-                        ClubBadge(
-                          asset: away?.badgeAsset ?? '',
-                          name: report.awayClubName,
-                          primary: colorFromHex(away?.colors.primary ?? '#1B5E20'),
-                          secondary: colorFromHex(away?.colors.secondary ?? '#FFFFFF'),
-                          size: 34,
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            report.awayClubName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                ArbStrings.ui_1012((report.motmPlayerName != null ? ArbStrings.ui_1227((report.motmPlayerName)) : '')),
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
-              ),
-              if (widget.attendance > 0) ...[
-                const SizedBox(height: 1),
-                Text(
-                  ArbStrings.matchAttendance(formatNumber(widget.attendance)),
-                  key: const ValueKey('report-attendance'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 10, color: AppColors.textDim),
                 ),
-              ],
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  report.homeClubName,
+                                  textAlign: TextAlign.right,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              ClubBadge(
+                                asset: home?.badgeAsset ?? '',
+                                name: report.homeClubName,
+                                primary: colorFromHex(home?.colors.primary ?? '#1B5E20'),
+                                secondary: colorFromHex(home?.colors.secondary ?? '#FFFFFF'),
+                                size: 38,
+                                ring: true,
+                                glow: true,
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 10),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.bg.withValues(alpha: 0.72),
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(color: AppColors.accent.withValues(alpha: 0.4)),
+                            boxShadow: AppShadows.glow(null, 0.22),
+                          ),
+                          child: Text(
+                            '${report.homeScore} : ${report.awayScore}$shootoutSuffix',
+                            key: const ValueKey('report-score'),
+                            style: AppTypography.scoreboard.copyWith(
+                              fontSize: report.decidedOnPenalties ? 20 : 26,
+                              color: AppColors.text,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Row(
+                            children: [
+                              ClubBadge(
+                                asset: away?.badgeAsset ?? '',
+                                name: report.awayClubName,
+                                primary: colorFromHex(away?.colors.primary ?? '#1B5E20'),
+                                secondary: colorFromHex(away?.colors.secondary ?? '#FFFFFF'),
+                                size: 38,
+                                ring: true,
+                                glow: true,
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  report.awayClubName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      ArbStrings.ui_1012((report.motmPlayerName != null ? ArbStrings.ui_1227((report.motmPlayerName)) : '')),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                    ),
+                    if (widget.attendance > 0) ...[
+                      const SizedBox(height: 1),
+                      Text(
+                        ArbStrings.matchAttendance(formatNumber(widget.attendance)),
+                        key: const ValueKey('report-attendance'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 10, color: AppColors.textDim),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
               if (review != null) ...[
                 const SizedBox(height: 5),
                 Row(
@@ -677,27 +698,61 @@ class _StatRow extends StatelessWidget {
   final String home;
   final String away;
 
+  double? _number(String raw) {
+    final cleaned = raw.replaceAll('%', '').split('/').first.trim();
+    return double.tryParse(cleaned);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final h = _number(home);
+    final a = _number(away);
+    final showBar = h != null && a != null && (h + a) > 0;
+    final hf = showBar ? h / (h + a) : 0.5;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
+      child: Column(
         children: [
-          SizedBox(
-            width: 42,
-            child: Text(home, textAlign: TextAlign.right, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+          Row(
+            children: [
+              SizedBox(
+                width: 42,
+                child: Text(home, textAlign: TextAlign.right, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+              ),
+              Expanded(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                ),
+              ),
+              SizedBox(
+                width: 42,
+                child: Text(away, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+              ),
+            ],
           ),
-          Expanded(
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+          if (showBar) ...[
+            const SizedBox(height: 3),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: hf),
+                duration: MotionScope.reduceMotionOf(context) ? Duration.zero : AppMotion.slow,
+                curve: AppMotion.curve,
+                builder: (context, value, _) => SizedBox(
+                  height: 4,
+                  child: Row(
+                    children: [
+                      Expanded(flex: (value * 1000).round().clamp(1, 999), child: ColoredBox(color: AppColors.accent)),
+                      const SizedBox(width: 2),
+                      Expanded(flex: ((1 - value) * 1000).round().clamp(1, 999), child: ColoredBox(color: AppColors.info.withValues(alpha: 0.7))),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
-          SizedBox(
-            width: 42,
-            child: Text(away, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
-          ),
+          ],
         ],
       ),
     );

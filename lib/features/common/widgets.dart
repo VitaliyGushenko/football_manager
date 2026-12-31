@@ -3,8 +3,11 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
-
 import '../../l10n/arb_consts.dart';
+
+export '../../app/ui/premium_ui.dart';
+export '../../app/ui/illustrations.dart';
+
 int stableHash(String input) {
   var hash = 0x811c9dc5;
   for (final unit in input.codeUnits) {
@@ -139,6 +142,8 @@ class AdaptiveRow extends StatelessWidget {
   }
 }
 
+enum PanelVariant { normal, hero, accent, flat }
+
 class Panel extends StatelessWidget {
   const Panel({
     super.key,
@@ -146,21 +151,77 @@ class Panel extends StatelessWidget {
     this.padding = const EdgeInsets.all(14),
     this.color,
     this.radius = 16,
+    this.variant = PanelVariant.normal,
+    this.tint,
+    this.glow = false,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final Color? color;
   final double radius;
+  final PanelVariant variant;
+  final Color? tint;
+  final bool glow;
 
   @override
   Widget build(BuildContext context) {
+    final accent = tint ?? AppColors.accent;
+    final borderRadius = BorderRadius.circular(radius);
+    Gradient? gradient;
+    Color? flatColor;
+    Color borderColor = AppColors.border;
+    List<BoxShadow>? shadows;
+
+    switch (variant) {
+      case PanelVariant.hero:
+        gradient = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.lerp(AppColors.surfaceHigh, accent, AppColors.isLight ? 0.16 : 0.18)!,
+            Color.lerp(AppColors.surface, AppColors.bg, 0.25)!,
+          ],
+        );
+        borderColor = Color.lerp(AppColors.border, accent, 0.45)!;
+        shadows = AppShadows.card;
+      case PanelVariant.accent:
+        gradient = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            accent.withValues(alpha: AppColors.isLight ? 0.14 : 0.18),
+            AppColors.surface,
+          ],
+        );
+        borderColor = accent.withValues(alpha: 0.45);
+        shadows = AppShadows.card;
+      case PanelVariant.flat:
+        flatColor = color ?? Color.lerp(AppColors.surface, AppColors.surfaceHigh, 0.45);
+        borderColor = AppColors.border.withValues(alpha: 0.65);
+      case PanelVariant.normal:
+        if (color != null) {
+          flatColor = color;
+          borderColor = AppColors.border;
+          shadows = AppShadows.card;
+        } else {
+          gradient = AppGradients.card(tint: accent);
+          borderColor = Color.lerp(AppColors.border, accent, AppColors.isLight ? 0.10 : 0.16)!;
+          shadows = AppShadows.card;
+        }
+    }
+
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: color ?? AppColors.surface,
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: AppColors.border),
+        color: flatColor,
+        gradient: gradient,
+        borderRadius: borderRadius,
+        border: Border.all(color: borderColor),
+        boxShadow: [
+          ...?shadows,
+          if (glow) ...AppShadows.glow(accent, AppColors.isLight ? 0.16 : 0.22),
+        ],
       ),
       child: child,
     );
@@ -182,15 +243,27 @@ class SectionTitle extends StatelessWidget {
         children: [
           Container(
             width: 4,
-            height: 16,
+            height: 17,
             decoration: BoxDecoration(
-              color: AppColors.accent,
+              gradient: AppGradients.accent(),
               borderRadius: BorderRadius.circular(2),
+              boxShadow: AppShadows.glow(null, 0.35),
             ),
           ),
           const SizedBox(width: 8),
           if (icon != null) ...[
-            ExcludeSemantics(child: Icon(icon, size: 16, color: AppColors.accent)),
+            ExcludeSemantics(
+              child: Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: AppColors.accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(color: AppColors.accent.withValues(alpha: 0.30)),
+                ),
+                child: Icon(icon, size: 14, color: AppColors.accent),
+              ),
+            ),
             const SizedBox(width: 6),
           ],
           Expanded(
@@ -199,9 +272,10 @@ class SectionTitle extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
+                fontFamily: AppTypography.bodyFamily,
                 fontSize: 11,
                 fontWeight: FontWeight.w800,
-                letterSpacing: 1.1,
+                letterSpacing: 1.0,
                 color: AppColors.textMuted,
               ),
             ),
@@ -290,6 +364,8 @@ class ClubBadge extends StatelessWidget {
     required this.primary,
     required this.secondary,
     this.size = 40,
+    this.ring = false,
+    this.glow = false,
   });
 
   final String asset;
@@ -297,6 +373,8 @@ class ClubBadge extends StatelessWidget {
   final Color primary;
   final Color secondary;
   final double size;
+  final bool ring;
+  final bool glow;
 
   @override
   Widget build(BuildContext context) {
@@ -304,13 +382,13 @@ class ClubBadge extends StatelessWidget {
       name: name,
       primary: primary,
       secondary: secondary,
-      size: size,
+      size: ring ? size * 0.84 : size,
     );
-    final child = asset.isEmpty
+    final image = asset.isEmpty
         ? fallback
         : SizedBox(
-            width: size,
-            height: size,
+            width: ring ? size * 0.84 : size,
+            height: ring ? size * 0.84 : size,
             child: Image.asset(
               asset,
               fit: BoxFit.contain,
@@ -318,6 +396,31 @@ class ClubBadge extends StatelessWidget {
               errorBuilder: (context, error, stackTrace) => fallback,
             ),
           );
+    final Widget child;
+    if (ring) {
+      child = Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              primary.withValues(alpha: 0.26),
+              secondary.withValues(alpha: 0.16),
+              AppColors.surfaceHigh.withValues(alpha: 0.85),
+            ],
+          ),
+          border: Border.all(color: primary.withValues(alpha: 0.55), width: 1.4),
+          boxShadow: glow ? AppShadows.glow(primary, 0.30) : null,
+        ),
+        child: image,
+      );
+    } else {
+      child = image;
+    }
     return Semantics(
       image: true,
       label: name,

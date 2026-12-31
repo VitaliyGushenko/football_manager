@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:footballmanager_sim/coach_career_sim.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/common/widgets.dart';
 import '../features/start/main_menu_screen.dart';
 import '../l10n/l10n.dart';
 import '../services/audio/audio_service.dart';
@@ -30,6 +31,8 @@ class _CoachCareerAppState extends State<CoachCareerApp> with WidgetsBindingObse
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     AppThemeController.instance.addListener(_onThemeChanged);
+    MotionController.instance.addListener(_onThemeChanged);
+    MotionController.instance.load();
     _applySystemUi();
   }
 
@@ -37,6 +40,7 @@ class _CoachCareerAppState extends State<CoachCareerApp> with WidgetsBindingObse
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     AppThemeController.instance.removeListener(_onThemeChanged);
+    MotionController.instance.removeListener(_onThemeChanged);
     super.dispose();
   }
 
@@ -81,9 +85,15 @@ class _CoachCareerAppState extends State<CoachCareerApp> with WidgetsBindingObse
       theme: buildAppTheme(),
       builder: (context, child) {
         final media = MediaQuery.of(context);
-        return MediaQuery(
-          data: media.copyWith(textScaler: AppAccessibility.wrapTextScaler(media.textScaler)),
-          child: child ?? const SizedBox.shrink(),
+        return MotionScope(
+          controller: MotionController.instance,
+          child: MediaQuery(
+            data: media.copyWith(
+              textScaler: AppAccessibility.wrapTextScaler(media.textScaler),
+              disableAnimations: media.disableAnimations || MotionController.instance.reduceMotion,
+            ),
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
       home: DatasetGate(loader: widget.loader, repository: widget.repository),
@@ -138,44 +148,103 @@ class _DatasetGateState extends State<DatasetGate> {
   }
 }
 
-class _LoadingScreen extends StatelessWidget {
+class _LoadingScreen extends StatefulWidget {
   const _LoadingScreen();
+
+  @override
+  State<_LoadingScreen> createState() => _LoadingScreenState();
+}
+
+class _LoadingScreenState extends State<_LoadingScreen> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduce) {
+      _controller.stop();
+      _controller.value = 0.6;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.accent.withValues(alpha: 0.4)),
+      body: AppBackground(
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxHeight < 520;
+              return Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        StadiumIllustration(height: compact ? 104 : 168, showTrophy: true),
+                        SizedBox(height: compact ? 12 : 20),
+                        AnimatedBuilder(
+                          animation: _controller,
+                          builder: (context, child) {
+                            final t = Curves.easeInOut.transform(_controller.value);
+                            return Transform.scale(
+                              scale: 0.97 + t * 0.05,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  boxShadow: AppShadows.glow(null, 0.18 + t * 0.20),
+                                ),
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: AppLogoMark(size: compact ? 54 : 68),
+                        ),
+                        SizedBox(height: compact ? 8 : 12),
+                        Text(
+                          'COACH CAREER',
+                          style: AppTypography.display.copyWith(
+                            fontSize: compact ? 20 : 26,
+                            color: AppColors.text,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          context.l10n.loadingSeason,
+                          style: AppTypography.body(size: 12, color: AppColors.textMuted),
+                        ),
+                        SizedBox(height: compact ? 12 : 18),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            minHeight: 4,
+                            backgroundColor: AppColors.surfaceHigher,
+                            color: AppColors.accent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                child: Icon(Icons.sports_soccer, color: AppColors.accent, size: 30),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'COACH CAREER',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, letterSpacing: 1.6),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                context.l10n.loadingSeason,
-                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: 28,
-                height: 28,
-                child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.accent),
-              ),
-            ],
+              );
+            },
           ),
         ),
       ),
@@ -192,34 +261,46 @@ class _ErrorScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 38),
-                const SizedBox(height: 10),
-                Text(
-                  context.l10n.loadErrorTitle,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+      body: AppBackground(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Panel(
+                variant: PanelVariant.hero,
+                padding: const EdgeInsets.all(20),
+                tint: AppColors.danger,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 84,
+                      height: 84,
+                      child: EmptyStateIllustration(icon: Icons.error_outline_rounded),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      context.l10n.loadErrorTitle,
+                      textAlign: TextAlign.center,
+                      style: AppTypography.title(size: 17, color: AppColors.text),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      message,
+                      textAlign: TextAlign.center,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.body(size: 11.5, color: AppColors.textMuted),
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: onRetry,
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text(context.l10n.retry),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  message,
-                  textAlign: TextAlign.center,
-                  maxLines: 4,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
-                ),
-                const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: onRetry,
-                  icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: Text(context.l10n.retry),
-                ),
-              ],
+              ),
             ),
           ),
         ),
