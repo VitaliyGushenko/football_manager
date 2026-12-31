@@ -402,7 +402,12 @@ void main() {
         savesChecked++;
         final shooterIsUser = e.clubId == session.userClub.id;
         final defendingIsUser = !shooterIsUser;
-        final defendingGoalX = defendingIsUser ? 0.0 : 105.0;
+        final homeAttacksRight =
+            session.renderFrame().homeAttackDirection > 0;
+        final userAttacksRight =
+            session.userIsHome ? homeAttacksRight : !homeAttacksRight;
+        final defendingGoalX =
+            defendingIsUser == userAttacksRight ? 0.0 : 105.0;
         final defIds = defendingIsUser
             ? (session.userIsHome ? snap.homePlayers : snap.awayPlayers)
             : (session.userIsHome ? snap.awayPlayers : snap.homePlayers);

@@ -127,12 +127,16 @@ class _CTeam {
     required this.plan,
     required this.players,
     required this.bench,
-  });
+  }) : attackSign = isHome ? 1.0 : -1.0;
 
   final Club club;
   final bool isHome;
   final bool isUser;
   TacticalPlan plan;
+
+  /// +1 when the team attacks towards x = 105, -1 towards x = 0.
+  /// Flips at half-time so teams actually change ends.
+  double attackSign;
   final List<_CPlayer> players;
 
   /// Players substituted off and still walking towards the touchline.
@@ -178,9 +182,8 @@ class _CTeam {
   final Map<PitchChannel, int> entries = {};
   final Map<PitchChannel, int> shotsByChannel = {};
 
-  double get attackSign => isUser ? 1.0 : -1.0;
-  double get goalX => isUser ? 105.0 : 0.0;
-  double get ownGoalX => isUser ? 0.0 : 105.0;
+  double get goalX => attackSign > 0 ? 105.0 : 0.0;
+  double get ownGoalX => attackSign > 0 ? 0.0 : 105.0;
   List<_CPlayer> get activePlayers =>
       players.where((p) => p.active).toList(growable: false)
         ..sort((a, b) => a.slotIndex.compareTo(b.slotIndex));
@@ -333,6 +336,7 @@ class SetPiecePassRecord {
     required this.targetY,
     required this.progress,
     required this.startSim,
+    this.attacksRight = true,
   });
 
   final String kind;
@@ -348,6 +352,9 @@ class SetPiecePassRecord {
   /// Прогресс цели в атакующей системе команды (метры к чужим воротам).
   final double progress;
   final double startSim;
+
+  /// Направление атаки команды в момент розыгрыша (с учётом смены полей).
+  final bool attacksRight;
 }
 
 /// Активный офсайд: пас уже сделан, но свисток откладывается до касания

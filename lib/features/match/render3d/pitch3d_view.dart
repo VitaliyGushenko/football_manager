@@ -2006,8 +2006,8 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         );
       }
       if (owner.id == selected.id) {
-        final userIsHome = widget.controller.userClub.id == widget.homeClub.id;
-        final attackDir = owner.isHome == userIsHome ? 1.0 : -1.0;
+        final homeDir = frame.homeAttackDirection >= 0 ? 1.0 : -1.0;
+        final attackDir = owner.isHome ? homeDir : -homeDir;
         final mates = frame.players
             .where((p) => p.isHome == owner.isHome && p.id != owner.id)
             .toList();
@@ -2045,9 +2045,9 @@ class _Pitch3DViewState extends State<Pitch3DView> {
         .toList()
       ..sort((a, b) => a.x.compareTo(b.x));
     if (opponents.length >= 2) {
-      final userIsHome = widget.controller.userClub.id == widget.homeClub.id;
-      final focusIsUser = focus.isHome == userIsHome;
-      final raw = focusIsUser
+      final homeDir = frame.homeAttackDirection >= 0 ? 1.0 : -1.0;
+      final focusAttacksRight = (focus.isHome ? homeDir : -homeDir) > 0;
+      final raw = focusAttacksRight
           ? opponents[opponents.length - 2].x
           : opponents[1].x;
       offsideX = raw.clamp(0.0, 105.0).toDouble();

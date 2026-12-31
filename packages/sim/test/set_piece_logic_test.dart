@@ -113,7 +113,7 @@ void main() {
         for (final r in session.setPieceHistory) {
           records.add((
             record: r,
-            attacksRight: r.teamId == session.userClub.id,
+            attacksRight: r.attacksRight,
           ));
         }
       }

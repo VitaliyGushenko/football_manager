@@ -109,6 +109,12 @@ class ContinuousMatchSession implements MatchSessionPort {
       isUser: !homeIsUser,
       resolved: homeIsUser ? resolvedOpponent : resolvedUser,
     );
+    // В первом тайме пользовательская команда атакует вправо (+x), а
+    // соперник — влево. Для матчей без пользователя (ИИ против ИИ) хозяева
+    // начинают с атаки влево, гости — вправо, чтобы направления были
+    // противоположными. В перерыве знаки меняются.
+    _home.attackSign = homeIsUser ? 1.0 : -1.0;
+    _away.attackSign = homeIsUser ? -1.0 : 1.0;
     final careerPid = state.mode == CareerMode.player ? state.playerCareer?.playerId : null;
     if (careerPid != null) {
       _careerPlayerId = careerPid;
@@ -315,11 +321,16 @@ class ContinuousMatchSession implements MatchSessionPort {
       List<SetPiecePassRecord>.unmodifiable(_setPieceHistory);
 
   // Система координат команды: свои ворота x = 0, чужие x = 105.
-  // Пользователь всегда атакует вправо (+x), соперник — влево.
-  double _ownX(_CTeam team, double x) => team.isUser ? x : 105.0 - x;
-  double _ownY(_CTeam team, double y) => team.isUser ? y : 68.0 - y;
-  double _absX(_CTeam team, double ownX) => team.isUser ? ownX : 105.0 - ownX;
-  double _absY(_CTeam team, double ownY) => team.isUser ? ownY : 68.0 - ownY;
+  // В первом тайме пользователь атакует вправо (+x), соперник — влево;
+  // в перерыве команды меняются половинами (attackSign меняет знак).
+  double _ownX(_CTeam team, double x) =>
+      team.attackSign > 0 ? x : 105.0 - x;
+  double _ownY(_CTeam team, double y) =>
+      team.attackSign > 0 ? y : 68.0 - y;
+  double _absX(_CTeam team, double ownX) =>
+      team.attackSign > 0 ? ownX : 105.0 - ownX;
+  double _absY(_CTeam team, double ownY) =>
+      team.attackSign > 0 ? ownY : 68.0 - ownY;
 
   /// Линия оффсайда в системе координат команды с учётом мяча и предпоследнего
   /// соперника (включая вратаря).
@@ -865,6 +876,9 @@ class ContinuousMatchSession implements MatchSessionPort {
     _clearGoalCelebration();
     _phase = MatchPhase.secondHalf;
     _simTime = _firstHalfEndSim + 0.01;
+    // Смена полей: вторая половина начинается с разворотом команд на 180°.
+    _home.attackSign = -_home.attackSign;
+    _away.attackSign = -_away.attackSign;
     // Восстановление сил в перерыве.
     for (final team in [_home, _away]) {
       for (final p in team.activePlayers) {
@@ -1215,7 +1229,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       dangerLevel: danger.toDouble(),
       ballInPlay: inPlay,
       setPieceType: setPiece,
-      homeAttackDirection: _home.isUser ? 1.0 : -1.0,
+      homeAttackDirection: _home.attackSign,
       offsideFlag: flight?.offside ?? false,
       penalty: penaltyInfo,
       setPiece: setPieceInfo,
@@ -2535,6 +2549,7 @@ class ContinuousMatchSession implements MatchSessionPort {
         targetY: endY,
         progress: _ownX(team, endX) - _ownX(team, startX),
         startSim: _simTime,
+        attacksRight: team.attackSign > 0,
       ),
     );
     _launchBall(
@@ -3175,6 +3190,11 @@ class ContinuousMatchSession implements MatchSessionPort {
     final chance = (0.0017 * intensity * (hasProne ? 1.35 : 1.0)).clamp(0.0004, 0.006);
     if (_rng.nextDouble() >= chance) return;
     final victim = active[_rng.nextInt(active.length)];
+    _injurePlayer(team, victim);
+  }
+
+  void _injurePlayer(_CTeam team, _CPlayer victim) {
+    if (!victim.active) return;
     victim.injured = true;
     if (victim.id == _manualPlayerId) {
       _manualPlayerExitReason = 'injured';
@@ -3209,16 +3229,28 @@ class ContinuousMatchSession implements MatchSessionPort {
         text: "$_minute' Травма: ${victim.player.shortName} (${team.club.name}) — $weeks нед.",
       ),
     );
-    // В карьере игрока тренер клуба — ИИ и сам делает вынужденную замену.
-    // В тренерской карьере травма пользовательской команды ставит паузу.
-    if (!team.isUser || _careerPlayerId != null) {
-      _forceSubstitute(team, victim);
-    }
+    // Травмированный игрок не может продолжать матч: и ИИ, и штаб
+    // пользовательской команды сразу делают вынужденную замену (вратаря —
+    // только на запасного вратаря). Если замен не осталось, игрок остаётся
+    // на поле неактивным, а матч ставится на паузу для ручного решения.
+    _forceSubstitute(team, victim);
     if (_ownerId == victim.id) {
       _ownerId = null;
       _ownerTeam = null;
     }
     _snapshotDirty = true;
+  }
+
+  /// Принудительная травма для сценарных тестов (замена/пауза при травме).
+  void debugInjurePlayer(String playerId) {
+    for (final team in [_home, _away]) {
+      for (final p in team.players) {
+        if (p.id == playerId && p.active) {
+          _injurePlayer(team, p);
+          return;
+        }
+      }
+    }
   }
 
   void _sendOff(_CPlayer p, _CTeam team, {required bool secondYellow}) {
@@ -4606,9 +4638,12 @@ class ContinuousMatchSession implements MatchSessionPort {
       );
       final successRoll = _stableNoise('tackle:${p.id}:${carrier.id}', _simTime);
       final cleanRoll = _stableNoise('tackleClean:${p.id}:${carrier.id}', _simTime);
-      final slideTackle = pressAggressive ||
-          (const {'CB', 'LB', 'RB', 'DM'}.contains(p.slot) &&
-              _stableNoise('slide:${p.id}', _simTime) < 0.45);
+      final inOwnBox = _ownX(team, carrier.x) <= 16.5 &&
+          (carrier.y - 34.0).abs() <= 20.0;
+      final slideTackle = !inOwnBox &&
+          (pressAggressive ||
+              (const {'CB', 'LB', 'RB', 'DM'}.contains(p.slot) &&
+                  _stableNoise('slide:${p.id}', _simTime) < 0.45));
       final resolution = resolveTackle(
         TackleInput(
           distance: distBall,
@@ -4627,6 +4662,7 @@ class ContinuousMatchSession implements MatchSessionPort {
           // 13–16 фолов за матч, отдельный бросок увеличил бы фолы.
           foulRoll: successRoll,
           cleanRoll: cleanRoll,
+          inOwnBox: inOwnBox,
         ),
       );
       team.tackles++;
@@ -5570,7 +5606,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     _CPlayer victim,
   ) {
     final lostTeam = victim.team;
-    final victimOwnX = lostTeam.isUser ? victim.x : 105 - victim.x;
+    final victimOwnX = _ownX(lostTeam, victim.x);
     if (victimOwnX < 35) lostTeam.turnoversOwnThird++;
     lostTeam.lastLossAt = _simTime;
     _lastPasserId = null;
@@ -5607,7 +5643,7 @@ class ContinuousMatchSession implements MatchSessionPort {
 
   void _decideCarrier(_CPlayer p, _CTeam team, _CTeam opp) {
     final goalX = team.goalX;
-    final ownProg = team.isUser ? p.x : 105 - p.x;
+    final ownProg = _ownX(team, p.x);
     final goalDist = _dist(p.x, p.y, goalX, 34);
     final defenders = opp.activePlayers.where((q) => q.slot != 'GK').toList();
     // Оценка давления и коридора удара — по снимку восприятия владельца
@@ -6547,6 +6583,18 @@ class ContinuousMatchSession implements MatchSessionPort {
 
   void _resolveFlight(_CFlight f) {
     _flight = null;
+    // Passes/clearances are solved with simplified physics and can overshoot
+    // the solver target. Never leave the ball outside the pitch with no
+    // restart: resolve it as a throw-in, corner or goal kick right away.
+    if (f.kind != 'shot' &&
+        (f.finalState.x < 0.0 ||
+            f.finalState.x > 105.0 ||
+            f.finalState.y < 0.0 ||
+            f.finalState.y > 68.0)) {
+      final lastTeam = f.team ?? _lastTouchTeam ?? _lastPossessionTeam ?? _home;
+      _awardOutOfBoundsRestart(f.finalState.x, f.finalState.y, lastTeam);
+      return;
+    }
     _ballX = f.finalState.x;
     _ballY = f.finalState.y;
     final flightVx = f.finalState.vx;
@@ -7051,7 +7099,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       _lastTouchTeam = blocker?.team ?? _opponentOf(team);
       if (blocker != null &&
           blocker.active &&
-          _stableNoise('handball:${blocker.id}', _simTime) < 0.04) {
+          _stableNoise('handball:${blocker.id}', _simTime) < 0.003) {
         // Handball in the penalty area is a penalty, elsewhere a free kick.
         final defTeam = blocker.team;
         defTeam.fouls++;
@@ -7221,7 +7269,51 @@ class ContinuousMatchSession implements MatchSessionPort {
 
   _CTeam? _lastEntryTeam;
 
+  /// Team that defends the goal at [goalX] (0 or 105), respecting the
+  /// current side of the pitch after the half-time swap.
+  _CTeam _defendingTeamAtGoal(double goalX) {
+    final isLeftGoal = goalX <= 52.5;
+    return _home.ownGoalX <= 52.5 == isLeftGoal ? _home : _away;
+  }
+
+  /// Resolves a ball that left the pitch: throw-in, corner or goal kick.
+  void _awardOutOfBoundsRestart(double x, double y, _CTeam lastTeam) {
+    _flight = null;
+    _ownerId = null;
+    _ownerTeam = null;
+    _looseVx = 0;
+    _looseVy = 0;
+    _looseZ = 0;
+    _looseVz = 0;
+    final clampedY = y.clamp(0.0, 68.0).toDouble();
+    if (y < 0.0 || y > 68.0) {
+      _ballX = x.clamp(0.0, 105.0).toDouble();
+      _ballY = y < 0.0 ? 0.0 : 68.0;
+      _awardThrowIn(_opponentOf(lastTeam), _ballX, clampedY);
+      return;
+    }
+    final clampedX = x.clamp(0.0, 105.0).toDouble();
+    _ballX = x < 0.0 ? 0.0 : 105.0;
+    _ballY = clampedY;
+    final defendingTeam = _defendingTeamAtGoal(clampedX);
+    if (lastTeam == defendingTeam) {
+      _awardCorner(_opponentOf(defendingTeam));
+    } else {
+      _awardGoalKick(defendingTeam);
+    }
+  }
+
   void _advanceLooseBall(double dt) {
+    // Even a stationary ball must not stay outside the pitch: always resolve
+    // the restart before the "ball stopped" early return.
+    if (_ballX < 0.0 ||
+        _ballX > 105.0 ||
+        _ballY < 0.0 ||
+        _ballY > 68.0) {
+      final lastTeam = _lastTouchTeam ?? _lastPossessionTeam ?? _ownerTeam ?? _home;
+      _awardOutOfBoundsRestart(_ballX, _ballY, lastTeam);
+      return;
+    }
     final speed = math.sqrt(_looseVx * _looseVx + _looseVy * _looseVy);
     if (speed < 0.05 && _looseZ <= 0.2 && _looseVz.abs() < 0.05) {
       _looseVx = 0;
@@ -7245,32 +7337,9 @@ class ContinuousMatchSession implements MatchSessionPort {
       rollingDecelerationScale: _matchWeather == 'rain' ? 0.88 : 1.0,
     );
     final next = physicsNext;
-    if (next.y < 0.0 || next.y > 68.0) {
-      _ballX = next.x.clamp(0.0, 105.0).toDouble();
-      _ballY = next.y < 0.0 ? 0.0 : 68.0;
-      _looseVx = 0;
-      _looseVy = 0;
-      _looseZ = 0;
-      _looseVz = 0;
-      final lastTeam = _lastTouchTeam ?? _lastPossessionTeam ?? _ownerTeam;
-      final throwTeam = lastTeam == null ? _home : _opponentOf(lastTeam);
-      _awardThrowIn(throwTeam, _ballX, _ballY);
-      return;
-    }
-    if (next.x < 0.0 || next.x > 105.0) {
-      _ballX = next.x < 0.0 ? 0.0 : 105.0;
-      _ballY = next.y.clamp(0.0, 68.0).toDouble();
-      _looseVx = 0;
-      _looseVy = 0;
-      _looseZ = 0;
-      _looseVz = 0;
-      final lastTeam = _lastTouchTeam ?? _lastPossessionTeam ?? _ownerTeam;
-      final defendingTeam = next.x < 0.0 ? _userTeam : _oppTeam;
-      if (lastTeam == defendingTeam) {
-        _awardCorner(_opponentOf(defendingTeam));
-      } else {
-        _awardGoalKick(defendingTeam);
-      }
+    if (next.y < 0.0 || next.y > 68.0 || next.x < 0.0 || next.x > 105.0) {
+      final lastTeam = _lastTouchTeam ?? _lastPossessionTeam ?? _ownerTeam ?? _home;
+      _awardOutOfBoundsRestart(next.x, next.y, lastTeam);
       return;
     }
     _ballX = next.x;

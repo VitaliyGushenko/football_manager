@@ -312,6 +312,31 @@ class ResolvedTacticalPlan {
       bench.add(player);
       benchIds.add(player.id);
     }
+    // В заявке на матч всегда должен быть запасной вратарь: иначе при
+    // травме/удалении основного голкипера команда остаётся без замены.
+    final hasBenchKeeper = bench.any((p) => p.positionGroup == 'GK');
+    if (!hasBenchKeeper) {
+      final backupKeepers = available
+          .where(
+            (p) =>
+                p.positionGroup == 'GK' &&
+                !lineupIds.contains(p.id) &&
+                !benchIds.contains(p.id),
+          )
+          .toList()
+        ..sort((a, b) => _rotationScore(
+              b,
+              state.players[b.id],
+            ).compareTo(_rotationScore(a, state.players[a.id])));
+      if (backupKeepers.isNotEmpty) {
+        if (bench.length >= 7) {
+          final removed = bench.removeLast();
+          benchIds.remove(removed.id);
+        }
+        bench.add(backupKeepers.first);
+        benchIds.add(backupKeepers.first.id);
+      }
+    }
 
     return ResolvedTacticalPlan(
       plan: plan.copyWith(formation: formation, lineup: useUserSelection && !autoFilled ? plan.lineup : lineupIds),

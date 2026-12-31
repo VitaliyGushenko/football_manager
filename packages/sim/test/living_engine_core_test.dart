@@ -574,7 +574,7 @@ void main() {
     test('shot decision respects range, block and context', () {
       expect(
         shouldAttemptShot(
-          ownProg: 85,
+          ownProg: 92,
           goalDist: 12,
           centralAngleAbs: 5,
           laneClear: 3,

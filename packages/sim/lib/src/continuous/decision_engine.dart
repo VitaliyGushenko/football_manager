@@ -170,20 +170,36 @@ bool shouldAttemptShot({
   required bool attackDuty,
   bool trailingLate = false,
 }) {
-  final canShoot = ownProg >= 56 &&
-      goalDist <= 32 &&
-      centralAngleAbs <= 32 &&
+  final canShoot = ownProg >= 72 &&
+      goalDist <= 30 &&
+      centralAngleAbs <= 28 &&
       laneClear >= 0.35 &&
       nearestOpp >= 0.35;
   if (!canShoot) return false;
-  final inBox = ownProg >= 82.0 && centralAngleAbs <= 24.0;
-  final dutyShoot = attackDuty ? 0.10 : 0.0;
-  final threshold = 0.40 +
-      shotChance * 0.42 +
-      (shootMore ? 0.12 : 0.0) +
-      dutyShoot +
-      (trailingLate ? MatchBalance.trailingRiskBonus * 0.25 : 0.0);
-  return inBox || roll < threshold.clamp(0.0, 0.96);
+  // Реальная штрафная: 16.5 м от линии ворот и 20 м от оси поля. Раньше
+  // «штрафной» ошибочно считалась позиция в 23 м, поэтому почти все удары
+  // наносились из-за пределов штрафной.
+  final inBox = ownProg >= 88.5 && centralAngleAbs <= 20.0;
+  if (inBox) return true;
+  // Дальние удары — редкий осознанный выбор, а не поведение по умолчанию:
+  // с ростом дистанции вероятность резко падает, острый угол/соперник перед
+  // мячом и перекрытый коридор дополнительно её снижают.
+  final distFromBox = (goalDist - 16.5).clamp(0.0, 14.0);
+  final base = (0.085 - distFromBox * 0.0055).clamp(0.012, 0.085);
+  final angleFactor =
+      (1.0 - (centralAngleAbs - 12.0).clamp(0.0, 16.0) / 28.0).clamp(0.45, 1.0);
+  final contestFactor = nearestOpp < 1.4 ? 0.55 : 1.0;
+  final laneFactor = laneClear < 1.2 ? 0.55 : 1.0;
+  final threshold =
+      base *
+          (0.75 + shotChance * 0.5) *
+          angleFactor *
+          contestFactor *
+          laneFactor *
+          (shootMore ? 1.35 : 1.0) *
+          (attackDuty ? 1.15 : 1.0) +
+      (trailingLate ? 0.02 : 0.0);
+  return roll < threshold.clamp(0.0, 0.30);
 }
 
 /// Контекст матча для решений (счёт/время): чистая функция.

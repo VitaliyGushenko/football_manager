@@ -628,6 +628,20 @@ class BallPhysicsSolver {
           reached: true,
         );
       }
+      // The arc never reaches targetZ (too flat/short): stop at the apex
+      // instead of letting the ball roll for the whole maxTime and reporting
+      // a wildly overshot landing point.
+      if (state.z < targetZ &&
+          next.z <= state.z &&
+          next.vz <= 0 &&
+          state.vz <= 0) {
+        return _SimSample(
+          state: state,
+          time: t,
+          apex: apex,
+          reached: false,
+        );
+      }
       if (next.speed < stopSpeed && next.z <= ballRadius + 0.01) {
         return _SimSample(
           state: next,

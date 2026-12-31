@@ -594,8 +594,17 @@ class MatchFlowController extends ChangeNotifier implements MatchPlayback, Match
       (e) =>
           e.type == BeatEventType.injury && e.clubId == session.userClub.id,
     )) {
-      _paused = true;
-      _pauseReason = PauseReason.injury;
+      // Если вынужденная замена уже состоялась, травмированного на поле нет
+      // и пауза не нужна. Пауза остаётся только когда замены невозможны
+      // (не осталось слотов/запасных) и игрок физически остался на поле.
+      final snapAfterInjury = session.snapshot;
+      final injuredStillOnPitch =
+          (session.userIsHome ? snapAfterInjury.homeInactive : snapAfterInjury.awayInactive)
+              .any((p) => p.injured);
+      if (injuredStillOnPitch) {
+        _paused = true;
+        _pauseReason = PauseReason.injury;
+      }
     }
     final alert = session.activeAssistantAlert;
     if (!isPlayerMatch && alert != null && alert.id != _lastSeenAssistantAlertId) {

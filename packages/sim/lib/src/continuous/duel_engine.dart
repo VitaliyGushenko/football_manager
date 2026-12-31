@@ -33,6 +33,7 @@ class TackleInput {
     required this.successRoll,
     required this.foulRoll,
     required this.cleanRoll,
+    this.inOwnBox = false,
   });
 
   final double distance;
@@ -46,6 +47,10 @@ class TackleInput {
   final bool pressAggressive;
   final bool easeOffTackle;
   final bool slide;
+
+  /// Защитник отбирает мяч в своей штрафной — там гораздо строже следят
+  /// за чистотой подката, чтобы не дарить пенальти почти каждый матч.
+  final bool inOwnBox;
 
   /// Детерминированные броски [0,1) из стабильного шума/сидед-RNG.
   final double successRoll;
@@ -94,7 +99,9 @@ TackleResolution resolveTackle(TackleInput input) {
           (input.carrierSpeed > 6.0 ? 0.04 : 0.0))
       .clamp(0.05, 0.85)
       .toDouble();
-  final foulThreshold = input.easeOffTackle ? 0.94 : 0.73;
+  final foulThreshold = input.easeOffTackle
+      ? 0.94
+      : (input.inOwnBox ? 0.965 : 0.73);
   if (input.successRoll < chance) {
     final cleanChance = (MatchBalance.tackleCleanWinShare +
             (input.tackling - input.dribbling) * 0.25 -
