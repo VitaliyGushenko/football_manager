@@ -238,6 +238,58 @@ void main() {
     expect(result.update?.versionName, '0.38.0');
   });
 
+  test('тег без опубликованного релиза в Atom пропускается, а не ломает проверку', () async {
+    final manifestRequests = <String>[];
+    final client = MockClient((request) async {
+      final url = request.url.toString();
+      if (request.url.host == _apiHost) {
+        return http.Response(_staleApiReleases(), 200);
+      }
+      if (url.contains('releases.atom')) {
+        return http.Response(
+          '<feed>'
+          '<entry><link href="https://github.com/VitaliyGushenko/football_manager/releases/tag/game-v0.47.1"/></entry>'
+          '<entry><link href="https://github.com/VitaliyGushenko/football_manager/releases/tag/game-v0.38.0"/></entry>'
+          '</feed>',
+          200,
+        );
+      }
+      if (url.contains('/update.json')) {
+        manifestRequests.add(url);
+      }
+      if (url.contains('game-v0.47.1/update.json')) {
+        return http.Response('Not Found', 404);
+      }
+      if (url.contains('game-v0.38.0/update.json')) {
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(_manifest())),
+          200,
+        );
+      }
+      if (url.contains('game-v0.37.1/update.json')) {
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(_manifest(version: '0.37.1', code: 3701))),
+          200,
+        );
+      }
+      return http.Response('not found', 404);
+    });
+    final service = UpdateService(client: client, retryDelay: Duration.zero);
+    addTearDown(service.dispose);
+
+    final result = await service.check(force: true);
+    expect(
+      result.status,
+      UpdateCheckStatus.available,
+      reason: result.message ?? '',
+    );
+    expect(result.update?.versionName, '0.38.0');
+    expect(
+      manifestRequests.any((url) => url.contains('game-v0.47.1/update.json')),
+      isTrue,
+    );
+  });
+
   test('если API вернул старый список и Atom недоступен, это не ошибка', () async {
     var atomRequested = false;
     final client = MockClient((request) async {

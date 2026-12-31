@@ -23,6 +23,12 @@ class UpdateCancelled implements Exception {
   const UpdateCancelled();
 }
 
+class _HttpStatusUpdateException extends UpdateException {
+  const _HttpStatusUpdateException(this.statusCode, super.message);
+
+  final int statusCode;
+}
+
 /// Проверка и загрузка обновлений через GitHub Releases.
 ///
 /// Механизм повторяет `geopolitic`: GitHub API, резервная лента releases.atom,
@@ -148,7 +154,11 @@ class UpdateService {
     // cache-control: max-age=60). Если в нём нет версии новее установленной,
     // дополнительно проверяем Atom-ленту, которая не отдаёт старый список.
     try {
-      final fromAtom = await _fetchFromAtom(allowBeta: allowBeta);
+      final fromAtom = await _fetchFromAtom(
+        allowBeta: allowBeta,
+        current: current,
+      );
+      if (fromAtom == null) return fromApi;
       if (fromApi == null ||
           fromAtom.versionCode > fromApi.versionCode ||
           (fromAtom.versionCode == fromApi.versionCode &&
@@ -229,7 +239,10 @@ class UpdateService {
     return null;
   }
 
-  Future<UpdateInfo> _fetchFromAtom({required bool allowBeta}) async {
+  Future<UpdateInfo?> _fetchFromAtom({
+    required bool allowBeta,
+    required AppVersion current,
+  }) async {
     final response = await _getWithRetry(
       Uri.parse('https://github.com/$owner/$repo/releases.atom'),
       headers: _defaultHeaders,
@@ -250,9 +263,23 @@ class UpdateService {
     // стабильный пользователь должен получить предыдущий stable, а не
     // «обновлений нет».
     for (final version in matches) {
+      // Лента GitHub отдаёт и теги, для которых релиз ещё не опубликован
+      // (например, workflow сборки упал или ещё идёт). Такие записи не новее
+      // установленной версии и без update.json — их нужно пропускать.
+      final notNewer = versionCodeFromName(version) <= current.code &&
+          compareVersions(version, current.name) <= 0;
+      if (notNewer) continue;
       final tag = '$tagPrefix$version';
       final base = 'https://github.com/$owner/$repo/releases/download/$tag';
-      final manifest = await _getText('$base/update.json');
+      final String manifest;
+      try {
+        manifest = await _getText('$base/update.json');
+      } on _HttpStatusUpdateException catch (error) {
+        // 404 у тега — обычная ситуация для тега без опубликованных
+        // ассетов; пробуем следующий, более старый релиз.
+        if (error.statusCode == 404) continue;
+        rethrow;
+      }
       final info = UpdateInfo.tryParse(
         manifest,
         fallbackApkUrl: '$base/$assetPrefix-$version.apk',
@@ -265,7 +292,7 @@ class UpdateService {
       if (info.isBeta && !allowBeta) continue;
       return info;
     }
-    throw const UpdateException(ArbStrings.ui_895);
+    return null;
   }
 
   Future<String> _getText(String url) async {
@@ -274,7 +301,10 @@ class UpdateService {
       headers: _defaultHeaders,
     );
     if (response.statusCode != 200) {
-      throw UpdateException(ArbStrings.ui_1215((response.statusCode), (url)));
+      throw _HttpStatusUpdateException(
+        response.statusCode,
+        ArbStrings.ui_1215((response.statusCode), (url)),
+      );
     }
     return utf8.decode(response.bodyBytes);
   }
