@@ -347,7 +347,7 @@ class _TransfersScreenState extends State<TransfersScreen> {
 
   /// Сцена дедлайн-дня: обратный отсчёт до закрытия трансферного окна.
   Widget _buildDeadlineBanner() {
-    if (!_windowOpen) return const SizedBox.shrink();
+    if (widget.embedded || !_windowOpen) return const SizedBox.shrink();
     final days = _deadlineDaysLeft();
     if (days == null) return const SizedBox.shrink();
     final urgent = days <= 3;
