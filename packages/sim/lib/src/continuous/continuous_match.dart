@@ -6165,9 +6165,6 @@ class ContinuousMatchSession implements MatchSessionPort {
     bool applyAction = true,
   }) {
     final goalX = team.goalX;
-    final central = (shooter.y - 34).abs();
-    final angleFactor = (1.0 - (central / 34.0)).clamp(0.2, 1.0);
-    final distanceFactor = (1.0 - (goalDist / 40.0)).clamp(0.0, 1.0);
     final finishing =
         0.65 * shooter.attr('finishing') + 0.35 * shooter.attr('composure');
     final gk = opp.activePlayers.firstWhere(
@@ -6190,27 +6187,77 @@ class ContinuousMatchSession implements MatchSessionPort {
     final aimedY =
         manualAim == null ? null : 34.0 + manualAim * manualAimHalfRange;
     final manualWide = aimedY != null && (aimedY - 34.0).abs() > 3.66;
-    final powerFactor = isManual ? 0.82 + 0.32 * power01 : 1.0;
-    final xg = (((0.03 +
-                        0.165 *
-                            angleFactor *
-                            distanceFactor *
-                            (0.30 + finishing * 1.10) *
-                            (laneClear >= 2.5 ? 1.0 : 0.72)) *
-                    (1 + qualityEdge)) *
-                powerFactor)
-        .clamp(0.015, 0.48);
-    team.shots++;
-    team.xg += xg;
-    final channel = channelForY(shooter.y / 68.0);
-    team.shotsByChannel.update(channel, (v) => v + 1, ifAbsent: () => 1);
     final goalY = aimedY != null
         ? aimedY.clamp(20.0, 48.0).toDouble()
         : (34 + (_stableNoise('shotY:${shooter.id}', _simTime) - 0.5) * 9.0)
             .clamp(27.5, 40.5);
+    final shotSpeed = isManual
+        ? (20.0 + 14.0 * power01).toDouble()
+        : (24.0 + math.max(6.0, goalDist) * 0.25)
+              .clamp(24.0, 32.0)
+              .toDouble();
+    final targetGoalDist = _dist(shooter.x, shooter.y, goalX, goalY);
+    final central = isManual ? (shooter.y - goalY).abs() : (shooter.y - 34.0).abs();
+    final angleFactor = (1.0 - (central / 34.0)).clamp(0.2, 1.0);
+    final distanceFactor = (1.0 - ((isManual ? targetGoalDist : goalDist) / 40.0))
+        .clamp(0.0, 1.0);
+    // Для ручного удара вратарь закрывает створ относительно выбранной точки
+    // прицела, а не центра ворот: дальний от него угол сложнее спасти.
+    final keeperSkill = (0.55 * gk.attr('reflexes') +
+            0.45 * gk.attr('positioning'))
+        .clamp(0.0, 1.0)
+        .toDouble();
+    final manualDiveReach = ((1.15 + 1.30 * keeperSkill) *
+            (1.10 - 0.25 * power01))
+        .clamp(0.6, 2.8)
+        .toDouble();
+    final gkAimCoverage = isManual && aimedY != null && gkInPosition
+        ? (1.0 - ((aimedY - gk.y).abs() / (manualDiveReach + 0.75)))
+              .clamp(0.05, 1.0)
+              .toDouble()
+        : 0.0;
+    final effectiveGkCoverage = isManual ? gkAimCoverage : gkCoverage;
+    var aimLaneClear = 99.0;
+    if (isManual) {
+      for (final d in opp.activePlayers) {
+        if (d.slot == 'GK') continue;
+        aimLaneClear = math.min(
+          aimLaneClear,
+          _pointSegmentDistance(d.x, d.y, shooter.x, shooter.y, goalX, goalY),
+        );
+      }
+    }
+    final effectiveLaneClear = isManual ? aimLaneClear : laneClear;
+    final powerFactor = isManual ? 0.82 + 0.32 * power01 : 1.0;
+    final aimOpenBonus = isManual
+        ? 1.0 +
+              (1.0 - gkAimCoverage) * (0.20 + 0.80 * distanceFactor)
+        : 1.0;
+    final manualBoost = isManual
+        ? 1.10 + 0.90 * distanceFactor * distanceFactor
+        : 1.0;
+    final distanceShape = isManual
+        ? math.pow(distanceFactor, 2.2).toDouble()
+        : distanceFactor;
+    final xg = (((0.03 +
+                        0.165 *
+                            angleFactor *
+                            distanceShape *
+                            (0.30 + finishing * 1.10) *
+                            (effectiveLaneClear >= 2.5 ? 1.0 : 0.72)) *
+                    aimOpenBonus *
+                    manualBoost *
+                    (1 + qualityEdge)) *
+                powerFactor)
+        .clamp(0.015, 0.60);
+    team.shots++;
+    team.xg += xg;
+    final channel = channelForY(shooter.y / 68.0);
+    team.shotsByChannel.update(channel, (v) => v + 1, ifAbsent: () => 1);
     // Геометрия блока/сейва.
     _CPlayer? blocker;
     var bestBlock = 99.0;
+    final blockRadius = isManual ? 1.45 : 2.6;
     for (final d in opp.activePlayers) {
       if (d.slot == 'GK') continue;
       final clearance = _pointSegmentDistance(
@@ -6231,8 +6278,12 @@ class ContinuousMatchSession implements MatchSessionPort {
           );
       if (along < 0.08 || along > 0.94) continue;
       final timeToBlock = clearance / (6.0 + d.attr('pace') * 2.0);
-      final ballTime = goalDist / 26.0 * along;
-      if (clearance < 2.6 && timeToBlock < ballTime && clearance < bestBlock) {
+      final ballTime = isManual
+          ? targetGoalDist / shotSpeed * along
+          : goalDist / 26.0 * along;
+      if (clearance < blockRadius &&
+          timeToBlock < ballTime &&
+          clearance < bestBlock) {
         bestBlock = clearance;
         blocker = d;
       }
@@ -6263,10 +6314,6 @@ class ContinuousMatchSession implements MatchSessionPort {
             (shooter.attr('technique') > 0.45 ? 1.0 : 0.65) *
             (isManual ? 0.35 : 1.0))
             .toDouble();
-    final dist = math.max(6.0, goalDist);
-    final shotSpeed = isManual
-        ? 20.0 + 14.0 * power01
-        : (24.0 + dist * 0.25).clamp(24.0, 32.0).toDouble();
     final shotSkill = 0.5 * shooter.attr('finishing') +
         0.3 * shooter.attr('technique') +
         0.2 * shooter.attr('composure');
@@ -6303,7 +6350,11 @@ class ContinuousMatchSession implements MatchSessionPort {
       );
     }
 
-    if (blocker != null && _rng.nextDouble() < 0.80) {
+    final blockChance = isManual && blocker != null
+        ? (0.88 - 0.38 * (bestBlock / blockRadius).clamp(0.0, 1.0))
+            .clamp(0.25, 0.85)
+        : 0.80;
+    if (blocker != null && _rng.nextDouble() < blockChance) {
       launchShot(
         endX: blocker.x,
         endY: blocker.y,
@@ -6336,10 +6387,15 @@ class ContinuousMatchSession implements MatchSessionPort {
                       gk.attr('reflexes') * 0.44 +
                       gk.attr('positioning') * 0.34)
                   .clamp(0.25, 0.94);
-          final effectiveSave = (saveAbility * (0.58 + 0.42 * gkCoverage))
-              .clamp(0.2, 0.93);
-          final keeperFactor = (1.50 - 0.82 * effectiveSave).clamp(0.70, 1.18);
-          final pGoal = ((xg / pOnTarget) * keeperFactor).clamp(0.04, 0.84);
+          final effectiveSave = isManual
+              ? (saveAbility * effectiveGkCoverage).clamp(0.02, 0.93)
+              : (saveAbility * (0.58 + 0.42 * gkCoverage))
+                    .clamp(0.2, 0.93);
+          final keeperFactor = isManual
+              ? (1.45 - 1.35 * effectiveSave).clamp(0.35, 1.40)
+              : (1.50 - 0.82 * effectiveSave).clamp(0.70, 1.18);
+          final pGoal = ((xg / pOnTarget) * keeperFactor)
+              .clamp(0.04, isManual ? 0.88 : 0.84);
           if (_rng.nextDouble() < pGoal) {
             outcome = 'goal';
           } else {
@@ -6364,16 +6420,33 @@ class ContinuousMatchSession implements MatchSessionPort {
         }
       }
       if (outcome == 'save') {
-        endX = gk.x;
-        endY = gk.y;
+        if (isManual && aimedY != null) {
+          // Мяч идёт по линии прицела в пределах броска вратаря, а не
+          // телепортируется в его текущие координаты.
+          final reach = (aimedY - gk.y).clamp(-manualDiveReach, manualDiveReach);
+          endX = gk.x;
+          endY = (gk.y + reach).clamp(20.0, 48.0).toDouble();
+        } else {
+          endX = gk.x;
+          endY = gk.y;
+        }
         targetZ = 1.1;
       } else if (outcome == 'parry') {
-        endX = goalX == 105.0 ? goalX - 5.5 : goalX + 5.5;
-        endY =
-            (34.0 +
-                    (_stableNoise('parry:${shooter.id}', _simTime) - 0.5) *
-                        12.0)
-                .clamp(24.0, 44.0);
+        if (isManual && aimedY != null) {
+          final reach = manualDiveReach * 1.15;
+          final offset = ((aimedY - gk.y).clamp(-reach, reach) +
+                  (_stableNoise('parry:${shooter.id}', _simTime) - 0.5) * 1.4)
+              .toDouble();
+          endX = goalX == 105.0 ? goalX - 5.0 : goalX + 5.0;
+          endY = (gk.y + offset).clamp(20.0, 48.0).toDouble();
+        } else {
+          endX = goalX == 105.0 ? goalX - 5.5 : goalX + 5.5;
+          endY =
+              (34.0 +
+                      (_stableNoise('parry:${shooter.id}', _simTime) - 0.5) *
+                          12.0)
+                  .clamp(24.0, 44.0);
+        }
         targetZ = 0.9;
       } else if (outcome == 'miss') {
         if (isManual) {

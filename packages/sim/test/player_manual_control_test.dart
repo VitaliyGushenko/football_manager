@@ -92,6 +92,81 @@ void _advanceToOpenPlay(ContinuousMatchSession session, double seconds) {
     session.advance(0.1);
   }
 }
+Map<String, int> _sampleManualShots(
+  GameData data, {
+  required int count,
+  required double shooterX,
+  required double shooterY,
+  required double aim,
+  required double gkY,
+  double power = 0.85,
+  double? defenderY,
+  double defenderX = 96.0,
+}) {
+  final out = <String, int>{};
+  final careerData = data.cloneForCareer();
+  final state = _playerCareer(careerData);
+  final fixture = _fixture(careerData, state);
+  final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture).plan;
+  final session = ContinuousMatchSession(
+    data: careerData,
+    state: state,
+    fixture: fixture,
+    userPlan: plan,
+    secondsPerMatchMinute: 450.0,
+  );
+  _advanceToOpenPlay(session, 5.0);
+  final isHome = session.homeClub.id == state.clubId;
+  final teamPlayers = isHome
+      ? session.snapshot.homePlayers
+      : session.snapshot.awayPlayers;
+  final oppPlayers = isHome
+      ? session.snapshot.awayPlayers
+      : session.snapshot.homePlayers;
+  final pid = teamPlayers.firstWhere((p) => p.slot != 'GK').playerId;
+  session.enableManualControl(pid);
+  for (var i = 0; i < count; i++) {
+    _advanceToOpenPlay(session, 0.8);
+    for (final p in teamPlayers) {
+      if (p.playerId != pid) session.debugPlacePlayer(p.playerId, 15.0, 60.0);
+    }
+    for (final p in oppPlayers) {
+      if (p.slot == 'GK') {
+        session.debugPlacePlayer(p.playerId, 104.0, gkY);
+      } else {
+        session.debugPlacePlayer(p.playerId, 10.0, 10.0);
+      }
+    }
+    if (defenderY != null) {
+      final def = oppPlayers.firstWhere((p) => p.slot != 'GK');
+      session.debugPlacePlayer(def.playerId, defenderX, defenderY);
+    }
+    session.debugPlacePlayer(pid, shooterX, shooterY);
+    session.debugGiveBallTo(pid);
+    session.advance(0.05);
+    session.drainEvents();
+    session.setManualInput(
+      PlayerMatchInput(shoot: true, shootAim: aim, shootPower: power),
+    );
+    var outcome = 'none';
+    for (var step = 0; step < 400; step++) {
+      session.advance(0.02);
+      for (final e in session.drainEvents()) {
+        if (e.type == BeatEventType.goal) outcome = 'goal';
+        if (e.type == BeatEventType.save && outcome == 'none') outcome = 'save';
+        if (e.type == BeatEventType.block && outcome == 'none') outcome = 'block';
+        if (e.type == BeatEventType.miss && outcome == 'none') outcome = 'miss';
+        if (e.type == BeatEventType.woodwork && outcome == 'none') {
+          outcome = 'woodwork';
+        }
+      }
+      if (outcome != 'none') break;
+    }
+    out[outcome] = (out[outcome] ?? 0) + 1;
+  }
+  return out;
+}
+
 void main() {
   late Directory root;
   late GameData data;
@@ -631,6 +706,64 @@ void main() {
     session.advance(2.0);
     expect(session.manualPlayerIsOwner, isTrue);
   });
+
+  test('manual shot into empty corner converts more often than at keeper', () {
+    final atKeeper = _sampleManualShots(
+      data,
+      count: 60,
+      shooterX: 93.0,
+      shooterY: 34.0,
+      aim: 0.0,
+      gkY: 34.0,
+    );
+    final corner = _sampleManualShots(
+      data,
+      count: 60,
+      shooterX: 93.0,
+      shooterY: 34.0,
+      aim: 0.55,
+      gkY: 34.0,
+    );
+    expect(atKeeper['none'] ?? 0, 0);
+    expect(corner['none'] ?? 0, 0);
+    expect(corner['goal'] ?? 0, greaterThan((atKeeper['goal'] ?? 0) * 2));
+    expect(corner['save'] ?? 0, lessThan(atKeeper['save'] ?? 0));
+
+    final nearKeeper = _sampleManualShots(
+      data,
+      count: 60,
+      shooterX: 93.0,
+      shooterY: 34.0,
+      aim: 0.55,
+      gkY: 37.0,
+    );
+    expect(corner['goal'] ?? 0, greaterThan((nearKeeper['goal'] ?? 0) * 1.5));
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('manual shot is not blocked by a defender off the aim line', () {
+    final nearLine = _sampleManualShots(
+      data,
+      count: 60,
+      shooterX: 93.0,
+      shooterY: 34.0,
+      aim: 0.55,
+      gkY: 34.0,
+      defenderX: 96.0,
+      defenderY: 35.0,
+    );
+    final farFromLine = _sampleManualShots(
+      data,
+      count: 60,
+      shooterX: 93.0,
+      shooterY: 34.0,
+      aim: 0.55,
+      gkY: 34.0,
+      defenderX: 96.0,
+      defenderY: 37.5,
+    );
+    expect(nearLine['block'] ?? 0, greaterThan(10));
+    expect(farFromLine['block'] ?? 0, 0);
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('manual shot aim can miss wide and shoot to either side', () {
     ContinuousMatchSession createShooter() {
