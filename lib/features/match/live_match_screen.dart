@@ -969,7 +969,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
         _ => ArbStrings.playerMatchBenchNotUsed,
       };
     }
-    return ArbStrings.playerMatchSpectator;
+    return ArbStrings.playerMatchOutOfSquad;
   }
 
   void _startMiniReplay({bool auto = false}) {

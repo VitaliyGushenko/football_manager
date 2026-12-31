@@ -550,6 +550,116 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('player hub out-of-squad match is simulated, not live', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final tempDir = Directory.systemTemp.createTempSync('player_hub_out_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+
+    int? outSeed;
+    for (var seed = 1; seed <= 80 && outSeed == null; seed++) {
+      final careerData = baseData.cloneForCareer();
+      final state = _createPlayerCareer(careerData, seed: seed);
+      final fixture = CareerEngine.nextUserFixture(careerData, state)!;
+      final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture);
+      if (plan.decision == PlayerCoachDecision.outOfSquad) outSeed = seed;
+    }
+    expect(outSeed, isNotNull);
+
+    final careerData = baseData.cloneForCareer();
+    final repository = SaveRepository(directoryOverride: tempDir, data: baseData);
+    final state = _createPlayerCareer(careerData, seed: outSeed!);
+    final fixture = CareerEngine.nextUserFixture(careerData, state)!;
+    state.date = DateTime.parse(fixture.date).subtract(const Duration(days: 1));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: PlayerHubScreen(
+          data: careerData,
+          baseData: baseData,
+          initialCareer: state,
+          repository: repository,
+          autoAdvanceDelay: Duration.zero,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('player-hub-play')));
+    for (var i = 0;
+        i < 200 && find.byKey(const ValueKey('report-score')).evaluate().isEmpty;
+        i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byType(LiveMatchScreen), findsNothing);
+    expect(find.byKey(const ValueKey('report-score')), findsOneWidget);
+    expect(state.results.containsKey(fixture.id), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('player out-of-squad live match offers finish and skips to end', (tester) async {
+    tester.view.physicalSize = const Size(1100, 760);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    int? outSeed;
+    for (var seed = 1; seed <= 80 && outSeed == null; seed++) {
+      final careerData = baseData.cloneForCareer();
+      final state = _createPlayerCareer(careerData, seed: seed);
+      final fixture = _fixture(careerData, state);
+      final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture);
+      if (plan.decision == PlayerCoachDecision.outOfSquad) outSeed = seed;
+    }
+    expect(outSeed, isNotNull);
+
+    final careerData = baseData.cloneForCareer();
+    final state = _createPlayerCareer(careerData, seed: outSeed!);
+    final fixture = _fixture(careerData, state);
+    final plan = PlayerCareerEngine.coachPlan(careerData, state, fixture);
+    expect(plan.decision, PlayerCoachDecision.outOfSquad);
+    final controller = MatchFlowController(
+      data: careerData,
+      career: state,
+      fixture: fixture,
+      userPlan: plan.plan,
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: LiveMatchScreen(
+          data: careerData,
+          career: state,
+          fixture: fixture,
+          controller: controller,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(controller.manualPlayerOnPitch, isFalse);
+    expect(controller.manualPlayerOnBench, isFalse);
+    expect(controller.manualPlayerAppeared, isFalse);
+    expect(find.byKey(const ValueKey('player-match-skip-to-entry')), findsNothing);
+    expect(find.byKey(const ValueKey('player-match-finish')), findsOneWidget);
+    expect(find.text(ArbStrings.playerMatchOutOfSquad), findsWidgets);
+
+    await tester.tap(find.byKey(const ValueKey('player-match-finish')));
+    for (var i = 0;
+        i < 600 &&
+            (controller.phase != MatchPhase.finished || controller.isSkipping);
+        i++) {
+      await tester.pump(const Duration(milliseconds: 5));
+    }
+    await tester.pump(const Duration(milliseconds: 5));
+    expect(controller.phase, MatchPhase.finished);
+    expect(controller.session.report, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('player press dialog: answer -> outcome, skip records, no coach fields change', (tester) async {
     tester.view.physicalSize = const Size(900, 760);
     tester.view.devicePixelRatio = 1.0;

@@ -141,7 +141,7 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
       return ArbStrings.playerMatchBenchWaiting;
     }
     if (!c.manualPlayerOnPitch && !c.manualPlayerAppeared) {
-      return ArbStrings.playerMatchSpectator;
+      return ArbStrings.playerMatchOutOfSquad;
     }
     return '';
   }
@@ -280,7 +280,9 @@ class _PlayerMatchControlsState extends State<PlayerMatchControls> {
                                 ),
                               ),
                             ],
-                            if (!onPitch && c.manualPlayerAppeared && c.phase != MatchPhase.finished) ...[
+                            if (!onPitch &&
+                                !c.manualPlayerOnBench &&
+                                c.phase != MatchPhase.finished) ...[
                               const SizedBox(height: 6),
                               Wrap(
                                 spacing: 6,

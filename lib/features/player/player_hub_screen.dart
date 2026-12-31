@@ -234,6 +234,11 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
       matchFixture,
     );
     if (!mounted) return;
+    if (plan.decision == PlayerCoachDecision.outOfSquad) {
+      _snack(ArbStrings.playerMatchOutOfSquad);
+      await _simulateNext();
+      return;
+    }
     setState(() {});
     final outcome = await showLiveMatchScreen(
       context,
