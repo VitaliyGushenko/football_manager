@@ -54,7 +54,11 @@ class _PressDialogState extends State<_PressDialog> with SingleTickerProviderSta
   @override
   void initState() {
     super.initState();
-    _flash = AnimationController(vsync: this, duration: const Duration(milliseconds: 360));
+    _flash = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!MotionScope.reduceMotionOf(context)) _flash.forward(from: 0);
+    });
   }
 
   @override
@@ -235,11 +239,65 @@ class _PressDialogState extends State<_PressDialog> with SingleTickerProviderSta
       return const SizedBox.shrink();
     }
     final media = MediaQuery.sizeOf(context);
-    final maxWidth = media.width > 760 ? 720.0 : media.width - 16;
-    final maxHeight = media.height > 460 ? media.height - 24 : media.height - 12;
+    final maxWidth = media.width >= 900
+        ? 960.0
+        : (media.width >= 560 ? media.width - 24 : media.width - 16);
+    final maxHeight = media.height > 620 ? 620.0 : media.height - 12;
+    final split = maxWidth >= 600 && maxWidth > maxHeight * 1.25;
+    final height = split ? math.min(maxHeight, 540.0) : maxHeight;
     final short = media.height < 430;
-    final stageHeight = short ? 66.0 : (media.width < 420 ? 94.0 : 118.0);
+    final narrow = media.width < 420;
+    final portraitSceneHeight = narrow ? 158.0 : 176.0;
     final reduce = MotionScope.reduceMotionOf(context);
+    final content = _showSummary
+        ? _buildSummary(conference, short)
+        : _buildQuestion(conference, short);
+    final Widget card;
+    if (split) {
+      final sceneWidth = (maxWidth * 0.37).clamp(210.0, 320.0);
+      card = SizedBox(
+        width: maxWidth,
+        height: height,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: sceneWidth,
+              child: _buildScenePanel(
+                conference,
+                short: short,
+                narrow: false,
+                sidePanel: true,
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildTopBar(conference, short: short),
+                  Expanded(child: content),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    } else {
+      card = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildScenePanel(
+            conference,
+            short: short,
+            narrow: narrow,
+            sidePanel: false,
+            height: portraitSceneHeight,
+          ),
+          Flexible(child: content),
+        ],
+      );
+    }
     return PopScope(
       canPop: false,
       child: Dialog(
@@ -255,23 +313,7 @@ class _PressDialogState extends State<_PressDialog> with SingleTickerProviderSta
               child: Stack(
                 fit: StackFit.passthrough,
                 children: [
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildStage(
-                        conference,
-                        height: stageHeight,
-                        short: short,
-                        narrow: media.width < 420,
-                      ),
-                      Flexible(
-                        child: _showSummary
-                            ? _buildSummary(conference, short)
-                            : _buildQuestion(conference, short),
-                      ),
-                    ],
-                  ),
+                  card,
                   if (!reduce)
                     Positioned.fill(
                       child: PressRoomFlash(animation: _flash),
@@ -285,66 +327,116 @@ class _PressDialogState extends State<_PressDialog> with SingleTickerProviderSta
     );
   }
 
-  Widget _buildStage(
+  Widget _buildScenePanel(
     PressConference conference, {
-    required double height,
     required bool short,
     required bool narrow,
+    required bool sidePanel,
+    double? height,
   }) {
     final total = conference.questions.length;
-    return SizedBox(
-      height: height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          PressRoomBackdrop(
-            primary: _clubPrimary,
-            secondary: _clubSecondary,
-            monogram: _clubMonogram,
-            compact: height < 80,
-          ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  AppColors.bg.withValues(alpha: 0.30),
-                  AppColors.bg.withValues(alpha: 0.10),
-                  AppColors.bg.withValues(alpha: 0.72),
-                ],
-                stops: const [0, 0.55, 1],
-              ),
+    final compactBadge = short || narrow || sidePanel;
+    final panel = Stack(
+      fit: StackFit.expand,
+      children: [
+        PressRoomBackdrop(
+          primary: _clubPrimary,
+          secondary: _clubSecondary,
+          monogram: _clubMonogram,
+          compact: height != null && height < 100,
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.black.withValues(alpha: sidePanel ? 0.30 : 0.24),
+                Colors.black.withValues(alpha: 0.04),
+                Colors.black.withValues(alpha: sidePanel ? 0.84 : 0.78),
+              ],
+              stops: const [0, 0.48, 1],
             ),
           ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(narrow ? 10 : 13, short ? 6 : 8, short ? 6 : 9, short ? 5 : 7),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _LiveBadge(live: !_showSummary, compact: short || narrow),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Text(
-                        conference.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.title(
-                          size: short ? 11.5 : (narrow ? 12.5 : 14),
-                          color: AppColors.text,
-                        ),
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            sidePanel ? 12 : (narrow ? 10 : 13),
+            short ? 7 : 10,
+            sidePanel ? 12 : (short ? 6 : 9),
+            short ? 6 : 8,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _LiveBadge(live: !_showSummary, compact: compactBadge),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      conference.title,
+                      maxLines: sidePanel ? 3 : 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.title(
+                        size: sidePanel ? 13 : (short ? 12 : (narrow ? 13 : 14.5)),
+                        color: Colors.white,
+                      ).copyWith(
+                        shadows: [
+                          Shadow(
+                            color: Colors.black.withValues(alpha: 0.72),
+                            blurRadius: 4,
+                            offset: const Offset(0, 1),
+                          ),
+                        ],
                       ),
                     ),
-                    if (!_showSummary) ...[
-                      const SizedBox(width: 6),
-                      _SkipButton(compact: short, onTap: () => _finish(skipped: true)),
-                    ],
+                  ),
+                  if (!sidePanel && !_showSummary) ...[
+                    const SizedBox(width: 6),
+                    _SkipButton(
+                      compact: short,
+                      onDark: true,
+                      onTap: () => _finish(skipped: true),
+                    ),
                   ],
-                ),
-                const Spacer(),
+                ],
+              ),
+              const Spacer(),
+              if (sidePanel)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.44),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.mic_none_rounded, size: 13, color: Colors.white70),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            ArbStrings.pressStageTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.7,
+                              color: Colors.white.withValues(alpha: 0.86),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -365,7 +457,7 @@ class _PressDialogState extends State<_PressDialog> with SingleTickerProviderSta
                           style: TextStyle(
                             fontSize: short ? 9 : 10,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.text,
+                            color: Colors.white,
                           ),
                         ),
                       ),
@@ -379,7 +471,7 @@ class _PressDialogState extends State<_PressDialog> with SingleTickerProviderSta
                             fontSize: short ? 8.5 : 9.5,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 0.6,
-                            color: AppColors.textMuted,
+                            color: Colors.white.withValues(alpha: 0.78),
                           ),
                         ),
                       ),
@@ -391,9 +483,74 @@ class _PressDialogState extends State<_PressDialog> with SingleTickerProviderSta
                     ),
                   ],
                 ),
-              ],
-            ),
+            ],
           ),
+        ),
+      ],
+    );
+    if (height == null) return panel;
+    return SizedBox(height: height, child: panel);
+  }
+
+  Widget _buildTopBar(PressConference conference, {required bool short}) {
+    final total = conference.questions.length;
+    return Container(
+      padding: EdgeInsets.fromLTRB(12, short ? 6 : 8, 10, short ? 6 : 8),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: Border(bottom: BorderSide(color: AppColors.border)),
+      ),
+      child: Row(
+        children: [
+          if (!_showSummary) ...[
+            _ProgressSegments(
+              total: total,
+              current: _index.clamp(0, math.max(0, total - 1)),
+            ),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                ArbStrings.ui_1019(
+                  (_index + 1).clamp(1, total),
+                  total,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: short ? 9.5 : 10.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.text,
+                ),
+              ),
+            ),
+          ] else
+            Expanded(
+              child: Text(
+                ArbStrings.pressSummaryKicker,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: short ? 8.5 : 9.5,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.6,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            ),
+          const SizedBox(width: 6),
+          _PressurePill(
+            pressure: widget.career.mediaMemory.pressure,
+            delta: _showSummary ? null : _outcome?.mediaPressureDelta,
+            compact: short,
+          ),
+          if (!_showSummary) ...[
+            const SizedBox(width: 6),
+            _SkipButton(
+              compact: short,
+              onDark: false,
+              onTap: () => _finish(skipped: true),
+            ),
+          ],
         ],
       ),
     );
@@ -886,13 +1043,19 @@ class _LiveBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = live ? AppColors.danger : AppColors.teal;
+    final color = live ? const Color(0xFFFF6B6B) : const Color(0xFF5FE0D0);
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: compact ? 5 : 6, vertical: 2.5),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 7, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.18),
+        color: color.withValues(alpha: 0.24),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha: 0.58)),
+        border: Border.all(color: color.withValues(alpha: 0.78)),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.28),
+            blurRadius: 8,
+          ),
+        ],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -910,7 +1073,7 @@ class _LiveBadge extends StatelessWidget {
               fontWeight: FontWeight.w900,
               letterSpacing: 0.6,
               height: 1.0,
-              color: color,
+              color: const Color(0xFFFFF5F5),
             ),
           ),
         ],
@@ -920,10 +1083,15 @@ class _LiveBadge extends StatelessWidget {
 }
 
 class _SkipButton extends StatelessWidget {
-  const _SkipButton({required this.compact, required this.onTap});
+  const _SkipButton({
+    required this.compact,
+    required this.onTap,
+    this.onDark = false,
+  });
 
   final bool compact;
   final VoidCallback onTap;
+  final bool onDark;
 
   @override
   Widget build(BuildContext context) {
@@ -931,9 +1099,15 @@ class _SkipButton extends StatelessWidget {
       key: const ValueKey('press-skip'),
       onPressed: onTap,
       style: TextButton.styleFrom(
-        foregroundColor: AppColors.text,
-        backgroundColor: AppColors.surface.withValues(alpha: 0.72),
-        side: BorderSide(color: AppColors.border.withValues(alpha: 0.85)),
+        foregroundColor: onDark ? Colors.white : AppColors.text,
+        backgroundColor: onDark
+            ? Colors.black.withValues(alpha: 0.44)
+            : AppColors.surface.withValues(alpha: 0.72),
+        side: BorderSide(
+          color: onDark
+              ? Colors.white.withValues(alpha: 0.38)
+              : AppColors.border.withValues(alpha: 0.85),
+        ),
         padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 8, vertical: 4),
         minimumSize: Size(0, compact ? 26 : 30),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
