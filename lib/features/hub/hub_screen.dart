@@ -1609,27 +1609,57 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
                     label: postPressPending
                         ? ArbStrings.hubPressAfter
                         : ArbStrings.hubPressBefore,
-                    child: TextButton.icon(
-                      key: const ValueKey('hub-press-conference'),
-                      onPressed: actionsBlocked
-                          ? null
-                          : () => postPressPending ? _runPostMatchPress() : _runPreMatchPress(),
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.teal,
-                        backgroundColor: AppColors.surfaceHigh,
-                        side: BorderSide(color: AppColors.teal.withValues(alpha: 0.45)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        minimumSize: Size(0, compact ? 32 : 38),
-                        padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 12),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      icon: Icon(Icons.mic_none_rounded, size: compact ? 15 : 17),
-                      label: Text(
-                        postPressPending
-                            ? ArbStrings.hubPressPostButton
-                            : ArbStrings.hubPressPreButton,
-                        style: TextStyle(fontSize: compact ? 10 : 12, fontWeight: FontWeight.w700),
-                      ),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        TextButton.icon(
+                          key: const ValueKey('hub-press-conference'),
+                          onPressed: actionsBlocked
+                              ? null
+                              : () => postPressPending ? _runPostMatchPress() : _runPreMatchPress(),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.onAccent,
+                            backgroundColor: AppColors.teal,
+                            disabledForegroundColor: AppColors.onAccent.withValues(alpha: 0.55),
+                            disabledBackgroundColor: AppColors.teal.withValues(alpha: 0.45),
+                            side: BorderSide(color: AppColors.teal),
+                            elevation: 1,
+                            shadowColor: AppColors.teal.withValues(alpha: 0.45),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            minimumSize: Size(0, compact ? 32 : 38),
+                            padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 12),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          icon: Icon(Icons.mic_none_rounded, size: compact ? 15 : 17),
+                          label: Text(
+                            postPressPending
+                                ? ArbStrings.hubPressPostButton
+                                : ArbStrings.hubPressPreButton,
+                            style: TextStyle(fontSize: compact ? 10 : 12, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        Positioned(
+                          right: -3,
+                          top: -5,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: AppColors.danger,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              ArbStrings.pressLiveBadge,
+                              style: const TextStyle(
+                                fontSize: 6.5,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.4,
+                                color: Colors.white,
+                                height: 1.0,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 if (nearMatch)

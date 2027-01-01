@@ -1764,4 +1764,27 @@ class ArbStrings {
   static const String boardLetterTitle = 'Письмо совета';
   static const String boardLetterSignature = 'С уважением, совет директоров';
   static const String ceremonyMoments = 'Лучшие моменты сезона';
+  static const String pressLiveBadge = 'LIVE';
+  static const String pressSummaryBadge = 'ИТОГИ';
+  static const String pressStageTitle = 'ПРЕСС-ЦЕНТР';
+  static const String pressIntensityLabel = 'Накал';
+  static const String pressOutletNew = 'новое издание';
+  static const String pressYourAnswer = 'ВАШ ОТВЕТ';
+  static const String pressReactionTitle = 'РЕАКЦИЯ ЗАЛА';
+  static const String pressFollowUpBadge = 'ЖУРНАЛИСТ ПЕРЕБИВАЕТ';
+  static const String pressFollowUpHint = 'Журналист готов задать уточняющий вопрос.';
+  static String pressPreviewPromise(Object? p0) => 'Обещание: $p0';
+  static const String pressPreviewCancelPromise = 'Снятие обещания';
+  static const String pressPreviewMoraleUp = 'Мораль команды ↑';
+  static const String pressPreviewMoraleDown = 'Мораль команды ↓';
+  static const String pressPreviewPlayerMoraleUp = 'Настроение игрока ↑';
+  static const String pressPreviewPlayerMoraleDown = 'Настроение игрока ↓';
+  static const String pressPreviewPressureUp = 'Давление СМИ ↑';
+  static const String pressPreviewPressureDown = 'Давление СМИ ↓';
+  static const String pressPreviewFollowUp = 'Возможен уточняющий вопрос';
+  static const String pressPreviewNeutral = 'Без резких последствий';
+  static const String pressSummaryKicker = 'ПРЕСС-ЦЕНТР · ИТОГИ ЭФИРА';
+  static const String pressFrontPage = 'ПЕРВАЯ ПОЛОСА';
+  static const String pressAnswerHint = 'Выберите тон ответа';
+  static String pressSummaryPressure(Object? p0) => 'Медиадавление: $p0%';
 }

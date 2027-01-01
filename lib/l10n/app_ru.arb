@@ -5066,5 +5066,42 @@
   "academyStageFirst": "Основная команда",
   "boardLetterTitle": "Письмо совета",
   "boardLetterSignature": "С уважением, совет директоров",
-  "ceremonyMoments": "Лучшие моменты сезона"
+  "ceremonyMoments": "Лучшие моменты сезона",
+  "pressLiveBadge": "LIVE",
+  "pressSummaryBadge": "ИТОГИ",
+  "pressStageTitle": "ПРЕСС-ЦЕНТР",
+  "pressIntensityLabel": "Накал",
+  "pressOutletNew": "новое издание",
+  "pressYourAnswer": "ВАШ ОТВЕТ",
+  "pressReactionTitle": "РЕАКЦИЯ ЗАЛА",
+  "pressFollowUpBadge": "ЖУРНАЛИСТ ПЕРЕБИВАЕТ",
+  "pressFollowUpHint": "Журналист готов задать уточняющий вопрос.",
+  "pressPreviewPromise": "Обещание: {p0}",
+  "@pressPreviewPromise": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "pressPreviewCancelPromise": "Снятие обещания",
+  "pressPreviewMoraleUp": "Мораль команды ↑",
+  "pressPreviewMoraleDown": "Мораль команды ↓",
+  "pressPreviewPlayerMoraleUp": "Настроение игрока ↑",
+  "pressPreviewPlayerMoraleDown": "Настроение игрока ↓",
+  "pressPreviewPressureUp": "Давление СМИ ↑",
+  "pressPreviewPressureDown": "Давление СМИ ↓",
+  "pressPreviewFollowUp": "Возможен уточняющий вопрос",
+  "pressPreviewNeutral": "Без резких последствий",
+  "pressSummaryKicker": "ПРЕСС-ЦЕНТР · ИТОГИ ЭФИРА",
+  "pressFrontPage": "ПЕРВАЯ ПОЛОСА",
+  "pressAnswerHint": "Выберите тон ответа",
+  "pressSummaryPressure": "Медиадавление: {p0}%",
+  "@pressSummaryPressure": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  }
 }
