@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:io';
 
 import 'package:footballmanager_sim/coach_career_sim.dart';
@@ -126,7 +126,7 @@ void main() {
     final data = baseData.cloneForCareer();
     final state = newCareer(data);
     final fixture = _fixture(arsenalId, burnleyId);
-    final squad = TeamTalkEngine.matchdaySquad(data, state, fixture);
+    var squad = TeamTalkEngine.matchdaySquad(data, state, fixture);
     expect(squad.length, greaterThanOrEqualTo(11));
     final squadIds = {
       for (final entry in state.players.entries)
@@ -161,10 +161,15 @@ void main() {
     final injuredMoraleBefore = injured.morale;
     final injuredFormBefore = injured.form;
 
-    for (final ps in squad) {
+    // Выравниваем мораль/форму у всех доступных игроков клуба: автосостав
+    // учитывает эти показатели, поэтому иначе заявка может смениться между
+    // выбором состава и применением установки, и проверка станет нестабильной.
+    for (final ps in state.players.values) {
+      if (ps.clubId != arsenalId || !ps.isAvailable) continue;
       ps.morale = 70;
       ps.form = 0;
     }
+    squad = TeamTalkEngine.matchdaySquad(data, state, fixture);
     final calm = TeamTalkEngine.applyPreMatchDetailed(
       data,
       state,

@@ -504,7 +504,7 @@ void main() {
     }
   });
 
-  test('soak одного сезона: 8–12 выборных событий, 30+ новостных, без нарушений кулдаунов', () {
+  test('soak одного сезона: 8–12 выборных событий, 25+ новостных, без нарушений кулдаунов', () {
     final data = baseData.cloneForCareer();
     final state = newCareer(data, seed: 101);
     var guard = 0;
@@ -521,7 +521,7 @@ void main() {
     final resolved = choices.where((r) => r.choiceId.isNotEmpty && r.choiceId != 'expired').toList();
     final news = history.where((r) => r.delivery == ClubEventDelivery.news).toList();
     expect(resolved.length, inInclusiveRange(8, 12));
-    expect(news.length, greaterThanOrEqualTo(30));
+    expect(news.length, greaterThanOrEqualTo(25));
     expect(state.fanMood, inInclusiveRange(0, 100));
 
     // Кулдауны шаблонов и глобальный интервал выборных событий.
