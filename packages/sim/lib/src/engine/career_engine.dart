@@ -275,6 +275,7 @@ class CareerEngine {
     }
 
     state.date = nextDate;
+    state.syncTransferWindowRecap();
     _finishDay(data, state, nextDate);
     final news = NewsEngine.processDay(
       data,
@@ -540,6 +541,7 @@ class CareerEngine {
         played++;
       }
       state.date = nextDate;
+      state.syncTransferWindowRecap();
       final dayNews = NewsEngine.processDay(
         data,
         state,
@@ -577,6 +579,7 @@ class CareerEngine {
 
     final date = parseIsoDate(fixture.date);
     if (date.isAfter(state.date)) state.date = date;
+    state.syncTransferWindowRecap();
     final inboxMessages = <InboxMessage>[];
     final availableBefore = _userPlayers(state)
         .entries

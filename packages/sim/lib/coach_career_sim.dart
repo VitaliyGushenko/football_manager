@@ -117,3 +117,4 @@ export 'src/tactics/tactical_resolver.dart';
 export 'src/transfer/transfer_calendar.dart';
 export 'src/transfer/transfer_engine.dart';
 export 'src/transfer/transfer_models.dart';
+export 'src/transfer/transfer_window_recap.dart';

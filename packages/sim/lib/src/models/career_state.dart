@@ -9,6 +9,7 @@ import '../match/match_engine.dart';
 import '../press/press_models.dart';
 import '../tactics/player_instructions.dart';
 import '../tactics/tactical_plan.dart';
+import '../transfer/transfer_calendar.dart';
 import '../transfer/transfer_models.dart';
 import 'board_objective.dart';
 import 'club.dart';
@@ -113,6 +114,8 @@ class PlayerState {
     this.declineProgress = 0,
     this.declineAttributeLosses = 0,
     this.isYouth = false,
+    this.seasonStartOverall,
+    this.seasonStartMarketValueEur,
     Map<String, CompStatLine>? competitionStats,
   }) : competitionStats = competitionStats ?? <String, CompStatLine>{};
 
@@ -158,6 +161,19 @@ class PlayerState {
   /// Накопленный прогресс возрастного спада (0..10) и счётчик потерь атрибутов до снижения overall.
   double declineProgress;
   int declineAttributeLosses;
+
+  /// Рейтинг и стоимость на старте текущего сезона — для дельты в профиле.
+  int? seasonStartOverall;
+  int? seasonStartMarketValueEur;
+
+  int overallSeasonDelta(int currentOverall) =>
+      currentOverall - (seasonStartOverall ?? currentOverall);
+
+  double? get marketValueSeasonGrowthPct {
+    final start = seasonStartMarketValueEur;
+    if (start == null || start <= 0) return null;
+    return (marketValueEur - start) * 100 / start;
+  }
 
   /// Игрок молодёжной команды: выпускник академии, ещё не переведённый в основу.
   bool isYouth;
@@ -235,6 +251,8 @@ class PlayerState {
         declineProgress: (json['declineProgress'] as num?)?.toDouble() ?? 0,
         declineAttributeLosses: (json['declineAttributeLosses'] as num?)?.toInt() ?? 0,
         isYouth: json['isYouth'] as bool? ?? false,
+        seasonStartOverall: (json['seasonStartOverall'] as num?)?.toInt(),
+        seasonStartMarketValueEur: (json['seasonStartMarketValueEur'] as num?)?.toInt(),
         competitionStats: {
           for (final entry in ((json['competitionStats'] as Map?) ?? const {}).entries)
             if (entry.value is Map)
@@ -278,6 +296,9 @@ class PlayerState {
         'redCards': redCards,
         'declineProgress': declineProgress,
         'declineAttributeLosses': declineAttributeLosses,
+        if (seasonStartOverall != null) 'seasonStartOverall': seasonStartOverall,
+        if (seasonStartMarketValueEur != null)
+          'seasonStartMarketValueEur': seasonStartMarketValueEur,
         if (isYouth) 'isYouth': true,
         if (competitionStats.isNotEmpty)
           'competitionStats': {
@@ -544,6 +565,8 @@ class CareerState {
     List<TransferRecord>? transferHistory,
     List<TransferInstallment>? transferInstallments,
     this.nextTransferId = 1,
+    List<String>? pendingTransferWindowRecaps,
+    this.lastTransferWindowRecapKey = '',
     Map<String, List<String>>? leagueClubs,
     List<Fixture>? fixtures,
     Map<String, PlayerDevelopment>? playerDevelopment,
@@ -618,6 +641,8 @@ class CareerState {
         transferOfferAttempts = transferOfferAttempts ?? <TransferOfferAttempt>[],
         transferHistory = transferHistory ?? <TransferRecord>[],
         transferInstallments = transferInstallments ?? <TransferInstallment>[],
+        pendingTransferWindowRecaps =
+            pendingTransferWindowRecaps ?? <String>[],
         leagueClubs = leagueClubs ?? <String, List<String>>{},
         fixtures = fixtures ?? <Fixture>[],
         playerDevelopment = playerDevelopment ?? <String, PlayerDevelopment>{},
@@ -639,7 +664,7 @@ class CareerState {
         newClubs = newClubs ?? <Club>[],
         clubEvents = clubEvents ?? ClubEventState();
 
-  static const int schemaVersion = 22;
+  static const int schemaVersion = 23;
   static const int maxPressHistory = 20;
   static const int maxSeasonHistory = 30;
   static const int maxBoardConfidenceLog = 50;
@@ -937,6 +962,23 @@ class CareerState {
   final List<TransferInstallment> transferInstallments;
   int nextTransferId;
 
+  /// Закрытые окна, итоги которых ещё не показаны пользователю.
+  final List<String> pendingTransferWindowRecaps;
+
+  /// Ключ последнего учтённого закрытого окна (защита от повторного показа).
+  String lastTransferWindowRecapKey;
+
+  /// Учитывает переход даты в закрытое трансферное окно: ставит итоги окна
+  /// в очередь на показ один раз.
+  void syncTransferWindowRecap() {
+    final key = TransferCalendar.closedWindowKey(date);
+    if (key == null || key == lastTransferWindowRecapKey) return;
+    lastTransferWindowRecapKey = key;
+    if (!pendingTransferWindowRecaps.contains(key)) {
+      pendingTransferWindowRecaps.add(key);
+    }
+  }
+
   // Сезоны 2+: составы лиг, сгенерированный календарь и прогресс игроков.
   final Map<String, List<String>> leagueClubs;
   final List<Fixture> fixtures;
@@ -1069,6 +1111,8 @@ class CareerState {
         // Молодые игроки из заявок клубов начинают в академии и могут быть
         // переведены в основу через YouthEngine.promote.
         isYouth: player.clubId != null && player.age <= 19,
+        seasonStartOverall: player.overall,
+        seasonStartMarketValueEur: player.marketValueEur,
       );
     }
     final clubs = <String, ClubState>{
@@ -1608,6 +1652,11 @@ class CareerState {
           if (item is Map) TransferInstallment.fromJson(item.cast<String, dynamic>()),
       ],
       nextTransferId: (json['nextTransferId'] as num?)?.toInt() ?? 1,
+      pendingTransferWindowRecaps: ((json['pendingTransferWindowRecaps'] as List?) ?? const [])
+          .map((e) => e.toString())
+          .where((e) => e.isNotEmpty)
+          .toList(),
+      lastTransferWindowRecapKey: json['lastTransferWindowRecapKey'] as String? ?? '',
       leagueClubs: {
         for (final entry in ((json['leagueClubs'] as Map?) ?? const {}).entries)
           entry.key.toString(): ((entry.value as List?) ?? const []).map((e) => e.toString()).toList(),
@@ -1796,6 +1845,10 @@ class CareerState {
           'transferInstallments':
               transferInstallments.map((item) => item.toJson()).toList(growable: false),
         'nextTransferId': nextTransferId,
+        if (pendingTransferWindowRecaps.isNotEmpty)
+          'pendingTransferWindowRecaps': pendingTransferWindowRecaps,
+        if (lastTransferWindowRecapKey.isNotEmpty)
+          'lastTransferWindowRecapKey': lastTransferWindowRecapKey,
         'leagueClubs': {
           for (final entry in leagueClubs.entries) entry.key: entry.value,
         },

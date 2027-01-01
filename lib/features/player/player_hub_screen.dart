@@ -13,6 +13,7 @@ import '../match/match_report_dialog.dart';
 import '../hub/hub_screen.dart';
 import '../news/news_screen.dart';
 import '../saves/save_slots_screen.dart';
+import '../transfers/transfer_window_recap_dialog.dart';
 import '../world/club_screen.dart';
 import '../world/competition_screen.dart';
 import '../world/world_screen.dart';
@@ -81,6 +82,45 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
 
   void _pauseAuto() {
     if (_controller.autoRunning) _controller.pauseAutoAdvance();
+  }
+
+  bool _recapDialogOpen = false;
+
+  void _scheduleTransferRecap() {
+    if (_recapDialogOpen) return;
+    if (_controller.state.pendingTransferWindowRecaps.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _showPendingTransferRecaps();
+    });
+  }
+
+  Future<void> _showPendingTransferRecaps() async {
+    if (_recapDialogOpen || !mounted) return;
+    _recapDialogOpen = true;
+    try {
+      while (mounted) {
+        final state = _controller.state;
+        if (state.pendingTransferWindowRecaps.isEmpty) break;
+        _pauseAuto();
+        final key = state.pendingTransferWindowRecaps.first;
+        await showTransferWindowRecapDialog(
+          context,
+          data: _controller.data,
+          career: state,
+          windowKey: key,
+          onChanged: _controller.commitExternalChange,
+        );
+        if (!mounted) break;
+        state.pendingTransferWindowRecaps.remove(key);
+        await _controller.commitExternalChange();
+        if (!mounted) break;
+      }
+    } finally {
+      _recapDialogOpen = false;
+    }
+    if (mounted && _controller.state.pendingTransferWindowRecaps.isNotEmpty) {
+      _scheduleTransferRecap();
+    }
   }
 
   Future<void> _returnToMainMenu() async {
@@ -431,6 +471,8 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
       _snack(_controller.error ?? ArbStrings.ui_21);
       return;
     }
+    await _showPendingTransferRecaps();
+    if (!mounted) return;
     setState(() {});
     _snack(ArbStrings.ui_208);
   }
@@ -494,6 +536,7 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
       animation: _controller,
       builder: (context, _) {
         final state = _controller.state;
+        _scheduleTransferRecap();
         final data = _controller.data;
         final pc = state.playerCareer;
         final playerId = pc?.playerId ?? '';

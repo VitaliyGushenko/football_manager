@@ -13,6 +13,34 @@ class TransferCalendar {
 
   static bool isOpen(DateTime date) => windowFor(date) != TransferWindow.closed;
 
+  /// Ключ только что закрывшегося окна для даты [date] или null, пока окно
+  /// открыто. Формат совпадает с группировкой истории трансферов:
+  /// `summer-2025/26` / `winter-2025/26`.
+  static String? closedWindowKey(DateTime date) {
+    if (isOpen(date)) return null;
+    final startYear = date.month >= 7 ? date.year : date.year - 1;
+    final season = '$startYear/${((startYear + 1) % 100).toString().padLeft(2, '0')}';
+    if (date.month >= 9) return 'summer-$season';
+    return 'winter-$season';
+  }
+
+  /// Разбирает ключ закрытого окна в сезон и тип окна.
+  static ({int startYear, String season, TransferWindow window})? parseClosedWindowKey(String key) {
+    final dash = key.indexOf('-');
+    if (dash <= 0 || dash >= key.length - 1) return null;
+    final kind = key.substring(0, dash);
+    final season = key.substring(dash + 1);
+    final startYear = int.tryParse(season.split('/').first);
+    if (startYear == null) return null;
+    if (kind == 'summer') {
+      return (startYear: startYear, season: season, window: TransferWindow.summer);
+    }
+    if (kind == 'winter') {
+      return (startYear: startYear, season: season, window: TransferWindow.winter);
+    }
+    return null;
+  }
+
   static String labelRu(DateTime date) {
     switch (windowFor(date)) {
       case TransferWindow.summer:

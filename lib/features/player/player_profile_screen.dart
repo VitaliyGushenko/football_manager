@@ -43,6 +43,12 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     final player = data.playerById(playerId);
     final ps = career.players[playerId];
     final club = data.clubById(career.clubId);
+    final overallDelta = ps == null || player == null ? 0 : ps.overallSeasonDelta(player.overall);
+    final valueGrowthPct = ps?.marketValueSeasonGrowthPct?.round();
+    final overallDeltaText = overallDelta > 0 ? '+$overallDelta' : '$overallDelta';
+    final valueDeltaText = valueGrowthPct == null
+        ? '—'
+        : (valueGrowthPct > 0 ? '+$valueGrowthPct%' : '$valueGrowthPct%');
     if (pc == null || player == null || ps == null) {
       return Scaffold(
         key: const ValueKey('player-profile-screen'),
@@ -269,6 +275,8 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                         _row(ArbStrings.playerProfileContractUntil, formatDateRu(ps.contractUntil)),
                         _row(ArbStrings.playerProfileWage, formatWage(ps.weeklyWageEur)),
                         _row(ArbStrings.playerProfileMarketValue, formatEuro(ps.marketValueEur)),
+                        _row(ArbStrings.playerProfileOverallSeasonDelta, overallDeltaText),
+                        _row(ArbStrings.playerProfileValueSeasonDelta, valueDeltaText),
                         _row(
                           ArbStrings.playerProfileAgent,
                           '${pc.agent.name} (${pc.agent.quality})',

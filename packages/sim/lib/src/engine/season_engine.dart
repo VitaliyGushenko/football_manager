@@ -10,6 +10,7 @@ import '../models/league.dart';
 import '../models/player.dart';
 import '../models/player_career.dart';
 import '../models/season_archive.dart';
+import '../transfer/transfer_calendar.dart';
 import '../transfer/transfer_engine.dart';
 import 'archive_engine.dart';
 import 'board_engine.dart';
@@ -77,6 +78,18 @@ class SeasonEngine {
     // Страховка для старых сохранений с опустевшими заявками.
     for (final club in data.clubs) {
       _ensureClubMinimums(data, state, club.id, state.date);
+    }
+    // Старые сохранения не хранили базовые рейтинг и стоимость на старте
+    // сезона: фиксируем текущие значения, чтобы дельта считалась с этого момента.
+    for (final player in data.allPlayers) {
+      final ps = state.players[player.id];
+      if (ps == null) continue;
+      ps.seasonStartOverall ??= player.overall;
+      ps.seasonStartMarketValueEur ??= ps.marketValueEur;
+    }
+    if (state.lastTransferWindowRecapKey.isEmpty) {
+      // Старое сохранение в закрытом окне не должно показывать архивное окно.
+      state.lastTransferWindowRecapKey = TransferCalendar.closedWindowKey(state.date) ?? '';
     }
   }
 
@@ -699,6 +712,9 @@ class SeasonEngine {
       if (ps.clubId == null) {
         ps.weeklyWageEur = estimateWeeklyWage(player.overall, player.age);
       }
+      // Новый сезон — новая точка отсчёта для роста рейтинга и стоимости.
+      ps.seasonStartOverall = player.overall;
+      ps.seasonStartMarketValueEur = ps.marketValueEur;
     }
     for (final clubState in state.clubs.values) {
       clubState.matchesPlayed = 0;
@@ -762,6 +778,7 @@ class SeasonEngine {
 
     state.season = newSeason;
     state.date = newDate;
+    state.syncTransferWindowRecap();
     state.coachAge += 1;
     state.results.clear();
     state.matchSummaries.clear();

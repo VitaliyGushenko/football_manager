@@ -5103,5 +5103,13 @@
         "type": "String"
       }
     }
-  }
+  },
+  "playerProfileOverallSeasonDelta": "Рейтинг за сезон",
+  "playerProfileValueSeasonDelta": "Стоимость за сезон",
+  "transferWindowRecapTitle": "Итоги трансферного окна",
+  "transferWindowRecapTop": "Топ-15 трансферов по цене",
+  "transferWindowRecapSummer": "Летнее окно",
+  "transferWindowRecapWinter": "Зимнее окно",
+  "transferWindowRecapEmpty": "В этом окне не было завершённых трансферов.",
+  "transferWindowRecapLoan": "Аренда"
 }

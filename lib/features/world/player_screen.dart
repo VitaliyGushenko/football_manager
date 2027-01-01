@@ -143,6 +143,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
       AttributeGroup.physical,
     ];
     final avg = ps.ratingCount > 0 ? ps.averageRating.toStringAsFixed(2) : '—';
+    final overallDelta = ps.overallSeasonDelta(player.overall);
+    final valueGrowthPct = ps.marketValueSeasonGrowthPct?.round();
+    final overallDeltaText = overallDelta > 0 ? '+$overallDelta' : '$overallDelta';
+    final valueDeltaText = valueGrowthPct == null
+        ? '—'
+        : (valueGrowthPct > 0 ? '+$valueGrowthPct%' : '$valueGrowthPct%');
+    final overallDeltaColor = overallDelta > 0
+        ? AppColors.teal
+        : (overallDelta < 0 ? AppColors.danger : AppColors.textMuted);
+    final valueDeltaColor = valueGrowthPct == null || valueGrowthPct == 0
+        ? AppColors.textMuted
+        : (valueGrowthPct > 0 ? AppColors.teal : AppColors.danger);
     return Panel(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: SingleChildScrollView(
@@ -241,6 +253,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 MetricPill(label: ArbStrings.ui_322, value: '${ps.goals}'),
                 MetricPill(label: ArbStrings.ui_557, value: '${ps.assists}'),
                 MetricPill(label: ArbStrings.ui_556, value: avg),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 5,
+              children: [
+                SeasonDeltaBadge(
+                  key: const ValueKey('player-overall-season-delta'),
+                  label: ArbStrings.playerProfileOverallSeasonDelta,
+                  value: overallDeltaText,
+                  color: overallDeltaColor,
+                  icon: overallDelta >= 0 ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+                ),
+                SeasonDeltaBadge(
+                  key: const ValueKey('player-value-season-delta'),
+                  label: ArbStrings.playerProfileValueSeasonDelta,
+                  value: valueDeltaText,
+                  color: valueDeltaColor,
+                  icon: valueGrowthPct != null && valueGrowthPct < 0
+                      ? Icons.trending_down_rounded
+                      : Icons.trending_up_rounded,
+                ),
               ],
             ),
             if (ps.injuryWeeks > 0 || ps.suspensionMatches > 0) ...[

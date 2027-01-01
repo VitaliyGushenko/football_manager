@@ -280,6 +280,8 @@ class YouthEngine {
           assists: 0,
           appearances: 0,
           isYouth: true,
+          seasonStartOverall: overall,
+          seasonStartMarketValueEur: value,
         );
         state.newPlayers.add(player);
         created.add(player);
@@ -393,6 +395,8 @@ class YouthEngine {
       assists: 0,
       appearances: 0,
       isYouth: false,
+      seasonStartOverall: overall,
+      seasonStartMarketValueEur: value,
     );
     state.newPlayers.add(player);
     return player;

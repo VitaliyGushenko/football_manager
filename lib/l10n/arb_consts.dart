@@ -1787,4 +1787,12 @@ class ArbStrings {
   static const String pressFrontPage = 'ПЕРВАЯ ПОЛОСА';
   static const String pressAnswerHint = 'Выберите тон ответа';
   static String pressSummaryPressure(Object? p0) => 'Медиадавление: $p0%';
+  static const String playerProfileOverallSeasonDelta = 'Рейтинг за сезон';
+  static const String playerProfileValueSeasonDelta = 'Стоимость за сезон';
+  static const String transferWindowRecapTitle = 'Итоги трансферного окна';
+  static const String transferWindowRecapTop = 'Топ-15 трансферов по цене';
+  static const String transferWindowRecapSummer = 'Летнее окно';
+  static const String transferWindowRecapWinter = 'Зимнее окно';
+  static const String transferWindowRecapEmpty = 'В этом окне не было завершённых трансферов.';
+  static const String transferWindowRecapLoan = 'Аренда';
 }

@@ -10679,6 +10679,366 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Мораль'**
   String get playerMatchMorale;
+
+  /// No description provided for @liveBroadcast.
+  ///
+  /// In ru, this message translates to:
+  /// **'ПРЯМОЙ ЭФИР'**
+  String get liveBroadcast;
+
+  /// No description provided for @loadingStageSquads.
+  ///
+  /// In ru, this message translates to:
+  /// **'Составы'**
+  String get loadingStageSquads;
+
+  /// No description provided for @loadingStageCalendar.
+  ///
+  /// In ru, this message translates to:
+  /// **'Календарь'**
+  String get loadingStageCalendar;
+
+  /// No description provided for @loadingStageLeagues.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лиги'**
+  String get loadingStageLeagues;
+
+  /// No description provided for @uiSoundToggle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Звук интерфейса'**
+  String get uiSoundToggle;
+
+  /// No description provided for @hapticsToggle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вибрация'**
+  String get hapticsToggle;
+
+  /// No description provided for @uiFeedbackSection.
+  ///
+  /// In ru, this message translates to:
+  /// **'Отклик интерфейса'**
+  String get uiFeedbackSection;
+
+  /// No description provided for @hubMatchdayMode.
+  ///
+  /// In ru, this message translates to:
+  /// **'ДЕНЬ МАТЧА'**
+  String get hubMatchdayMode;
+
+  /// No description provided for @hubUrgentBadge.
+  ///
+  /// In ru, this message translates to:
+  /// **'СРОЧНО'**
+  String get hubUrgentBadge;
+
+  /// No description provided for @matchBestPlayer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лучший игрок матча'**
+  String get matchBestPlayer;
+
+  /// No description provided for @teamTalkCharge.
+  ///
+  /// In ru, this message translates to:
+  /// **'Заряд команды'**
+  String get teamTalkCharge;
+
+  /// No description provided for @transferStageInterest.
+  ///
+  /// In ru, this message translates to:
+  /// **'Интерес'**
+  String get transferStageInterest;
+
+  /// No description provided for @transferStageOffer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Предложение'**
+  String get transferStageOffer;
+
+  /// No description provided for @transferStageBargain.
+  ///
+  /// In ru, this message translates to:
+  /// **'Торг'**
+  String get transferStageBargain;
+
+  /// No description provided for @transferStageMedical.
+  ///
+  /// In ru, this message translates to:
+  /// **'Медосмотр'**
+  String get transferStageMedical;
+
+  /// No description provided for @transferStageSign.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подписание'**
+  String get transferStageSign;
+
+  /// No description provided for @transferDealCloseness.
+  ///
+  /// In ru, this message translates to:
+  /// **'Близость к соглашению'**
+  String get transferDealCloseness;
+
+  /// No description provided for @boardAgendaTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Повестка заседания'**
+  String get boardAgendaTitle;
+
+  /// No description provided for @seasonCeremonyTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Церемония сезона'**
+  String get seasonCeremonyTitle;
+
+  /// No description provided for @seasonCeremonySubtitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Итоги сезона и награды'**
+  String get seasonCeremonySubtitle;
+
+  /// No description provided for @trainingWeekBoard.
+  ///
+  /// In ru, this message translates to:
+  /// **'Недельная доска'**
+  String get trainingWeekBoard;
+
+  /// No description provided for @transferDeadlineTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'ДЕДЛАЙН-ДЕНЬ'**
+  String get transferDeadlineTitle;
+
+  /// No description provided for @transferDeadlineDays.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дней до закрытия окна'**
+  String get transferDeadlineDays;
+
+  /// No description provided for @academyStageU18.
+  ///
+  /// In ru, this message translates to:
+  /// **'Академия U18'**
+  String get academyStageU18;
+
+  /// No description provided for @academyStageU21.
+  ///
+  /// In ru, this message translates to:
+  /// **'Резерв U21'**
+  String get academyStageU21;
+
+  /// No description provided for @academyStageFirst.
+  ///
+  /// In ru, this message translates to:
+  /// **'Основная команда'**
+  String get academyStageFirst;
+
+  /// No description provided for @boardLetterTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Письмо совета'**
+  String get boardLetterTitle;
+
+  /// No description provided for @boardLetterSignature.
+  ///
+  /// In ru, this message translates to:
+  /// **'С уважением, совет директоров'**
+  String get boardLetterSignature;
+
+  /// No description provided for @ceremonyMoments.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лучшие моменты сезона'**
+  String get ceremonyMoments;
+
+  /// No description provided for @pressLiveBadge.
+  ///
+  /// In ru, this message translates to:
+  /// **'LIVE'**
+  String get pressLiveBadge;
+
+  /// No description provided for @pressSummaryBadge.
+  ///
+  /// In ru, this message translates to:
+  /// **'ИТОГИ'**
+  String get pressSummaryBadge;
+
+  /// No description provided for @pressStageTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'ПРЕСС-ЦЕНТР'**
+  String get pressStageTitle;
+
+  /// No description provided for @pressIntensityLabel.
+  ///
+  /// In ru, this message translates to:
+  /// **'Накал'**
+  String get pressIntensityLabel;
+
+  /// No description provided for @pressOutletNew.
+  ///
+  /// In ru, this message translates to:
+  /// **'новое издание'**
+  String get pressOutletNew;
+
+  /// No description provided for @pressYourAnswer.
+  ///
+  /// In ru, this message translates to:
+  /// **'ВАШ ОТВЕТ'**
+  String get pressYourAnswer;
+
+  /// No description provided for @pressReactionTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'РЕАКЦИЯ ЗАЛА'**
+  String get pressReactionTitle;
+
+  /// No description provided for @pressFollowUpBadge.
+  ///
+  /// In ru, this message translates to:
+  /// **'ЖУРНАЛИСТ ПЕРЕБИВАЕТ'**
+  String get pressFollowUpBadge;
+
+  /// No description provided for @pressFollowUpHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Журналист готов задать уточняющий вопрос.'**
+  String get pressFollowUpHint;
+
+  /// No description provided for @pressPreviewPromise.
+  ///
+  /// In ru, this message translates to:
+  /// **'Обещание: {p0}'**
+  String pressPreviewPromise(String p0);
+
+  /// No description provided for @pressPreviewCancelPromise.
+  ///
+  /// In ru, this message translates to:
+  /// **'Снятие обещания'**
+  String get pressPreviewCancelPromise;
+
+  /// No description provided for @pressPreviewMoraleUp.
+  ///
+  /// In ru, this message translates to:
+  /// **'Мораль команды ↑'**
+  String get pressPreviewMoraleUp;
+
+  /// No description provided for @pressPreviewMoraleDown.
+  ///
+  /// In ru, this message translates to:
+  /// **'Мораль команды ↓'**
+  String get pressPreviewMoraleDown;
+
+  /// No description provided for @pressPreviewPlayerMoraleUp.
+  ///
+  /// In ru, this message translates to:
+  /// **'Настроение игрока ↑'**
+  String get pressPreviewPlayerMoraleUp;
+
+  /// No description provided for @pressPreviewPlayerMoraleDown.
+  ///
+  /// In ru, this message translates to:
+  /// **'Настроение игрока ↓'**
+  String get pressPreviewPlayerMoraleDown;
+
+  /// No description provided for @pressPreviewPressureUp.
+  ///
+  /// In ru, this message translates to:
+  /// **'Давление СМИ ↑'**
+  String get pressPreviewPressureUp;
+
+  /// No description provided for @pressPreviewPressureDown.
+  ///
+  /// In ru, this message translates to:
+  /// **'Давление СМИ ↓'**
+  String get pressPreviewPressureDown;
+
+  /// No description provided for @pressPreviewFollowUp.
+  ///
+  /// In ru, this message translates to:
+  /// **'Возможен уточняющий вопрос'**
+  String get pressPreviewFollowUp;
+
+  /// No description provided for @pressPreviewNeutral.
+  ///
+  /// In ru, this message translates to:
+  /// **'Без резких последствий'**
+  String get pressPreviewNeutral;
+
+  /// No description provided for @pressSummaryKicker.
+  ///
+  /// In ru, this message translates to:
+  /// **'ПРЕСС-ЦЕНТР · ИТОГИ ЭФИРА'**
+  String get pressSummaryKicker;
+
+  /// No description provided for @pressFrontPage.
+  ///
+  /// In ru, this message translates to:
+  /// **'ПЕРВАЯ ПОЛОСА'**
+  String get pressFrontPage;
+
+  /// No description provided for @pressAnswerHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выберите тон ответа'**
+  String get pressAnswerHint;
+
+  /// No description provided for @pressSummaryPressure.
+  ///
+  /// In ru, this message translates to:
+  /// **'Медиадавление: {p0}%'**
+  String pressSummaryPressure(String p0);
+
+  /// No description provided for @playerProfileOverallSeasonDelta.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рейтинг за сезон'**
+  String get playerProfileOverallSeasonDelta;
+
+  /// No description provided for @playerProfileValueSeasonDelta.
+  ///
+  /// In ru, this message translates to:
+  /// **'Стоимость за сезон'**
+  String get playerProfileValueSeasonDelta;
+
+  /// No description provided for @transferWindowRecapTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Итоги трансферного окна'**
+  String get transferWindowRecapTitle;
+
+  /// No description provided for @transferWindowRecapTop.
+  ///
+  /// In ru, this message translates to:
+  /// **'Топ-15 трансферов по цене'**
+  String get transferWindowRecapTop;
+
+  /// No description provided for @transferWindowRecapSummer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Летнее окно'**
+  String get transferWindowRecapSummer;
+
+  /// No description provided for @transferWindowRecapWinter.
+  ///
+  /// In ru, this message translates to:
+  /// **'Зимнее окно'**
+  String get transferWindowRecapWinter;
+
+  /// No description provided for @transferWindowRecapEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'В этом окне не было завершённых трансферов.'**
+  String get transferWindowRecapEmpty;
+
+  /// No description provided for @transferWindowRecapLoan.
+  ///
+  /// In ru, this message translates to:
+  /// **'Аренда'**
+  String get transferWindowRecapLoan;
 }
 
 class _AppLocalizationsDelegate

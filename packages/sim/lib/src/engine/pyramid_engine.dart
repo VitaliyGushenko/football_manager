@@ -199,6 +199,8 @@ class PyramidEngine {
             goals: 0,
             assists: 0,
             appearances: 0,
+            seasonStartOverall: player.overall,
+            seasonStartMarketValueEur: player.marketValueEur,
           );
           state.newPlayers.add(player);
         }

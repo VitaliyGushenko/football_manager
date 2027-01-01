@@ -28,6 +28,7 @@ import '../world/club_screen.dart';
 import '../world/competition_screen.dart';
 import '../world/world_screen.dart';
 import '../transfers/transfers_screen.dart';
+import '../transfers/transfer_window_recap_dialog.dart';
 import 'season_ceremony_dialog.dart';
 
 import '../../l10n/arb_consts.dart';
@@ -75,6 +76,46 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
   /// Единое состояние подготовки матчевого дня: фикстур, пресса, установка и
   /// выбранный на матч план. Сбрасывается после матча или смены фикстура.
   _MatchDayFlow? _matchDayFlow;
+
+  /// Открыт ли диалог итогов закрывшегося трансферного окна.
+  bool _recapDialogOpen = false;
+
+  void _scheduleTransferRecap() {
+    if (_recapDialogOpen) return;
+    if (_controller.state.pendingTransferWindowRecaps.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _showPendingTransferRecaps();
+    });
+  }
+
+  Future<void> _showPendingTransferRecaps() async {
+    if (_recapDialogOpen || !mounted) return;
+    _recapDialogOpen = true;
+    try {
+      while (mounted) {
+        final state = _controller.state;
+        if (state.pendingTransferWindowRecaps.isEmpty) break;
+        _pauseAutoForInteraction();
+        final key = state.pendingTransferWindowRecaps.first;
+        await showTransferWindowRecapDialog(
+          context,
+          data: _controller.data,
+          career: state,
+          windowKey: key,
+          onChanged: _controller.commitExternalChange,
+        );
+        if (!mounted) break;
+        state.pendingTransferWindowRecaps.remove(key);
+        await _controller.commitExternalChange();
+        if (!mounted) break;
+      }
+    } finally {
+      _recapDialogOpen = false;
+    }
+    if (mounted && _controller.state.pendingTransferWindowRecaps.isNotEmpty) {
+      _scheduleTransferRecap();
+    }
+  }
 
   @override
   void initState() {
@@ -440,6 +481,8 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
       _showError();
       return;
     }
+    await _showPendingTransferRecaps();
+    if (!mounted) return;
     await showSeasonCeremonyDialog(
       context,
       data: _controller.data,
@@ -1033,6 +1076,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
       animation: _controller,
       builder: (context, _) {
         final state = _controller.state;
+        _scheduleTransferRecap();
         final club = _controller.club;
         final phone = usePhoneLayout(context);
         if (club == null) {

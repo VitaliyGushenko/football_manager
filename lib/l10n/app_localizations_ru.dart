@@ -6212,4 +6212,189 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get playerMatchMorale => 'Мораль';
+
+  @override
+  String get liveBroadcast => 'ПРЯМОЙ ЭФИР';
+
+  @override
+  String get loadingStageSquads => 'Составы';
+
+  @override
+  String get loadingStageCalendar => 'Календарь';
+
+  @override
+  String get loadingStageLeagues => 'Лиги';
+
+  @override
+  String get uiSoundToggle => 'Звук интерфейса';
+
+  @override
+  String get hapticsToggle => 'Вибрация';
+
+  @override
+  String get uiFeedbackSection => 'Отклик интерфейса';
+
+  @override
+  String get hubMatchdayMode => 'ДЕНЬ МАТЧА';
+
+  @override
+  String get hubUrgentBadge => 'СРОЧНО';
+
+  @override
+  String get matchBestPlayer => 'Лучший игрок матча';
+
+  @override
+  String get teamTalkCharge => 'Заряд команды';
+
+  @override
+  String get transferStageInterest => 'Интерес';
+
+  @override
+  String get transferStageOffer => 'Предложение';
+
+  @override
+  String get transferStageBargain => 'Торг';
+
+  @override
+  String get transferStageMedical => 'Медосмотр';
+
+  @override
+  String get transferStageSign => 'Подписание';
+
+  @override
+  String get transferDealCloseness => 'Близость к соглашению';
+
+  @override
+  String get boardAgendaTitle => 'Повестка заседания';
+
+  @override
+  String get seasonCeremonyTitle => 'Церемония сезона';
+
+  @override
+  String get seasonCeremonySubtitle => 'Итоги сезона и награды';
+
+  @override
+  String get trainingWeekBoard => 'Недельная доска';
+
+  @override
+  String get transferDeadlineTitle => 'ДЕДЛАЙН-ДЕНЬ';
+
+  @override
+  String get transferDeadlineDays => 'Дней до закрытия окна';
+
+  @override
+  String get academyStageU18 => 'Академия U18';
+
+  @override
+  String get academyStageU21 => 'Резерв U21';
+
+  @override
+  String get academyStageFirst => 'Основная команда';
+
+  @override
+  String get boardLetterTitle => 'Письмо совета';
+
+  @override
+  String get boardLetterSignature => 'С уважением, совет директоров';
+
+  @override
+  String get ceremonyMoments => 'Лучшие моменты сезона';
+
+  @override
+  String get pressLiveBadge => 'LIVE';
+
+  @override
+  String get pressSummaryBadge => 'ИТОГИ';
+
+  @override
+  String get pressStageTitle => 'ПРЕСС-ЦЕНТР';
+
+  @override
+  String get pressIntensityLabel => 'Накал';
+
+  @override
+  String get pressOutletNew => 'новое издание';
+
+  @override
+  String get pressYourAnswer => 'ВАШ ОТВЕТ';
+
+  @override
+  String get pressReactionTitle => 'РЕАКЦИЯ ЗАЛА';
+
+  @override
+  String get pressFollowUpBadge => 'ЖУРНАЛИСТ ПЕРЕБИВАЕТ';
+
+  @override
+  String get pressFollowUpHint => 'Журналист готов задать уточняющий вопрос.';
+
+  @override
+  String pressPreviewPromise(String p0) {
+    return 'Обещание: $p0';
+  }
+
+  @override
+  String get pressPreviewCancelPromise => 'Снятие обещания';
+
+  @override
+  String get pressPreviewMoraleUp => 'Мораль команды ↑';
+
+  @override
+  String get pressPreviewMoraleDown => 'Мораль команды ↓';
+
+  @override
+  String get pressPreviewPlayerMoraleUp => 'Настроение игрока ↑';
+
+  @override
+  String get pressPreviewPlayerMoraleDown => 'Настроение игрока ↓';
+
+  @override
+  String get pressPreviewPressureUp => 'Давление СМИ ↑';
+
+  @override
+  String get pressPreviewPressureDown => 'Давление СМИ ↓';
+
+  @override
+  String get pressPreviewFollowUp => 'Возможен уточняющий вопрос';
+
+  @override
+  String get pressPreviewNeutral => 'Без резких последствий';
+
+  @override
+  String get pressSummaryKicker => 'ПРЕСС-ЦЕНТР · ИТОГИ ЭФИРА';
+
+  @override
+  String get pressFrontPage => 'ПЕРВАЯ ПОЛОСА';
+
+  @override
+  String get pressAnswerHint => 'Выберите тон ответа';
+
+  @override
+  String pressSummaryPressure(String p0) {
+    return 'Медиадавление: $p0%';
+  }
+
+  @override
+  String get playerProfileOverallSeasonDelta => 'Рейтинг за сезон';
+
+  @override
+  String get playerProfileValueSeasonDelta => 'Стоимость за сезон';
+
+  @override
+  String get transferWindowRecapTitle => 'Итоги трансферного окна';
+
+  @override
+  String get transferWindowRecapTop => 'Топ-15 трансферов по цене';
+
+  @override
+  String get transferWindowRecapSummer => 'Летнее окно';
+
+  @override
+  String get transferWindowRecapWinter => 'Зимнее окно';
+
+  @override
+  String get transferWindowRecapEmpty =>
+      'В этом окне не было завершённых трансферов.';
+
+  @override
+  String get transferWindowRecapLoan => 'Аренда';
 }

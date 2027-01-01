@@ -356,6 +356,56 @@ class MetricPill extends StatelessWidget {
   }
 }
 
+/// Компактный бейдж изменения показателя за текущий сезон (например, +2 или +12%).
+class SeasonDeltaBadge extends StatelessWidget {
+  const SeasonDeltaBadge({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.color,
+    this.icon,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = usePhoneLayout(context);
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 9, vertical: compact ? 4 : 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(compact ? 8 : 10),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: compact ? 12 : 14, color: color),
+            SizedBox(width: compact ? 3 : 5),
+          ],
+          Text(
+            '$label ',
+            style: TextStyle(fontSize: compact ? 10 : 10.5, color: AppColors.textMuted),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: compact ? 11 : 11.5,
+              fontWeight: FontWeight.w900,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class ClubBadge extends StatelessWidget {
   const ClubBadge({
     super.key,
