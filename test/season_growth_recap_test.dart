@@ -69,6 +69,7 @@ void main() {
     final player = data.playersOfClub('club:eng_arsenal').first;
     final ps = career.players[player.id]!;
     player.overall += 2;
+    player.potential += 1;
     ps.marketValueEur = (ps.marketValueEur * 1.12).round();
 
     await _pump(
@@ -80,6 +81,14 @@ void main() {
       find.descendant(
         of: find.byKey(const ValueKey('player-overall-season-delta')),
         matching: find.text('+2'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('player-potential-season-delta')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('player-potential-season-delta')),
+        matching: find.text('+1'),
       ),
       findsOneWidget,
     );

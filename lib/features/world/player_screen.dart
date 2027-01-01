@@ -144,14 +144,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
     ];
     final avg = ps.ratingCount > 0 ? ps.averageRating.toStringAsFixed(2) : '—';
     final overallDelta = ps.overallSeasonDelta(player.overall);
+    final potentialDelta = ps.potentialSeasonDelta(player.potential);
     final valueGrowthPct = ps.marketValueSeasonGrowthPct?.round();
     final overallDeltaText = overallDelta > 0 ? '+$overallDelta' : '$overallDelta';
+    final potentialDeltaText = potentialDelta > 0 ? '+$potentialDelta' : '$potentialDelta';
     final valueDeltaText = valueGrowthPct == null
         ? '—'
         : (valueGrowthPct > 0 ? '+$valueGrowthPct%' : '$valueGrowthPct%');
     final overallDeltaColor = overallDelta > 0
         ? AppColors.teal
         : (overallDelta < 0 ? AppColors.danger : AppColors.textMuted);
+    final potentialDeltaColor = potentialDelta > 0
+        ? AppColors.teal
+        : (potentialDelta < 0 ? AppColors.danger : AppColors.textMuted);
     final valueDeltaColor = valueGrowthPct == null || valueGrowthPct == 0
         ? AppColors.textMuted
         : (valueGrowthPct > 0 ? AppColors.teal : AppColors.danger);
@@ -266,6 +271,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   value: overallDeltaText,
                   color: overallDeltaColor,
                   icon: overallDelta >= 0 ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+                ),
+                SeasonDeltaBadge(
+                  key: const ValueKey('player-potential-season-delta'),
+                  label: ArbStrings.playerProfilePotentialSeasonDelta,
+                  value: potentialDeltaText,
+                  color: potentialDeltaColor,
+                  icon: potentialDelta >= 0 ? Icons.trending_up_rounded : Icons.trending_down_rounded,
                 ),
                 SeasonDeltaBadge(
                   key: const ValueKey('player-value-season-delta'),

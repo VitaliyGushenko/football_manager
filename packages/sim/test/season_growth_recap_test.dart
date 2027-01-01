@@ -61,13 +61,17 @@ void main() {
     final player = data.playersOfClub(arsenalId).first;
     final ps = state.players[player.id]!;
     expect(ps.seasonStartOverall, player.overall);
+    expect(ps.seasonStartPotential, player.potential);
     expect(ps.seasonStartMarketValueEur, ps.marketValueEur);
     expect(ps.overallSeasonDelta(player.overall), 0);
+    expect(ps.potentialSeasonDelta(player.potential), 0);
     expect(ps.marketValueSeasonGrowthPct, 0);
 
     player.overall += 2;
+    player.potential += 1;
     ps.marketValueEur = (ps.marketValueEur * 1.12).round();
     expect(ps.overallSeasonDelta(player.overall), 2);
+    expect(ps.potentialSeasonDelta(player.potential), 1);
     expect(ps.marketValueSeasonGrowthPct, closeTo(12, 0.5));
   });
 
@@ -162,6 +166,7 @@ void main() {
     final restored = SaveCodec.decode(SaveCodec.encode(state));
     final restoredPs = restored.players[player.id]!;
     expect(restoredPs.seasonStartOverall, ps.seasonStartOverall);
+    expect(restoredPs.seasonStartPotential, ps.seasonStartPotential);
     expect(restoredPs.seasonStartMarketValueEur, ps.seasonStartMarketValueEur);
     expect(restored.pendingTransferWindowRecaps, ['summer-2025/26']);
     expect(restored.lastTransferWindowRecapKey, 'summer-2025/26');

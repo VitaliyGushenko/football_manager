@@ -113,8 +113,10 @@ class PlayerState {
     this.redCards = 0,
     this.declineProgress = 0,
     this.declineAttributeLosses = 0,
+    this.potentialMomentum = 0,
     this.isYouth = false,
     this.seasonStartOverall,
+    this.seasonStartPotential,
     this.seasonStartMarketValueEur,
     Map<String, CompStatLine>? competitionStats,
   }) : competitionStats = competitionStats ?? <String, CompStatLine>{};
@@ -162,12 +164,21 @@ class PlayerState {
   double declineProgress;
   int declineAttributeLosses;
 
-  /// Рейтинг и стоимость на старте текущего сезона — для дельты в профиле.
+  /// Динамический потенциал: накопленный баланс проявлений игрока (-10..10).
+  /// Положительный при хорошей игре и достаточном времени, отрицательный —
+  /// при играх без результата или отсутствии практики.
+  double potentialMomentum;
+
+  /// Рейтинг, потенциал и стоимость на старте текущего сезона — для дельты в профиле.
   int? seasonStartOverall;
+  int? seasonStartPotential;
   int? seasonStartMarketValueEur;
 
   int overallSeasonDelta(int currentOverall) =>
       currentOverall - (seasonStartOverall ?? currentOverall);
+
+  int potentialSeasonDelta(int currentPotential) =>
+      currentPotential - (seasonStartPotential ?? currentPotential);
 
   double? get marketValueSeasonGrowthPct {
     final start = seasonStartMarketValueEur;
@@ -250,8 +261,10 @@ class PlayerState {
         redCards: (json['redCards'] as num?)?.toInt() ?? 0,
         declineProgress: (json['declineProgress'] as num?)?.toDouble() ?? 0,
         declineAttributeLosses: (json['declineAttributeLosses'] as num?)?.toInt() ?? 0,
+        potentialMomentum: (json['potentialMomentum'] as num?)?.toDouble() ?? 0,
         isYouth: json['isYouth'] as bool? ?? false,
         seasonStartOverall: (json['seasonStartOverall'] as num?)?.toInt(),
+        seasonStartPotential: (json['seasonStartPotential'] as num?)?.toInt(),
         seasonStartMarketValueEur: (json['seasonStartMarketValueEur'] as num?)?.toInt(),
         competitionStats: {
           for (final entry in ((json['competitionStats'] as Map?) ?? const {}).entries)
@@ -296,7 +309,9 @@ class PlayerState {
         'redCards': redCards,
         'declineProgress': declineProgress,
         'declineAttributeLosses': declineAttributeLosses,
+        if (potentialMomentum != 0) 'potentialMomentum': potentialMomentum,
         if (seasonStartOverall != null) 'seasonStartOverall': seasonStartOverall,
+        if (seasonStartPotential != null) 'seasonStartPotential': seasonStartPotential,
         if (seasonStartMarketValueEur != null)
           'seasonStartMarketValueEur': seasonStartMarketValueEur,
         if (isYouth) 'isYouth': true,
@@ -664,7 +679,7 @@ class CareerState {
         newClubs = newClubs ?? <Club>[],
         clubEvents = clubEvents ?? ClubEventState();
 
-  static const int schemaVersion = 23;
+  static const int schemaVersion = 24;
   static const int maxPressHistory = 20;
   static const int maxSeasonHistory = 30;
   static const int maxBoardConfidenceLog = 50;
@@ -1112,6 +1127,7 @@ class CareerState {
         // переведены в основу через YouthEngine.promote.
         isYouth: player.clubId != null && player.age <= 19,
         seasonStartOverall: player.overall,
+        seasonStartPotential: player.potential,
         seasonStartMarketValueEur: player.marketValueEur,
       );
     }

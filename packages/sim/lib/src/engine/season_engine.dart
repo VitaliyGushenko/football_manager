@@ -79,12 +79,13 @@ class SeasonEngine {
     for (final club in data.clubs) {
       _ensureClubMinimums(data, state, club.id, state.date);
     }
-    // Старые сохранения не хранили базовые рейтинг и стоимость на старте
-    // сезона: фиксируем текущие значения, чтобы дельта считалась с этого момента.
+    // Старые сохранения не хранили базовые рейтинг, потенциал и стоимость на
+    // старте сезона: фиксируем текущие значения, чтобы дельта считалась с этого момента.
     for (final player in data.allPlayers) {
       final ps = state.players[player.id];
       if (ps == null) continue;
       ps.seasonStartOverall ??= player.overall;
+      ps.seasonStartPotential ??= player.potential;
       ps.seasonStartMarketValueEur ??= ps.marketValueEur;
     }
     if (state.lastTransferWindowRecapKey.isEmpty) {
@@ -702,6 +703,7 @@ class SeasonEngine {
       ps.competitionStats.clear();
       ps.declineProgress = 0;
       ps.declineAttributeLosses = 0;
+      ps.potentialMomentum = 0;
       ps.morale = (ps.morale * 0.65 + 65 * 0.35).clamp(35.0, 92.0).toDouble();
       // Пересчитываем стоимость только если рейтинг или возраст реально
       // изменились: иначе значения датасета затираются одинаковой формулой.
@@ -712,8 +714,9 @@ class SeasonEngine {
       if (ps.clubId == null) {
         ps.weeklyWageEur = estimateWeeklyWage(player.overall, player.age);
       }
-      // Новый сезон — новая точка отсчёта для роста рейтинга и стоимости.
+      // Новый сезон — новая точка отсчёта для роста рейтинга, потенциала и стоимости.
       ps.seasonStartOverall = player.overall;
+      ps.seasonStartPotential = player.potential;
       ps.seasonStartMarketValueEur = ps.marketValueEur;
     }
     for (final clubState in state.clubs.values) {

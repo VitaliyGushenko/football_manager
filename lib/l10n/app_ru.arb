@@ -5105,6 +5105,7 @@
     }
   },
   "playerProfileOverallSeasonDelta": "Рейтинг за сезон",
+  "playerProfilePotentialSeasonDelta": "Потенциал за сезон",
   "playerProfileValueSeasonDelta": "Стоимость за сезон",
   "transferWindowRecapTitle": "Итоги трансферного окна",
   "transferWindowRecapTop": "Топ-15 трансферов по цене",

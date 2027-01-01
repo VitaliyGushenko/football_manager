@@ -10998,6 +10998,9 @@ abstract class AppLocalizations {
   /// **'Рейтинг за сезон'**
   String get playerProfileOverallSeasonDelta;
 
+  /// **'Потенциал за сезон'**
+  String get playerProfilePotentialSeasonDelta;
+
   /// No description provided for @playerProfileValueSeasonDelta.
   ///
   /// In ru, this message translates to:

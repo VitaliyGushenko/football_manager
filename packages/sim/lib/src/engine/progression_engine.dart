@@ -15,12 +15,16 @@ class ProgressionReport {
     required this.attributesImproved,
     required this.overallImproved,
     required this.attributesDeclined,
+    this.potentialImproved = 0,
+    this.potentialDeclined = 0,
   });
 
   final int evaluatedPlayers;
   final int attributesImproved;
   final int overallImproved;
   final int attributesDeclined;
+  final int potentialImproved;
+  final int potentialDeclined;
 }
 
 /// Развитие всех игроков по ходу сезона.
@@ -71,6 +75,8 @@ class ProgressionEngine {
     var attributesImproved = 0;
     var overallImproved = 0;
     var attributesDeclined = 0;
+    var potentialImproved = 0;
+    var potentialDeclined = 0;
 
     final playersByClub = <String, List<MapEntry<String, PlayerState>>>{};
     for (final entry in state.players.entries) {
@@ -94,6 +100,7 @@ class ProgressionEngine {
         evaluated++;
         final rng = Random(stableHash('progression|${player.id}|$dateIso|${state.season}|${state.careerSeed}'));
         var changed = false;
+        final oldOverall = player.overall;
 
         // Возрастной спад идёт независимо от травм.
         if (TrainingEngine.applyDecline(player: player, ps: ps, periodScale: periodScale, rng: rng)) {
@@ -142,6 +149,22 @@ class ProgressionEngine {
           }
         }
 
+        final potentialDelta = TrainingEngine.updateDynamicPotential(
+          player: player,
+          ps: ps,
+          clubMatches: clubMatches,
+          periodScale: periodScale,
+        );
+        if (potentialDelta != 0) {
+          changed = true;
+          if (potentialDelta > 0) {
+            potentialImproved++;
+            if (player.overall > oldOverall) overallImproved++;
+          } else {
+            potentialDeclined++;
+          }
+        }
+
         if (changed) {
           TrainingEngine.savePlayerDevelopment(state, player);
         }
@@ -153,6 +176,8 @@ class ProgressionEngine {
       attributesImproved: attributesImproved,
       overallImproved: overallImproved,
       attributesDeclined: attributesDeclined,
+      potentialImproved: potentialImproved,
+      potentialDeclined: potentialDeclined,
     );
   }
 }

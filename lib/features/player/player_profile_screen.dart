@@ -44,8 +44,10 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     final ps = career.players[playerId];
     final club = data.clubById(career.clubId);
     final overallDelta = ps == null || player == null ? 0 : ps.overallSeasonDelta(player.overall);
+    final potentialDelta = ps == null || player == null ? 0 : ps.potentialSeasonDelta(player.potential);
     final valueGrowthPct = ps?.marketValueSeasonGrowthPct?.round();
     final overallDeltaText = overallDelta > 0 ? '+$overallDelta' : '$overallDelta';
+    final potentialDeltaText = potentialDelta > 0 ? '+$potentialDelta' : '$potentialDelta';
     final valueDeltaText = valueGrowthPct == null
         ? '—'
         : (valueGrowthPct > 0 ? '+$valueGrowthPct%' : '$valueGrowthPct%');
@@ -276,6 +278,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                         _row(ArbStrings.playerProfileWage, formatWage(ps.weeklyWageEur)),
                         _row(ArbStrings.playerProfileMarketValue, formatEuro(ps.marketValueEur)),
                         _row(ArbStrings.playerProfileOverallSeasonDelta, overallDeltaText),
+                        _row(ArbStrings.playerProfilePotentialSeasonDelta, potentialDeltaText),
                         _row(ArbStrings.playerProfileValueSeasonDelta, valueDeltaText),
                         _row(
                           ArbStrings.playerProfileAgent,

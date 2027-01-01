@@ -200,6 +200,7 @@ class PyramidEngine {
             assists: 0,
             appearances: 0,
             seasonStartOverall: player.overall,
+            seasonStartPotential: player.potential,
             seasonStartMarketValueEur: player.marketValueEur,
           );
           state.newPlayers.add(player);

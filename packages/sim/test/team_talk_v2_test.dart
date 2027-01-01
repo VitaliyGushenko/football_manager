@@ -415,13 +415,13 @@ void main() {
     final data = baseData.cloneForCareer();
     final state = newCareer(data);
     final raw = (jsonDecode(SaveCodec.encode(state)) as Map).cast<String, dynamic>();
-    expect(raw['schemaVersion'], 23);
+    expect(raw['schemaVersion'], 24);
     raw['schemaVersion'] = 20;
     raw.remove('talkMemory');
     final migrated = SaveCodec.decodeMap(raw);
     expect(migrated.talkMemory, isEmpty);
     final resaved = (jsonDecode(SaveCodec.encode(migrated)) as Map).cast<String, dynamic>();
-    expect(resaved['schemaVersion'], 23);
+    expect(resaved['schemaVersion'], 24);
   });
 
   test('после матча: разгром, серия побед, пенальти и похвала после поражения', () {

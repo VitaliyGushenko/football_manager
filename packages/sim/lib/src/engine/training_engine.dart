@@ -21,11 +21,15 @@ class TrainingReport {
     required this.attributesImproved,
     required this.overallImproved,
     required this.players,
+    this.potentialImproved = 0,
+    this.potentialDeclined = 0,
   });
 
   final int attributesImproved;
   final int overallImproved;
   final List<String> players;
+  final int potentialImproved;
+  final int potentialDeclined;
 }
 
 /// Тренировки пользовательского клуба: недельный прогресс атрибутов,
@@ -202,6 +206,104 @@ class TrainingEngine {
         developmentYouthFactor(player.age);
   }
 
+  /// Порог накопленного баланса, после которого меняется динамический потенциал.
+  static const double dynamicPotentialThreshold = 10;
+
+  /// Динамический потенциал: стабильно хорошая игра и игровое время могут
+  /// поднять потолок даже над исходным потенциалом, а простой без практики или
+  /// провальная игра — опустить и потенциал, и общий рейтинг.
+  ///
+  /// Возвращает +1 при росте потенциала, -1 при снижении и 0 без изменений.
+  static int updateDynamicPotential({
+    required Player player,
+    required PlayerState ps,
+    required int clubMatches,
+    required double periodScale,
+  }) {
+    if (clubMatches <= 0 || ps.injuryWeeks > 0) return 0;
+    final share = playingTimeShare(ps, clubMatches);
+    final apps = ps.appearances;
+    final hasRating = ps.ratingCount > 0;
+    final averageRating = hasRating ? ps.ratingSum / ps.ratingCount : 0.0;
+    final contributionsPerMatch =
+        apps > 0 ? (ps.goals + 0.6 * ps.assists) / apps : 0.0;
+
+    var momentumDelta = 0.0;
+
+    // Рост: высокие оценки и результативность при реальном игровом времени.
+    if (hasRating && share > 0.15 && averageRating > 6.65) {
+      final ratingSignal = averageRating - 6.65;
+      final outputSignal = min(
+        0.8,
+        contributionsPerMatch * positionStatsWeight(player.positionGroup) * 2.0,
+      );
+      final playingFactor = share.clamp(0.0, 1.0).toDouble();
+      final double ageFactor;
+      if (player.age <= 21) {
+        ageFactor = 1.25;
+      } else if (player.age <= 25) {
+        ageFactor = 1.0;
+      } else if (player.age <= 29) {
+        ageFactor = 0.7;
+      } else if (player.age <= 32) {
+        ageFactor = 0.35;
+      } else {
+        ageFactor = 0.15;
+      }
+      // Чем ниже текущий потолок, тем легче его поднять; у 90+ рост редкий.
+      final headroom = ((99 - player.potential) / 40).clamp(0.35, 1.0).toDouble();
+      momentumDelta +=
+          (ratingSignal * 1.25 + outputSignal) * playingFactor * ageFactor * headroom * 0.5;
+    }
+
+    // Спад: высокий уровень без практики — потенциал и рейтинг ржавеют.
+    if (share < 0.25 && player.overall >= 68) {
+      final lack = ((0.25 - share) / 0.25).clamp(0.0, 1.0).toDouble();
+      final quality = ((player.overall - 60) / 25).clamp(0.35, 1.0).toDouble();
+      final ageFactor = player.age >= 30 ? 1.2 : 1.0;
+      momentumDelta -= lack * quality * ageFactor * 0.85;
+    }
+    // Спад: регулярные матчи с провальными оценками тоже снижают потолок.
+    if (hasRating &&
+        apps >= 5 &&
+        share >= 0.25 &&
+        averageRating < 6.3) {
+      final poor = (6.3 - averageRating).clamp(0.0, 2.0).toDouble();
+      momentumDelta -= poor * 0.8;
+    }
+
+    if (momentumDelta == 0) return 0;
+    ps.potentialMomentum += momentumDelta * periodScale;
+
+    if (ps.potentialMomentum >= dynamicPotentialThreshold) {
+      ps.potentialMomentum -= dynamicPotentialThreshold;
+      final oldPotential = player.potential;
+      final newPotential = min(99, oldPotential + 1);
+      if (newPotential == oldPotential) return 0;
+      player.potential = max(newPotential, player.overall);
+      // На потолке рост потенциала сразу открывает и рост общего рейтинга.
+      if (player.overall >= oldPotential && player.overall < player.potential) {
+        player.overall += 1;
+      }
+      ps.marketValueEur = estimateMarketValue(player.overall, player.potential, player.age);
+      player.marketValueEur = ps.marketValueEur;
+      return 1;
+    }
+    if (ps.potentialMomentum <= -dynamicPotentialThreshold) {
+      ps.potentialMomentum += dynamicPotentialThreshold;
+      final oldPotential = player.potential;
+      final newPotential = max(40, oldPotential - 1);
+      if (newPotential == oldPotential) return 0;
+      player.potential = newPotential;
+      if (player.overall > 40) player.overall -= 1;
+      if (player.overall > player.potential) player.overall = player.potential;
+      ps.marketValueEur = estimateMarketValue(player.overall, player.potential, player.age);
+      player.marketValueEur = ps.marketValueEur;
+      return -1;
+    }
+    return 0;
+  }
+
   /// Еженедельное обновление тренировок клуба пользователя (по понедельникам).
   static TrainingReport weeklyUpdate(GameData data, CareerState state, DateTime date) {
     final club = data.clubById(state.clubId);
@@ -226,11 +328,14 @@ class TrainingEngine {
 
     var attributesImproved = 0;
     var overallImproved = 0;
+    var potentialImproved = 0;
+    var potentialDeclined = 0;
     final improvedNames = <String>[];
 
     for (final player in squad) {
       final ps = state.players[player.id];
       if (ps == null) continue;
+      final oldOverall = player.overall;
 
       // Индивидуальный фокус персонажа влияет на утомляемость.
       var personalFitness = fitnessDelta;
@@ -330,6 +435,38 @@ class TrainingEngine {
           ps.trainingAttributeGains = 2;
         }
       }
+      final potentialDelta = updateDynamicPotential(
+        player: player,
+        ps: ps,
+        clubMatches: clubMatches,
+        periodScale: 1.0,
+      );
+      if (potentialDelta != 0) {
+        changed = true;
+        if (potentialDelta > 0) {
+          potentialImproved++;
+          if (player.overall > oldOverall) overallImproved++;
+          improvedNames.add(player.shortName);
+          state.addArticle(
+            category: 'training',
+            headline: 'Потенциал вырос: ${player.shortName}',
+            body: player.overall > oldOverall
+                ? '${player.shortName} стабильно проявляет себя: потенциал вырос до ${player.potential}, рейтинг — до ${player.overall}.'
+                : '${player.shortName} стабильно проявляет себя: потенциал вырос до ${player.potential}.',
+            relatedPlayerIds: [player.id],
+            date: date,
+          );
+        } else {
+          potentialDeclined++;
+          state.addArticle(
+            category: 'training',
+            headline: 'Спад: ${player.shortName}',
+            body: '${player.shortName} потерял игровую практику и форму: потенциал снизился до ${player.potential}, рейтинг — до ${player.overall}.',
+            relatedPlayerIds: [player.id],
+            date: date,
+          );
+        }
+      }
       if (changed) savePlayerDevelopment(state, player);
     }
 
@@ -337,6 +474,8 @@ class TrainingEngine {
       attributesImproved: attributesImproved,
       overallImproved: overallImproved,
       players: improvedNames,
+      potentialImproved: potentialImproved,
+      potentialDeclined: potentialDeclined,
     );
   }
 

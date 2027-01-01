@@ -6377,6 +6377,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get playerProfileOverallSeasonDelta => 'Рейтинг за сезон';
 
   @override
+  String get playerProfilePotentialSeasonDelta => 'Потенциал за сезон';
+
+  @override
   String get playerProfileValueSeasonDelta => 'Стоимость за сезон';
 
   @override
