@@ -46,6 +46,7 @@ Future<void> main() async {
   await AlmanacStore.instance.load();
   await warmUpGlobeGeometryInIsolate();
   SystemChrome.setSystemUIOverlayStyle(buildSystemUiOverlayStyle());
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   runZonedGuarded(
     () => runApp(const CoachCareerApp()),
     (error, stack) {

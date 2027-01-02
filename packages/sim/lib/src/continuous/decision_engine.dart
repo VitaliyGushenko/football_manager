@@ -144,15 +144,15 @@ double shotXgEstimate({
   required double qualityEdge,
   required double powerFactor,
 }) {
-  return (((0.03 +
-                  0.165 *
+  return (((0.04 +
+                  0.24 *
                       angleFactor *
                       distanceFactor *
                       (0.30 + finishing * 1.10) *
                       (laneClear >= 2.5 ? 1.0 : 0.72)) *
               (1 + qualityEdge)) *
           powerFactor)
-      .clamp(0.015, 0.48)
+      .clamp(0.015, 0.55)
       .toDouble();
 }
 
@@ -170,24 +170,26 @@ bool shouldAttemptShot({
   required bool attackDuty,
   bool trailingLate = false,
 }) {
-  final canShoot = ownProg >= 72 &&
-      goalDist <= 30 &&
-      centralAngleAbs <= 28 &&
-      laneClear >= 0.35 &&
-      nearestOpp >= 0.35;
+  final canShoot = ownProg >= 70 &&
+      goalDist <= 31 &&
+      centralAngleAbs <= 30 &&
+      laneClear >= 0.32 &&
+      nearestOpp >= 0.32;
   if (!canShoot) return false;
   // Реальная штрафная: 16.5 м от линии ворот и 20 м от оси поля. Раньше
   // «штрафной» ошибочно считалась позиция в 23 м, поэтому почти все удары
   // наносились из-за пределов штрафной.
-  final inBox = ownProg >= 88.5 && centralAngleAbs <= 20.0;
+  final inBox = ownProg >= 86.5 && centralAngleAbs <= 24.0;
   if (inBox) return true;
-  // Дальние удары — редкий осознанный выбор, а не поведение по умолчанию:
-  // с ростом дистанции вероятность резко падает, острый угол/соперник перед
-  // мячом и перекрытый коридор дополнительно её снижают.
-  final distFromBox = (goalDist - 16.5).clamp(0.0, 14.0);
-  final base = (0.085 - distFromBox * 0.0055).clamp(0.012, 0.085);
+  // Удары из-за пределов штрафной — осознанный выбор: с ростом дистанции
+  // вероятность падает, острый угол/соперник перед мячом и перекрытый
+  // коридор дополнительно её снижают. После уменьшения пенальти открытая
+  // игра должна создавать достаточно моментов, поэтому порог мягче, чем
+  // раньше, а доля дальних ударов остаётся умеренной.
+  final distFromBox = (goalDist - 16.5).clamp(0.0, 15.0);
+  final base = (0.125 - distFromBox * 0.0075).clamp(0.015, 0.125);
   final angleFactor =
-      (1.0 - (centralAngleAbs - 12.0).clamp(0.0, 16.0) / 28.0).clamp(0.45, 1.0);
+      (1.0 - (centralAngleAbs - 12.0).clamp(0.0, 18.0) / 28.0).clamp(0.45, 1.0);
   final contestFactor = nearestOpp < 1.4 ? 0.55 : 1.0;
   final laneFactor = laneClear < 1.2 ? 0.55 : 1.0;
   final threshold =
@@ -199,7 +201,7 @@ bool shouldAttemptShot({
           (shootMore ? 1.35 : 1.0) *
           (attackDuty ? 1.15 : 1.0) +
       (trailingLate ? 0.02 : 0.0);
-  return roll < threshold.clamp(0.0, 0.30);
+  return roll < threshold.clamp(0.0, 0.35);
 }
 
 /// Контекст матча для решений (счёт/время): чистая функция.

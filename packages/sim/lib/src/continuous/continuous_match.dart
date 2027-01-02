@@ -109,6 +109,9 @@ class ContinuousMatchSession implements MatchSessionPort {
       isUser: !homeIsUser,
       resolved: homeIsUser ? resolvedOpponent : resolvedUser,
     );
+    _plannedUserSubs = List<PlannedSubstitution>.unmodifiable(
+      resolvedUser.plan.plannedSubstitutions,
+    );
     // В первом тайме пользовательская команда атакует вправо (+x), а
     // соперник — влево. Для матчей без пользователя (ИИ против ИИ) хозяева
     // начинают с атаки влево, гости — вправо, чтобы направления были
@@ -211,6 +214,8 @@ class ContinuousMatchSession implements MatchSessionPort {
   _PendingPenalty? _pendingPenalty;
   _PendingSetPiece? _pendingSetPiece;
   _PendingOffside? _pendingOffside;
+  List<PlannedSubstitution> _plannedUserSubs = const <PlannedSubstitution>[];
+  final Set<int> _executedPlannedSubs = <int>{};
   final List<SetPiecePassRecord> _setPieceHistory = <SetPiecePassRecord>[];
   _CTeam? _lastTouchTeam;
   _ShootoutState? _shootout;
@@ -3400,13 +3405,98 @@ class ContinuousMatchSession implements MatchSessionPort {
     }
   }
 
+  /// Заранее запланированные тренером замены на ближайший матч. Помощник
+  /// выполняет их автоматически в нужную минуту: если указанный игрок уже
+  /// недоступен, подбирает замену на ту же позицию (самого уставшего).
+  void _maybePlannedUserSubstitute(int minute) {
+    if (_plannedUserSubs.isEmpty) return;
+    final team = _userTeam;
+    for (var i = 0; i < _plannedUserSubs.length; i++) {
+      if (_executedPlannedSubs.contains(i)) continue;
+      final planned = _plannedUserSubs[i];
+      if (planned.minute > minute) continue;
+      if (team.subsMade >= 5) return;
+      final incoming = team.bench
+          .where((b) => !b.used && b.player.id == planned.inPlayerId)
+          .firstOrNull;
+      if (incoming == null) {
+        _executedPlannedSubs.add(i);
+        continue;
+      }
+      var out = team.players
+          .where(
+            (p) =>
+                p.id == planned.outPlayerId &&
+                p.onPitch &&
+                !p.sentOff &&
+                !p.injured,
+          )
+          .firstOrNull;
+      if (out == null) {
+        // Указанный игрок уже покинул поле (травма/замена/удаление):
+        // помощник ищет на поле игрока той же позиции, начиная с самого
+        // уставшего, чтобы замена не потерялась.
+        final plannedOut = team.players
+            .where((p) => p.id == planned.outPlayerId)
+            .firstOrNull;
+        final incomingIsGk = incoming.player.primaryPosition == 'GK' ||
+            incoming.player.positionGroup == 'GK';
+        final candidates = team.activePlayers
+            .where(
+              (p) =>
+                  !p.sentOff &&
+                  !p.injured &&
+                  (incomingIsGk ? p.slot == 'GK' : p.slot != 'GK'),
+            )
+            .toList();
+        if (plannedOut != null) {
+          final sameSlot = candidates
+              .where((p) => p.slot == plannedOut.slot)
+              .toList();
+          if (sameSlot.isNotEmpty) {
+            sameSlot.sort((a, b) => a.energy.compareTo(b.energy));
+            out = sameSlot.first;
+          }
+        }
+        if (out == null && candidates.isNotEmpty) {
+          candidates.sort((a, b) => a.energy.compareTo(b.energy));
+          out = candidates.first;
+        }
+      }
+      if (out == null || !_makeSubstitution(team, out, incoming)) {
+        _executedPlannedSubs.add(i);
+        continue;
+      }
+      _executedPlannedSubs.add(i);
+      _changes.add(
+        MatchChangeRecord(
+          minute: minute,
+          clubId: team.club.id,
+          changes: const [],
+          substitutions: [
+            MatchSubstitution(
+              outPlayerId: out.id,
+              inPlayerId: incoming.player.id,
+            ),
+          ],
+          note: 'planned_sub',
+        ),
+      );
+      _snapshotDirty = true;
+    }
+  }
+
   void _processMinute(int minute) {
     _maybeInjury(_home, minute);
     _maybeInjury(_away, minute);
     final opp = _oppTeam;
     _maybeAdaptOpponent(opp, minute);
     _maybeAiSubstitute(opp, minute);
-    if (_careerPlayerId != null) _maybeCoachPlayerSub(minute);
+    if (_careerPlayerId != null) {
+      _maybeCoachPlayerSub(minute);
+    } else {
+      _maybePlannedUserSubstitute(minute);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -6275,8 +6365,8 @@ class ContinuousMatchSession implements MatchSessionPort {
     final distanceShape = isManual
         ? math.pow(distanceFactor, 2.2).toDouble()
         : distanceFactor;
-    final xg = (((0.03 +
-                        0.165 *
+    final xg = (((0.04 +
+                        0.24 *
                             angleFactor *
                             distanceShape *
                             (0.30 + finishing * 1.10) *
@@ -6293,7 +6383,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     // Геометрия блока/сейва.
     _CPlayer? blocker;
     var bestBlock = 99.0;
-    final blockRadius = isManual ? 1.45 : 2.6;
+    final blockRadius = isManual ? 1.45 : 2.4;
     for (final d in opp.activePlayers) {
       if (d.slot == 'GK') continue;
       final clearance = _pointSegmentDistance(
@@ -6389,7 +6479,7 @@ class ContinuousMatchSession implements MatchSessionPort {
     final blockChance = isManual && blocker != null
         ? (0.88 - 0.38 * (bestBlock / blockRadius).clamp(0.0, 1.0))
             .clamp(0.25, 0.85)
-        : 0.80;
+        : 0.72;
     if (blocker != null && _rng.nextDouble() < blockChance) {
       launchShot(
         endX: blocker.x,
@@ -6410,7 +6500,7 @@ class ContinuousMatchSession implements MatchSessionPort {
       final pOnTarget = isManual
           ? (0.72 + finishing * 0.22 + power01 * 0.05 - goalDist * 0.004)
               .clamp(0.55, 0.97)
-          : (0.27 - goalDist * 0.003 + finishing * 0.32).clamp(0.18, 0.76);
+          : (0.29 - goalDist * 0.003 + finishing * 0.33).clamp(0.19, 0.78);
       final roll = _rng.nextDouble();
       if (!manualWide && roll < pOnTarget) {
         team.shotsOnTarget++;
@@ -6429,7 +6519,7 @@ class ContinuousMatchSession implements MatchSessionPort {
                     .clamp(0.2, 0.93);
           final keeperFactor = isManual
               ? (1.45 - 1.35 * effectiveSave).clamp(0.35, 1.40)
-              : (1.50 - 0.82 * effectiveSave).clamp(0.70, 1.18);
+              : (1.55 - 0.82 * effectiveSave).clamp(0.78, 1.22);
           final pGoal = ((xg / pOnTarget) * keeperFactor)
               .clamp(0.04, isManual ? 0.88 : 0.84);
           if (_rng.nextDouble() < pGoal) {

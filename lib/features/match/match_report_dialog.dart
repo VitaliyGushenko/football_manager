@@ -15,6 +15,11 @@ Future<void> showMatchReportDialog(
   required String userClubId,
   int attendance = 0,
   String closeLabel = ArbStrings.continueGame,
+  Key? closeButtonKey,
+  bool showSavePlanToggle = false,
+  bool saveTactics = false,
+  ValueChanged<bool>? onSaveTacticsChanged,
+  VoidCallback? onReplay,
 }) {
   return showDialog<void>(
     context: context,
@@ -25,6 +30,11 @@ Future<void> showMatchReportDialog(
       userClubId: userClubId,
       attendance: attendance > 0 ? attendance : report.attendance,
       closeLabel: closeLabel,
+      closeButtonKey: closeButtonKey,
+      showSavePlanToggle: showSavePlanToggle,
+      saveTactics: saveTactics,
+      onSaveTacticsChanged: onSaveTacticsChanged,
+      onReplay: onReplay,
     ),
   );
 }
@@ -36,6 +46,11 @@ class _MatchReportDialog extends StatefulWidget {
     required this.userClubId,
     required this.attendance,
     this.closeLabel = ArbStrings.continueGame,
+    this.closeButtonKey,
+    this.showSavePlanToggle = false,
+    this.saveTactics = false,
+    this.onSaveTacticsChanged,
+    this.onReplay,
   });
 
   final GameData data;
@@ -43,6 +58,11 @@ class _MatchReportDialog extends StatefulWidget {
   final String userClubId;
   final int attendance;
   final String closeLabel;
+  final Key? closeButtonKey;
+  final bool showSavePlanToggle;
+  final bool saveTactics;
+  final ValueChanged<bool>? onSaveTacticsChanged;
+  final VoidCallback? onReplay;
 
   @override
   State<_MatchReportDialog> createState() => _MatchReportDialogState();
@@ -51,6 +71,7 @@ class _MatchReportDialog extends StatefulWidget {
 class _MatchReportDialogState extends State<_MatchReportDialog> {
   int _tab = 0; // 0 — отчёт, 1 — разбор матча
   bool _motmDismissed = false;
+  late bool _saveTactics = widget.saveTactics;
 
   @override
   Widget build(BuildContext context) {
@@ -338,16 +359,71 @@ class _MatchReportDialogState extends State<_MatchReportDialog> {
                         ],
                       ),
               ),
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerRight,
-                child: SizedBox(
-                  height: 36,
-                  child: FilledButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text(widget.closeLabel),
+              if (widget.showSavePlanToggle) ...[
+                const SizedBox(height: 4),
+                InkWell(
+                  key: const ValueKey('save-plan-toggle'),
+                  onTap: () {
+                    setState(() => _saveTactics = !_saveTactics);
+                    widget.onSaveTacticsChanged?.call(_saveTactics);
+                  },
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 18,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: _saveTactics ? AppColors.accent : AppColors.surfaceHigh,
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(
+                              color: _saveTactics ? AppColors.accent : AppColors.border,
+                            ),
+                          ),
+                          child: _saveTactics
+                              ? Icon(Icons.check_rounded, size: 14, color: AppColors.onAccent)
+                              : null,
+                        ),
+                        const SizedBox(width: 7),
+                        const Expanded(
+                          child: Text(
+                            ArbStrings.ui_312,
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, height: 1.15),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
+              ],
+              const SizedBox(height: 6),
+              Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  if (widget.onReplay != null)
+                    SizedBox(
+                      height: 36,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('fulltime-replay'),
+                        onPressed: widget.onReplay,
+                        icon: const Icon(Icons.replay_rounded, size: 15),
+                        label: const Text(ArbStrings.ui_311),
+                      ),
+                    ),
+                  SizedBox(
+                    height: 36,
+                    child: FilledButton(
+                      key: widget.closeButtonKey,
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: Text(widget.closeLabel),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

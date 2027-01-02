@@ -132,14 +132,11 @@ void main() {
     await _tapVisible(tester, find.text('Играть'));
     await tester.pumpAndSettle();
     expect(isoDate(h.state.date), '2025-07-03');
-    // На 3 июля приходит письмо-предложение, требующее действия: автопрогон
-    // останавливается до его прочтения. Отмечаем прочитанным и продолжаем.
-    final actionMail = h.state.inbox
-        .where((m) => !m.isRead && m.requiresAction)
-        .toList();
-    expect(actionMail, isNotEmpty);
-    for (final message in actionMail) {
-      message.isRead = true;
+    // На 3 июля приходит письмо, требующее действия: автопрогон
+    // останавливается, а письмо сразу открывается. Закрываем его и продолжаем.
+    while (find.byKey(const ValueKey('inbox-message-dialog')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const ValueKey('inbox-message-close')));
+      await tester.pumpAndSettle();
     }
     await _tapVisible(tester, find.text('Играть'));
     await tester.pumpAndSettle();
@@ -185,28 +182,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('непрочитанные входящие останавливают автопрогон до и между днями', (tester) async {
+  testWidgets('непрочитанные входящие останавливают автопрогон и сразу открываются', (tester) async {
     final h = _harness('coach_career_auto_inbox_', markInboxRead: false);
     await _pumpHub(tester, h);
 
-    // Стартовое письмо совета не прочитано — прогон не начинается.
+    // Стартовое письмо совета не прочитано — прогон не начинается,
+    // а письмо сразу открывается модальным окном.
     await _tapVisible(tester, find.text('Играть'));
     await tester.pumpAndSettle();
     expect(isoDate(h.state.date), '2025-07-01');
-    expect(find.textContaining('непрочитанные входящие'), findsOneWidget);
-    expect(find.text('Открыть входящие'), findsOneWidget);
-
-    // Открытие входящих помечает их прочитанными и снимает блокировку.
-    await _tapVisible(tester, find.text('Открыть входящие'));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('inbox-message-dialog')), findsOneWidget);
     expect(find.text('Совет директоров: цель на сезон'), findsOneWidget);
-    await tester.tap(find.byTooltip('Закрыть'));
+    await tester.tap(find.byKey(const ValueKey('inbox-message-close')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('inbox-message-dialog')), findsNothing);
     expect(find.text('Открыть входящие'), findsNothing);
     expect(find.text('Играть'), findsOneWidget);
 
     // Запускаем: первый день проходит, затем во время паузы приходит входящее —
-    // следующий день не симулируется, прогон останавливается.
+    // следующий день не симулируется, прогон останавливается и письмо открывается само.
     await _tapVisible(tester, find.text('Играть'));
     await tester.pumpAndSettle();
     expect(isoDate(h.state.date), '2025-07-02');
@@ -219,7 +213,37 @@ void main() {
     await tester.pump(const Duration(milliseconds: 2100));
     await tester.pumpAndSettle();
     expect(isoDate(h.state.date), '2025-07-02');
-    expect(find.textContaining('непрочитанные входящие'), findsOneWidget);
+    expect(find.byKey(const ValueKey('inbox-message-dialog')), findsOneWidget);
+    expect(find.text('Срочное письмо'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('inbox-message-close')));
+    await tester.pumpAndSettle();
+    expect(find.text('Играть'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('несколько входящих открываются по очереди', (tester) async {
+    final h = _harness('coach_career_auto_inbox_queue_', markInboxRead: false);
+    h.state.addInboxMessage(
+      category: 'board',
+      title: 'Второе письмо',
+      body: 'Ещё одно требующее действия.',
+      requiresAction: true,
+    );
+    await _pumpHub(tester, h);
+    await _tapVisible(tester, find.text('Играть'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('inbox-message-dialog')), findsOneWidget);
+    // Новые письма добавляются в начало списка — первым открывается «Второе письмо».
+    expect(find.text('Второе письмо'), findsOneWidget);
+    expect(find.textContaining('Сообщение 1 из 2'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('inbox-message-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('inbox-message-dialog')), findsOneWidget);
+    expect(find.text('Совет директоров: цель на сезон'), findsOneWidget);
+    expect(find.textContaining('Сообщение 2 из 2'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('inbox-message-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('inbox-message-dialog')), findsNothing);
     expect(find.text('Играть'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

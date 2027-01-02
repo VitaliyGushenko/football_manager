@@ -80,7 +80,7 @@ class _MatchReplayScreenState extends State<MatchReplayScreen> {
   }
 
   void _restoreSystemUi() {
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     SystemChrome.setSystemUIOverlayStyle(buildSystemUiOverlayStyle());
     SystemChrome.setPreferredOrientations(const [
       DeviceOrientation.portraitUp,

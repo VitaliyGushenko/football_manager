@@ -117,8 +117,11 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     } finally {
       _recapDialogOpen = false;
     }
-    if (mounted && _controller.state.pendingTransferWindowRecaps.isNotEmpty) {
-      _scheduleTransferRecap();
+    if (mounted) {
+      if (_controller.state.pendingTransferWindowRecaps.isNotEmpty) {
+        _scheduleTransferRecap();
+      }
+      setState(() {});
     }
   }
 
@@ -157,6 +160,75 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
   bool _exitDialogOpen = false;
   bool _drainingMoments = false;
   bool _momentDrainScheduled = false;
+  bool _drainingInbox = false;
+  bool _inboxDrainScheduled = false;
+
+  /// Планирует автоматическое открытие входящих, из-за которых остановился
+  /// автопрогон. Сообщения показываются по одному, затем помечаются прочитанными.
+  bool get _shouldDrainInbox =>
+      _controller.autoStopReason == AutoAdvanceStopReason.inbox &&
+      _controller.nextActionableUnreadInbox != null;
+
+  void _scheduleInboxDrain() {
+    if (!mounted || _inboxDrainScheduled || _drainingInbox) return;
+    if (_recapDialogOpen || _drainingMoments) return;
+    if (_controller.autoRunning || _controller.busy) return;
+    if (_controller.state.mode == CareerMode.player) return;
+    if (!_shouldDrainInbox) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+    _inboxDrainScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      _inboxDrainScheduled = false;
+      await _drainInbox();
+    });
+  }
+
+  /// Открывает непрочитанные «входящие, требующие действия» по очереди.
+  Future<void> _drainInbox() async {
+    if (!mounted || _drainingInbox) return;
+    if (_recapDialogOpen || _drainingMoments) return;
+    if (_controller.autoRunning || _controller.busy) return;
+    if (!_shouldDrainInbox) return;
+    if (_controller.state.mode == CareerMode.player) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+    _drainingInbox = true;
+    final total = _controller.state.inbox
+        .where((m) => !m.isRead && m.requiresAction)
+        .length;
+    var shown = 0;
+    try {
+      while (mounted) {
+        final currentRoute = ModalRoute.of(context);
+        if (currentRoute != null && !currentRoute.isCurrent) break;
+        final next = _controller.nextActionableUnreadInbox;
+        if (next == null) break;
+        shown++;
+        _pauseAutoForInteraction();
+        final action = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => _InboxMessageDialog(
+            message: next,
+            index: shown,
+            total: total,
+          ),
+        );
+        if (!mounted) break;
+        _controller.markInboxMessageRead(next.id);
+        await _controller.commitExternalChange();
+        if (!mounted) break;
+        if (action == true) {
+          await _handleInboxAction(next);
+          if (!mounted) break;
+        }
+      }
+    } finally {
+      _drainingInbox = false;
+    }
+    if (mounted) setState(() {});
+  }
 
   /// Планирует показ очереди кат-сцен, когда хаб свободен и автопрогон стоит.
   void _scheduleMomentDrain() {
@@ -505,8 +577,10 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     await _controller.commitExternalChange();
     if (!mounted) return;
     _matchDayFlow = null;
-    await _showReport(report);
-    if (!mounted) return;
+    if (!outcome.reportShown) {
+      await _showReport(report);
+      if (!mounted) return;
+    }
     final postTalk = TeamTalkEngine.postMatch(_controller.data, _controller.state, report);
     final postOption = await showTeamTalkDialog(
       context,
@@ -1182,6 +1256,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
         final state = _controller.state;
         _scheduleTransferRecap();
         _scheduleMomentDrain();
+        _scheduleInboxDrain();
         final club = _controller.club;
         final phone = usePhoneLayout(context);
         if (club == null) {

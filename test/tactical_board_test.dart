@@ -271,4 +271,34 @@ void main() {
     expect(result!.mentality, 'attacking');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('тактика: можно запланировать замену на ближайший матч', (tester) async {
+    final data = base.cloneForCareer();
+    final career = _newCareer(data);
+    _setLandscape(tester);
+    await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: TacticsScreen(data: data, career: career)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Установки'));
+    await tester.pumpAndSettle();
+    final add = find.byKey(const ValueKey('planned-sub-add'));
+    await tester.ensureVisible(add);
+    await tester.pumpAndSettle();
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('planned-sub-minute')), findsOneWidget);
+    expect(find.byKey(const ValueKey('planned-sub-out')), findsOneWidget);
+    expect(find.byKey(const ValueKey('planned-sub-in')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('planned-sub-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('planned-sub-item-0')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('save-tactics')));
+    await tester.pumpAndSettle();
+    expect(career.plannedSubstitutions, hasLength(1));
+    final sub = career.plannedSubstitutions.first;
+    expect(career.lineup, contains(sub.outPlayerId));
+    expect(career.bench, contains(sub.inPlayerId));
+    expect(tester.takeException(), isNull);
+  });
 }

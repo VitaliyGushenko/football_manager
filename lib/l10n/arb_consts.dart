@@ -1902,4 +1902,15 @@ class ArbStrings {
   static String almanacTrophies(Object? p0) => 'Трофеев: ${p0}';
   static String newspaperSeason(Object? p0) => 'Сезон ${p0}';
   static String mainMenuChallengeSubtitle(Object? p0) => '${p0} · челлендж на 6 недель';
+  static String ui_1339(Object? p0, Object? p1) => 'Сообщение ${p0} из ${p1}';
+  static const String ui_1340 = 'Замены на ближайший матч';
+  static const String ui_1341 = 'Добавить';
+  static const String ui_1342 = 'Помощник сам выпустит игрока с замены в указанное время. Если игрок недоступен, выберет другого на ту же позицию.';
+  static const String ui_1343 = 'Замены не запланированы.';
+  static const String ui_1344 = 'Новая замена';
+  static const String ui_1345 = 'Изменить замену';
+  static const String ui_1346 = 'Минута замены';
+  static const String ui_1347 = 'Кого заменить';
+  static const String ui_1348 = 'Кто выйдет со скамейки';
+  static const String ui_1349 = 'Помощник выполнит замену автоматически, даже если вы не будете вмешиваться в матч.';
 }

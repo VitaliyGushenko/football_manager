@@ -6794,4 +6794,41 @@ class AppLocalizationsRu extends AppLocalizations {
   String mainMenuChallengeSubtitle(String p0) {
     return '$p0 · челлендж на 6 недель';
   }
+
+  @override
+  String ui_1339(String p0, String p1) {
+    return 'Сообщение $p0 из $p1';
+  }
+
+  @override
+  String get ui_1340 => 'Замены на ближайший матч';
+
+  @override
+  String get ui_1341 => 'Добавить';
+
+  @override
+  String get ui_1342 =>
+      'Помощник сам выпустит игрока с замены в указанное время. Если игрок недоступен, выберет другого на ту же позицию.';
+
+  @override
+  String get ui_1343 => 'Замены не запланированы.';
+
+  @override
+  String get ui_1344 => 'Новая замена';
+
+  @override
+  String get ui_1345 => 'Изменить замену';
+
+  @override
+  String get ui_1346 => 'Минута замены';
+
+  @override
+  String get ui_1347 => 'Кого заменить';
+
+  @override
+  String get ui_1348 => 'Кто выйдет со скамейки';
+
+  @override
+  String get ui_1349 =>
+      'Помощник выполнит замену автоматически, даже если вы не будете вмешиваться в матч.';
 }

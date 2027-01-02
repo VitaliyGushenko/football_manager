@@ -224,7 +224,7 @@ void main() {
     expect(result!.matchPlan!.lineup, hasLength(11));
   });
 
-  testWidgets('живой матч: вкладка помощника, применение рекомендации и запуск проверки эффекта', (tester) async {
+  testWidgets('живой матч: модалки ленты/анализа/помощника, перерыв и результат', (tester) async {
     tester.view.physicalSize = const Size(1280, 720);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -251,25 +251,31 @@ void main() {
     await tester.tap(find.text('open-live'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.textContaining('КОММЕНТАРИЙ'), findsOneWidget);
-    expect(find.text('Помощник'), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-fullscreen')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
+    // Лента событий открывается модальным окном.
+    await tester.tap(find.byKey(const ValueKey('open-feed-button')));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byKey(const ValueKey('match-panel-dialog')), findsOneWidget);
+    expect(find.textContaining('КОММЕНТАРИЙ'), findsWidgets);
+
     // Вкладка «Анализ» берёт цифры из движка (TeamLiveMetrics снимка).
-    await tester.tap(find.text('Анализ'));
+    await tester.tap(find.byKey(const ValueKey('match-panel-tab-1')));
     await tester.pump(const Duration(milliseconds: 80));
     expect(find.textContaining('ДАННЫЕ ДВИЖКА'), findsOneWidget);
     expect(find.byKey(const ValueKey('analysis-row-xg')), findsOneWidget);
     expect(find.byKey(const ValueKey('analysis-row-entries_center')), findsOneWidget);
     expect(find.textContaining('ПО ВИДИМЫМ СОБЫТИЯМ'), findsNothing);
-    await tester.tap(find.text('Матч'));
-    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tap(find.byKey(const ValueKey('match-panel-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('match-panel-dialog')), findsNothing);
 
-    // Первый тайм пропускаем, второй начинаем.
-    await tester.tap(find.text('Пропустить тайм'));
+    // Первый тайм пропускаем, второй начинаем из модального окна перерыва.
+    await tester.tap(find.byKey(const ValueKey('skip-half-button')));
     await tester.pump();
     await tester.pumpAndSettle();
-    expect(find.text('ПЕРЕРЫВ'), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-halftime-dialog')), findsOneWidget);
     expect(find.textContaining('Входы соперника по коридорам'), findsOneWidget);
     expect(find.byKey(const ValueKey('halftime-manual-review')), findsOneWidget);
 
@@ -282,35 +288,30 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('start-second-half')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 400));
 
-    // Активный алерт виден баннером на любой вкладке. Матч мог не успеть
-    // выдать его до перерыва, поэтому даём помощнику естественно сработать
-    // во втором тайме или в оставшееся время матча.
+    // Помощник сообщает о проблеме — открываем его модалку по индикатору.
     for (var i = 0;
         i < 420 &&
-            find.byKey(const ValueKey('assistant-alert-banner')).evaluate().isEmpty;
+            find.byKey(const ValueKey('match-fullscreen-assistant')).evaluate().isEmpty;
         i++) {
       await tester.pump(const Duration(seconds: 1));
     }
-    expect(find.byKey(const ValueKey('assistant-alert-banner')), findsOneWidget);
-    await tester.tap(find.text('Анализ'));
-    await tester.pump(const Duration(milliseconds: 80));
-    expect(find.byKey(const ValueKey('assistant-alert-banner')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('assistant-banner-open')));
-    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byKey(const ValueKey('match-fullscreen-assistant')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('match-fullscreen-assistant')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('assistant-apply-primary')), findsOneWidget);
     expect(find.byKey(const ValueKey('assistant-apply-alternative')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // «Показать в анализе» открывает нужную вкладку и подсвечивает строку.
+    // «Показать в анализе» переключает модалку на вкладку анализа с подсветкой.
     await tester.ensureVisible(find.byKey(const ValueKey('assistant-show-in-analysis')));
     await tester.pump(const Duration(milliseconds: 80));
     await tester.tap(find.byKey(const ValueKey('assistant-show-in-analysis')));
     await tester.pump(const Duration(milliseconds: 80));
     expect(find.textContaining('ДАННЫЕ ДВИЖКА'), findsOneWidget);
     expect(find.byKey(const ValueKey('analysis-row-entries_right')), findsOneWidget);
-    await tester.tap(find.text('Помощник'));
+    await tester.tap(find.byKey(const ValueKey('match-panel-tab-3')));
     await tester.pump(const Duration(milliseconds: 80));
     expect(find.byKey(const ValueKey('assistant-apply-primary')), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -328,22 +329,29 @@ void main() {
     expect(find.byKey(const ValueKey('assistant-apply-primary')), findsNothing);
     expect(tester.takeException(), isNull);
 
-    // Даём матчу доиграть текущий такт: изменение применяется, запускается проверка эффекта.
+    // Закрываем модалку, чтобы матч продолжился и применил изменение.
+    await tester.tap(find.byKey(const ValueKey('match-panel-close')));
+    await tester.pumpAndSettle();
     var foundPending = false;
     for (var i = 0; i < 12 && !foundPending; i++) {
       await tester.pump(const Duration(seconds: 1));
+      final button = find.byKey(const ValueKey('open-assistant-button'));
+      await tester.tap(button);
+      await tester.pump(const Duration(milliseconds: 120));
       foundPending = find.textContaining('ПРОВЕРЯЕМ ЭФФЕКТ').evaluate().isNotEmpty;
+      await tester.tap(find.byKey(const ValueKey('match-panel-close')));
+      await tester.pump(const Duration(milliseconds: 250));
     }
     expect(foundPending, isTrue, reason: 'после применения должна появиться плашка проверки эффекта');
 
-    // Пропускаем матч до конца, чтобы контроллер и таймеры корректно закрылись.
-    await tester.tap(find.text('Пропустить матч'));
+    // Пропускаем матч до конца: сразу открывается окно с результатом.
+    await tester.tap(find.byKey(const ValueKey('transport-skip-match')));
     await tester.pump();
     await tester.pumpAndSettle();
-    expect(find.text('Матч завершён'), findsWidgets);
-
-    // Повтор матча: пауза, шаг по тактам и возврат к матчу.
+    expect(find.byKey(const ValueKey('report-score')), findsOneWidget);
     expect(find.byKey(const ValueKey('fulltime-replay')), findsOneWidget);
+
+    // Повтор матча: пауза, шаг по тактам и возврат к результату.
     await tester.tap(find.byKey(const ValueKey('fulltime-replay')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('replay-screen')), findsOneWidget);
@@ -362,12 +370,13 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('replay-back')));
     await tester.pumpAndSettle();
-    expect(find.text('Матч завершён'), findsWidgets);
+    expect(find.byKey(const ValueKey('report-score')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('live-continue')));
     await tester.pumpAndSettle();
     expect(result, isNotNull);
     expect(result!.report, isNotNull);
+    expect(result!.reportShown, isTrue);
   });
 
   test('вкладка «Анализ»: строки-метрики совпадают с TeamLiveMetrics снимка', () {

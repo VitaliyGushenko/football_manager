@@ -40,6 +40,8 @@ class MainActivity : FlutterActivity() {
     private var ambienceVolume = 0.3f
     private lateinit var soundPool: SoundPool
     private val loadedSounds = mutableMapOf<String, Int>()
+    private val readySounds = mutableSetOf<Int>()
+    private val pendingSoundPlays = mutableMapOf<Int, Float>()
     private var audioFocusRequest: AudioFocusRequest? = null
 
     private fun requestAudioFocus() {
@@ -113,6 +115,14 @@ class MainActivity : FlutterActivity() {
             .setMaxStreams(6)
             .setAudioAttributes(audioAttributes)
             .build()
+        soundPool.setOnLoadCompleteListener { _, sampleId, status ->
+            if (status != 0) return@setOnLoadCompleteListener
+            readySounds.add(sampleId)
+            val pendingVolume = pendingSoundPlays.remove(sampleId)
+            if (pendingVolume != null) {
+                soundPool.play(sampleId, pendingVolume, pendingVolume, 1, 0, 1f)
+            }
+        }
         for (name in listOf("goal", "miss", "save", "whistle", "card", "click")) {
             preloadSound("assets/audio/$name.ogg")
         }
@@ -313,8 +323,24 @@ class MainActivity : FlutterActivity() {
             val dir = File(cacheDir, "audio_cache").apply { mkdirs() }
             val file = File(dir, path.substringAfterLast('/'))
             if (!file.exists() || file.length() == 0L) {
-                assets.open(path).use { input ->
-                    file.outputStream().use { output -> input.copyTo(output) }
+                // Flutter упаковывает ресурсы в APK под flutter_assets/:
+                // нативный AssetManager видит именно этот префикс.
+                val candidates = listOf("flutter_assets/$path", path)
+                var copied = false
+                for (candidate in candidates) {
+                    try {
+                        assets.open(candidate).use { input ->
+                            file.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        copied = true
+                        break
+                    } catch (_: Exception) {
+                        // Пробуем следующий вариант пути.
+                    }
+                }
+                if (!copied) {
+                    file.delete()
+                    return null
                 }
             }
             file
@@ -323,23 +349,32 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun preloadSound(path: String) {
-        if (loadedSounds.containsKey(path)) return
-        val file = assetToCache(path) ?: return
-        try {
-            loadedSounds[path] = soundPool.load(file.absolutePath, 1)
+    private fun preloadSound(path: String): Int? {
+        loadedSounds[path]?.let { return it }
+        val file = assetToCache(path) ?: return null
+        return try {
+            val id = soundPool.load(file.absolutePath, 1)
+            if (id == 0) {
+                null
+            } else {
+                loadedSounds[path] = id
+                id
+            }
         } catch (_: Exception) {
             // Звук недоступен — молча пропускаем.
+            null
         }
     }
 
     private fun playSound(path: String, volume: Float) {
         if (path.isBlank()) return
-        val id = loadedSounds[path] ?: run {
-            preloadSound(path)
-            loadedSounds[path]
-        } ?: return
-        soundPool.play(id, volume, volume, 1, 0, 1f)
+        val id = loadedSounds[path] ?: preloadSound(path) ?: return
+        if (readySounds.contains(id)) {
+            soundPool.play(id, volume, volume, 1, 0, 1f)
+        } else {
+            // SoundPool загружает звук асинхронно: проигрываем после onLoadComplete.
+            pendingSoundPlays[id] = volume
+        }
     }
 
     private fun playMusic(path: String, volume: Float) {

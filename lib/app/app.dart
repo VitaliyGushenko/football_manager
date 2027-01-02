@@ -51,6 +51,7 @@ class _CoachCareerAppState extends State<CoachCareerApp> with WidgetsBindingObse
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _applySystemUi();
       AudioService.instance.resumeMusic();
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
@@ -73,6 +74,7 @@ class _CoachCareerAppState extends State<CoachCareerApp> with WidgetsBindingObse
   }
 
   void _applySystemUi() {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     SystemChrome.setSystemUIOverlayStyle(buildSystemUiOverlayStyle());
   }
 

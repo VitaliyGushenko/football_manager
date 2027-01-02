@@ -151,9 +151,23 @@ class CareerController extends ChangeNotifier {
     // информационные уведомления не должны прерывать симуляцию. В карьере
     // игрока тренерские входящие (контракты, состав, события клуба) не должны
     // блокировать путь к матчу — у игрока нет тренерского экрана входящих.
-    if (!_state.isPlayerCareer &&
-        _state.inbox.any((message) => !message.isRead && message.requiresAction)) {
+    if (hasActionableUnreadInbox) {
       return AutoAdvanceStopReason.inbox;
+    }
+    return null;
+  }
+
+  /// Есть ли непрочитанные входящие, требующие действия (они останавливают
+  /// автопрогон и открываются по очереди).
+  bool get hasActionableUnreadInbox =>
+      !_state.isPlayerCareer &&
+      _state.inbox.any((message) => !message.isRead && message.requiresAction);
+
+  /// Следующее непрочитанное входящее, требующее действия (по порядку списка).
+  InboxMessage? get nextActionableUnreadInbox {
+    if (_state.isPlayerCareer) return null;
+    for (final message in _state.inbox) {
+      if (!message.isRead && message.requiresAction) return message;
     }
     return null;
   }
@@ -655,7 +669,7 @@ class CareerController extends ChangeNotifier {
         changed = true;
       }
     }
-    if (_autoStopReason == AutoAdvanceStopReason.inbox && _state.unreadInboxCount == 0) {
+    if (_autoStopReason == AutoAdvanceStopReason.inbox && !hasActionableUnreadInbox) {
       _autoStopReason = null;
       changed = true;
     }
@@ -668,7 +682,7 @@ class CareerController extends ChangeNotifier {
 
   void markInboxMessageRead(String messageId) {
     var changed = _state.markInboxMessageRead(messageId);
-    if (_autoStopReason == AutoAdvanceStopReason.inbox && _state.unreadInboxCount == 0) {
+    if (_autoStopReason == AutoAdvanceStopReason.inbox && !hasActionableUnreadInbox) {
       _autoStopReason = null;
       changed = true;
     }

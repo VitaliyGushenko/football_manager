@@ -461,12 +461,25 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     _expectNoOverflow(tester, 'live match');
-    for (final tab in [ArbStrings.ui_283, ArbStrings.ui_284, ArbStrings.ui_285, ArbStrings.ui_282]) {
-      await tester.tap(find.text(tab).last);
+    for (final key in [
+      'open-analysis-button',
+      'open-squad-button',
+      'open-assistant-button',
+      'open-feed-button',
+    ]) {
+      final button = find.byKey(ValueKey(key));
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
       await tester.pump(const Duration(milliseconds: 120));
-      _expectNoOverflow(tester, 'live tab $tab');
+      _expectNoOverflow(tester, 'live panel $key');
+      await tester.tap(find.byKey(const ValueKey('match-panel-close')));
+      await tester.pumpAndSettle();
     }
-    await tester.tap(find.text(ArbStrings.ui_280).last);
+    final tacticsButton = find.byKey(const ValueKey('open-tactics-button'));
+    await tester.ensureVisible(tacticsButton);
+    await tester.pumpAndSettle();
+    await tester.tap(tacticsButton);
     await tester.pumpAndSettle();
     _expectNoOverflow(tester, 'in-match tactics dialog');
     final dialogPitch = tester.getRect(find.byType(TacticalBoardPitch));
@@ -478,7 +491,10 @@ void main() {
     await tester.tap(find.text(ArbStrings.cancel).last);
     await tester.pump(const Duration(milliseconds: 250));
     _expectNoOverflow(tester, 'in-match tactics closed');
-    await tester.tap(find.text(ArbStrings.ui_281).last);
+    final subsButton = find.byKey(const ValueKey('open-subs-button'));
+    await tester.ensureVisible(subsButton);
+    await tester.pumpAndSettle();
+    await tester.tap(subsButton);
     await tester.pumpAndSettle();
     _expectNoOverflow(tester, 'in-match substitutions dialog');
     await tester.tap(find.text(ArbStrings.cancel).last);
@@ -1018,7 +1034,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     _expectNoOverflow(tester, 'live landscape 784');
 
-    await tester.tap(find.text(ArbStrings.ui_280).last);
+    await tester.tap(find.byKey(const ValueKey('open-tactics-button')));
     await tester.pumpAndSettle();
     _expectNoOverflow(tester, 'in-match tactics landscape 784');
     final dialogPitch = tester.getRect(find.byType(TacticalBoardPitch));
@@ -1027,7 +1043,7 @@ void main() {
     await tester.tap(find.text(ArbStrings.cancel).last);
     await tester.pump(const Duration(milliseconds: 250));
 
-    await tester.tap(find.text(ArbStrings.ui_281).last);
+    await tester.tap(find.byKey(const ValueKey('open-subs-button')));
     await tester.pumpAndSettle();
     _expectNoOverflow(tester, 'in-match substitutions landscape 784');
     await tester.tap(find.text(ArbStrings.cancel).last);

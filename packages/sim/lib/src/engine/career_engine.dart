@@ -271,6 +271,7 @@ class CareerEngine {
       played++;
       if (isUserMatch) {
         userMatch = effectiveReport;
+        state.plannedSubstitutions.clear();
         _applyUserMatchEffects(data, state, effectiveReport, inboxMessages, nextDate, availableBefore);
       }
     }
@@ -619,6 +620,8 @@ class CareerEngine {
       matches: [MatchDayResult(fixture: fixture, report: effectiveReport)],
       includeRoundReviews: !anotherToday,
     );
+    // План замен действует только на ближайший матч.
+    state.plannedSubstitutions.clear();
     return effectiveReport;
   }
 

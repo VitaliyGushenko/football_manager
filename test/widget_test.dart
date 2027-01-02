@@ -625,25 +625,27 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('start-match')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.textContaining('КОММЕНТАРИЙ'), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-fullscreen')), findsOneWidget);
     expect(find.text('Пропустить тайм'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('open-feed-button')));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.textContaining('КОММЕНТАРИЙ'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('match-panel-close')));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Пропустить тайм'));
     await tester.pump();
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('match-halftime-dialog')), findsOneWidget);
     expect(find.text('ПЕРЕРЫВ'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('start-second-half')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('Пропустить тайм'));
     await tester.pump();
     await tester.pumpAndSettle();
-    expect(find.text('Матч завершён'), findsWidgets);
+    expect(find.byKey(const ValueKey('report-score')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('live-continue')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('СОБЫТИЯ'), findsOneWidget);
-    await tester.tap(find.text('Продолжить'));
     await tester.pumpAndSettle();
 
     expect(find.text('Разговор после матча'), findsOneWidget);

@@ -11681,6 +11681,72 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'{p0} · челлендж на 6 недель'**
   String mainMenuChallengeSubtitle(String p0);
+
+  /// No description provided for @ui_1339.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сообщение {p0} из {p1}'**
+  String ui_1339(String p0, String p1);
+
+  /// No description provided for @ui_1340.
+  ///
+  /// In ru, this message translates to:
+  /// **'Замены на ближайший матч'**
+  String get ui_1340;
+
+  /// No description provided for @ui_1341.
+  ///
+  /// In ru, this message translates to:
+  /// **'Добавить'**
+  String get ui_1341;
+
+  /// No description provided for @ui_1342.
+  ///
+  /// In ru, this message translates to:
+  /// **'Помощник сам выпустит игрока с замены в указанное время. Если игрок недоступен, выберет другого на ту же позицию.'**
+  String get ui_1342;
+
+  /// No description provided for @ui_1343.
+  ///
+  /// In ru, this message translates to:
+  /// **'Замены не запланированы.'**
+  String get ui_1343;
+
+  /// No description provided for @ui_1344.
+  ///
+  /// In ru, this message translates to:
+  /// **'Новая замена'**
+  String get ui_1344;
+
+  /// No description provided for @ui_1345.
+  ///
+  /// In ru, this message translates to:
+  /// **'Изменить замену'**
+  String get ui_1345;
+
+  /// No description provided for @ui_1346.
+  ///
+  /// In ru, this message translates to:
+  /// **'Минута замены'**
+  String get ui_1346;
+
+  /// No description provided for @ui_1347.
+  ///
+  /// In ru, this message translates to:
+  /// **'Кого заменить'**
+  String get ui_1347;
+
+  /// No description provided for @ui_1348.
+  ///
+  /// In ru, this message translates to:
+  /// **'Кто выйдет со скамейки'**
+  String get ui_1348;
+
+  /// No description provided for @ui_1349.
+  ///
+  /// In ru, this message translates to:
+  /// **'Помощник выполнит замену автоматически, даже если вы не будете вмешиваться в матч.'**
+  String get ui_1349;
 }
 
 class _AppLocalizationsDelegate

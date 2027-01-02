@@ -132,6 +132,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
 
   late List<String?> _lineup;
   late List<String?> _bench;
+  late List<PlannedSubstitution> _plannedSubs;
   final Map<String, PlayerDuty> _duties = {};
   final Map<String, List<PlayerInstruction>> _instructions = {};
 
@@ -226,6 +227,8 @@ class _TacticsScreenState extends State<TacticsScreen> {
     }
     _duties.removeWhere((id, _) => !starterIds.contains(id));
     _instructions.removeWhere((id, _) => !starterIds.contains(id));
+    _plannedSubs = List<PlannedSubstitution>.of(plan.plannedSubstitutions);
+    _sanitizePlannedSubs();
     // Отпечаток исходного черновика: нужен, чтобы предупреждать о потере
     // несохранённых изменений только тогда, когда пользователь реально
     // что-то поменял.
@@ -310,8 +313,29 @@ class _TacticsScreenState extends State<TacticsScreen> {
     return _filterInstructions(_instructions[playerId], _slots[index]);
   }
 
+  void _sanitizePlannedSubs() {
+    final starters = _lineup.whereType<String>().toSet();
+    final benchIds = _bench.whereType<String>().toSet();
+    final usedIn = <String>{};
+    final usedOut = <String>{};
+    final kept = <PlannedSubstitution>[];
+    for (final sub in _plannedSubs) {
+      if (kept.length >= 5) break;
+      if (!starters.contains(sub.outPlayerId) ||
+          !benchIds.contains(sub.inPlayerId) ||
+          sub.outPlayerId == sub.inPlayerId) {
+        continue;
+      }
+      if (!usedIn.add(sub.inPlayerId)) continue;
+      if (!usedOut.add(sub.outPlayerId)) continue;
+      kept.add(sub.copyWith(minute: sub.minute.clamp(1, 120)));
+    }
+    _plannedSubs = kept;
+  }
+
   void _sanitizeAll() {
     final starters = _lineup.whereType<String>().toSet();
+    _sanitizePlannedSubs();
     _duties.removeWhere((id, _) => !starters.contains(id));
     final cleanedMap = <String, List<PlayerInstruction>>{};
     for (var i = 0; i < _lineup.length; i++) {
@@ -794,6 +818,7 @@ class _TacticsScreenState extends State<TacticsScreen> {
         for (final entry in _instructions.entries)
           if (starters.contains(entry.key) && entry.value.isNotEmpty) entry.key: entry.value,
       },
+      plannedSubstitutions: _plannedSubs,
     );
     return plan;
   }
@@ -1720,6 +1745,8 @@ class _TacticsScreenState extends State<TacticsScreen> {
           for (final entry in plan.playerInstructions.entries)
             entry.key: List<PlayerInstruction>.of(entry.value),
         });
+      _plannedSubs = List<PlannedSubstitution>.of(plan.plannedSubstitutions);
+      _sanitizePlannedSubs();
       _heldPlayerId = null;
       _message = message;
     });
@@ -2232,9 +2259,279 @@ class _TacticsScreenState extends State<TacticsScreen> {
             for (var i = 0; i < passingStyleLabelsRu.length; i++)
               _settingChip(passingStyleLabelsRu[i], _passingStyle == i, () => setState(() => _passingStyle = i)),
           ]),
+          _buildPlannedSubsSection(),
         ],
       ),
     );
+  }
+
+  Widget _buildPlannedSubsSection() {
+    final phone = _phone;
+    final lineupIds = _lineup.whereType<String>().toList();
+    final benchIds = _bench.whereType<String>().toList();
+    final canAdd = _plannedSubs.length < 5 && lineupIds.isNotEmpty && benchIds.isNotEmpty;
+    return Padding(
+      padding: EdgeInsets.only(bottom: phone ? 9 : 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  ArbStrings.ui_1340,
+                  style: TextStyle(
+                    fontSize: phone ? 10.5 : 8.1,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.6,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ),
+              SizedBox(
+                height: 26,
+                child: OutlinedButton.icon(
+                  key: const ValueKey('planned-sub-add'),
+                  onPressed: canAdd ? () => _openPlannedSubDialog() : null,
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                    minimumSize: const Size(0, 26),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 14),
+                  label: Text(ArbStrings.ui_1341, style: TextStyle(fontSize: phone ? 10 : 9)),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: phone ? 4 : 3),
+          Text(
+            ArbStrings.ui_1342,
+            style: TextStyle(
+              fontSize: phone ? 9.5 : 8.2,
+              color: AppColors.textDim,
+              height: 1.25,
+            ),
+          ),
+          if (_plannedSubs.isEmpty) ...[
+            SizedBox(height: phone ? 4 : 3),
+            Text(
+              ArbStrings.ui_1343,
+              style: TextStyle(fontSize: phone ? 10 : 8.6, color: AppColors.textMuted),
+            ),
+          ] else ...[
+            SizedBox(height: phone ? 5 : 4),
+            for (var i = 0; i < _plannedSubs.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Container(
+                  key: ValueKey('planned-sub-item-$i'),
+                  padding: EdgeInsets.symmetric(horizontal: phone ? 8 : 6, vertical: phone ? 6 : 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceHigh,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.accent.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(5),
+                          border: Border.all(color: AppColors.accent.withValues(alpha: 0.5)),
+                        ),
+                        child: Text(
+                          "${_plannedSubs[i].minute}'",
+                          style: TextStyle(
+                            fontSize: phone ? 10.5 : 9,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.accent,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '${_playerById(_plannedSubs[i].outPlayerId)?.shortName ?? '?'} → '
+                          '${_playerById(_plannedSubs[i].inPlayerId)?.shortName ?? '?'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: phone ? 11 : 9, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      InkWell(
+                        key: ValueKey('planned-sub-edit-$i'),
+                        onTap: () => _openPlannedSubDialog(index: i),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(Icons.edit_rounded, size: 15, color: AppColors.textMuted),
+                        ),
+                      ),
+                      InkWell(
+                        key: ValueKey('planned-sub-delete-$i'),
+                        onTap: () => setState(() => _plannedSubs.removeAt(i)),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(Icons.close_rounded, size: 15, color: AppColors.danger),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openPlannedSubDialog({int? index}) async {
+    final lineupIds = _lineup.whereType<String>().toList();
+    final benchIds = _bench.whereType<String>().toList();
+    if (lineupIds.isEmpty || benchIds.isEmpty) return;
+    final editing = index != null && index >= 0 && index < _plannedSubs.length
+        ? _plannedSubs[index]
+        : null;
+    final usedIn = <String>{
+      for (var i = 0; i < _plannedSubs.length; i++)
+        if (i != index) _plannedSubs[i].inPlayerId,
+    };
+    final usedOut = <String>{
+      for (var i = 0; i < _plannedSubs.length; i++)
+        if (i != index) _plannedSubs[i].outPlayerId,
+    };
+    final availableOut = lineupIds.where((id) => !usedOut.contains(id)).toList();
+    final availableIn = benchIds.where((id) => !usedIn.contains(id)).toList();
+    if (availableOut.isEmpty || availableIn.isEmpty) return;
+    var minute = editing?.minute.clamp(1, 90) ?? 60;
+    var outId = editing != null && availableOut.contains(editing.outPlayerId)
+        ? editing.outPlayerId
+        : availableOut.first;
+    var inId = editing != null && availableIn.contains(editing.inPlayerId)
+        ? editing.inPlayerId
+        : availableIn.first;
+    final result = await showDialog<PlannedSubstitution>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          String label(String id) {
+            final p = _playerById(id);
+            return p == null ? id : '${p.shortName} (${p.primaryPosition})';
+          }
+
+          Widget dropdown({
+            required Key key,
+            required int value,
+            required List<int> values,
+            required ValueChanged<int> onChanged,
+            required String Function(int) labelBuilder,
+          }) {
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceHigh,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<int>(
+                  key: key,
+                  value: value,
+                  isExpanded: true,
+                  dropdownColor: AppColors.surface,
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.text),
+                  items: [
+                    for (final v in values)
+                      DropdownMenuItem<int>(value: v, child: Text(labelBuilder(v), overflow: TextOverflow.ellipsis)),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => onChanged(v));
+                  },
+                ),
+              ),
+            );
+          }
+
+          return AlertDialog(
+            backgroundColor: AppColors.surface,
+            title: Text(
+              editing == null ? ArbStrings.ui_1344 : ArbStrings.ui_1345,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+            ),
+            content: SizedBox(
+              width: 360,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(ArbStrings.ui_1346, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    dropdown(
+                      key: const ValueKey('planned-sub-minute'),
+                      value: minute,
+                      values: [for (var m = 1; m <= 90; m++) m],
+                      onChanged: (v) => minute = v,
+                      labelBuilder: (m) => "$m'",
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(ArbStrings.ui_1347, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    dropdown(
+                      key: const ValueKey('planned-sub-out'),
+                      value: availableOut.indexOf(outId),
+                      values: [for (var i = 0; i < availableOut.length; i++) i],
+                      onChanged: (v) => outId = availableOut[v],
+                      labelBuilder: (i) => label(availableOut[i]),
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(ArbStrings.ui_1348, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    dropdown(
+                      key: const ValueKey('planned-sub-in'),
+                      value: availableIn.indexOf(inId),
+                      values: [for (var i = 0; i < availableIn.length; i++) i],
+                      onChanged: (v) => inId = availableIn[v],
+                      labelBuilder: (i) => label(availableIn[i]),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      ArbStrings.ui_1349,
+                      style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.25),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text(ArbStrings.cancel),
+              ),
+              FilledButton(
+                key: const ValueKey('planned-sub-confirm'),
+                onPressed: () => Navigator.of(dialogContext).pop(
+                  PlannedSubstitution(minute: minute, outPlayerId: outId, inPlayerId: inId),
+                ),
+                child: const Text(ArbStrings.confirm),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      if (index != null && index >= 0 && index < _plannedSubs.length) {
+        _plannedSubs[index] = result;
+      } else {
+        _plannedSubs.add(result);
+      }
+      _sanitizePlannedSubs();
+    });
   }
 
   Widget _settingGroup(String title, List<Widget> chips) {

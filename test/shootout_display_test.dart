@@ -309,7 +309,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('live match full-time panel and scoreboard show shootout score', (tester) async {
+  testWidgets('live match full-time report and scoreboard show shootout score', (tester) async {
     _setLandscape(tester);
     final data = base.cloneForCareer();
     final found = _findLiveShootout(data);
@@ -331,7 +331,9 @@ void main() {
       ),
     );
     await tester.pump();
-    final fullTime = tester.widget<Text>(find.byKey(const ValueKey('fulltime-score')));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    final fullTime = tester.widget<Text>(find.byKey(const ValueKey('report-score')));
     final expectedSuffix = '${report.homeScore} : ${report.awayScore} '
         '(пен. ${report.shootoutHome}:${report.shootoutAway})';
     expect(fullTime.data, contains(expectedSuffix));

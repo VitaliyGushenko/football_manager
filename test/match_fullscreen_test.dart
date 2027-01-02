@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:footballmanager/features/match/live_match_screen.dart';
 import 'package:footballmanager/features/match/match_flow_controller.dart';
@@ -89,82 +88,93 @@ void main() {
     return controller;
   }
 
-  testWidgets('fullscreen hides HUD and returns via button, Back and Esc', (
+  testWidgets('match is always fullscreen 2.5D with speed and skip-half controls', (
     tester,
   ) async {
     final controller = await pumpMatch(tester);
 
-    expect(find.byKey(const ValueKey('pitch-fullscreen-button')), findsOneWidget);
-    expect(find.byKey(const ValueKey('transport-skip-match')), findsOneWidget);
-    expect(find.byKey(const ValueKey('pitch-3d-toggle')), findsNothing);
-    expect(find.byType(Pitch3DView), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('pitch-fullscreen-button')));
-    await tester.pump();
-
     expect(find.byKey(const ValueKey('match-fullscreen')), findsOneWidget);
-    expect(find.byKey(const ValueKey('match-fullscreen-exit')), findsOneWidget);
     expect(find.byKey(const ValueKey('pitch-fullscreen-button')), findsNothing);
     expect(find.byKey(const ValueKey('pitch-3d-toggle')), findsNothing);
-    expect(find.byKey(const ValueKey('transport-skip-match')), findsNothing);
+    expect(find.byKey(const ValueKey('match-exit-button')), findsOneWidget);
+    expect(find.byKey(const ValueKey('transport-skip-match')), findsOneWidget);
+    expect(find.byKey(const ValueKey('skip-half-button')), findsOneWidget);
+    expect(find.text('0.5×'), findsOneWidget);
+    expect(find.text('2×'), findsOneWidget);
+    expect(find.byType(Pitch3DView), findsOneWidget);
     final pitch = tester.widget<Pitch3DView>(find.byType(Pitch3DView));
     expect(pitch.minimal, isTrue);
+
+    // Speed controls work in fullscreen.
+    final speed2 = find.text('2×');
+    await tester.ensureVisible(speed2);
+    await tester.pumpAndSettle();
+    await tester.tap(speed2);
+    await tester.pump();
+    expect(controller.speed, 2.0);
+    final speed1 = find.text('1×');
+    await tester.ensureVisible(speed1);
+    await tester.pumpAndSettle();
+    await tester.tap(speed1);
+    await tester.pump();
+    expect(controller.speed, 1.0);
+
+    // Pause / resume via HUD.
+    final pauseButton = find.byKey(const ValueKey('transport-pause'));
+    await tester.ensureVisible(pauseButton);
+    await tester.pumpAndSettle();
+    await tester.tap(pauseButton);
+    await tester.pump();
+    expect(controller.isPaused, isTrue);
+    await tester.tap(pauseButton);
+    await tester.pump();
     expect(controller.isPaused, isFalse);
 
-    // Exit via the collapse button.
-    await tester.tap(find.byKey(const ValueKey('match-fullscreen-exit')));
+    // Skip half opens the half-time modal.
+    await tester.tap(find.byKey(const ValueKey('skip-half-button')));
     await tester.pump();
-    expect(find.byKey(const ValueKey('match-fullscreen')), findsNothing);
-    expect(find.byKey(const ValueKey('transport-skip-match')), findsOneWidget);
-    expect(controller.isPaused, isFalse);
-
-    // Enter again and exit via system Back.
-    await tester.tap(find.byKey(const ValueKey('pitch-fullscreen-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('match-halftime-dialog')), findsOneWidget);
+    expect(find.byKey(const ValueKey('start-second-half')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('start-second-half')));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('match-halftime-dialog')), findsNothing);
     expect(find.byKey(const ValueKey('match-fullscreen')), findsOneWidget);
-    await tester.binding.handlePopRoute();
-    await tester.pump();
-    expect(find.byKey(const ValueKey('match-fullscreen')), findsNothing);
-    expect(find.byKey(const ValueKey('transport-skip-match')), findsOneWidget);
-    expect(controller.isPaused, isFalse);
-
-    // Enter again and exit via Escape.
-    await tester.tap(find.byKey(const ValueKey('pitch-fullscreen-button')));
-    await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pump();
-    expect(find.byKey(const ValueKey('match-fullscreen')), findsNothing);
-    expect(controller.isPaused, isFalse);
   });
 
-  testWidgets('fullscreen assistant indicator opens assistant tab and resets unread', (
+  testWidgets('assistant indicator opens assistant modal and resets unread', (
     tester,
   ) async {
     final controller = await pumpMatch(tester);
-
-    await tester.tap(find.byKey(const ValueKey('pitch-fullscreen-button')));
-    await tester.pump();
     expect(find.byKey(const ValueKey('match-fullscreen-assistant')), findsNothing);
 
     controller.manualAssistantReview();
     await tester.pump();
     expect(controller.assistantUnreadCount, greaterThan(0));
-    expect(find.byKey(const ValueKey('match-fullscreen-assistant')), findsOneWidget);
-    expect(find.text('${controller.assistantUnreadCount}'), findsOneWidget);
+    final indicator = find.byKey(const ValueKey('match-fullscreen-assistant'));
+    expect(indicator, findsOneWidget);
+    expect(
+      find.descendant(
+        of: indicator,
+        matching: find.text('${controller.assistantUnreadCount}'),
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const ValueKey('match-fullscreen-assistant')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('match-fullscreen')), findsNothing);
+    expect(find.byKey(const ValueKey('match-panel-dialog')), findsOneWidget);
     expect(controller.assistantUnreadCount, 0);
     expect(find.byKey(const ValueKey('assistant-manual-review')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('match-panel-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('match-panel-dialog')), findsNothing);
+    expect(find.byKey(const ValueKey('match-fullscreen')), findsOneWidget);
   });
 
-  testWidgets('fullscreen auto-exits at full time', (tester) async {
+  testWidgets('full time opens the match result dialog directly', (tester) async {
     final controller = await pumpMatch(tester);
-
-    await tester.tap(find.byKey(const ValueKey('pitch-fullscreen-button')));
-    await tester.pump();
-    expect(find.byKey(const ValueKey('match-fullscreen')), findsOneWidget);
 
     unawaited(controller.skipToEnd());
     for (var i = 0; i < 500 && controller.phase != MatchPhase.finished; i++) {
@@ -172,9 +182,61 @@ void main() {
     }
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('match-fullscreen')), findsNothing);
+    expect(find.byKey(const ValueKey('report-score')), findsOneWidget);
     expect(find.byKey(const ValueKey('live-continue')), findsOneWidget);
+    expect(find.byKey(const ValueKey('fulltime-replay')), findsOneWidget);
+    expect(find.byKey(const ValueKey('save-plan-toggle')), findsOneWidget);
+    // Old full-time side panel is gone: no separate «Разбор матча» button panel.
+    expect(find.byKey(const ValueKey('fulltime-review')), findsNothing);
+  });
+
+  testWidgets('closing full-time report returns match result to caller', (tester) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final state = _newCareer(data);
+    final fixture = _nextFixture(data);
+    LiveMatchResult? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () async {
+                  result = await showLiveMatchScreen(
+                    context,
+                    data: data,
+                    career: state,
+                    fixture: fixture,
+                  );
+                },
+                child: const Text('open-live'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open-live'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.byKey(const ValueKey('transport-skip-match')));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('report-score')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('live-continue')));
+    for (var i = 0; i < 20 && result == null; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('report-score')), findsNothing);
+    expect(find.byType(LiveMatchScreen), findsNothing);
+    expect(result, isNotNull);
+    expect(result!.reportShown, isTrue);
   });
 
   testWidgets('mini replay overlays the pitch, pauses live match and closes', (
@@ -191,29 +253,27 @@ void main() {
       reason: 'simTime=${controller.renderFrame?.simTime}',
     );
 
-    await tester.tap(find.byKey(const ValueKey('pitch-mini-replay-button')));
+    final replayButton = find.byKey(const ValueKey('pitch-mini-replay-button'));
+    await tester.ensureVisible(replayButton);
+    await tester.pump();
+    await tester.tap(replayButton);
     await tester.pump();
     expect(find.byKey(const ValueKey('pitch-mini-replay')), findsOneWidget);
     expect(find.byKey(const ValueKey('pitch-mini-replay-close')), findsOneWidget);
     expect(controller.isPaused, isTrue);
-    expect(find.byKey(const ValueKey('pitch-fullscreen-button')), findsNothing);
+    expect(find.byKey(const ValueKey('pitch-mini-replay-button')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('pitch-mini-replay-close')));
     await tester.pump();
     expect(find.byKey(const ValueKey('pitch-mini-replay')), findsNothing);
-    expect(find.byKey(const ValueKey('pitch-fullscreen-button')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pitch-mini-replay-button')), findsOneWidget);
     expect(controller.isPaused, isFalse);
   });
 
   testWidgets('fullscreen renders 2.5D pitch without 2D toggle', (tester) async {
-    final controller = await pumpMatch(tester);
-    expect(find.byType(Pitch3DView), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('pitch-fullscreen-button')));
-    await tester.pump();
+    await pumpMatch(tester);
     expect(find.byKey(const ValueKey('match-fullscreen')), findsOneWidget);
     expect(find.byType(Pitch3DView), findsOneWidget);
     expect(find.byKey(const ValueKey('pitch-3d-toggle')), findsNothing);
-    expect(controller.isPaused, isFalse);
   });
 }

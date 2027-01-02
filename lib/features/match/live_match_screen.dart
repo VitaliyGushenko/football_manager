@@ -26,6 +26,7 @@ class LiveMatchResult {
     required this.report,
     required this.finalPlan,
     this.saveTactics = false,
+    this.reportShown = false,
   });
 
   final MatchReport report;
@@ -35,6 +36,9 @@ class LiveMatchResult {
 
   /// Сохранять ли эту тактику как основную в карьере.
   final bool saveTactics;
+
+  /// Окно с результатом матча уже показано на экране матча.
+  final bool reportShown;
 }
 
 Future<LiveMatchResult?> showLiveMatchScreen(
@@ -97,12 +101,18 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   final ScrollController _feedScroll = ScrollController();
   int _lastFeedCount = 0;
   int _tab = 0; // 0 — матч, 1 — анализ, 2 — состав, 3 — помощник
-  bool _showZones = false;
-  bool _showTactical = true;
   bool _saveTactics = false;
-  bool _dialogOpen = false;
-  bool _fullscreen = false;
-  bool _landscapeForced = false;
+  int _modalDepth = 0;
+  bool _panelDialogOpen = false;
+  bool _tacticsDialogOpen = false;
+  bool _subsDialogOpen = false;
+  bool _confirmDialogOpen = false;
+  bool _exitDialogOpen = false;
+  bool _replayOpen = false;
+  bool _halfTimeHandled = false;
+  bool _fullTimeHandled = false;
+  bool _systemUiApplied = false;
+  void Function(VoidCallback)? _panelModalRebuild;
   MatchReplayController? _miniReplay;
   bool _miniReplayAuto = false;
   int _lastReplayAutoCount = 0;
@@ -149,6 +159,18 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     _lastAwayScore = _controller.awayScore;
     _lastPhase = _controller.phase;
     _controller.addListener(_onControllerChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _maybeShowPhaseModal();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_systemUiApplied) return;
+    _systemUiApplied = true;
+    _applyMatchSystemUi();
   }
 
   Future<void> _skipToPlayerEntry() async {
@@ -165,7 +187,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   void dispose() {
     _miniReplay?.dispose();
     _miniReplay = null;
-    if (_fullscreen) _restoreSystemUi();
+    _restoreSystemUi();
     _assistantPulse.dispose();
     _goalFlash.dispose();
     _intro.dispose();
@@ -182,17 +204,18 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive || state == AppLifecycleState.hidden) {
       _controller.pauseFromLifecycle();
-      if (state == AppLifecycleState.paused && _fullscreen) {
-        _restoreSystemUi();
-      }
-    } else if (state == AppLifecycleState.resumed && _fullscreen) {
-      _applyFullscreenSystemUi();
+      if (state == AppLifecycleState.paused) _restoreSystemUi();
+    } else if (state == AppLifecycleState.resumed) {
+      _applyMatchSystemUi();
     }
   }
 
-  void _applyFullscreenSystemUi() {
+  /// Матч всегда идёт в полноэкранном 2.5D-режиме: скрываем системные панели
+  /// и на телефоне в портретной ориентации разворачиваем поле в ландшафт.
+  void _applyMatchSystemUi() {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    if (!_landscapeForced || !mounted) return;
+    SystemChrome.setSystemUIOverlayStyle(buildSystemUiOverlayStyle());
+    if (!mounted) return;
     final size = MediaQuery.sizeOf(context);
     if (size.height > size.width) {
       SystemChrome.setPreferredOrientations(const [
@@ -203,38 +226,13 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   }
 
   void _restoreSystemUi() {
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     SystemChrome.setSystemUIOverlayStyle(buildSystemUiOverlayStyle());
     SystemChrome.setPreferredOrientations(const [
       DeviceOrientation.portraitUp,
       DeviceOrientation.landscapeLeft,
       DeviceOrientation.landscapeRight,
     ]);
-    _landscapeForced = false;
-  }
-
-  void _enterFullscreen() {
-    if (_fullscreen) return;
-    _closeMiniReplay();
-    final size = MediaQuery.sizeOf(context);
-    final portrait = size.height > size.width;
-    setState(() => _fullscreen = true);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    if (portrait) {
-      _landscapeForced = true;
-      SystemChrome.setPreferredOrientations(const [
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
-    }
-    _syncAssistantPulse();
-  }
-
-  void _exitFullscreen() {
-    if (!_fullscreen) return;
-    setState(() => _fullscreen = false);
-    _restoreSystemUi();
-    _syncAssistantPulse();
   }
 
   void _syncAssistantPulse() {
@@ -243,8 +241,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
       _assistantPulse.value = 0;
       return;
     }
-    final urgent = _fullscreen &&
-        _controller.activeAssistantAlert?.severity == AssistantSeverity.urgent;
+    final urgent = _controller.activeAssistantAlert?.severity == AssistantSeverity.urgent;
     if (urgent) {
       if (!_assistantPulse.isAnimating) {
         _assistantPulse.repeat(reverse: true);
@@ -252,6 +249,30 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     } else if (_assistantPulse.isAnimating) {
       _assistantPulse.stop();
       _assistantPulse.value = 0;
+    }
+  }
+
+  /// Открывает модальное окно перерыва или результата матча, когда матч
+  /// доходит до соответствующей фазы (в том числе если экран открыт уже на ней).
+  void _maybeShowPhaseModal() {
+    if (!mounted) return;
+    // Во время ускоренного пропуска матча/отрезка не показываем модалки
+    // промежуточных фаз (например, перерыв при «Пропустить матч»).
+    if (_controller.isSkipping) return;
+    final phase = _controller.phase;
+    if (phase == MatchPhase.firstHalf || phase == MatchPhase.secondHalf) {
+      _halfTimeHandled = false;
+      _fullTimeHandled = false;
+      return;
+    }
+    if (phase == MatchPhase.halfTime && !_halfTimeHandled) {
+      _halfTimeHandled = true;
+      _openHalfTimeModal();
+      return;
+    }
+    if (phase == MatchPhase.finished && !_fullTimeHandled) {
+      _fullTimeHandled = true;
+      _openFullTimeReport();
     }
   }
 
@@ -286,27 +307,20 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
         alert != null &&
         alert.id != _lastAutoAlertId &&
         alert.severity == AssistantSeverity.urgent &&
-        _controller.isPaused &&
-        _controller.progress >= 1.0) {
-      _lastAutoAlertId = alert.id;
-      if (!_fullscreen) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          if (_controller.activeAssistantAlert?.id != alert.id) return;
-          setState(() => _tab = 3);
-          _controller.markAssistantRead();
-        });
-      }
-    }
-    if (_fullscreen &&
-        (_controller.phase == MatchPhase.halfTime ||
-            _controller.phase == MatchPhase.finished ||
-            _controller.isWaitingForUser)) {
+        _controller.isPaused) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_fullscreen) return;
-        _exitFullscreen();
+        if (!mounted) return;
+        if (_controller.activeAssistantAlert?.id != alert.id) return;
+        if (_modalDepth > 0 ||
+            _controller.phase == MatchPhase.halfTime ||
+            _controller.phase == MatchPhase.finished) {
+          return;
+        }
+        _lastAutoAlertId = alert.id;
+        _openMatchPanel(tab: 3);
       });
     }
+    _maybeShowPhaseModal();
     _maybePulseDangerCrowd();
     _maybeAutoReplay();
     _syncAssistantPulse();
@@ -332,7 +346,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     if (!MatchViewSettingsController.instance.autoReplay) return;
     // Во время ручного управления персонажем авто-повтор отключается.
     if (_controller.isPlayerMatch && _controller.manualPlayerOnPitch) return;
-    if (_fullscreen || _dialogOpen || _miniReplay != null) return;
+    if (_modalDepth > 0 || _miniReplay != null) return;
     var hasHighlight = false;
     for (var i = from; i < count; i++) {
       final frame = _controller.replayFrameAt(i);
@@ -354,7 +368,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _miniReplay != null || _dialogOpen || _fullscreen) return;
+      if (!mounted || _miniReplay != null || _modalDepth > 0) return;
       if (!MatchViewSettingsController.instance.autoReplay) return;
       if (_controller.isPaused || _controller.isWaitingForUser) return;
       _startMiniReplay(auto: true);
@@ -365,6 +379,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     if (widget.career.isPlayerCareer && index == 3) return;
     setState(() => _tab = index);
     if (index == 3) _controller.markAssistantRead();
+    _panelModalRebuild?.call(() {});
   }
 
   void _showInAnalysis(AssistantAction action) {
@@ -372,6 +387,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
       _analysisHighlight = action.evaluation.metric;
       _tab = 1;
     });
+    _panelModalRebuild?.call(() {});
   }
 
   Club get _homeClub => _controller.session.homeClub;
@@ -393,23 +409,17 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
 
   String _speedLabel(double speed) => speed == speed.roundToDouble() ? speed.toInt().toString() : speed.toString();
 
-  String _scoreWithShootout(int home, int away, int? shootoutHome, int? shootoutAway) {
-    final base = '$home : $away';
-    if (shootoutHome == null || shootoutAway == null) return base;
-    return '$base${ArbStrings.ui_954(shootoutHome, shootoutAway)}';
-  }
-
   @override
   Widget build(BuildContext context) {
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        if (_fullscreen) {
-          _exitFullscreen();
-        } else {
-          _confirmExit();
+        if (_modalDepth > 0) {
+          Navigator.of(context, rootNavigator: true).maybePop();
+          return;
         }
+        _confirmExit();
       },
       child: CallbackShortcuts(
         bindings: {
@@ -421,7 +431,11 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
             }
           },
           const SingleActivator(LogicalKeyboardKey.escape): () {
-            if (_fullscreen) _exitFullscreen();
+            if (_modalDepth > 0) {
+              Navigator.of(context, rootNavigator: true).maybePop();
+            } else {
+              _confirmExit();
+            }
           },
         },
         child: Focus(
@@ -433,9 +447,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
               children: [
                 AnimatedBuilder(
                   animation: _controller,
-                  builder: (context, _) => _fullscreen
-                      ? _buildFullscreenView(context)
-                      : SafeArea(child: _buildBody(context)),
+                  builder: (context, _) => _buildFullscreenView(context),
                 ),
                 IgnorePointer(
                   child: AnimatedBuilder(
@@ -475,46 +487,6 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
                       ),
                     );
                   },
-                ),
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          left: 8,
-                          right: 8,
-                          bottom: _fullscreen ? 8 : 58,
-                        ),
-                        child: AnimatedBuilder(
-                          animation: _controller,
-                          builder: (context, _) {
-                            if (_fullscreen || _controller.isWaitingForUser) {
-                              return const SizedBox.shrink();
-                            }
-                            final feed = _controller.feed;
-                            if (feed.isEmpty) return const SizedBox.shrink();
-                            final entry = feed.last;
-                            if (!_isBannerEvent(entry.event.type)) {
-                              return const SizedBox.shrink();
-                            }
-                            return ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 460),
-                              child: LowerThird(
-                                key: ValueKey(
-                                  'match-lower-third-${entry.clockLabel}-${entry.event.type.name}',
-                                ),
-                                title: entry.event.text,
-                                subtitle: entry.clockLabel,
-                                icon: _eventIcon(entry.event.type),
-                                color: _eventColor(entry.event.type),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
                 ),
               ],
             ),
@@ -683,6 +655,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
 
   Widget _buildFullscreenView(BuildContext context) {
     final c = _controller;
+    if (_miniReplay != null) {
+      return _buildMiniReplayOverlay(_miniReplay!);
+    }
     final unread = c.assistantUnreadCount;
     final alert = c.activeAssistantAlert;
     final showIndicator = !widget.career.isPlayerCareer && (unread > 0 || alert != null);
@@ -694,12 +669,21 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     final bannerEvent = lastEntry != null && _isBannerEvent(lastEntry.event.type)
         ? lastEntry
         : null;
+    final showHud = !widget.career.isPlayerCareer && _miniReplay == null;
+    final pauseReason = c.pauseReason;
+    final showPauseBanner = pauseReason != null &&
+        !c.isWaitingForUser &&
+        _modalDepth == 0 &&
+        _miniReplay == null;
     return Stack(
       key: const ValueKey('match-fullscreen'),
       fit: StackFit.expand,
       children: [
-        _buildPitchView(c, minimal: true),
-        if (widget.career.isPlayerCareer)
+        if (_miniReplay != null)
+          _buildMiniReplayOverlay(_miniReplay!)
+        else
+          _buildPitchView(c, minimal: true),
+        if (widget.career.isPlayerCareer && _miniReplay == null)
           Positioned.fill(
             child: SafeArea(child: _buildPlayerControls(c)),
           ),
@@ -722,56 +706,29 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
           child: SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(8),
-              child: Tooltip(
-                message: ArbStrings.matchFullscreenExit,
-                child: InkWell(
-                  key: const ValueKey('match-fullscreen-exit'),
-                  onTap: _exitFullscreen,
-                  borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    width: 40,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.55),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.white24),
-                    ),
-                    child: const Icon(
-                      Icons.fullscreen_exit_rounded,
-                      size: 22,
-                      color: Colors.white,
-                    ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _HudIconButton(
+                    key: const ValueKey('match-exit-button'),
+                    icon: Icons.arrow_back_rounded,
+                    tooltip: ArbStrings.ui_278,
+                    onTap: _confirmExit,
                   ),
-                ),
+                  if (widget.career.isPlayerCareer) ...[
+                    const SizedBox(width: 6),
+                    _HudIconButton(
+                      key: const ValueKey('player-transport-pause'),
+                      icon: c.isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                      tooltip: c.isPaused ? ArbStrings.continueGame : ArbStrings.ui_313,
+                      onTap: c.togglePause,
+                    ),
+                  ],
+                ],
               ),
             ),
           ),
         ),
-        if (bannerEvent != null)
-          Positioned(
-            left: 8,
-            right: 8,
-            bottom: 0,
-            child: SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  child: KeyedSubtree(
-                    key: const ValueKey('match-fullscreen-event-overlay'),
-                    child: LowerThird(
-                      key: ValueKey(
-                        'match-fullscreen-lower-third-${bannerEvent.clockLabel}-${bannerEvent.event.type.name}',
-                      ),
-                      title: bannerEvent.event.text,
-                      subtitle: bannerEvent.clockLabel,
-                      icon: _eventIcon(bannerEvent.event.type),
-                      color: _eventColor(bannerEvent.event.type),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
         if (showIndicator)
           Positioned(
             right: 0,
@@ -785,6 +742,63 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
                   pausedEvent: pausedEvent,
                 ),
               ),
+            ),
+          ),
+        if (showPauseBanner)
+          Positioned(
+            left: 8,
+            right: 8,
+            bottom: showHud ? 84 : 8,
+            child: SafeArea(
+              top: false,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: _buildPauseBanner(c, pauseReason),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (bannerEvent != null && _miniReplay == null && c.phase != MatchPhase.finished)
+          Positioned(
+            left: 8,
+            right: 8,
+            bottom: 0,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: showHud ? 82 : 8),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: KeyedSubtree(
+                      key: const ValueKey('match-fullscreen-event-overlay'),
+                      child: LowerThird(
+                        key: ValueKey(
+                          'match-fullscreen-lower-third-${bannerEvent.clockLabel}-${bannerEvent.event.type.name}',
+                        ),
+                        title: bannerEvent.event.text,
+                        subtitle: bannerEvent.clockLabel,
+                        icon: _eventIcon(bannerEvent.event.type),
+                        color: _eventColor(bannerEvent.event.type),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (showHud)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: SafeArea(
+              top: false,
+              child: _buildTransportBar(c),
             ),
           ),
       ],
@@ -884,6 +898,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
             const SizedBox(width: 8),
             Text(
               shootout,
+              key: const ValueKey('live-scoreboard-shootout'),
               style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.w800,
@@ -995,50 +1010,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   }
 
   void _openAssistantFromFullscreen() {
-    if (_fullscreen) _exitFullscreen();
-    _selectTab(3);
-  }
-
-  Widget _buildBody(BuildContext context) {
-    final c = _controller;
-    final showTransport = !c.isWaitingForUser && c.phase != MatchPhase.halfTime && c.phase != MatchPhase.finished;
-    final pauseReason = c.pauseReason;
-    return Column(
-      children: [
-        _buildTopBar(c),
-        Expanded(child: _buildMainArea(context, c)),
-        if (showTransport && pauseReason != null) _buildPauseBanner(c, pauseReason),
-        if (showTransport) _buildTransportBar(c),
-      ],
-    );
-  }
-
-  Widget _buildMainArea(BuildContext context, MatchFlowController c) {
-    if (!usePhonePortraitLayout(context)) {
-      return AdaptiveRow(
-        breakpoint: 760,
-        children: [
-          Expanded(flex: 60, child: _buildPitchPanel(c)),
-          Expanded(flex: 40, child: _buildSidePanel(context, c)),
-        ],
-      );
-    }
-    // На телефоне поле занимает ровно столько высоты, сколько нужно его
-    // пропорциям, а вся оставшаяся высота уходит на панель событий/управления.
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const aspect = 105 / 68;
-        final desired = (constraints.maxWidth - 9) / aspect + 12;
-        final maxHeight = constraints.maxHeight * 0.52;
-        final pitchHeight = math.min(desired, math.max(170.0, maxHeight));
-        return Column(
-          children: [
-            SizedBox(height: pitchHeight, child: _buildPitchPanel(c)),
-            Expanded(child: _buildSidePanel(context, c)),
-          ],
-        );
-      },
-    );
+    _openMatchPanel(tab: 3);
   }
 
   Widget _buildPauseBanner(MatchFlowController c, PauseReason reason) {
@@ -1084,171 +1056,17 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   // Верхняя строка: счёт, время, скорость
   // ---------------------------------------------------------------------------
 
-  Widget _buildTopBar(MatchFlowController c) {
-    final narrow = useNarrowLayout(context);
-    return Container(
-      height: narrow ? 40 : 42,
-      padding: EdgeInsets.symmetric(horizontal: narrow ? 4 : 6),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.lerp(AppColors.surface, AppColors.accent, AppColors.isLight ? 0.10 : 0.12)!,
-            AppColors.surface,
-            AppColors.bg,
-          ],
-        ),
-        border: Border(
-          bottom: BorderSide(color: AppColors.accent.withValues(alpha: 0.32)),
-        ),
-        boxShadow: AppShadows.card,
-      ),
-      child: Row(
-        children: [
-          _TopIconButton(
-            icon: Icons.arrow_back_rounded,
-            tooltip: ArbStrings.ui_278,
-            onTap: _confirmExit,
-          ),
-          Expanded(child: _buildScoreboard(c)),
-          SizedBox(width: narrow ? 4 : 6),
-          Container(
-            constraints: BoxConstraints(minWidth: narrow ? 56 : 70),
-            padding: EdgeInsets.symmetric(horizontal: narrow ? 5 : 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceHigh,
-              borderRadius: BorderRadius.circular(9),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ValueListenableBuilder<double>(
-                  valueListenable: c.progressListenable,
-                  builder: (context, _, _) => Text(
-                    c.clockLabel,
-                    style: TextStyle(fontSize: narrow ? 13.5 : 15, fontWeight: FontWeight.w900, height: 1.0),
-                  ),
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  _phaseLabel(c),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: narrow ? 8 : 9,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textMuted,
-                    height: 1.0,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildScoreboard(MatchFlowController c) {
-    final narrow = useNarrowLayout(context);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Flexible(
-          child: _TeamTag(
-            club: _homeClub,
-            isUser: c.userIsHome,
-            alignEnd: true,
-          ),
-        ),
-        SizedBox(width: narrow ? 3 : 6),
-        Container(
-          padding: EdgeInsets.symmetric(horizontal: narrow ? 8 : 11, vertical: 3),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                AppColors.surfaceHigh,
-                Color.lerp(AppColors.bg, AppColors.accent, AppColors.isLight ? 0.08 : 0.12)!,
-              ],
-            ),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.accent.withValues(alpha: 0.45)),
-            boxShadow: AppShadows.glow(null, 0.18),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TweenAnimationBuilder<double>(
-                key: ValueKey('${c.homeScore}:${c.awayScore}'),
-                tween: Tween(begin: 0.0, end: 1.0),
-                duration: MotionScope.reduceMotionOf(context) ? Duration.zero : AppMotion.normal,
-                curve: AppMotion.curve,
-                builder: (context, value, child) => Transform(
-                  alignment: Alignment.center,
-                  transform: Matrix4.identity()
-                    ..setEntry(3, 2, 0.0014)
-                    ..rotateY((1 - value) * math.pi),
-                  child: child,
-                ),
-                child: Text(
-                  '${c.homeScore} : ${c.awayScore}',
-                  style: AppTypography.scoreboard.copyWith(
-                    fontSize: narrow ? 15 : 17,
-                    color: AppColors.text,
-                  ),
-                ),
-              ),
-              if (c.shootoutHome != null && c.shootoutAway != null)
-                Text(
-                  ArbStrings.ui_954(c.shootoutHome, c.shootoutAway).trim(),
-                  key: const ValueKey('live-scoreboard-shootout'),
-                  style: TextStyle(
-                    fontSize: narrow ? 9 : 10,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.accent,
-                    height: 1.0,
-                  ),
-                ),
-              const SizedBox(height: 2),
-              SizedBox(
-                width: narrow ? 64 : 86,
-                child: MomentumBar(value: _matchMomentum(c), height: 2),
-              ),
-            ],
-          ),
-        ),
-        SizedBox(width: narrow ? 3 : 6),
-        Flexible(
-          child: _TeamTag(
-            club: _awayClub,
-            isUser: !c.userIsHome,
-            alignEnd: false,
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Поле
-  // ---------------------------------------------------------------------------
-
   Widget _buildPitchView(MatchPlayback c, {required bool minimal}) {
-    final zones = minimal ? false : _showZones;
     final followingPlayer = c is MatchFlowController && c.isPlayerMatch;
     return Pitch3DView(
       controller: c,
       homeClub: _homeClub,
       awayClub: _awayClub,
-      showZones: zones,
+      showZones: false,
       cameraMode: MatchViewSettingsController.instance.cameraMode,
       minimal: minimal,
       sceneSeed: widget.fixture.id,
-      showTactical: !minimal && _showTactical,
+      showTactical: false,
       focusPlayerId: followingPlayer ? c.career.careerPlayerId : null,
       controlledId: followingPlayer ? c.career.careerPlayerId : null,
       manualControls: c is MatchFlowController && _playerControlsEnabled(c),
@@ -1263,7 +1081,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
         !_controller.isWaitingForUser &&
         _controller.phase != MatchPhase.halfTime &&
         _controller.phase != MatchPhase.finished &&
-        !_dialogOpen &&
+        _modalDepth == 0 &&
         _miniReplay == null &&
         _controller.manualPlayerOnPitch;
   }
@@ -1280,22 +1098,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     );
   }
 
-  String _playerStatusLabel(MatchFlowController c) {
-    if (c.manualPlayerOnPitch) return ArbStrings.playerMatchOnPitch;
-    if (c.manualPlayerOnBench) return ArbStrings.playerMatchBenchWaiting;
-    if (c.manualPlayerAppeared) {
-      return switch (c.manualPlayerExitReason) {
-        'red' => ArbStrings.playerMatchRedCard,
-        'injured' => ArbStrings.playerMatchInjured,
-        'substituted' => ArbStrings.playerMatchSubbedOff,
-        _ => ArbStrings.playerMatchBenchNotUsed,
-      };
-    }
-    return ArbStrings.playerMatchOutOfSquad;
-  }
-
   void _startMiniReplay({bool auto = false}) {
-    if (_miniReplay != null || _dialogOpen) return;
+    if (_miniReplay != null || _modalDepth > 0) return;
     final frames = _controller.recentReplayFrames(2);
     if (frames.isEmpty) return;
     final replay = MatchReplayController(
@@ -1427,287 +1231,6 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildPitchPanel(MatchFlowController c) {
-    final phone = usePhoneLayout(context);
-    return Padding(
-      padding: phone ? const EdgeInsets.fromLTRB(5, 5, 5, 3) : const EdgeInsets.fromLTRB(6, 6, 3, 6),
-      child: Container(
-        decoration: BoxDecoration(
-          color: const Color(0xFF0E1F16),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (_miniReplay != null)
-              _buildMiniReplayOverlay(_miniReplay!)
-            else ...[
-              _buildPitchView(c, minimal: false),
-              if (widget.career.isPlayerCareer)
-                Positioned.fill(child: _buildPlayerControls(c)),
-            ],
-            if (_miniReplay == null)
-              Positioned(
-                right: 6,
-                top: 6,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                  Tooltip(
-                    message: ArbStrings.ui_279,
-                    child: InkWell(
-                      onTap: () => setState(() => _showZones = !_showZones),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        width: 28,
-                        height: 26,
-                        decoration: BoxDecoration(
-                          color: _showZones ? AppColors.accent : Colors.black.withValues(alpha: 0.36),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(
-                          Icons.grid_on_rounded,
-                          size: 15,
-                          color: _showZones ? AppColors.onAccent : Colors.white70,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Tooltip(
-                    message: ArbStrings.matchTacticalToggle,
-                    child: InkWell(
-                      key: const ValueKey('pitch-tactical-toggle'),
-                      onTap: () => setState(() => _showTactical = !_showTactical),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        width: 28,
-                        height: 26,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: _showTactical ? AppColors.accent : Colors.black.withValues(alpha: 0.36),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(
-                          Icons.insights_rounded,
-                          size: 15,
-                          color: _showTactical ? AppColors.onAccent : Colors.white70,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Tooltip(
-                    message: ArbStrings.matchMiniReplay,
-                    child: InkWell(
-                      key: const ValueKey('pitch-mini-replay-button'),
-                      onTap: () => _startMiniReplay(),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        width: 28,
-                        height: 26,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.36),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(
-                          Icons.replay_rounded,
-                          size: 15,
-                          color: Colors.white70,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Tooltip(
-                    message: ArbStrings.matchFullscreenEnter,
-                    child: InkWell(
-                      key: const ValueKey('pitch-fullscreen-button'),
-                      onTap: _enterFullscreen,
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        width: 28,
-                        height: 26,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.36),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(
-                          Icons.fullscreen_rounded,
-                          size: 16,
-                          color: Colors.white70,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Правая панель
-  // ---------------------------------------------------------------------------
-
-  Widget _buildSidePanel(BuildContext context, MatchFlowController c) {
-    final snap = c.snapshot;
-    final waitingHalf = c.phase == MatchPhase.halfTime && c.isWaitingForUser;
-    final finished = c.phase == MatchPhase.finished;
-    Widget content;
-    if (waitingHalf) {
-      content = _buildHalfTimePanel(c, snap);
-    } else if (finished) {
-      content = _buildFullTimePanel(c, snap);
-    } else {
-      content = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (!widget.career.isPlayerCareer) ...[
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final buttonWidth = math.max(1.0, (constraints.maxWidth - 6) / 2);
-                return Row(
-                  children: [
-                    SizedBox(
-                      width: buttonWidth,
-                      child: _SideActionButton(
-                        label: ArbStrings.ui_280,
-                        icon: Icons.tune_rounded,
-                        onTap: _openTactics,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    SizedBox(
-                      width: buttonWidth,
-                      child: _SideActionButton(
-                        label: ArbStrings.ui_281,
-                        icon: Icons.swap_horiz_rounded,
-                        onTap: snap.userSubsRemaining > 0 && (c.userIsHome ? snap.homeBench : snap.awayBench).isNotEmpty
-                            ? _openSubstitutions
-                            : null,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 5),
-          ],
-          if (!widget.career.isPlayerCareer &&
-              c.activeAssistantAlert != null &&
-              _tab != 3) ...[
-            _buildAssistantBanner(c, c.activeAssistantAlert!),
-            const SizedBox(height: 4),
-          ],
-          Row(
-            children: [
-              _SideTab(label: ArbStrings.ui_282, selected: _tab == 0, onTap: () => _selectTab(0)),
-              _SideTab(label: ArbStrings.ui_283, selected: _tab == 1, onTap: () => _selectTab(1)),
-              _SideTab(label: ArbStrings.ui_284, selected: _tab == 2, onTap: () => _selectTab(2)),
-              if (!widget.career.isPlayerCareer)
-                _SideTab(
-                  label: ArbStrings.ui_285,
-                  selected: _tab == 3,
-                  onTap: () => _selectTab(3),
-                  badge: c.assistantUnreadCount,
-                ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Expanded(
-            child: switch (widget.career.isPlayerCareer && _tab == 3 ? 0 : _tab) {
-              0 => _buildFeed(c),
-              1 => _buildLiveAnalysis(c),
-              2 => _buildSquad(c, snap),
-              _ => _buildAssistantTab(c),
-            },
-          ),
-        ],
-      );
-    }
-    final phone = usePhoneLayout(context);
-    return Padding(
-      padding: phone ? const EdgeInsets.fromLTRB(5, 2, 5, 5) : const EdgeInsets.fromLTRB(3, 6, 6, 6),
-      child: Container(
-        padding: EdgeInsets.all(phone ? 7 : 8),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: content,
-      ),
-    );
-  }
-
-  Widget _buildAssistantBanner(MatchFlowController c, AssistantRecommendation alert) {
-    final accent = alert.severity == AssistantSeverity.urgent
-        ? AppColors.danger
-        : (alert.severity == AssistantSeverity.important ? AppColors.warning : AppColors.accent);
-    return Container(
-      key: const ValueKey('assistant-alert-banner'),
-      padding: const EdgeInsets.fromLTRB(6, 4, 5, 4),
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: accent.withValues(alpha: 0.45)),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            alert.severity == AssistantSeverity.urgent
-                ? Icons.warning_amber_rounded
-                : (alert.severity == AssistantSeverity.important ? Icons.lightbulb_rounded : Icons.info_outline_rounded),
-            size: 15,
-            color: accent,
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Text(
-              alert.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: accent == AppColors.textMuted ? AppColors.text : accent),
-            ),
-          ),
-          TextButton(
-            key: const ValueKey('assistant-banner-open'),
-            onPressed: () => _selectTab(3),
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              minimumSize: const Size(0, 26),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: const Text(ArbStrings.ui_286, style: TextStyle(fontSize: 10)),
-          ),
-          if (!widget.career.isPlayerCareer &&
-              (alert.severity == AssistantSeverity.important || alert.severity == AssistantSeverity.urgent))
-            SizedBox(
-              height: 26,
-              child: FilledButton(
-                key: const ValueKey('assistant-banner-apply'),
-                onPressed: () => _confirmAssistantAction(c, alert, alert.primary),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 26),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: const Text(ArbStrings.ui_287, style: TextStyle(fontSize: 10)),
-              ),
-            ),
-        ],
-      ),
     );
   }
 
@@ -2164,11 +1687,13 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
   }
 
   Future<void> _runManualReview(MatchFlowController c) async {
-    if (_dialogOpen) return;
-    _dialogOpen = true;
+    if (_confirmDialogOpen) return;
+    _confirmDialogOpen = true;
+    _modalDepth++;
     final review = c.manualAssistantReview();
     if (!mounted) {
-      _dialogOpen = false;
+      _confirmDialogOpen = false;
+      _modalDepth = math.max(0, _modalDepth - 1);
       return;
     }
     await showDialog<void>(
@@ -2190,7 +1715,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
         ],
       ),
     );
-    _dialogOpen = false;
+    _modalDepth = math.max(0, _modalDepth - 1);
+    _confirmDialogOpen = false;
+    if (mounted) setState(() {});
   }
 
   Widget _assistantCard(MatchFlowController c, AssistantMessage message) {
@@ -2507,8 +2034,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     AssistantAction action,
   ) async {
     if (widget.career.isPlayerCareer) return;
-    if (_dialogOpen) return;
-    _dialogOpen = true;
+    if (_confirmDialogOpen) return;
+    _confirmDialogOpen = true;
+    _modalDepth++;
     c.pushMenuPause();
     final confirm = await showDialog<bool>(
       context: context,
@@ -2583,17 +2111,23 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
       ),
     );
     c.popMenuPause();
-    _dialogOpen = false;
+    _modalDepth = math.max(0, _modalDepth - 1);
+    _confirmDialogOpen = false;
     if (confirm == true && mounted) {
       c.applyAssistantAction(recommendation, action);
     }
+    if (mounted) setState(() {});
   }
 
   // ---------------------------------------------------------------------------
   // Перерыв и финальный свисток
   // ---------------------------------------------------------------------------
 
-  Widget _buildHalfTimePanel(MatchFlowController c, MatchSnapshot snap) {
+  Widget _buildHalfTimePanel(
+    MatchFlowController c,
+    MatchSnapshot snap, {
+    VoidCallback? onStartSecondHalf,
+  }) {
     final summary = c.halfTimeSummary;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2752,10 +2286,11 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
           height: 36,
           child: FilledButton.icon(
             key: const ValueKey('start-second-half'),
-            onPressed: () {
-              UiFeedback.instance.whistle();
-              c.startSecondHalf();
-            },
+            onPressed: onStartSecondHalf ??
+                () {
+                  UiFeedback.instance.whistle();
+                  c.startSecondHalf();
+                },
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               minimumSize: const Size(0, 36),
@@ -2816,213 +2351,48 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     );
   }
 
-  Widget _buildFullTimePanel(MatchFlowController c, MatchSnapshot snap) {
-    final report = c.session.report;
-    final changes = c.session.changes.length;
-    final homeScore = report?.homeScore ?? c.homeScore;
-    final awayScore = report?.awayScore ?? c.awayScore;
-    final shootoutHome = report?.shootoutHome ?? c.shootoutHome;
-    final shootoutAway = report?.shootoutAway ?? c.shootoutAway;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-        Text(
-          ArbStrings.ui_277,
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: AppColors.accent),
-        ),
-        const SizedBox(height: 5),
-        Center(
-          child: Text(
-            '${_homeClub.shortName}  ${_scoreWithShootout(homeScore, awayScore, shootoutHome, shootoutAway)}  ${_awayClub.shortName}',
-            key: const ValueKey('fulltime-score'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900),
-          ),
-        ),
-        const SizedBox(height: 5),
-        Text(
-          changes == 0
-              ? ArbStrings.ui_309
-              : ArbStrings.ui_1002((changes), (pluralRu(changes, ArbStrings.ui_1224, ArbStrings.ui_1225, ArbStrings.ui_1224))),
-          style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 32,
-          child: OutlinedButton.icon(
-            key: const ValueKey('fulltime-review'),
-            onPressed: report == null
-                ? null
-                : () => showMatchReportDialog(
-                      context,
-                      data: widget.data,
-                      report: report,
-                      userClubId: widget.career.clubId,
-                      attendance: MatchdayEngine.attendanceFor(
-                        data: widget.data,
-                        state: widget.career,
-                        homeClubId: report.homeClubId,
-                        fixtureId: report.fixtureId,
-                      ),
-                    ),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              minimumSize: const Size(0, 32),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            icon: const Icon(Icons.insights_rounded, size: 15),
-            label: const Text(ArbStrings.ui_310, style: TextStyle(fontSize: 11.5)),
-          ),
-        ),
-        const SizedBox(height: 6),
-        SizedBox(
-          height: 32,
-          child: OutlinedButton.icon(
-            key: const ValueKey('fulltime-replay'),
-            onPressed: c.replayFrameCount == 0 ? null : _openReplay,
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              minimumSize: const Size(0, 32),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            icon: const Icon(Icons.replay_rounded, size: 15),
-            label: const Text(ArbStrings.ui_311, style: TextStyle(fontSize: 11.5)),
-          ),
-        ),
-              ],
-            ),
-          ),
-        ),
-        if (!widget.career.isPlayerCareer) ...[
-          const SizedBox(height: 4),
-          InkWell(
-            key: const ValueKey('save-plan-toggle'),
-            onTap: () => setState(() => _saveTactics = !_saveTactics),
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(
-                children: [
-                  Container(
-                    width: 18,
-                    height: 18,
-                    decoration: BoxDecoration(
-                      color: _saveTactics ? AppColors.accent : AppColors.surfaceHigh,
-                      borderRadius: BorderRadius.circular(5),
-                      border: Border.all(color: _saveTactics ? AppColors.accent : AppColors.border),
-                    ),
-                    child: _saveTactics ? Icon(Icons.check_rounded, size: 14, color: AppColors.onAccent) : null,
-                  ),
-                  const SizedBox(width: 7),
-                  const Expanded(
-                    child: Text(
-                      ArbStrings.ui_312,
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, height: 1.15),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-        const SizedBox(height: 6),
-        SizedBox(
-          height: 36,
-          child: FilledButton.icon(
-            key: const ValueKey('live-continue'),
-            onPressed: report == null ? null : _finish,
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              minimumSize: const Size(0, 36),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            icon: const Icon(Icons.check_rounded, size: 17),
-            label: const Text(ArbStrings.continueGame, style: TextStyle(fontSize: 12.5)),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Нижняя панель управления
-  // ---------------------------------------------------------------------------
-
   Widget _buildTransportBar(MatchFlowController c) {
-    if (c.isPlayerMatch) {
-      return Container(
-        height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          border: Border(top: BorderSide(color: AppColors.border)),
-        ),
-        child: Row(
-          children: [
-            _TransportButton(
-              key: const ValueKey('player-transport-pause'),
-              icon: c.isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-              label: c.isPaused ? ArbStrings.continueGame : ArbStrings.ui_313,
-              onTap: c.togglePause,
-              highlight: true,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                _playerStatusLabel(c),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 10.5, color: AppColors.textMuted),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
+    final unread = c.assistantUnreadCount;
+    final canSub = c.snapshot.userSubsRemaining > 0 &&
+        (c.userIsHome ? c.snapshot.homeBench : c.snapshot.awayBench).isNotEmpty;
+    Widget row(List<Widget> children) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: children),
+        );
     return Container(
-      height: 40,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.border)),
+        color: Colors.black.withValues(alpha: 0.66),
+        border: const Border(top: BorderSide(color: Colors.white24)),
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            _TransportButton(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          row([
+            _HudIconAction(
+              key: const ValueKey('transport-pause'),
               icon: c.isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-              label: c.isPaused ? ArbStrings.continueGame : ArbStrings.ui_313,
+              tooltip: c.isPaused ? ArbStrings.continueGame : ArbStrings.ui_313,
               onTap: c.togglePause,
               highlight: true,
             ),
             const SizedBox(width: 4),
-            _TransportButton(
+            _HudActionButton(
+              key: const ValueKey('skip-half-button'),
+              icon: Icons.fast_forward_rounded,
+              label: ArbStrings.ui_315,
+              onTap: c.skipCurrentHalf,
+            ),
+            const SizedBox(width: 4),
+            _HudActionButton(
               key: const ValueKey('transport-skip-match'),
               icon: Icons.done_all_rounded,
               label: ArbStrings.ui_316,
               onTap: c.skipToEnd,
             ),
             const SizedBox(width: 4),
-            _TransportButton(
-              icon: Icons.skip_next_rounded,
-              label: ArbStrings.ui_314,
-              onTap: c.skipToNextHighlight,
-            ),
-            const SizedBox(width: 4),
-            _TransportButton(
-              icon: Icons.fast_forward_rounded,
-              label: ArbStrings.ui_315,
-              onTap: c.skipCurrentHalf,
-            ),
-            const SizedBox(width: 8),
             for (final speed in MatchFlowController.availableSpeeds) ...[
-              _SpeedChip(
+              _HudSpeedChip(
                 label: '${_speedLabel(speed)}×',
                 selected: c.speed == speed,
                 onTap: () => c.setSpeed(speed),
@@ -3030,10 +2400,10 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
               const SizedBox(width: 3),
             ],
             if (c.isSkipping) ...[
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               SizedBox(
                 key: const ValueKey('skip-progress'),
-                width: 90,
+                width: 70,
                 child: LinearProgressIndicator(
                   value: c.skipProgress,
                   minHeight: 6,
@@ -3053,10 +2423,281 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
                 child: const Text(ArbStrings.skipCancel, style: TextStyle(fontSize: 10)),
               ),
             ],
-          ],
-        ),
+          ]),
+          const SizedBox(height: 4),
+          row([
+            _HudActionButton(
+              key: const ValueKey('open-tactics-button'),
+              icon: Icons.tune_rounded,
+              label: ArbStrings.ui_280,
+              onTap: _openTactics,
+            ),
+            const SizedBox(width: 4),
+            _HudActionButton(
+              key: const ValueKey('open-subs-button'),
+              icon: Icons.swap_horiz_rounded,
+              label: ArbStrings.ui_281,
+              onTap: canSub ? _openSubstitutions : null,
+            ),
+            const SizedBox(width: 4),
+            _HudIconAction(
+              key: const ValueKey('skip-highlight-button'),
+              icon: Icons.skip_next_rounded,
+              tooltip: ArbStrings.ui_314,
+              onTap: c.skipToNextHighlight,
+            ),
+            const SizedBox(width: 4),
+            _HudIconAction(
+              key: const ValueKey('open-feed-button'),
+              icon: Icons.campaign_rounded,
+              tooltip: ArbStrings.ui_282,
+              onTap: () => _openMatchPanel(tab: 0),
+            ),
+            const SizedBox(width: 4),
+            _HudIconAction(
+              key: const ValueKey('open-analysis-button'),
+              icon: Icons.insights_rounded,
+              tooltip: ArbStrings.ui_283,
+              onTap: () => _openMatchPanel(tab: 1),
+            ),
+            const SizedBox(width: 4),
+            _HudIconAction(
+              key: const ValueKey('open-squad-button'),
+              icon: Icons.groups_2_rounded,
+              tooltip: ArbStrings.ui_284,
+              onTap: () => _openMatchPanel(tab: 2),
+            ),
+            const SizedBox(width: 4),
+            _HudIconAction(
+              key: const ValueKey('open-assistant-button'),
+              icon: Icons.psychology_alt_rounded,
+              tooltip: ArbStrings.ui_285,
+              badge: unread,
+              onTap: () => _openMatchPanel(tab: 3),
+            ),
+            const SizedBox(width: 4),
+            _HudIconAction(
+              key: const ValueKey('pitch-mini-replay-button'),
+              icon: Icons.replay_rounded,
+              tooltip: ArbStrings.matchMiniReplay,
+              onTap: () => _startMiniReplay(),
+            ),
+          ]),
+        ],
       ),
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Модальные окна матча
+  // ---------------------------------------------------------------------------
+
+  Future<void> _openMatchPanel({int tab = 0}) async {
+    if (_panelDialogOpen || _miniReplay != null) return;
+    if (_controller.phase == MatchPhase.finished) return;
+    if (widget.career.isPlayerCareer && tab == 3) return;
+    _panelDialogOpen = true;
+    _modalDepth++;
+    if (tab == 3) _controller.markAssistantRead();
+    _controller.pushMenuPause();
+    setState(() => _tab = tab);
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            _panelModalRebuild = setModalState;
+            return AnimatedBuilder(
+              animation: _controller,
+              builder: (context, _) {
+                final c = _controller;
+                final snap = c.snapshot;
+                final phone = usePhoneLayout(context);
+                return Dialog(
+                  key: const ValueKey('match-panel-dialog'),
+                  insetPadding: EdgeInsets.all(phone ? 6 : 10),
+                  backgroundColor: Colors.transparent,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: 720,
+                      maxHeight: MediaQuery.sizeOf(context).height * (phone ? 0.88 : 0.82),
+                    ),
+                    child: Panel(
+                      padding: EdgeInsets.all(phone ? 8 : 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: SectionTitle(
+                                  switch (_tab) {
+                                    0 => ArbStrings.ui_288,
+                                    1 => ArbStrings.ui_283,
+                                    2 => ArbStrings.ui_284,
+                                    _ => ArbStrings.ui_285,
+                                  },
+                                  icon: switch (_tab) {
+                                    0 => Icons.campaign_rounded,
+                                    1 => Icons.insights_rounded,
+                                    2 => Icons.groups_2_rounded,
+                                    _ => Icons.psychology_alt_rounded,
+                                  },
+                                ),
+                              ),
+                              IconButton(
+                                key: const ValueKey('match-panel-close'),
+                                onPressed: () => Navigator.of(dialogContext).pop(),
+                                tooltip: ArbStrings.close,
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              _SideTab(
+                                key: const ValueKey('match-panel-tab-0'),
+                                label: ArbStrings.ui_282,
+                                selected: _tab == 0,
+                                onTap: () => _selectTab(0),
+                              ),
+                              const SizedBox(width: 3),
+                              _SideTab(
+                                key: const ValueKey('match-panel-tab-1'),
+                                label: ArbStrings.ui_283,
+                                selected: _tab == 1,
+                                onTap: () => _selectTab(1),
+                              ),
+                              const SizedBox(width: 3),
+                              _SideTab(
+                                key: const ValueKey('match-panel-tab-2'),
+                                label: ArbStrings.ui_284,
+                                selected: _tab == 2,
+                                onTap: () => _selectTab(2),
+                              ),
+                              if (!widget.career.isPlayerCareer) ...[
+                                const SizedBox(width: 3),
+                                _SideTab(
+                                  key: const ValueKey('match-panel-tab-3'),
+                                  label: ArbStrings.ui_285,
+                                  selected: _tab == 3,
+                                  onTap: () => _selectTab(3),
+                                  badge: c.assistantUnreadCount,
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          Expanded(
+                            child: switch (widget.career.isPlayerCareer && _tab == 3 ? 0 : _tab) {
+                              0 => _buildFeed(c),
+                              1 => _buildLiveAnalysis(c),
+                              2 => _buildSquad(c, snap),
+                              _ => _buildAssistantTab(c),
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+    _panelModalRebuild = null;
+    _panelDialogOpen = false;
+    _modalDepth = math.max(0, _modalDepth - 1);
+    if (mounted) {
+      _controller.popMenuPause();
+      setState(() {});
+    }
+  }
+
+  Future<void> _openHalfTimeModal() async {
+    if (!mounted || _controller.phase != MatchPhase.halfTime) return;
+    _modalDepth++;
+    if (mounted) setState(() {});
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final c = _controller;
+            final snap = c.snapshot;
+            final phone = usePhoneLayout(context);
+            return Dialog(
+              key: const ValueKey('match-halftime-dialog'),
+              insetPadding: EdgeInsets.all(phone ? 6 : 10),
+              backgroundColor: Colors.transparent,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: 760,
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+                ),
+                child: Panel(
+                  padding: EdgeInsets.fromLTRB(phone ? 10 : 14, 10, phone ? 10 : 14, 10),
+                  child: _buildHalfTimePanel(
+                    c,
+                    snap,
+                    onStartSecondHalf: () {
+                      UiFeedback.instance.whistle();
+                      Navigator.of(dialogContext).pop();
+                      c.startSecondHalf();
+                    },
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    _modalDepth = math.max(0, _modalDepth - 1);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openFullTimeReport() async {
+    if (!mounted || _controller.phase != MatchPhase.finished) return;
+    final report = _controller.session.report;
+    if (report == null) return;
+    _modalDepth++;
+    if (mounted) setState(() {});
+    await showMatchReportDialog(
+      context,
+      data: widget.data,
+      report: report,
+      userClubId: widget.career.clubId,
+      attendance: MatchdayEngine.attendanceFor(
+        data: widget.data,
+        state: widget.career,
+        homeClubId: report.homeClubId,
+        fixtureId: report.fixtureId,
+      ),
+      closeButtonKey: const ValueKey('live-continue'),
+      showSavePlanToggle: !widget.career.isPlayerCareer,
+      saveTactics: _saveTactics,
+      onSaveTacticsChanged: (value) {
+        _saveTactics = value;
+      },
+      onReplay: _controller.replayFrameCount == 0 ? null : _openReplay,
+    );
+    _modalDepth = math.max(0, _modalDepth - 1);
+    // Дожидаемся окончания закрытия окна результата, чтобы вернуть результат
+    // в хаб именно с маршрута матча, а не поверх ещё закрывающегося диалога.
+    while (true) {
+      if (!mounted) return;
+      final route = ModalRoute.of(context);
+      if (route == null || route.isCurrent) break;
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    }
+    _finish(reportShown: true);
   }
 
   // ---------------------------------------------------------------------------
@@ -3065,8 +2706,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
 
   Future<void> _openTactics() async {
     if (widget.career.isPlayerCareer) return;
-    if (_dialogOpen || _controller.phase == MatchPhase.finished) return;
-    _dialogOpen = true;
+    if (_tacticsDialogOpen || _controller.phase == MatchPhase.finished) return;
+    _tacticsDialogOpen = true;
+    _modalDepth++;
     _controller.pushMenuPause();
     final orders = await showDialog<CoachOrders>(
       context: context,
@@ -3080,14 +2722,16 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     );
     if (!mounted) return;
     _controller.popMenuPause();
-    _dialogOpen = false;
+    _modalDepth = math.max(0, _modalDepth - 1);
+    _tacticsDialogOpen = false;
     if (orders != null) _controller.applyOrders(orders);
   }
 
   Future<void> _openSubstitutions() async {
     if (widget.career.isPlayerCareer) return;
-    if (_dialogOpen || _controller.phase == MatchPhase.finished) return;
-    _dialogOpen = true;
+    if (_subsDialogOpen || _controller.phase == MatchPhase.finished) return;
+    _subsDialogOpen = true;
+    _modalDepth++;
     _controller.pushMenuPause();
     final orders = await showDialog<CoachOrders>(
       context: context,
@@ -3099,13 +2743,15 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     );
     if (!mounted) return;
     _controller.popMenuPause();
-    _dialogOpen = false;
+    _modalDepth = math.max(0, _modalDepth - 1);
+    _subsDialogOpen = false;
     if (orders != null) _controller.applyOrders(orders);
   }
 
   Future<void> _confirmExit() async {
-    if (_dialogOpen) return;
-    _dialogOpen = true;
+    if (_exitDialogOpen) return;
+    _exitDialogOpen = true;
+    _modalDepth++;
     _controller.pushMenuPause();
     final leave = await showDialog<bool>(
       context: context,
@@ -3130,17 +2776,19 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
     );
     if (!mounted) return;
     _controller.popMenuPause();
-    _dialogOpen = false;
+    _modalDepth = math.max(0, _modalDepth - 1);
+    _exitDialogOpen = false;
     if (leave == true) {
       Navigator.of(context).pop();
     }
   }
 
   Future<void> _openReplay() async {
-    if (_dialogOpen) return;
+    if (_replayOpen) return;
     final frames = _controller.replayFrames;
     if (frames.isEmpty) return;
-    _dialogOpen = true;
+    _replayOpen = true;
+    _modalDepth++;
     await showMatchReplayScreen(
       context,
       frames: frames,
@@ -3149,10 +2797,11 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
       userClub: _controller.userClub,
       firstHalfEnd: 45 * 60 + _controller.session.firstHalfStoppageSeconds,
     );
-    if (mounted) _dialogOpen = false;
+    _modalDepth = math.max(0, _modalDepth - 1);
+    if (mounted) setState(() => _replayOpen = false);
   }
 
-  void _finish() {
+  void _finish({bool reportShown = false}) {
     final report = _controller.session.report;
     if (report == null) return;
     var finalPlan = _controller.session.userCurrentPlan;
@@ -3166,6 +2815,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
       report: report,
       finalPlan: finalPlan,
       saveTactics: widget.career.isPlayerCareer ? false : _saveTactics,
+      reportShown: reportShown,
     ));
   }
 }
@@ -3174,8 +2824,13 @@ class _LiveMatchScreenState extends State<LiveMatchScreen>
 // Вспомогательные виджеты экрана
 // ---------------------------------------------------------------------------
 
-class _TopIconButton extends StatelessWidget {
-  const _TopIconButton({required this.icon, required this.tooltip, required this.onTap});
+class _HudIconButton extends StatelessWidget {
+  const _HudIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
 
   final IconData icon;
   final String tooltip;
@@ -3187,73 +2842,190 @@ class _TopIconButton extends StatelessWidget {
       message: tooltip,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         child: Container(
-          width: 30,
-          height: 30,
+          width: 40,
+          height: 36,
           decoration: BoxDecoration(
-            color: AppColors.surfaceHigh,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.border),
+            color: Colors.black.withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: Colors.white24),
           ),
-          child: Icon(icon, size: 17, color: AppColors.text),
+          child: Icon(icon, size: 20, color: Colors.white),
         ),
       ),
     );
   }
 }
 
-class _TeamTag extends StatelessWidget {
-  const _TeamTag({required this.club, required this.isUser, required this.alignEnd});
+class _HudActionButton extends StatelessWidget {
+  const _HudActionButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
-  final Club club;
-  final bool isUser;
-  final bool alignEnd;
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final narrow = useNarrowLayout(context);
-    final color = colorFromHex(club.colors.primary);
-    final dot = Container(
-      width: narrow ? 6 : 9,
-      height: narrow ? 6 : 9,
-      decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
-        border: Border.all(color: colorFromHex(club.colors.secondary), width: narrow ? 1 : 1.2),
-      ),
-    );
-    final name = Flexible(
-      child: Text(
-        club.shortName,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: narrow ? 10.5 : 11.5,
-          fontWeight: isUser ? FontWeight.w900 : FontWeight.w600,
-          color: isUser ? AppColors.text : AppColors.textMuted,
+    final enabled = onTap != null;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: enabled ? 0.55 : 0.32),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.white24),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 13,
+              color: enabled ? Colors.white : Colors.white38,
+            ),
+            const SizedBox(width: 3),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                color: enabled ? Colors.white : Colors.white38,
+              ),
+            ),
+          ],
         ),
       ),
     );
-    final userBadge = isUser && !narrow
-        ? Container(
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-            decoration: BoxDecoration(
-              color: AppColors.accent,
-              borderRadius: BorderRadius.circular(4),
+  }
+}
+
+class _HudIconAction extends StatelessWidget {
+  const _HudIconAction({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.badge = 0,
+    this.highlight = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+  final int badge;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          width: 38,
+          height: 32,
+          decoration: BoxDecoration(
+            color: highlight
+                ? AppColors.accent
+                : Colors.black.withValues(alpha: enabled ? 0.55 : 0.32),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: highlight ? AppColors.accent : Colors.white24,
             ),
-            child: Text(
-              ArbStrings.ui_321,
-              style: TextStyle(fontSize: 7, fontWeight: FontWeight.w900, color: AppColors.onAccent, height: 1.0),
-            ),
-          )
-        : const SizedBox.shrink();
-    final children = alignEnd ? [name, userBadge, dot] : [dot, userBadge, name];
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: alignEnd ? MainAxisAlignment.end : MainAxisAlignment.start,
-      children: children,
+          ),
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 16,
+                color: highlight
+                    ? AppColors.onAccent
+                    : (enabled ? Colors.white : Colors.white38),
+              ),
+              if (badge > 0)
+                Positioned(
+                  right: 3,
+                  top: 2,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 12),
+                    height: 12,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    decoration: BoxDecoration(
+                      color: AppColors.warning,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      badge > 9 ? '9+' : '$badge',
+                      style: TextStyle(
+                        fontSize: 7,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.onAccent,
+                        height: 1.0,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HudSpeedChip extends StatelessWidget {
+  const _HudSpeedChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(7),
+      child: Container(
+        height: 30,
+        constraints: const BoxConstraints(minWidth: 29),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.accent.withValues(alpha: 0.85)
+              : Colors.black.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(
+            color: selected ? AppColors.accent : Colors.white24,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 9.5,
+            fontWeight: FontWeight.w900,
+            color: selected ? AppColors.onAccent : Colors.white,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -3305,7 +3077,13 @@ class _SideActionButton extends StatelessWidget {
 }
 
 class _SideTab extends StatelessWidget {
-  const _SideTab({required this.label, required this.selected, required this.onTap, this.badge = 0});
+  const _SideTab({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.badge = 0,
+  });
 
   final String label;
   final bool selected;
@@ -3359,88 +3137,6 @@ class _SideTab extends StatelessWidget {
                 ),
               ],
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TransportButton extends StatelessWidget {
-  const _TransportButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.highlight = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool highlight;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        decoration: BoxDecoration(
-          color: highlight ? AppColors.accent : AppColors.surfaceHigh,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: highlight ? AppColors.accent : AppColors.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 14, color: highlight ? AppColors.onAccent : AppColors.textMuted),
-            const SizedBox(width: 3),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800,
-                color: highlight ? AppColors.onAccent : AppColors.text,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SpeedChip extends StatelessWidget {
-  const _SpeedChip({required this.label, required this.selected, required this.onTap});
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(7),
-      child: Container(
-        height: 30,
-        constraints: const BoxConstraints(minWidth: 34),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 5),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.accent.withValues(alpha: 0.18) : Colors.transparent,
-          borderRadius: BorderRadius.circular(7),
-          border: Border.all(color: selected ? AppColors.accent.withValues(alpha: 0.6) : AppColors.border),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 10.5,
-            fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
-            color: selected ? AppColors.accent : AppColors.textMuted,
           ),
         ),
       ),

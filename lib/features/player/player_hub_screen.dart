@@ -297,8 +297,10 @@ class _PlayerHubScreenState extends State<PlayerHubScreen> with WidgetsBindingOb
     await _controller.commitExternalChange();
     if (!mounted) return;
     setState(() {});
-    await _showReport(report);
-    if (!mounted) return;
+    if (!outcome.reportShown) {
+      await _showReport(report);
+      if (!mounted) return;
+    }
     await _maybeOfferPlayerPress(report.fixtureId, autoOnly: true);
     if (mounted) setState(() {});
   }

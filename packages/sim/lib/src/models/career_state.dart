@@ -578,6 +578,7 @@ class CareerState {
     Map<String, List<PlayerInstruction>>? playerInstructions,
     List<String>? lineup,
     List<String>? bench,
+    List<PlannedSubstitution>? plannedSubstitutions,
     List<String>? transferListed,
     List<String>? loanListed,
     List<TransferOffer>? incomingOffers,
@@ -672,6 +673,7 @@ class CareerState {
         newPlayers = newPlayers ?? <Player>[],
         individualPrograms = individualPrograms ?? <String, String>{},
         bench = bench ?? <String>[],
+        plannedSubstitutions = plannedSubstitutions ?? <PlannedSubstitution>[],
         transferListed = transferListed ?? <String>[],
         loanListed = loanListed ?? <String>[],
         incomingOffers = incomingOffers ?? <TransferOffer>[],
@@ -701,7 +703,7 @@ class CareerState {
         newClubs = newClubs ?? <Club>[],
         clubEvents = clubEvents ?? ClubEventState();
 
-  static const int schemaVersion = 27;
+  static const int schemaVersion = 28;
   static const int maxPressHistory = 20;
   static const int maxSeasonHistory = 30;
   static const int maxBoardConfidenceLog = 50;
@@ -786,6 +788,9 @@ class CareerState {
   List<String> lineup;
   List<String> bench;
 
+  /// Запланированные замены на ближайший матч (выполняет помощник).
+  List<PlannedSubstitution> plannedSubstitutions;
+
   /// Переопределения роли игрока (ключ — id игрока). Если игрока нет в map,
   /// действует роль слота по умолчанию.
   final Map<String, PlayerDuty> playerDuties;
@@ -807,6 +812,7 @@ class CareerState {
         attackFocus: attackFocus,
         playerDuties: playerDuties,
         playerInstructions: playerInstructions,
+        plannedSubstitutions: plannedSubstitutions,
       );
 
   /// Применяет тактический план к карьере (используется конструктором тактики,
@@ -822,6 +828,7 @@ class CareerState {
     attackFocus = attackFocusKeys.contains(plan.attackFocus) ? plan.attackFocus : 'balanced';
     lineup = List<String>.of(plan.lineup);
     bench = List<String>.of(plan.bench);
+    plannedSubstitutions = List<PlannedSubstitution>.of(plan.plannedSubstitutions);
     playerDuties
       ..clear()
       ..addAll(plan.playerDuties);
@@ -1745,6 +1752,13 @@ class CareerState {
       playerInstructions: _parsePlayerInstructions(json['playerInstructions']),
       lineup: ((json['lineup'] as List?) ?? const []).map((e) => e.toString()).toList(),
       bench: ((json['bench'] as List?) ?? const []).map((e) => e.toString()).toList(),
+      plannedSubstitutions: [
+        for (final item in (json['plannedSubstitutions'] as List?) ?? const [])
+          if (item is Map)
+            PlannedSubstitution.fromJson(item.cast<String, dynamic>())
+          else if (item is PlannedSubstitution)
+            item,
+      ],
       transferListed: ((json['transferListed'] as List?) ?? const []).map((e) => e.toString()).toList(),
       loanListed: ((json['loanListed'] as List?) ?? const []).map((e) => e.toString()).toList(),
       incomingOffers: [
@@ -1977,6 +1991,8 @@ class CareerState {
         },
         'lineup': lineup,
         'bench': bench,
+        if (plannedSubstitutions.isNotEmpty)
+          'plannedSubstitutions': plannedSubstitutions.map((item) => item.toJson()).toList(growable: false),
         'transferListed': transferListed,
         'loanListed': loanListed,
         'incomingOffers': incomingOffers.map((offer) => offer.toJson()).toList(growable: false),

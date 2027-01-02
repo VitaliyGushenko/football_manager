@@ -30,6 +30,57 @@ class TacticalPlanIssue {
   String toString() => '[$code] $message';
 }
 
+/// Заранее заданная замена на ближайший матч: на какой минуте выпустить
+/// игрока со скамейки и кого заменить. Помощник выполняет её автоматически.
+class PlannedSubstitution {
+  const PlannedSubstitution({
+    required this.minute,
+    required this.outPlayerId,
+    required this.inPlayerId,
+  });
+
+  /// Игровая минута, на которой нужно сделать замену (1–120).
+  final int minute;
+
+  /// Кого меняем (id игрока стартового состава).
+  final String outPlayerId;
+
+  /// Кто выходит со скамейки (id запасного).
+  final String inPlayerId;
+
+  PlannedSubstitution copyWith({int? minute, String? outPlayerId, String? inPlayerId}) =>
+      PlannedSubstitution(
+        minute: minute ?? this.minute,
+        outPlayerId: outPlayerId ?? this.outPlayerId,
+        inPlayerId: inPlayerId ?? this.inPlayerId,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'minute': minute,
+        'outPlayerId': outPlayerId,
+        'inPlayerId': inPlayerId,
+      };
+
+  factory PlannedSubstitution.fromJson(Map<String, dynamic> json) => PlannedSubstitution(
+        minute: ((json['minute'] as num?)?.toInt() ?? 60).clamp(1, 120),
+        outPlayerId: json['outPlayerId']?.toString() ?? '',
+        inPlayerId: json['inPlayerId']?.toString() ?? '',
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlannedSubstitution &&
+      other.minute == minute &&
+      other.outPlayerId == outPlayerId &&
+      other.inPlayerId == inPlayerId;
+
+  @override
+  int get hashCode => Object.hash(minute, outPlayerId, inPlayerId);
+
+  @override
+  String toString() => 'PlannedSubstitution($minute\', $outPlayerId -> $inPlayerId)';
+}
+
 /// Полный тактический план: схема, состав, командные установки и индивидуальные указания.
 ///
 /// Не зависит от карьеры и данных: это значение можно свободно копировать, сравнивать
@@ -48,8 +99,11 @@ class TacticalPlan {
     this.attackFocus = 'balanced',
     Map<String, PlayerDuty>? playerDuties,
     Map<String, List<PlayerInstruction>>? playerInstructions,
+    List<PlannedSubstitution>? plannedSubstitutions,
   })  : lineup = List<String>.unmodifiable(lineup ?? const <String>[]),
         bench = List<String>.unmodifiable(bench ?? const <String>[]),
+        plannedSubstitutions =
+            List<PlannedSubstitution>.unmodifiable(plannedSubstitutions ?? const <PlannedSubstitution>[]),
         playerDuties = Map<String, PlayerDuty>.unmodifiable(playerDuties ?? const <String, PlayerDuty>{}),
         playerInstructions = Map<String, List<PlayerInstruction>>.unmodifiable({
           if (playerInstructions != null)
@@ -60,6 +114,7 @@ class TacticalPlan {
   final String formation;
   final List<String> lineup;
   final List<String> bench;
+  final List<PlannedSubstitution> plannedSubstitutions;
   final String mentality;
   final int pressing;
   final int tempo;
@@ -109,6 +164,7 @@ class TacticalPlan {
     String? attackFocus,
     Map<String, PlayerDuty>? playerDuties,
     Map<String, List<PlayerInstruction>>? playerInstructions,
+    List<PlannedSubstitution>? plannedSubstitutions,
   }) {
     return TacticalPlan(
       formation: formation ?? this.formation,
@@ -123,8 +179,13 @@ class TacticalPlan {
       attackFocus: attackFocus ?? this.attackFocus,
       playerDuties: playerDuties ?? this.playerDuties,
       playerInstructions: playerInstructions ?? this.playerInstructions,
+      plannedSubstitutions: plannedSubstitutions ?? this.plannedSubstitutions,
     );
   }
+
+  /// Копия плана с новым списком запланированных замен.
+  TacticalPlan withPlannedSubstitutions(List<PlannedSubstitution> subs) =>
+      copyWith(plannedSubstitutions: subs);
 
   /// Возвращает копию с заменённым набором указаний игрока.
   /// Недопустимые для слота указания отбрасываются, лишние — обрезаются.
@@ -288,6 +349,8 @@ class TacticalPlan {
           for (final entry in playerInstructions.entries)
             if (entry.value.isNotEmpty) entry.key: entry.value.map((item) => item.toJson()).toList(growable: false),
         },
+        if (plannedSubstitutions.isNotEmpty)
+          'plannedSubstitutions': plannedSubstitutions.map((item) => item.toJson()).toList(growable: false),
       };
 
   /// Мягкое чтение плана: неизвестные значения заменяются безопасными по умолчанию.
@@ -329,10 +392,23 @@ class TacticalPlan {
       });
     }
 
+    final plannedSubs = <PlannedSubstitution>[];
+    final rawPlanned = json['plannedSubstitutions'];
+    if (rawPlanned is List) {
+      for (final item in rawPlanned) {
+        if (item is! Map) continue;
+        final sub = PlannedSubstitution.fromJson(item.cast<String, dynamic>());
+        if (sub.outPlayerId.isEmpty || sub.inPlayerId.isEmpty || sub.outPlayerId == sub.inPlayerId) continue;
+        if (plannedSubs.length >= 5) break;
+        plannedSubs.add(sub);
+      }
+    }
+
     return TacticalPlan(
       formation: formation,
       lineup: lineup,
       bench: bench,
+      plannedSubstitutions: plannedSubs,
       mentality: mentalityKeys.contains(json['mentality']) ? json['mentality'] as String : 'balanced',
       pressing: ((json['pressing'] as num?)?.toInt() ?? 1).clamp(0, 2),
       tempo: ((json['tempo'] as num?)?.toInt() ?? 1).clamp(0, 2),

@@ -353,6 +353,143 @@ class _LastMatchCard extends StatelessWidget {
   }
 }
 
+/// Модальное окно одного входящего сообщения: открывается автоматически,
+/// когда автопрогон остановился из-за письма, требующего действия.
+class _InboxMessageDialog extends StatelessWidget {
+  const _InboxMessageDialog({
+    required this.message,
+    required this.index,
+    required this.total,
+  });
+
+  final InboxMessage message;
+  final int index;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasAction =
+        message.actionType != null && message.actionType!.isNotEmpty;
+    return Dialog(
+      key: const ValueKey('inbox-message-dialog'),
+      insetPadding: const EdgeInsets.all(14),
+      backgroundColor: Colors.transparent,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 520),
+        child: Panel(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceHigher,
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: Text(
+                      _categoryLabel(message.category),
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.teal,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      formatDateRu(message.date),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10.5, color: AppColors.textDim),
+                    ),
+                  ),
+                  if (total > 1)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: Text(
+                        ArbStrings.ui_1339((index), (total)),
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                  IconButton(
+                    key: const ValueKey('inbox-message-close-icon'),
+                    onPressed: () => Navigator.of(context).pop(false),
+                    tooltip: ArbStrings.close,
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                message.title,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, height: 1.2),
+              ),
+              const SizedBox(height: 8),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Text(
+                    message.body,
+                    style: TextStyle(fontSize: 12.5, color: AppColors.text, height: 1.4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (hasAction) ...[
+                    FilledButton(
+                      key: const ValueKey('inbox-message-action'),
+                      onPressed: () => Navigator.of(context).pop(true),
+                      child: const Text(ArbStrings.inboxAction),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  OutlinedButton(
+                    key: const ValueKey('inbox-message-close'),
+                    onPressed: () => Navigator.of(context).pop(false),
+                    child: const Text(ArbStrings.close),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _categoryLabel(String category) {
+    switch (category) {
+      case 'match':
+        return ArbStrings.ui_269;
+      case 'club':
+        return ArbStrings.ui_270;
+      case 'squad':
+        return ArbStrings.ui_271;
+      case 'injury':
+        return ArbStrings.ui_272;
+      case 'board':
+        return ArbStrings.inboxCategoryBoard;
+      case 'transfer':
+        return ArbStrings.inboxCategoryTransfer;
+      case 'media':
+        return ArbStrings.inboxCategoryMedia;
+      default:
+        return category.toUpperCase();
+    }
+  }
+}
+
 class _InboxDialog extends StatelessWidget {
   const _InboxDialog({
     required this.items,
