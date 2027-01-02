@@ -1,4 +1,4 @@
-﻿{
+{
   "@@locale": "ru",
   "appTitle": "Coach Career",
   "loadingSeason": "Загрузка данных сезона 2025/26…",
@@ -5112,5 +5112,378 @@
   "transferWindowRecapSummer": "Летнее окно",
   "transferWindowRecapWinter": "Зимнее окно",
   "transferWindowRecapEmpty": "В этом окне не было завершённых трансферов.",
-  "transferWindowRecapLoan": "Аренда"
+  "transferWindowRecapLoan": "Аренда",
+  "ui_1334": "Личность: {p0}",
+  "@ui_1334": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "ui_1335": "Капитан",
+  "ui_1336": "Цель сезона: {p0}",
+  "@ui_1336": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "ui_1337": "Друзья: {p0}",
+  "@ui_1337": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "ui_1338": "Конфликты: {p0}",
+  "@ui_1338": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "journalTitle": "Дневник",
+  "journalScreenTitle": "Дневник карьеры",
+  "journalEmpty": "Дневник пока пуст: сыграйте матчи и примите решения.",
+  "hubStoryCardTitle": "Сюжеты карьеры",
+  "journalSubtitle": "{p0} · {p1} событий",
+  "@journalSubtitle": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      },
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "journalSeason": "Сезон {p0}",
+  "@journalSeason": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "playerStoryChip": "Сюжет: {p0}",
+  "@playerStoryChip": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneSkip": "Пропустить",
+  "cutsceneContinue": "Продолжить",
+  "cutscenePlayerFallback": "Игрок",
+  "cutsceneClubFallback": "Клуб",
+  "cutsceneSigningTitle": "Подписание новичка",
+  "cutsceneSigningKicker": "Трансфер",
+  "cutsceneTrophyTitle": "Трофей",
+  "cutsceneChampions": "Чемпионы!",
+  "cutsceneAwardsTitle": "Награды сезона",
+  "cutsceneAwardPlayer": "Игрок сезона",
+  "cutsceneAwardScorer": "Лучший бомбардир",
+  "cutsceneAwardYoung": "Молодой игрок",
+  "cutsceneAwardsPride": "Гордость клуба",
+  "cutsceneBoardTitle": "Совет директоров",
+  "cutsceneBoardUltimatum": "Ультиматум",
+  "cutsceneBoardDemand": "Совет требует результата в ближайших матчах.",
+  "cutsceneBoardTime": "Время на исправление",
+  "cutsceneSeasonTitle": "Старт сезона",
+  "cutsceneDerbyTitle": "Дерби",
+  "cutsceneMatchdayTitle": "Матч дня",
+  "cutsceneOpponentFallback": "соперник",
+  "cutsceneKickoffTime": "Игра начинается",
+  "cutsceneComebackTitle": "Возвращение",
+  "cutsceneFarewellTitle": "Прощание",
+  "cutsceneFarewellKicker": "Последний матч",
+  "cutsceneFarewellThanks": "Спасибо за всё!",
+  "cutsceneDebutTitle": "Дебют",
+  "cutsceneDebutSubtitle": "Первый матч за основу",
+  "cutsceneDeadlineTitle": "Окно закрыто",
+  "cutsceneDeadlineKicker": "Дедлайн-день",
+  "cutscenePlayerDebutTitle": "Первый матч",
+  "cutscenePlayerDebutSubtitle": "Начало пути",
+  "cutsceneFilmTitle": "Фильм карьеры",
+  "cutsceneFilmStart": "История одного тренера",
+  "cutsceneCoachFallback": "Тренер",
+  "cutsceneTakeoverTitle": "Смена владельца",
+  "cutsceneTakeoverSubtitle": "У клуба новый владелец",
+  "cutsceneStadiumTitle": "Открытие стадиона",
+  "cutscenePromotionTitle": "Повышение в классе",
+  "cutsceneLeagueFallback": "высший дивизион",
+  "cutsceneTifoTitle": "Дерби",
+  "cutsceneTifoLine": "Трибуны в цветах клуба",
+  "cutsceneDefaultTitle": "Событие",
+  "cutsceneDefaultKicker": "Живой мир",
+  "cutsceneOverall": "Рейтинг {p0}",
+  "@cutsceneOverall": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneSigningWelcome": "Добро пожаловать в {p0}!",
+  "@cutsceneSigningWelcome": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneContractYears": "Контракт: {p0} сез.",
+  "@cutsceneContractYears": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneTrophyThanks": "Спасибо за сезон, {p0}!",
+  "@cutsceneTrophyThanks": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneAwardsSeason": "Сезон {p0}",
+  "@cutsceneAwardsSeason": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneGoalsCount": "мячей: {p0}",
+  "@cutsceneGoalsCount": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneBoardTrust": "Доверие совета: {p0}%",
+  "@cutsceneBoardTrust": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneSeasonLabel": "Сезон {p0}",
+  "@cutsceneSeasonLabel": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneObjective": "Цель: {p0}",
+  "@cutsceneObjective": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneForward": "Вперёд, {p0}!",
+  "@cutsceneForward": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneWeeksOut": "Недель вне игры: {p0}",
+  "@cutsceneWeeksOut": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneComebackWelcome": "С возвращением, {p0}!",
+  "@cutsceneComebackWelcome": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneFarewellLegend": "{p0} — легенда клуба",
+  "@cutsceneFarewellLegend": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneAge": "{p0} лет",
+  "@cutsceneAge": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneDeadlineDeals": "Сделок за окно: {p0}",
+  "@cutsceneDeadlineDeals": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneFilmSeason": "Сезон {p0}",
+  "@cutsceneFilmSeason": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneFilmFinal": "Наследие: {p0}",
+  "@cutsceneFilmFinal": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneFilmTotals": "Сезонов: {p0} · Трофеев: {p1}",
+  "@cutsceneFilmTotals": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      },
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneTakeoverInvest": "Инвестиции: {p0}",
+  "@cutsceneTakeoverInvest": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneStadiumCapacity": "Вместимость: {p0}",
+  "@cutsceneStadiumCapacity": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutscenePromotionLine": "Выход в {p0}!",
+  "@cutscenePromotionLine": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "cutsceneTifoAgainst": "Против: {p0}",
+  "@cutsceneTifoAgainst": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "hubMomentPending": "Кат-сцена ждёт просмотра",
+  "cutsceneSettingsSection": "Кат-сцены",
+  "cutsceneSettingsHint": "Сюжетные сцены между турами: подписания, титулы, награды, ультиматумы, прощания.",
+  "cutsceneModeKey": "Ключевые",
+  "cutsceneModeAll": "Все",
+  "cutsceneModeOff": "Выключить",
+  "hubWorldFeedTitle": "Мир в движении",
+  "newspaperTitle": "Газета сезона",
+  "almanacTitle": "Зал славы",
+  "almanacEmpty": "Зал славы пока пуст. Завершите сезон или карьеру — и ваша эпоха появится здесь.",
+  "almanacPoints": "очков",
+  "almanacWatchFilm": "Фильм",
+  "startScenarioTitle": "Сценарий мира",
+  "startDensityTitle": "Плотность событий",
+  "densityCalm": "Спокойно",
+  "densityStandard": "Стандарт",
+  "densityDramatic": "Драматично",
+  "mainMenuChallengeTitle": "Сценарий недели",
+  "mainMenuAlmanac": "Зал славы",
+  "challengeScreenTitle": "Сценарий недели",
+  "challengeStartButton": "Принять вызов",
+  "cutsceneFilmChapter": "Глава {p0}",
+  "@cutsceneFilmChapter": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "almanacSubtitle": "Эпох: {p0} · Трофеев: {p1}",
+  "@almanacSubtitle": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      },
+      "p1": {
+        "type": "String"
+      }
+    }
+  },
+  "almanacRecord": "Рекорд: {p0} — {p1} очков (ранг {p2})",
+  "@almanacRecord": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      },
+      "p1": {
+        "type": "String"
+      },
+      "p2": {
+        "type": "String"
+      }
+    }
+  },
+  "almanacSeasons": "Сезонов: {p0}",
+  "@almanacSeasons": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "almanacTrophies": "Трофеев: {p0}",
+  "@almanacTrophies": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "newspaperSeason": "Сезон {p0}",
+  "@newspaperSeason": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  },
+  "mainMenuChallengeSubtitle": "{p0} · челлендж на 6 недель",
+  "@mainMenuChallengeSubtitle": {
+    "placeholders": {
+      "p0": {
+        "type": "String"
+      }
+    }
+  }
 }

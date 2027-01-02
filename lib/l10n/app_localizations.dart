@@ -10998,6 +10998,9 @@ abstract class AppLocalizations {
   /// **'Рейтинг за сезон'**
   String get playerProfileOverallSeasonDelta;
 
+  /// No description provided for @playerProfilePotentialSeasonDelta.
+  ///
+  /// In ru, this message translates to:
   /// **'Потенциал за сезон'**
   String get playerProfilePotentialSeasonDelta;
 
@@ -11042,6 +11045,642 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Аренда'**
   String get transferWindowRecapLoan;
+
+  /// No description provided for @ui_1334.
+  ///
+  /// In ru, this message translates to:
+  /// **'Личность: {p0}'**
+  String ui_1334(String p0);
+
+  /// No description provided for @ui_1335.
+  ///
+  /// In ru, this message translates to:
+  /// **'Капитан'**
+  String get ui_1335;
+
+  /// No description provided for @ui_1336.
+  ///
+  /// In ru, this message translates to:
+  /// **'Цель сезона: {p0}'**
+  String ui_1336(String p0);
+
+  /// No description provided for @ui_1337.
+  ///
+  /// In ru, this message translates to:
+  /// **'Друзья: {p0}'**
+  String ui_1337(String p0);
+
+  /// No description provided for @ui_1338.
+  ///
+  /// In ru, this message translates to:
+  /// **'Конфликты: {p0}'**
+  String ui_1338(String p0);
+
+  /// No description provided for @journalTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дневник'**
+  String get journalTitle;
+
+  /// No description provided for @journalScreenTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дневник карьеры'**
+  String get journalScreenTitle;
+
+  /// No description provided for @journalEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дневник пока пуст: сыграйте матчи и примите решения.'**
+  String get journalEmpty;
+
+  /// No description provided for @hubStoryCardTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сюжеты карьеры'**
+  String get hubStoryCardTitle;
+
+  /// No description provided for @journalSubtitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'{p0} · {p1} событий'**
+  String journalSubtitle(String p0, String p1);
+
+  /// No description provided for @journalSeason.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сезон {p0}'**
+  String journalSeason(String p0);
+
+  /// No description provided for @playerStoryChip.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сюжет: {p0}'**
+  String playerStoryChip(String p0);
+
+  /// No description provided for @cutsceneSkip.
+  ///
+  /// In ru, this message translates to:
+  /// **'Пропустить'**
+  String get cutsceneSkip;
+
+  /// No description provided for @cutsceneContinue.
+  ///
+  /// In ru, this message translates to:
+  /// **'Продолжить'**
+  String get cutsceneContinue;
+
+  /// No description provided for @cutscenePlayerFallback.
+  ///
+  /// In ru, this message translates to:
+  /// **'Игрок'**
+  String get cutscenePlayerFallback;
+
+  /// No description provided for @cutsceneClubFallback.
+  ///
+  /// In ru, this message translates to:
+  /// **'Клуб'**
+  String get cutsceneClubFallback;
+
+  /// No description provided for @cutsceneSigningTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Подписание новичка'**
+  String get cutsceneSigningTitle;
+
+  /// No description provided for @cutsceneSigningKicker.
+  ///
+  /// In ru, this message translates to:
+  /// **'Трансфер'**
+  String get cutsceneSigningKicker;
+
+  /// No description provided for @cutsceneTrophyTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Трофей'**
+  String get cutsceneTrophyTitle;
+
+  /// No description provided for @cutsceneChampions.
+  ///
+  /// In ru, this message translates to:
+  /// **'Чемпионы!'**
+  String get cutsceneChampions;
+
+  /// No description provided for @cutsceneAwardsTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Награды сезона'**
+  String get cutsceneAwardsTitle;
+
+  /// No description provided for @cutsceneAwardPlayer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Игрок сезона'**
+  String get cutsceneAwardPlayer;
+
+  /// No description provided for @cutsceneAwardScorer.
+  ///
+  /// In ru, this message translates to:
+  /// **'Лучший бомбардир'**
+  String get cutsceneAwardScorer;
+
+  /// No description provided for @cutsceneAwardYoung.
+  ///
+  /// In ru, this message translates to:
+  /// **'Молодой игрок'**
+  String get cutsceneAwardYoung;
+
+  /// No description provided for @cutsceneAwardsPride.
+  ///
+  /// In ru, this message translates to:
+  /// **'Гордость клуба'**
+  String get cutsceneAwardsPride;
+
+  /// No description provided for @cutsceneBoardTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Совет директоров'**
+  String get cutsceneBoardTitle;
+
+  /// No description provided for @cutsceneBoardUltimatum.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ультиматум'**
+  String get cutsceneBoardUltimatum;
+
+  /// No description provided for @cutsceneBoardDemand.
+  ///
+  /// In ru, this message translates to:
+  /// **'Совет требует результата в ближайших матчах.'**
+  String get cutsceneBoardDemand;
+
+  /// No description provided for @cutsceneBoardTime.
+  ///
+  /// In ru, this message translates to:
+  /// **'Время на исправление'**
+  String get cutsceneBoardTime;
+
+  /// No description provided for @cutsceneSeasonTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Старт сезона'**
+  String get cutsceneSeasonTitle;
+
+  /// No description provided for @cutsceneDerbyTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дерби'**
+  String get cutsceneDerbyTitle;
+
+  /// No description provided for @cutsceneMatchdayTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Матч дня'**
+  String get cutsceneMatchdayTitle;
+
+  /// No description provided for @cutsceneOpponentFallback.
+  ///
+  /// In ru, this message translates to:
+  /// **'соперник'**
+  String get cutsceneOpponentFallback;
+
+  /// No description provided for @cutsceneKickoffTime.
+  ///
+  /// In ru, this message translates to:
+  /// **'Игра начинается'**
+  String get cutsceneKickoffTime;
+
+  /// No description provided for @cutsceneComebackTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Возвращение'**
+  String get cutsceneComebackTitle;
+
+  /// No description provided for @cutsceneFarewellTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Прощание'**
+  String get cutsceneFarewellTitle;
+
+  /// No description provided for @cutsceneFarewellKicker.
+  ///
+  /// In ru, this message translates to:
+  /// **'Последний матч'**
+  String get cutsceneFarewellKicker;
+
+  /// No description provided for @cutsceneFarewellThanks.
+  ///
+  /// In ru, this message translates to:
+  /// **'Спасибо за всё!'**
+  String get cutsceneFarewellThanks;
+
+  /// No description provided for @cutsceneDebutTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дебют'**
+  String get cutsceneDebutTitle;
+
+  /// No description provided for @cutsceneDebutSubtitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Первый матч за основу'**
+  String get cutsceneDebutSubtitle;
+
+  /// No description provided for @cutsceneDeadlineTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Окно закрыто'**
+  String get cutsceneDeadlineTitle;
+
+  /// No description provided for @cutsceneDeadlineKicker.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дедлайн-день'**
+  String get cutsceneDeadlineKicker;
+
+  /// No description provided for @cutscenePlayerDebutTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Первый матч'**
+  String get cutscenePlayerDebutTitle;
+
+  /// No description provided for @cutscenePlayerDebutSubtitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Начало пути'**
+  String get cutscenePlayerDebutSubtitle;
+
+  /// No description provided for @cutsceneFilmTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Фильм карьеры'**
+  String get cutsceneFilmTitle;
+
+  /// No description provided for @cutsceneFilmStart.
+  ///
+  /// In ru, this message translates to:
+  /// **'История одного тренера'**
+  String get cutsceneFilmStart;
+
+  /// No description provided for @cutsceneCoachFallback.
+  ///
+  /// In ru, this message translates to:
+  /// **'Тренер'**
+  String get cutsceneCoachFallback;
+
+  /// No description provided for @cutsceneTakeoverTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Смена владельца'**
+  String get cutsceneTakeoverTitle;
+
+  /// No description provided for @cutsceneTakeoverSubtitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'У клуба новый владелец'**
+  String get cutsceneTakeoverSubtitle;
+
+  /// No description provided for @cutsceneStadiumTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открытие стадиона'**
+  String get cutsceneStadiumTitle;
+
+  /// No description provided for @cutscenePromotionTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Повышение в классе'**
+  String get cutscenePromotionTitle;
+
+  /// No description provided for @cutsceneLeagueFallback.
+  ///
+  /// In ru, this message translates to:
+  /// **'высший дивизион'**
+  String get cutsceneLeagueFallback;
+
+  /// No description provided for @cutsceneTifoTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Дерби'**
+  String get cutsceneTifoTitle;
+
+  /// No description provided for @cutsceneTifoLine.
+  ///
+  /// In ru, this message translates to:
+  /// **'Трибуны в цветах клуба'**
+  String get cutsceneTifoLine;
+
+  /// No description provided for @cutsceneDefaultTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Событие'**
+  String get cutsceneDefaultTitle;
+
+  /// No description provided for @cutsceneDefaultKicker.
+  ///
+  /// In ru, this message translates to:
+  /// **'Живой мир'**
+  String get cutsceneDefaultKicker;
+
+  /// No description provided for @cutsceneOverall.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рейтинг {p0}'**
+  String cutsceneOverall(String p0);
+
+  /// No description provided for @cutsceneSigningWelcome.
+  ///
+  /// In ru, this message translates to:
+  /// **'Добро пожаловать в {p0}!'**
+  String cutsceneSigningWelcome(String p0);
+
+  /// No description provided for @cutsceneContractYears.
+  ///
+  /// In ru, this message translates to:
+  /// **'Контракт: {p0} сез.'**
+  String cutsceneContractYears(String p0);
+
+  /// No description provided for @cutsceneTrophyThanks.
+  ///
+  /// In ru, this message translates to:
+  /// **'Спасибо за сезон, {p0}!'**
+  String cutsceneTrophyThanks(String p0);
+
+  /// No description provided for @cutsceneAwardsSeason.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сезон {p0}'**
+  String cutsceneAwardsSeason(String p0);
+
+  /// No description provided for @cutsceneGoalsCount.
+  ///
+  /// In ru, this message translates to:
+  /// **'мячей: {p0}'**
+  String cutsceneGoalsCount(String p0);
+
+  /// No description provided for @cutsceneBoardTrust.
+  ///
+  /// In ru, this message translates to:
+  /// **'Доверие совета: {p0}%'**
+  String cutsceneBoardTrust(String p0);
+
+  /// No description provided for @cutsceneSeasonLabel.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сезон {p0}'**
+  String cutsceneSeasonLabel(String p0);
+
+  /// No description provided for @cutsceneObjective.
+  ///
+  /// In ru, this message translates to:
+  /// **'Цель: {p0}'**
+  String cutsceneObjective(String p0);
+
+  /// No description provided for @cutsceneForward.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вперёд, {p0}!'**
+  String cutsceneForward(String p0);
+
+  /// No description provided for @cutsceneWeeksOut.
+  ///
+  /// In ru, this message translates to:
+  /// **'Недель вне игры: {p0}'**
+  String cutsceneWeeksOut(String p0);
+
+  /// No description provided for @cutsceneComebackWelcome.
+  ///
+  /// In ru, this message translates to:
+  /// **'С возвращением, {p0}!'**
+  String cutsceneComebackWelcome(String p0);
+
+  /// No description provided for @cutsceneFarewellLegend.
+  ///
+  /// In ru, this message translates to:
+  /// **'{p0} — легенда клуба'**
+  String cutsceneFarewellLegend(String p0);
+
+  /// No description provided for @cutsceneAge.
+  ///
+  /// In ru, this message translates to:
+  /// **'{p0} лет'**
+  String cutsceneAge(String p0);
+
+  /// No description provided for @cutsceneDeadlineDeals.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сделок за окно: {p0}'**
+  String cutsceneDeadlineDeals(String p0);
+
+  /// No description provided for @cutsceneFilmSeason.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сезон {p0}'**
+  String cutsceneFilmSeason(String p0);
+
+  /// No description provided for @cutsceneFilmFinal.
+  ///
+  /// In ru, this message translates to:
+  /// **'Наследие: {p0}'**
+  String cutsceneFilmFinal(String p0);
+
+  /// No description provided for @cutsceneFilmTotals.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сезонов: {p0} · Трофеев: {p1}'**
+  String cutsceneFilmTotals(String p0, String p1);
+
+  /// No description provided for @cutsceneTakeoverInvest.
+  ///
+  /// In ru, this message translates to:
+  /// **'Инвестиции: {p0}'**
+  String cutsceneTakeoverInvest(String p0);
+
+  /// No description provided for @cutsceneStadiumCapacity.
+  ///
+  /// In ru, this message translates to:
+  /// **'Вместимость: {p0}'**
+  String cutsceneStadiumCapacity(String p0);
+
+  /// No description provided for @cutscenePromotionLine.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выход в {p0}!'**
+  String cutscenePromotionLine(String p0);
+
+  /// No description provided for @cutsceneTifoAgainst.
+  ///
+  /// In ru, this message translates to:
+  /// **'Против: {p0}'**
+  String cutsceneTifoAgainst(String p0);
+
+  /// No description provided for @hubMomentPending.
+  ///
+  /// In ru, this message translates to:
+  /// **'Кат-сцена ждёт просмотра'**
+  String get hubMomentPending;
+
+  /// No description provided for @cutsceneSettingsSection.
+  ///
+  /// In ru, this message translates to:
+  /// **'Кат-сцены'**
+  String get cutsceneSettingsSection;
+
+  /// No description provided for @cutsceneSettingsHint.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сюжетные сцены между турами: подписания, титулы, награды, ультиматумы, прощания.'**
+  String get cutsceneSettingsHint;
+
+  /// No description provided for @cutsceneModeKey.
+  ///
+  /// In ru, this message translates to:
+  /// **'Ключевые'**
+  String get cutsceneModeKey;
+
+  /// No description provided for @cutsceneModeAll.
+  ///
+  /// In ru, this message translates to:
+  /// **'Все'**
+  String get cutsceneModeAll;
+
+  /// No description provided for @cutsceneModeOff.
+  ///
+  /// In ru, this message translates to:
+  /// **'Выключить'**
+  String get cutsceneModeOff;
+
+  /// No description provided for @hubWorldFeedTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Мир в движении'**
+  String get hubWorldFeedTitle;
+
+  /// No description provided for @newspaperTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Газета сезона'**
+  String get newspaperTitle;
+
+  /// No description provided for @almanacTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Зал славы'**
+  String get almanacTitle;
+
+  /// No description provided for @almanacEmpty.
+  ///
+  /// In ru, this message translates to:
+  /// **'Зал славы пока пуст. Завершите сезон или карьеру — и ваша эпоха появится здесь.'**
+  String get almanacEmpty;
+
+  /// No description provided for @almanacPoints.
+  ///
+  /// In ru, this message translates to:
+  /// **'очков'**
+  String get almanacPoints;
+
+  /// No description provided for @almanacWatchFilm.
+  ///
+  /// In ru, this message translates to:
+  /// **'Фильм'**
+  String get almanacWatchFilm;
+
+  /// No description provided for @startScenarioTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сценарий мира'**
+  String get startScenarioTitle;
+
+  /// No description provided for @startDensityTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Плотность событий'**
+  String get startDensityTitle;
+
+  /// No description provided for @densityCalm.
+  ///
+  /// In ru, this message translates to:
+  /// **'Спокойно'**
+  String get densityCalm;
+
+  /// No description provided for @densityStandard.
+  ///
+  /// In ru, this message translates to:
+  /// **'Стандарт'**
+  String get densityStandard;
+
+  /// No description provided for @densityDramatic.
+  ///
+  /// In ru, this message translates to:
+  /// **'Драматично'**
+  String get densityDramatic;
+
+  /// No description provided for @mainMenuChallengeTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сценарий недели'**
+  String get mainMenuChallengeTitle;
+
+  /// No description provided for @mainMenuAlmanac.
+  ///
+  /// In ru, this message translates to:
+  /// **'Зал славы'**
+  String get mainMenuAlmanac;
+
+  /// No description provided for @challengeScreenTitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сценарий недели'**
+  String get challengeScreenTitle;
+
+  /// No description provided for @challengeStartButton.
+  ///
+  /// In ru, this message translates to:
+  /// **'Принять вызов'**
+  String get challengeStartButton;
+
+  /// No description provided for @cutsceneFilmChapter.
+  ///
+  /// In ru, this message translates to:
+  /// **'Глава {p0}'**
+  String cutsceneFilmChapter(String p0);
+
+  /// No description provided for @almanacSubtitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'Эпох: {p0} · Трофеев: {p1}'**
+  String almanacSubtitle(String p0, String p1);
+
+  /// No description provided for @almanacRecord.
+  ///
+  /// In ru, this message translates to:
+  /// **'Рекорд: {p0} — {p1} очков (ранг {p2})'**
+  String almanacRecord(String p0, String p1, String p2);
+
+  /// No description provided for @almanacSeasons.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сезонов: {p0}'**
+  String almanacSeasons(String p0);
+
+  /// No description provided for @almanacTrophies.
+  ///
+  /// In ru, this message translates to:
+  /// **'Трофеев: {p0}'**
+  String almanacTrophies(String p0);
+
+  /// No description provided for @newspaperSeason.
+  ///
+  /// In ru, this message translates to:
+  /// **'Сезон {p0}'**
+  String newspaperSeason(String p0);
+
+  /// No description provided for @mainMenuChallengeSubtitle.
+  ///
+  /// In ru, this message translates to:
+  /// **'{p0} · челлендж на 6 недель'**
+  String mainMenuChallengeSubtitle(String p0);
 }
 
 class _AppLocalizationsDelegate

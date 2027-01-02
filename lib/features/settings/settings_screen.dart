@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/match_view_settings_controller.dart';
 import '../../app/news_settings_controller.dart';
+import '../../app/ui/cutscene/cutscene_settings.dart';
 import '../../app/theme.dart';
 import '../../app/theme_controller.dart';
 import '../../app/theme_picker.dart';
@@ -47,6 +48,7 @@ class SettingsScreen extends StatelessWidget {
             AudioService.instance,
             NewsSettingsController.instance,
             MatchViewSettingsController.instance,
+            CutsceneSettingsController.instance,
             UiFeedback.instance,
             HapticsService.instance,
           ]),
@@ -398,6 +400,25 @@ class SettingsScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 12),
                                 SectionTitle(
+                                  ArbStrings.cutsceneSettingsSection,
+                                  icon: Icons.movie_filter_rounded,
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  ArbStrings.cutsceneSettingsHint,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: AppColors.textMuted,
+                                    height: 1.25,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                _CutsceneModeRow(
+                                  selected: CutsceneSettingsController.instance.mode,
+                                  onSelected: CutsceneSettingsController.instance.setMode,
+                                ),
+                                const SizedBox(height: 12),
+                                SectionTitle(
                                   l10n.newsSettingsSection,
                                   icon: Icons.newspaper_rounded,
                                 ),
@@ -659,6 +680,59 @@ int _nearestTransferThresholdIndex(int value) {
     }
   }
   return best;
+}
+
+class _CutsceneModeRow extends StatelessWidget {
+  const _CutsceneModeRow({required this.selected, required this.onSelected});
+
+  final CutsceneMode selected;
+  final ValueChanged<CutsceneMode> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final options = <(CutsceneMode, String, String)>[
+      (CutsceneMode.key, ArbStrings.cutsceneModeKey, 'settings-cutscene-mode-key'),
+      (CutsceneMode.all, ArbStrings.cutsceneModeAll, 'settings-cutscene-mode-all'),
+      (CutsceneMode.off, ArbStrings.cutsceneModeOff, 'settings-cutscene-mode-off'),
+    ];
+    return Row(
+      children: [
+        for (var i = 0; i < options.length; i++) ...[
+          if (i > 0) const SizedBox(width: 5),
+          Expanded(
+            child: InkWell(
+              key: ValueKey(options[i].$3),
+              onTap: () => onSelected(options[i].$1),
+              borderRadius: BorderRadius.circular(9),
+              child: Container(
+                height: 32,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: selected == options[i].$1 ? AppColors.accent : AppColors.surfaceHigh,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(
+                    color: selected == options[i].$1 ? AppColors.accent : AppColors.border,
+                  ),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    options[i].$2,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: selected == options[i].$1 ? AppColors.onAccent : AppColors.text,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 class _MatchCameraModeRow extends StatelessWidget {

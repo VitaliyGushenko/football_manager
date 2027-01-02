@@ -19,6 +19,9 @@ enum AutoAdvanceStopReason {
   /// Есть непрочитанные входящие, требующие внимания.
   inbox,
 
+  /// В очереди есть кат-сцена (момент истории), которую нужно показать.
+  moment,
+
   /// Все матчи сезона сыграны.
   seasonFinished,
 
@@ -132,10 +135,15 @@ class CareerController extends ChangeNotifier {
   /// перед матчем, не симулируя его молча).
   bool get matchBlocksAutoAdvance => matchPendingToday || matchPendingTomorrow;
 
+  /// Есть ли в очереди кат-сцена для показа.
+  bool get hasPendingMoment => !_state.isPlayerCareer && _state.story.cues.isNotEmpty;
+
   /// Причина, по которой автопрогон нельзя продолжать прямо сейчас, или null.
   AutoAdvanceStopReason? get autoBlockReason {
     if (_state.careerOver) return AutoAdvanceStopReason.careerOver;
     if (seasonFinished) return AutoAdvanceStopReason.seasonFinished;
+    // Кат-сцена из очереди моментов останавливает прогон, чтобы UI её показал.
+    if (hasPendingMoment) return AutoAdvanceStopReason.moment;
     // Перед матчем приоритет у остановки «день матча»: события и письма
     // останутся доступны в хабе, а следующий автопрогон остановится на них.
     if (matchBlocksAutoAdvance) return AutoAdvanceStopReason.matchDay;

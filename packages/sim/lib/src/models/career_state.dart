@@ -7,6 +7,11 @@ import '../engine/player_career_engine.dart';
 import '../engine/sponsor_engine.dart';
 import '../match/match_engine.dart';
 import '../press/press_models.dart';
+import '../story/player_goals.dart';
+import '../story/relations.dart';
+import '../story/scenarios.dart';
+import '../story/story_engine.dart';
+import '../story/story_models.dart';
 import '../tactics/player_instructions.dart';
 import '../tactics/tactical_plan.dart';
 import '../transfer/transfer_calendar.dart';
@@ -632,9 +637,26 @@ class CareerState {
     List<Club>? newClubs,
     ClubEventState? clubEvents,
     this.fanMood = 60,
+    Map<String, double>? playerTrust,
+    Map<String, int>? squadBonds,
+    Map<String, int>? legendScores,
+    Map<String, PlayerGoal>? playerGoals,
+    this.captainId,
+    this.viceCaptainId,
+    StoryDirectorState? story,
+    List<ChronicleEntry>? chronicle,
+    this.eventDensity = 'standard',
+    this.scenarioId = 'classic',
+    this.challenge,
     this.mode = CareerMode.coach,
     this.playerCareer,
-  })  : newsFeed = newsFeed ?? <NewsArticle>[],
+  })  : playerTrust = playerTrust ?? <String, double>{},
+        squadBonds = squadBonds ?? <String, int>{},
+        legendScores = legendScores ?? <String, int>{},
+        playerGoals = playerGoals ?? <String, PlayerGoal>{},
+        story = story ?? StoryDirectorState(),
+        chronicle = chronicle ?? <ChronicleEntry>[],
+        newsFeed = newsFeed ?? <NewsArticle>[],
         newsPreferences = newsPreferences ?? const NewsPreferences(),
         mediaMemory = mediaMemory ?? MediaMemory(),
         pressHistory = pressHistory ?? <PressConferenceRecord>[],
@@ -679,7 +701,7 @@ class CareerState {
         newClubs = newClubs ?? <Club>[],
         clubEvents = clubEvents ?? ClubEventState();
 
-  static const int schemaVersion = 24;
+  static const int schemaVersion = 27;
   static const int maxPressHistory = 20;
   static const int maxSeasonHistory = 30;
   static const int maxBoardConfidenceLog = 50;
@@ -907,6 +929,72 @@ class CareerState {
   /// Настроение болельщиков пользовательского клуба (0–100, старт 60).
   int fanMood;
 
+  /// Живые игроки: доверие к тренеру, отклонения связей в раздевалке,
+  /// легендарность, личные цели и капитан (только клуб пользователя).
+  final Map<String, double> playerTrust;
+  final Map<String, int> squadBonds;
+  final Map<String, int> legendScores;
+  final Map<String, PlayerGoal> playerGoals;
+  String? captainId;
+  String? viceCaptainId;
+
+  /// Режиссёр историй: арки, цепочки, очередь кат-сцен, лента мира.
+  final StoryDirectorState story;
+
+  /// Хроника карьеры (дневник, газета сезона, фильм карьеры).
+  final List<ChronicleEntry> chronicle;
+
+  /// Плотность событий: `calm` | `standard` | `dramatic`.
+  String eventDensity;
+
+  /// Сценарий мира новой карьеры (`classic`, `crisis`, `golden_generation`…).
+  String scenarioId;
+
+  /// Активный челлендж «Сценарий недели» (если карьера создана из челленджа).
+  ChallengeState? challenge;
+
+  static const int maxChronicle = 300;
+
+  static String normalizeDensity(String? value) =>
+      const {'calm', 'standard', 'dramatic'}.contains(value) ? value! : 'standard';
+
+  /// Добавляет запись в хронику (новые — в конце, старые вытесняются).
+  ChronicleEntry addChronicle({
+    required String kind,
+    required String title,
+    required String text,
+    int weight = 1,
+    String? clubId,
+    String? playerId,
+    String? opponentClubId,
+    String? competitionId,
+    String? fixtureId,
+    String? arcId,
+    DateTime? date,
+    String? season,
+  }) {
+    final entry = ChronicleEntry(
+      id: 'chron:${story.nextChronicleId++}',
+      date: isoDate(date ?? this.date),
+      season: season ?? this.season,
+      kind: kind,
+      title: title,
+      text: text,
+      weight: weight.clamp(1, 3),
+      clubId: clubId ?? (this.clubId.isEmpty ? null : this.clubId),
+      playerId: playerId,
+      opponentClubId: opponentClubId,
+      competitionId: competitionId,
+      fixtureId: fixtureId,
+      arcId: arcId,
+    );
+    chronicle.add(entry);
+    if (chronicle.length > maxChronicle) {
+      chronicle.removeRange(0, chronicle.length - maxChronicle);
+    }
+    return entry;
+  }
+
   void adjustFanMood(int delta) {
     fanMood = (fanMood + delta).clamp(0, 100).toInt();
   }
@@ -1100,6 +1188,7 @@ class CareerState {
     required int coachAge,
     DateTime? startDate,
     int? careerSeed,
+    String scenarioId = ScenarioLibrary.classicId,
   }) {
     final seed = careerSeed ?? generateCareerSeed();
     final club = data.clubById(clubId);
@@ -1192,6 +1281,9 @@ class CareerState {
     SponsorEngine.ensureInitialAIContracts(data, state);
     // Тренеры и игровые стили клубов ИИ.
     ClubStrategyEngine.ensure(data, state);
+    // Живые игроки: доверие, связи, капитан и первые личные цели.
+    RelationsEngine.ensure(data, state);
+    PlayerGoalsEngine.refresh(data, state, state.date, force: true);
 
     // Цель совета директоров на первый сезон.
     final objective = BoardObjectiveRules.objectiveFor(data, club.leagueId, club.id);
@@ -1246,6 +1338,10 @@ class CareerState {
     // Дополнительные цели совета рассчитываются после генерации календаря кубков
     // и еврокубков, чтобы знать участников турниров.
     BoardEngine.assignObjective(data, state);
+    // Сценарий мира (стартовые условия карьеры) до первых событий.
+    ScenarioEngine.apply(data, state, scenarioId);
+    // Режиссёр историй: стартовая кат-сцена сезона и первая запись хроники.
+    StoryEngine.onCareerStart(data, state, state.date);
     return state;
   }
 
@@ -1794,6 +1890,37 @@ class CareerState {
           ? ClubEventState.fromJson((json['clubEvents'] as Map).cast<String, dynamic>())
           : ClubEventState(),
       fanMood: ((json['fanMood'] as num?)?.toInt() ?? 60).clamp(0, 100),
+      playerTrust: {
+        for (final entry in ((json['playerTrust'] as Map?) ?? const {}).entries)
+          if (entry.value is num) entry.key.toString(): (entry.value as num).toDouble().clamp(0.0, 100.0).toDouble(),
+      },
+      squadBonds: {
+        for (final entry in ((json['squadBonds'] as Map?) ?? const {}).entries)
+          if (entry.value is num) entry.key.toString(): (entry.value as num).toInt().clamp(-100, 100),
+      },
+      legendScores: {
+        for (final entry in ((json['legendScores'] as Map?) ?? const {}).entries)
+          if (entry.value is num) entry.key.toString(): (entry.value as num).toInt().clamp(0, 1000),
+      },
+      playerGoals: {
+        for (final entry in ((json['playerGoals'] as Map?) ?? const {}).entries)
+          if (entry.value is Map)
+            entry.key.toString(): PlayerGoal.fromJson((entry.value as Map).cast<String, dynamic>()),
+      },
+      captainId: json['captainId'] as String?,
+      viceCaptainId: json['viceCaptainId'] as String?,
+      story: json['story'] is Map
+          ? StoryDirectorState.fromJson((json['story'] as Map).cast<String, dynamic>())
+          : StoryDirectorState(),
+      chronicle: [
+        for (final raw in (json['chronicle'] as List?) ?? const [])
+          if (raw is Map) ChronicleEntry.fromJson(raw.cast<String, dynamic>()),
+      ].take(CareerState.maxChronicle).toList(),
+      eventDensity: CareerState.normalizeDensity(json['eventDensity'] as String?),
+      scenarioId: json['scenarioId'] as String? ?? ScenarioLibrary.classicId,
+      challenge: json['challenge'] is Map
+          ? ChallengeState.fromJson((json['challenge'] as Map).cast<String, dynamic>())
+          : null,
       mode: json['mode'] == 'player' ? CareerMode.player : CareerMode.coach,
       playerCareer: json['playerCareer'] is Map
           ? PlayerCareerState.fromJson(
@@ -1936,6 +2063,18 @@ class CareerState {
           'newClubs': newClubs.map((club) => club.toJson()).toList(growable: false),
         if (fanMood != 60) 'fanMood': fanMood,
         if (clubEvents.isNotEmpty) 'clubEvents': clubEvents.toJson(),
+        if (playerTrust.isNotEmpty) 'playerTrust': playerTrust,
+        if (squadBonds.isNotEmpty) 'squadBonds': squadBonds,
+        if (legendScores.isNotEmpty) 'legendScores': legendScores,
+        if (playerGoals.isNotEmpty)
+          'playerGoals': {for (final entry in playerGoals.entries) entry.key: entry.value.toJson()},
+        if (captainId != null) 'captainId': captainId,
+        if (viceCaptainId != null) 'viceCaptainId': viceCaptainId,
+        if (story.isNotEmpty) 'story': story.toJson(),
+        if (chronicle.isNotEmpty) 'chronicle': chronicle.map((entry) => entry.toJson()).toList(growable: false),
+        if (eventDensity != 'standard') 'eventDensity': eventDensity,
+        if (scenarioId != ScenarioLibrary.classicId) 'scenarioId': scenarioId,
+        if (challenge != null) 'challenge': challenge!.toJson(),
       };
 }
 

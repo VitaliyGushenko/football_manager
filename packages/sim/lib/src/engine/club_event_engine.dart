@@ -9,6 +9,7 @@ import '../models/game_data.dart';
 import '../models/hash.dart';
 import '../models/player_traits.dart';
 import '../press/press_models.dart';
+import '../story/story_engine.dart';
 import 'board_engine.dart';
 import 'club_strategy_engine.dart';
 import 'league_table.dart';
@@ -907,11 +908,15 @@ class ClubEventEngine {
         final age = DateTime(date.year, date.month, date.day)
             .difference(DateTime(parsed.year, parsed.month, parsed.day))
             .inDays;
-        if (age >= _activeExpiryDays) {
+        final limit = StoryEngine.isStoryTemplate(active.templateId)
+            ? (StoryEngine.priorityOfTemplate(active.templateId) >= 3 ? 99999 : 7)
+            : _activeExpiryDays;
+        if (age >= limit) {
           _expireActive(state, active);
         }
       }
     }
+    _expirePendingDecisions(state, date);
 
     if (date.weekday == DateTime.monday) {
       _updateFanMoodWeekly(data, state, date);
@@ -960,10 +965,13 @@ class ClubEventEngine {
         }
       }
       final monthPrefix = '${date.year}-${date.month.toString().padLeft(2, '0')}';
+      // Считаем только «старые» шаблоны этого движка: новые события ведёт
+      // StoryEngine со своим общим бюджетом внимания.
       final choiceThisMonth = state.clubEvents.history
           .where((record) =>
               record.delivery == ClubEventDelivery.inboxChoice &&
-              record.date.startsWith(monthPrefix))
+              record.date.startsWith(monthPrefix) &&
+              templateById(record.templateId) != null)
           .length;
       if (gapOk && choiceThisMonth < _maxChoiceEventsPerMonth) {
         final eligibleChoice = <ClubEventTemplate>[];
@@ -1002,13 +1010,14 @@ class ClubEventEngine {
     for (final record in state.clubEvents.history) {
       if (record.delivery != ClubEventDelivery.inboxChoice) continue;
       if (record.date.isEmpty) continue;
+      if (templateById(record.templateId) == null) continue;
       if (latest == null || record.date.compareTo(latest) > 0) latest = record.date;
     }
     return latest;
   }
 
   static void _expireActive(CareerState state, ClubEvent active) {
-    state.clubEvents.activeEvent = null;
+    state.clubEvents.takeEvent(active.id);
     for (final message in state.inbox) {
       if (message.actionType == 'event' && message.targetId == active.id) {
         message.isRead = true;
@@ -1023,6 +1032,40 @@ class ClubEventEngine {
       headline: active.title,
       outcome: 'Время принятия решения истекло',
     ));
+  }
+
+  /// Просроченные решения из очереди: обычные живут 7 дней, ключевые — вечно.
+  static void _expirePendingDecisions(CareerState state, DateTime date) {
+    if (state.clubEvents.pending.isEmpty) return;
+    final today = DateTime(date.year, date.month, date.day);
+    final expired = <ClubEvent>[];
+    for (final event in state.clubEvents.pending) {
+      final parsed = DateTime.tryParse(event.date);
+      if (parsed == null) continue;
+      final age = today.difference(DateTime(parsed.year, parsed.month, parsed.day)).inDays;
+      final limit = StoryEngine.isStoryTemplate(event.templateId) &&
+              StoryEngine.priorityOfTemplate(event.templateId) >= 3
+          ? 99999
+          : 7;
+      if (age >= limit) expired.add(event);
+    }
+    for (final event in expired) {
+      state.clubEvents.pending.remove(event);
+      for (final message in state.inbox) {
+        if (message.actionType == 'event' && message.targetId == event.id) {
+          message.isRead = true;
+        }
+      }
+      state.clubEvents.updateRecord(ClubEventRecord(
+        eventId: event.id,
+        templateId: event.templateId,
+        date: event.date,
+        delivery: event.delivery,
+        choiceId: 'expired',
+        headline: event.title,
+        outcome: 'Время принятия решения истекло',
+      ));
+    }
   }
 
   static ClubEvent _createNewsEvent(
@@ -1109,7 +1152,7 @@ class ClubEventEngine {
       fixtureId: ctx.nextFixtureId,
       requiresAction: true,
     );
-    state.clubEvents.activeEvent = event;
+    state.clubEvents.enqueueDecision(event);
     state.clubEvents.markSeen(template.id, today);
     state.clubEvents.addRecord(ClubEventRecord(
       eventId: eventId,
@@ -1145,7 +1188,9 @@ class ClubEventEngine {
     return event;
   }
 
-  /// Разрешает активное событие выбором тренера. Эффект применяется один раз.
+  /// Разрешает событие с выбором (активное или из очереди) выбором тренера.
+  /// Эффект применяется один раз. Поддерживает и старые шаблоны, и события
+  /// нового поколения из [StoryEngine].
   static ClubEventOutcome resolve(
     GameData data,
     CareerState state,
@@ -1153,8 +1198,8 @@ class ClubEventEngine {
     String choiceId, {
     DateTime? date,
   }) {
-    final active = state.clubEvents.activeEvent;
-    if (active == null || active.id != eventId) {
+    final event = state.clubEvents.eventById(eventId);
+    if (event == null) {
       return ClubEventOutcome(
         applied: false,
         eventId: eventId,
@@ -1163,49 +1208,55 @@ class ClubEventEngine {
         message: 'Событие уже завершено или не найдено.',
       );
     }
-    final choice = active.choiceById(choiceId) ??
-        active.choiceById(_neutralChoice.id) ??
-        active.choices.first;
+    final choice = event.choiceById(choiceId) ??
+        event.choiceById(_neutralChoice.id) ??
+        event.choices.first;
     final now = date ?? state.date;
     final effects = <String>[];
+    final legacyTemplate = templateById(event.templateId);
     if (choice.id != _neutralChoice.id) {
-      _applyChoiceEffects(data, state, active, choice, now, effects);
+      if (legacyTemplate != null) {
+        _applyChoiceEffects(data, state, event, choice, now, effects);
+      } else {
+        final labels = StoryEngine.applyChoice(data, state, event, choice.id, now);
+        if (labels != null) effects.addAll(labels);
+      }
     }
     for (final message in state.inbox) {
-      if (message.actionType == 'event' && message.targetId == active.id) {
+      if (message.actionType == 'event' && message.targetId == event.id) {
         message.isRead = true;
       }
     }
-    state.clubEvents.activeEvent = null;
-    final template = templateById(active.templateId);
+    state.clubEvents.takeEvent(event.id);
     state.clubEvents.updateRecord(ClubEventRecord(
-      eventId: active.id,
-      templateId: active.templateId,
-      date: active.date,
-      delivery: active.delivery,
+      eventId: event.id,
+      templateId: event.templateId,
+      date: event.date,
+      delivery: event.delivery,
       choiceId: choice.id,
-      headline: active.title,
+      headline: event.title,
       outcome: choice.reaction,
     ));
     if (choice.id != _neutralChoice.id) {
       state.addArticle(
-        category: template?.category ?? active.category,
-        headline: _resolutionHeadline(active, choice),
+        category: legacyTemplate?.category ?? event.category,
+        headline: _resolutionHeadline(event, choice),
         body: '${choice.reaction} Решение тренера: ${choice.label}. Настроение трибун: ${state.fanMood}/100.',
-        outletId: template?.outletId ?? 'club',
-        threadId: _eventThreadId(active),
+        outletId: legacyTemplate?.outletId ?? 'club',
+        threadId: _eventThreadId(event),
         relatedClubIds: [state.clubId],
         relatedPlayerIds: [
-          if (active.targetPlayerId != null) active.targetPlayerId!,
+          if (event.targetPlayerId != null) event.targetPlayerId!,
         ],
         date: now,
         importance: 2,
       );
     }
+    StoryEngine.onDecisionResolved(data, state, event, choice.id, now);
     return ClubEventOutcome(
       applied: true,
-      eventId: active.id,
-      templateId: active.templateId,
+      eventId: event.id,
+      templateId: event.templateId,
       choiceId: choice.id,
       message: choice.reaction,
       effects: List<String>.unmodifiable(effects),

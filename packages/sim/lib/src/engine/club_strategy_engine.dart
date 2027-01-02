@@ -50,6 +50,12 @@ class ClubStrategyEngine {
             ? club.preferredStyle
             : 'balanced',
         formation: formationSlots.containsKey(club.preferredFormation) ? club.preferredFormation : '4-3-3',
+        persona: ClubStrategy.personaOf(
+          club.id,
+          _managerName(club.id, state.season, state.careerSeed, 0),
+        ),
+        reputation: (40 + ((club.reputation + rng.nextInt(15) - 7).clamp(38, 93)) ~/ 2).clamp(0, 100),
+        pressure: 15,
       );
       state.clubStrategies[club.id] = strategy;
     }
@@ -81,7 +87,11 @@ class ClubStrategyEngine {
       ..style = _styles[rng.nextInt(_styles.length)]
       ..formation = formationNames[rng.nextInt(formationNames.length)]
       ..seasonsAtClub = 0
-      ..appointedDate = isoDate(date ?? state.date);
+      ..appointedDate = isoDate(date ?? state.date)
+      ..persona = ClubStrategy.personaOf(clubId, strategy.managerName)
+      ..pressure = 10
+      ..reputation = (40 + strategy.managerQuality ~/ 2).clamp(0, 100)
+      ..trophies = 0;
     club.preferredStyle = strategy.style;
     club.preferredFormation = strategy.formation;
   }

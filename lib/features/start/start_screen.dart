@@ -52,6 +52,10 @@ class _StartScreenState extends State<StartScreen> {
   String _search = '';
   String _sort = 'reputation';
 
+  /// Сценарий мира и плотность событий для новой карьеры.
+  String _scenarioId = ScenarioLibrary.classicId;
+  String _density = 'standard';
+
   @override
   void initState() {
     super.initState();
@@ -189,7 +193,9 @@ class _StartScreenState extends State<StartScreen> {
         coachName: profile.name,
         coachNationality: profile.nationalityName,
         coachAge: profile.age,
+        scenarioId: _scenarioId,
       );
+      state.eventDensity = CareerState.normalizeDensity(_density);
       await _repository.autosave(state);
       if (!mounted) return;
       setState(() => _starting = false);
@@ -850,6 +856,61 @@ class _StartScreenState extends State<StartScreen> {
                         ],
                       ),
                     ),
+                  const SizedBox(height: 10),
+                  Text(
+                    ArbStrings.startScenarioTitle,
+                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+                  ),
+                  const SizedBox(height: 3),
+                  SizedBox(
+                    height: 30,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: EdgeInsets.zero,
+                      children: [
+                        for (final scenario in ScenarioLibrary.all)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 5),
+                            child: _StartChoiceChip(
+                              key: ValueKey('start-scenario-${scenario.id}'),
+                              label: scenario.title,
+                              selected: _scenarioId == scenario.id,
+                              onTap: () => setState(() => _scenarioId = scenario.id),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    ScenarioLibrary.byIdOrClassic(_scenarioId).description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, height: 1.2),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    ArbStrings.startDensityTitle,
+                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.textMuted),
+                  ),
+                  const SizedBox(height: 3),
+                  Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      for (final option in const [
+                        ('calm', ArbStrings.densityCalm),
+                        ('standard', ArbStrings.densityStandard),
+                        ('dramatic', ArbStrings.densityDramatic),
+                      ])
+                        _StartChoiceChip(
+                          key: ValueKey('start-density-${option.$1}'),
+                          label: option.$2,
+                          selected: _density == option.$1,
+                          onTap: () => setState(() => _density = option.$1),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -884,6 +945,46 @@ class _StartScreenState extends State<StartScreen> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Компактный чип выбора сценария мира / плотности событий.
+class _StartChoiceChip extends StatelessWidget {
+  const _StartChoiceChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(9),
+      child: Container(
+        height: 30,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.accent : AppColors.surfaceHigh,
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: selected ? AppColors.accent : AppColors.border),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w800,
+            color: selected ? AppColors.onAccent : AppColors.text,
+          ),
+        ),
       ),
     );
   }

@@ -361,6 +361,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
             ],
             const SizedBox(height: 8),
+            _buildLivingPlayerBlock(player, ps, isOwn),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 7,
               runSpacing: 6,
@@ -478,6 +480,151 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  /// Живые игроки: архетип личности, доверие тренеру, цель сезона и связи.
+  Widget _buildLivingPlayerBlock(Player player, PlayerState ps, bool isOwn) {
+    final data = widget.data;
+    final career = widget.career;
+    final persona = PlayerPersonaEngine.of(player);
+    final isCaptain = career.captainId == player.id;
+    final goal = isOwn ? PlayerGoalsEngine.goalOf(career, player.id) : null;
+    final trust = isOwn ? RelationsEngine.trustOf(data, career, player.id) : null;
+    final friends = isOwn ? RelationsEngine.friendsOf(data, career, player.id).length : 0;
+    final conflicts = isOwn ? RelationsEngine.conflictsOf(data, career, player.id).length : 0;
+    final legend = RelationsEngine.legendOf(career, player.id);
+    final legendText = RelationsEngine.legendStatus(legend);
+
+    Widget chip(String text, IconData icon, Color color, {Key? key}) => Container(
+          key: key,
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(color: color.withValues(alpha: 0.35)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 12, color: color),
+              const SizedBox(width: 4),
+              Text(text, style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: color)),
+            ],
+          ),
+        );
+
+    String? storyTitle;
+    for (final arc in career.story.activeArcs) {
+      if (arc.targetPlayerId == player.id) {
+        storyTitle = StoryArcLibrary.titleOf(arc.arcId, arc.flags);
+        break;
+      }
+    }
+    final trustValue = trust ?? 0;
+    final trustColor = trustValue >= 60
+        ? AppColors.teal
+        : (trustValue >= 40 ? AppColors.warning : AppColors.danger);
+    return Container(
+      key: const ValueKey('player-living-block'),
+      padding: const EdgeInsets.all(9),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceHigh.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.psychology_alt_outlined, size: 15, color: AppColors.accent),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  ArbStrings.ui_1334((persona.archetypeLabel)),
+                  key: const ValueKey('player-persona-archetype'),
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
+                ),
+              ),
+              if (isCaptain)
+                chip(ArbStrings.ui_1335, Icons.shield_rounded, AppColors.gold, key: const ValueKey('player-captain-badge')),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(persona.tagline, style: TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.25)),
+          const SizedBox(height: 5),
+          Wrap(
+            spacing: 5,
+            runSpacing: 4,
+            children: [
+              for (final word in persona.traitWords)
+                chip(word, Icons.auto_awesome_outlined, AppColors.info),
+              if (storyTitle != null)
+                chip(
+                  ArbStrings.playerStoryChip(storyTitle),
+                  Icons.auto_stories_rounded,
+                  AppColors.accent,
+                  key: const ValueKey('player-story-chip'),
+                ),
+            ],
+          ),
+          if (isOwn) ...[
+            const SizedBox(height: 8),
+            StatusBar(
+              label: ArbStrings.playerProfileTrust,
+              value: trustValue,
+              color: trustColor,
+              suffix: '${trustValue.round()}/100',
+            ),
+            if (goal != null) ...[
+              const SizedBox(height: 7),
+              Row(
+                children: [
+                  Icon(Icons.flag_outlined, size: 14, color: AppColors.accent),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      ArbStrings.ui_1336((goal.label)),
+                      key: const ValueKey('player-goal-line'),
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  Text(
+                    '${goal.progress}%',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: AppColors.accent),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: LinearProgressIndicator(
+                  value: (goal.progress / 100).clamp(0.0, 1.0),
+                  minHeight: 4,
+                  backgroundColor: AppColors.border,
+                  color: AppColors.accent,
+                ),
+              ),
+            ],
+            const SizedBox(height: 7),
+            Wrap(
+              spacing: 5,
+              runSpacing: 4,
+              children: [
+                chip(ArbStrings.ui_1337((friends)), Icons.handshake_outlined, AppColors.teal,
+                    key: const ValueKey('player-friends-chip')),
+                if (conflicts > 0)
+                  chip(ArbStrings.ui_1338((conflicts)), Icons.bolt_rounded, AppColors.danger,
+                      key: const ValueKey('player-conflicts-chip')),
+                if (legendText != null)
+                  chip(legendText, Icons.workspace_premium_outlined, AppColors.gold,
+                      key: const ValueKey('player-legend-chip')),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }

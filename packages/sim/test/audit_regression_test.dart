@@ -584,20 +584,33 @@ void main() {
   });
 
   test('медиадавление снижает мораль и доверие совета, затем спадает', () {
-    final state = newCareer();
+    // Сравниваем с контрольной карьерой того же сида: так эффект медиадавления
+    // отделён от других событий живого мира, которые идут в обеих карьерах.
+    CareerState careerOf(GameData data) => CareerState.create(
+          data: data,
+          clubId: arsenalId,
+          coachName: 'Тест',
+          coachNationality: 'Англия',
+          coachAge: 35,
+          careerSeed: 1,
+        );
+    final pressuredData = baseData.cloneForCareer();
+    final controlData = baseData.cloneForCareer();
+    final state = careerOf(pressuredData);
+    final control = careerOf(controlData);
     state.mediaMemory.pressure = 80;
-    final playerId = state.players.values.firstWhere((ps) => ps.clubId == arsenalId).clubId!;
     final targetId = state.players.entries.firstWhere((e) => e.value.clubId == arsenalId).key;
-    final moraleBefore = state.players[targetId]!.morale;
     final confidenceBefore = state.boardConfidence;
-    // 7 дней до понедельника (7 июля 2025).
+    // 6 дней до понедельника (7 июля 2025): в понедельник срабатывает медиадавление.
     for (var i = 0; i < 6; i++) {
-      CareerEngine.advanceOneDay(baseData, state);
+      CareerEngine.advanceOneDay(pressuredData, state);
+      CareerEngine.advanceOneDay(controlData, control);
     }
-    expect(state.players[targetId]!.morale, lessThan(moraleBefore));
+    expect(state.players[targetId]!.morale, lessThan(control.players[targetId]!.morale));
     expect(state.boardConfidence, lessThan(confidenceBefore));
+    expect(state.boardConfidence, lessThan(control.boardConfidence));
     expect(state.mediaMemory.pressure, lessThan(80));
-    expect(playerId, isNotEmpty);
+    expect(control.mediaMemory.pressure, 0);
   });
 
   test('этап 2: инфраструктура — апгрейд, баланс, леджер и влияние на стадион/тренировки/травмы', () {

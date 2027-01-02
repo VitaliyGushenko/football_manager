@@ -6400,4 +6400,398 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get transferWindowRecapLoan => 'Аренда';
+
+  @override
+  String ui_1334(String p0) {
+    return 'Личность: $p0';
+  }
+
+  @override
+  String get ui_1335 => 'Капитан';
+
+  @override
+  String ui_1336(String p0) {
+    return 'Цель сезона: $p0';
+  }
+
+  @override
+  String ui_1337(String p0) {
+    return 'Друзья: $p0';
+  }
+
+  @override
+  String ui_1338(String p0) {
+    return 'Конфликты: $p0';
+  }
+
+  @override
+  String get journalTitle => 'Дневник';
+
+  @override
+  String get journalScreenTitle => 'Дневник карьеры';
+
+  @override
+  String get journalEmpty =>
+      'Дневник пока пуст: сыграйте матчи и примите решения.';
+
+  @override
+  String get hubStoryCardTitle => 'Сюжеты карьеры';
+
+  @override
+  String journalSubtitle(String p0, String p1) {
+    return '$p0 · $p1 событий';
+  }
+
+  @override
+  String journalSeason(String p0) {
+    return 'Сезон $p0';
+  }
+
+  @override
+  String playerStoryChip(String p0) {
+    return 'Сюжет: $p0';
+  }
+
+  @override
+  String get cutsceneSkip => 'Пропустить';
+
+  @override
+  String get cutsceneContinue => 'Продолжить';
+
+  @override
+  String get cutscenePlayerFallback => 'Игрок';
+
+  @override
+  String get cutsceneClubFallback => 'Клуб';
+
+  @override
+  String get cutsceneSigningTitle => 'Подписание новичка';
+
+  @override
+  String get cutsceneSigningKicker => 'Трансфер';
+
+  @override
+  String get cutsceneTrophyTitle => 'Трофей';
+
+  @override
+  String get cutsceneChampions => 'Чемпионы!';
+
+  @override
+  String get cutsceneAwardsTitle => 'Награды сезона';
+
+  @override
+  String get cutsceneAwardPlayer => 'Игрок сезона';
+
+  @override
+  String get cutsceneAwardScorer => 'Лучший бомбардир';
+
+  @override
+  String get cutsceneAwardYoung => 'Молодой игрок';
+
+  @override
+  String get cutsceneAwardsPride => 'Гордость клуба';
+
+  @override
+  String get cutsceneBoardTitle => 'Совет директоров';
+
+  @override
+  String get cutsceneBoardUltimatum => 'Ультиматум';
+
+  @override
+  String get cutsceneBoardDemand =>
+      'Совет требует результата в ближайших матчах.';
+
+  @override
+  String get cutsceneBoardTime => 'Время на исправление';
+
+  @override
+  String get cutsceneSeasonTitle => 'Старт сезона';
+
+  @override
+  String get cutsceneDerbyTitle => 'Дерби';
+
+  @override
+  String get cutsceneMatchdayTitle => 'Матч дня';
+
+  @override
+  String get cutsceneOpponentFallback => 'соперник';
+
+  @override
+  String get cutsceneKickoffTime => 'Игра начинается';
+
+  @override
+  String get cutsceneComebackTitle => 'Возвращение';
+
+  @override
+  String get cutsceneFarewellTitle => 'Прощание';
+
+  @override
+  String get cutsceneFarewellKicker => 'Последний матч';
+
+  @override
+  String get cutsceneFarewellThanks => 'Спасибо за всё!';
+
+  @override
+  String get cutsceneDebutTitle => 'Дебют';
+
+  @override
+  String get cutsceneDebutSubtitle => 'Первый матч за основу';
+
+  @override
+  String get cutsceneDeadlineTitle => 'Окно закрыто';
+
+  @override
+  String get cutsceneDeadlineKicker => 'Дедлайн-день';
+
+  @override
+  String get cutscenePlayerDebutTitle => 'Первый матч';
+
+  @override
+  String get cutscenePlayerDebutSubtitle => 'Начало пути';
+
+  @override
+  String get cutsceneFilmTitle => 'Фильм карьеры';
+
+  @override
+  String get cutsceneFilmStart => 'История одного тренера';
+
+  @override
+  String get cutsceneCoachFallback => 'Тренер';
+
+  @override
+  String get cutsceneTakeoverTitle => 'Смена владельца';
+
+  @override
+  String get cutsceneTakeoverSubtitle => 'У клуба новый владелец';
+
+  @override
+  String get cutsceneStadiumTitle => 'Открытие стадиона';
+
+  @override
+  String get cutscenePromotionTitle => 'Повышение в классе';
+
+  @override
+  String get cutsceneLeagueFallback => 'высший дивизион';
+
+  @override
+  String get cutsceneTifoTitle => 'Дерби';
+
+  @override
+  String get cutsceneTifoLine => 'Трибуны в цветах клуба';
+
+  @override
+  String get cutsceneDefaultTitle => 'Событие';
+
+  @override
+  String get cutsceneDefaultKicker => 'Живой мир';
+
+  @override
+  String cutsceneOverall(String p0) {
+    return 'Рейтинг $p0';
+  }
+
+  @override
+  String cutsceneSigningWelcome(String p0) {
+    return 'Добро пожаловать в $p0!';
+  }
+
+  @override
+  String cutsceneContractYears(String p0) {
+    return 'Контракт: $p0 сез.';
+  }
+
+  @override
+  String cutsceneTrophyThanks(String p0) {
+    return 'Спасибо за сезон, $p0!';
+  }
+
+  @override
+  String cutsceneAwardsSeason(String p0) {
+    return 'Сезон $p0';
+  }
+
+  @override
+  String cutsceneGoalsCount(String p0) {
+    return 'мячей: $p0';
+  }
+
+  @override
+  String cutsceneBoardTrust(String p0) {
+    return 'Доверие совета: $p0%';
+  }
+
+  @override
+  String cutsceneSeasonLabel(String p0) {
+    return 'Сезон $p0';
+  }
+
+  @override
+  String cutsceneObjective(String p0) {
+    return 'Цель: $p0';
+  }
+
+  @override
+  String cutsceneForward(String p0) {
+    return 'Вперёд, $p0!';
+  }
+
+  @override
+  String cutsceneWeeksOut(String p0) {
+    return 'Недель вне игры: $p0';
+  }
+
+  @override
+  String cutsceneComebackWelcome(String p0) {
+    return 'С возвращением, $p0!';
+  }
+
+  @override
+  String cutsceneFarewellLegend(String p0) {
+    return '$p0 — легенда клуба';
+  }
+
+  @override
+  String cutsceneAge(String p0) {
+    return '$p0 лет';
+  }
+
+  @override
+  String cutsceneDeadlineDeals(String p0) {
+    return 'Сделок за окно: $p0';
+  }
+
+  @override
+  String cutsceneFilmSeason(String p0) {
+    return 'Сезон $p0';
+  }
+
+  @override
+  String cutsceneFilmFinal(String p0) {
+    return 'Наследие: $p0';
+  }
+
+  @override
+  String cutsceneFilmTotals(String p0, String p1) {
+    return 'Сезонов: $p0 · Трофеев: $p1';
+  }
+
+  @override
+  String cutsceneTakeoverInvest(String p0) {
+    return 'Инвестиции: $p0';
+  }
+
+  @override
+  String cutsceneStadiumCapacity(String p0) {
+    return 'Вместимость: $p0';
+  }
+
+  @override
+  String cutscenePromotionLine(String p0) {
+    return 'Выход в $p0!';
+  }
+
+  @override
+  String cutsceneTifoAgainst(String p0) {
+    return 'Против: $p0';
+  }
+
+  @override
+  String get hubMomentPending => 'Кат-сцена ждёт просмотра';
+
+  @override
+  String get cutsceneSettingsSection => 'Кат-сцены';
+
+  @override
+  String get cutsceneSettingsHint =>
+      'Сюжетные сцены между турами: подписания, титулы, награды, ультиматумы, прощания.';
+
+  @override
+  String get cutsceneModeKey => 'Ключевые';
+
+  @override
+  String get cutsceneModeAll => 'Все';
+
+  @override
+  String get cutsceneModeOff => 'Выключить';
+
+  @override
+  String get hubWorldFeedTitle => 'Мир в движении';
+
+  @override
+  String get newspaperTitle => 'Газета сезона';
+
+  @override
+  String get almanacTitle => 'Зал славы';
+
+  @override
+  String get almanacEmpty =>
+      'Зал славы пока пуст. Завершите сезон или карьеру — и ваша эпоха появится здесь.';
+
+  @override
+  String get almanacPoints => 'очков';
+
+  @override
+  String get almanacWatchFilm => 'Фильм';
+
+  @override
+  String get startScenarioTitle => 'Сценарий мира';
+
+  @override
+  String get startDensityTitle => 'Плотность событий';
+
+  @override
+  String get densityCalm => 'Спокойно';
+
+  @override
+  String get densityStandard => 'Стандарт';
+
+  @override
+  String get densityDramatic => 'Драматично';
+
+  @override
+  String get mainMenuChallengeTitle => 'Сценарий недели';
+
+  @override
+  String get mainMenuAlmanac => 'Зал славы';
+
+  @override
+  String get challengeScreenTitle => 'Сценарий недели';
+
+  @override
+  String get challengeStartButton => 'Принять вызов';
+
+  @override
+  String cutsceneFilmChapter(String p0) {
+    return 'Глава $p0';
+  }
+
+  @override
+  String almanacSubtitle(String p0, String p1) {
+    return 'Эпох: $p0 · Трофеев: $p1';
+  }
+
+  @override
+  String almanacRecord(String p0, String p1, String p2) {
+    return 'Рекорд: $p0 — $p1 очков (ранг $p2)';
+  }
+
+  @override
+  String almanacSeasons(String p0) {
+    return 'Сезонов: $p0';
+  }
+
+  @override
+  String almanacTrophies(String p0) {
+    return 'Трофеев: $p0';
+  }
+
+  @override
+  String newspaperSeason(String p0) {
+    return 'Сезон $p0';
+  }
+
+  @override
+  String mainMenuChallengeSubtitle(String p0) {
+    return '$p0 · челлендж на 6 недель';
+  }
 }

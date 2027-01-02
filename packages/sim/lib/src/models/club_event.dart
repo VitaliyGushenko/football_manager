@@ -16,6 +16,7 @@ class ClubEventChoice {
     required this.label,
     required this.description,
     required this.reaction,
+    this.effectHints = const [],
   });
 
   final String id;
@@ -25,11 +26,17 @@ class ClubEventChoice {
   /// Текст реакции после выбора (показывается в диалоге и попадает в новость).
   final String reaction;
 
+  /// Короткий предпросмотр последствий до выбора: «Мораль: +5».
+  final List<String> effectHints;
+
   factory ClubEventChoice.fromJson(Map<String, dynamic> json) => ClubEventChoice(
         id: json['id'] as String? ?? '',
         label: json['label'] as String? ?? '',
         description: json['description'] as String? ?? '',
         reaction: json['reaction'] as String? ?? '',
+        effectHints: [
+          for (final item in (json['effectHints'] as List?) ?? const []) item.toString(),
+        ],
       );
 
   Map<String, dynamic> toJson() => {
@@ -37,6 +44,7 @@ class ClubEventChoice {
         'label': label,
         'description': description,
         'reaction': reaction,
+        if (effectHints.isNotEmpty) 'effectHints': effectHints,
       };
 }
 
@@ -192,18 +200,62 @@ class ClubEventRecord {
 class ClubEventState {
   ClubEventState({
     this.activeEvent,
+    List<ClubEvent>? pending,
     List<ClubEventRecord>? history,
     Map<String, String>? lastSeen,
     Map<String, int>? counters,
     this.nextEventId = 1,
-  })  : history = history ?? <ClubEventRecord>[],
+  })  : pending = pending ?? <ClubEvent>[],
+        history = history ?? <ClubEventRecord>[],
         lastSeen = lastSeen ?? <String, String>{},
         counters = counters ?? <String, int>{};
 
-  static const int maxHistory = 80;
+  static const int maxHistory = 320;
+  static const int maxPending = 4;
 
-  /// Активное событие с выбором (не более одного одновременно).
+  /// Активное событие с выбором (показывается первым).
   ClubEvent? activeEvent;
+
+  /// Очередь решений, ожидающих своей очереди (до [maxPending]).
+  final List<ClubEvent> pending;
+
+  /// Ставит событие с выбором в очередь: первое становится активным.
+  void enqueueDecision(ClubEvent event) {
+    if (activeEvent == null) {
+      activeEvent = event;
+      return;
+    }
+    pending.add(event);
+    while (pending.length > maxPending) {
+      pending.removeAt(0);
+    }
+  }
+
+  /// Событие с выбором по id (активное или из очереди).
+  ClubEvent? eventById(String id) {
+    if (activeEvent?.id == id) return activeEvent;
+    for (final event in pending) {
+      if (event.id == id) return event;
+    }
+    return null;
+  }
+
+  /// Извлекает событие из очереди (активное или ожидающее) и promotes следующее.
+  ClubEvent? takeEvent(String id) {
+    if (activeEvent?.id == id) {
+      final event = activeEvent;
+      activeEvent = pending.isEmpty ? null : pending.removeAt(0);
+      return event;
+    }
+    final index = pending.indexWhere((event) => event.id == id);
+    if (index < 0) return null;
+    return pending.removeAt(index);
+  }
+
+  /// Количество ожидающих решений (включая активное).
+  int get decisionCount => (activeEvent == null ? 0 : 1) + pending.length;
+
+  bool get hasPendingDecision => activeEvent != null || pending.isNotEmpty;
 
   /// История событий (новые в начале).
   final List<ClubEventRecord> history;
@@ -217,6 +269,7 @@ class ClubEventState {
 
   bool get isNotEmpty =>
       activeEvent != null ||
+      pending.isNotEmpty ||
       history.isNotEmpty ||
       lastSeen.isNotEmpty ||
       counters.isNotEmpty ||
@@ -271,6 +324,10 @@ class ClubEventState {
         activeEvent: json['activeEvent'] is Map
             ? ClubEvent.fromJson((json['activeEvent'] as Map).cast<String, dynamic>())
             : null,
+        pending: [
+          for (final raw in (json['pending'] as List?) ?? const [])
+            if (raw is Map) ClubEvent.fromJson(raw.cast<String, dynamic>()),
+        ].take(maxPending).toList(),
         history: [
           for (final raw in (json['history'] as List?) ?? const [])
             if (raw is Map) ClubEventRecord.fromJson(raw.cast<String, dynamic>()),
@@ -288,6 +345,7 @@ class ClubEventState {
 
   Map<String, dynamic> toJson() => {
         if (activeEvent != null) 'activeEvent': activeEvent!.toJson(),
+        if (pending.isNotEmpty) 'pending': pending.map((item) => item.toJson()).toList(growable: false),
         if (history.isNotEmpty)
           'history': history.map((item) => item.toJson()).toList(growable: false),
         if (lastSeen.isNotEmpty) 'lastSeen': lastSeen,

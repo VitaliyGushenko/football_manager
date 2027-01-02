@@ -9,6 +9,7 @@ import '../models/hash.dart';
 import '../models/news_models.dart';
 import '../models/player_career.dart';
 import '../news/news_engine.dart';
+import '../story/story_engine.dart';
 import '../transfer/transfer_engine.dart';
 import 'board_engine.dart';
 import 'club_event_engine.dart';
@@ -340,6 +341,8 @@ class CareerEngine {
 
     // События клубной жизни и настроение болельщиков.
     ClubEventEngine.processDaily(data, state, date);
+    // Живые игроки, Режиссёр историй, цепочки, арки, кат-сцены и хроника.
+    StoryEngine.processDay(data, state, date);
 
     // Новости о закрытии/дедлайне трансферного окна.
     if (state.clubId.isNotEmpty &&
@@ -678,6 +681,7 @@ class CareerEngine {
       BoardEngine.onUserMatch(state, report);
     }
     ClubEventEngine.onUserMatch(data, state, report);
+    StoryEngine.onUserMatch(data, state, report, date);
 
     // Обещания по игровому времени: три матча вне старта при доступности — мораль падает.
     for (final entry in state.players.entries) {

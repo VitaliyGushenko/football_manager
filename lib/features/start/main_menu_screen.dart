@@ -14,6 +14,8 @@ import '../../services/save/save_repository.dart';
 import '../common/widgets.dart';
 import '../help/help_screen.dart';
 import '../hub/hub_screen.dart';
+import '../journal/almanac_screen.dart';
+import '../../services/meta/almanac_store.dart';
 import '../player/player_hub_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../saves/save_slots_screen.dart';
@@ -287,6 +289,41 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           season: widget.data.season,
         ),
       ),
+    );
+  }
+
+  /// Запуск «Сценария недели»: детерминированный челлендж с фиксированным
+  /// клубом, сценарием и сидом (одинаков для всех устройств на этой неделе).
+  Future<void> _startChallenge() async {
+    if (_continuing) return;
+    setState(() => _continuing = true);
+    try {
+      final def = ChallengeEngine.weekly(widget.data, DateTime.now());
+      final created = ChallengeEngine.createCareer(widget.data, def);
+      final repository = SaveRepository(data: created.data);
+      await repository.autosave(created.state);
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => HubScreen(
+            data: created.data,
+            baseData: widget.data,
+            initialCareer: created.state,
+            repository: repository,
+          ),
+        ),
+      );
+      await _refreshLatestSave();
+    } finally {
+      if (mounted) setState(() => _continuing = false);
+    }
+  }
+
+  Future<void> _openAlmanac() async {
+    await AlmanacStore.instance.load();
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const AlmanacScreen()),
     );
   }
 
@@ -624,6 +661,22 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             onTap: _newGame,
           ),
           SizedBox(height: gap),
+          Builder(
+            builder: (context) {
+              final challenge = ChallengeEngine.weekly(widget.data, DateTime.now());
+              return _MenuButton(
+                key: const ValueKey('main-menu-challenge'),
+                icon: Icons.emoji_events_rounded,
+                title: ArbStrings.mainMenuChallengeTitle,
+                subtitle: ArbStrings.mainMenuChallengeSubtitle(challenge.clubName),
+                detail: '${ScenarioLibrary.byIdOrClassic(challenge.scenarioId).title} · ${challenge.objectiveText}',
+                compact: compact,
+                enabled: !_continuing,
+                onTap: _startChallenge,
+              );
+            },
+          ),
+          SizedBox(height: gap),
           _MenuButton(
             key: const ValueKey('main-menu-load'),
             icon: Icons.folder_open_rounded,
@@ -670,6 +723,15 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                   icon: Icons.info_outline_rounded,
                   label: ArbStrings.aboutTitle,
                   onTap: _openAbout,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _MenuIconButton(
+                  key: const ValueKey('main-menu-almanac'),
+                  icon: Icons.workspace_premium_rounded,
+                  label: ArbStrings.mainMenuAlmanac,
+                  onTap: _openAlmanac,
                 ),
               ),
             ],

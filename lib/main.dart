@@ -9,10 +9,12 @@ import 'app/match_view_settings_controller.dart';
 import 'app/news_settings_controller.dart';
 import 'app/theme.dart';
 import 'app/theme_controller.dart';
+import 'app/ui/cutscene/cutscene_settings.dart';
 import 'features/start/globe_view.dart' show warmUpGlobeGeometryInIsolate;
 import 'services/audio/audio_service.dart';
 import 'services/audio/ui_feedback.dart';
 import 'services/diagnostics/crash_log_service.dart';
+import 'services/meta/almanac_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,6 +42,8 @@ Future<void> main() async {
   await UiFeedback.instance.load();
   await NewsSettingsController.instance.load();
   await MatchViewSettingsController.instance.load();
+  await CutsceneSettingsController.instance.load();
+  await AlmanacStore.instance.load();
   await warmUpGlobeGeometryInIsolate();
   SystemChrome.setSystemUIOverlayStyle(buildSystemUiOverlayStyle());
   runZonedGuarded(

@@ -10,6 +10,7 @@ import '../models/league.dart';
 import '../models/player.dart';
 import '../models/player_career.dart';
 import '../models/season_archive.dart';
+import '../story/story_engine.dart';
 import '../transfer/transfer_calendar.dart';
 import '../transfer/transfer_engine.dart';
 import 'archive_engine.dart';
@@ -806,6 +807,15 @@ class SeasonEngine {
       date: newDate,
     );
 
+    // Режиссёр историй: трофеи и повышения в хронику, кат-сцены, закрытие арок.
+    StoryEngine.onSeasonStart(
+      data,
+      state,
+      previousClubId: previousClubId,
+      date: newDate,
+      previousLeagueId: userLeague,
+    );
+
     if (dismissed) {
       // Тренер покинул клуб, но карьера может продолжиться в другом клубе.
       ClubStrategyEngine.replaceManager(data, state, previousClubId, tag: 'user_out');
@@ -1108,17 +1118,19 @@ class SeasonEngine {
       if (missingGroup == null && !needSize) break;
       final projectedBill = baseBill + addedWages;
 
-      // Приоритет: нужная позиция в рамках бюджета -> любая позиция в рамках
-      // бюджета -> нужная позиция с минимальной зарплатой (правило минимальной
-      // заявки важнее бюджета) -> любая позиция с минимальной зарплатой.
-      // Если свободных агентов нет вовсе — экстренный выпускник академии.
+      // Приоритет: нужная позиция в рамках бюджета -> нужная позиция с
+      // минимальной зарплатой (правило минимальной заявки важнее бюджета).
+      // Если есть дефицит конкретной группы, подписываем только игроков этой
+      // группы — иначе счётчик дефицита не закрывался бы и цикл набирал
+      // лишних игроков других позиций. Когда дефицита группы нет (нужно лишь
+      // закрыть численность), подходят любые позиции. Если подходящих
+      // свободных агентов нет вовсе — экстренный выпускник академии.
       ({Player player, int wage})? pick;
       for (var pass = 0; pass < 4 && pick == null; pass++) {
         final ignoreBudget = pass >= 2;
-        final requireGroup = missingGroup != null && (pass == 0 || pass == 2);
         for (final fa in freeAgents) {
           if (signed.contains(fa.player.id)) continue;
-          if (requireGroup && fa.player.positionGroup != missingGroup) continue;
+          if (missingGroup != null && fa.player.positionGroup != missingGroup) continue;
           if (!ignoreBudget && wageBudget > 0 && projectedBill + fa.wage > wageBudget) continue;
           if (pick == null) {
             pick = fa;

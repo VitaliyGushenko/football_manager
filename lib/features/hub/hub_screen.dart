@@ -4,9 +4,13 @@ import 'package:material_ui/material_ui.dart' hide TableRow;
 import '../../app/theme.dart';
 import '../../app/ui/atmosphere.dart';
 import '../../app/ui/club_identity.dart';
+import '../../app/ui/cutscene/cutscene_host.dart';
+import '../../app/ui/cutscene/cutscene_settings.dart';
+import '../story/cutscene_catalog.dart';
 import '../../controllers/career_controller.dart';
 import '../../services/audio/audio_service.dart';
 import '../../services/audio/ui_feedback.dart';
+import '../../services/meta/almanac_store.dart';
 import '../../services/save/save_repository.dart';
 import '../board/board_screen.dart';
 import '../common/format.dart';
@@ -14,6 +18,7 @@ import '../common/league_standings.dart';
 import '../common/widgets.dart';
 import '../coach/coach_profile_screen.dart';
 import '../finance/finance_screen.dart';
+import '../journal/chronicle_screen.dart';
 import '../world/player_screen.dart';
 import '../match/live_match_screen.dart';
 import '../match/match_report_dialog.dart';
@@ -150,6 +155,72 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
   }
 
   bool _exitDialogOpen = false;
+  bool _drainingMoments = false;
+  bool _momentDrainScheduled = false;
+
+  /// Планирует показ очереди кат-сцен, когда хаб свободен и автопрогон стоит.
+  void _scheduleMomentDrain() {
+    if (!mounted || _momentDrainScheduled || _drainingMoments) return;
+    if (_controller.autoRunning || _controller.busy) return;
+    if (_controller.state.mode == CareerMode.player) return;
+    if (_controller.state.story.cues.isEmpty) return;
+    // Поверх хаба открыт диалог или другой экран — подождём возвращения.
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+    _momentDrainScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      _momentDrainScheduled = false;
+      await _drainMoments();
+    });
+  }
+
+  /// Показывает кат-сцены из очереди по одной, снимает их и сохраняет игру.
+  Future<void> _drainMoments() async {
+    if (!mounted || _drainingMoments) return;
+    _drainingMoments = true;
+    var processed = false;
+    final shouldResume = _controller.autoStopReason == AutoAdvanceStopReason.moment;
+    try {
+      while (true) {
+        if (!mounted) break;
+        final route = ModalRoute.of(context);
+        if (route != null && !route.isCurrent) break;
+        final cues = _controller.state.story.cues;
+        if (cues.isEmpty) break;
+        final cue = _controller.state.story.nextCue;
+        if (cue == null) break;
+        processed = true;
+        if (!CutsceneSettingsController.instance.allows(cue)) {
+          StoryEngine.takeCue(_controller.state, cue.id);
+          continue;
+        }
+        final script = buildCutsceneScript(
+          cue,
+          data: _controller.data,
+          career: _controller.state,
+        );
+        final reduceMotion = MotionScope.reduceMotionOf(context);
+        if (!mounted) break;
+        await showCutscene(
+          context,
+          cue: cue,
+          script: script,
+          reduceMotion: reduceMotion,
+        );
+        StoryEngine.takeCue(_controller.state, cue.id);
+        await _controller.commitExternalChange();
+        if (!mounted) break;
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+      }
+    } finally {
+      _drainingMoments = false;
+    }
+    if (!mounted || !processed) return;
+    setState(() {});
+    if (shouldResume && !_controller.autoRunning && _controller.autoBlockReason == null) {
+      _controller.startAutoAdvance();
+    }
+  }
 
   Future<void> _returnToMainMenu() async {
     await _controller.commitExternalChange();
@@ -489,6 +560,9 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
       career: _controller.state,
     );
     if (!mounted) return;
+    // Эпоха карьеры попадает в «Зал славы» (альманах вне сейва).
+    await AlmanacStore.instance.recordCareer(_controller.state, _controller.data);
+    if (!mounted) return;
     _snack(ArbStrings.ui_208);
   }
 
@@ -620,6 +694,9 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
       _snack(result.message);
       return;
     }
+    // Архив сезона уже обновлён — фиксируем эпоху в альманахе.
+    await AlmanacStore.instance.recordCareer(_controller.state, _controller.data);
+    if (!mounted) return;
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -680,6 +757,22 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     );
     if (!ok || !mounted) return;
     await _controller.endCareer();
+    if (!mounted) return;
+    final state = _controller.state;
+    // Эпоха в альманах и прощальный «Фильм карьеры» из хроники.
+    await AlmanacStore.instance.recordCareer(state, _controller.data);
+    StoryEngine.enqueueCutscene(
+      state,
+      'career_film',
+      params: {'coach': state.coachName, 'title': state.coachName},
+      priority: 3,
+      source: 'career_end',
+      date: state.date,
+      onceKey: 'career_film:${state.careerSeed}',
+    );
+    await _controller.commitExternalChange();
+    if (!mounted) return;
+    _scheduleMomentDrain();
   }
 
   Widget _buildCareerOverScreen(BuildContext context, CareerState state) {
@@ -1005,9 +1098,20 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     if (mounted) await _controller.commitExternalChange();
   }
 
+  Future<void> _openJournal() async {
+    _pauseAutoForInteraction();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChronicleScreen(data: _controller.data, career: _controller.state),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   Future<void> _handleClubEvent(String eventId) async {
-    final active = _controller.state.clubEvents.activeEvent;
-    if (active == null || active.id != eventId) return;
+    // Решение может быть как активным, так и ожидающим в очереди.
+    final active = _controller.state.clubEvents.eventById(eventId);
+    if (active == null) return;
     final selected = await showChoiceReactionDialog(
       context,
       title: active.title,
@@ -1077,6 +1181,7 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
       builder: (context, _) {
         final state = _controller.state;
         _scheduleTransferRecap();
+        _scheduleMomentDrain();
         final club = _controller.club;
         final phone = usePhoneLayout(context);
         if (club == null) {
@@ -1443,6 +1548,13 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
             badge: state.unreadInboxCount,
             onTap: _openInbox,
           ),
+          _HeaderAction(
+            icon: Icons.menu_book_rounded,
+            label: ArbStrings.journalTitle,
+            compact: narrow ? true : compact,
+            touchFriendly: narrow,
+            onTap: _openJournal,
+          ),
         ];
         if (narrow) {
           return frame(
@@ -1787,6 +1899,14 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
             _buildSaveStatus(),
             SizedBox(height: compact ? 5 : 8),
             _buildBoardMiniCard(state),
+            if (state.story.activeArcs.isNotEmpty) ...[
+              SizedBox(height: compact ? 5 : 8),
+              _buildStoryCard(state),
+            ],
+            if (state.story.worldFeed.isNotEmpty) ...[
+              SizedBox(height: compact ? 5 : 8),
+              _buildWorldFeedCard(state),
+            ],
             SizedBox(height: compact ? 5 : 8),
             _buildPromisesCard(state),
             SizedBox(height: compact ? 5 : 8),
@@ -1846,6 +1966,125 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// Активные сюжеты карьеры: арки Режиссёра историй с прогрессом стадий.
+  Widget _buildStoryCard(CareerState state) {
+    final arcs = state.story.activeArcs.take(3).toList(growable: false);
+    return Container(
+      key: const ValueKey('hub-story-card'),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceHigh,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.accent.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.auto_stories_rounded, size: 15, color: AppColors.accent),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  ArbStrings.hubStoryCardTitle,
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900),
+                ),
+              ),
+              Text(
+                '${state.story.activeArcs.length}',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: AppColors.accent),
+              ),
+            ],
+          ),
+          for (final arc in arcs) ...[
+            const SizedBox(height: 5),
+            Row(
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    StoryArcLibrary.progressLabel(arc),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// «Лента мира»: события других клубов и тренеров (ИИ-мир живёт сам).
+  Widget _buildWorldFeedCard(CareerState state) {
+    final items = state.story.worldFeed.take(3).toList(growable: false);
+    IconData iconFor(String kind) => switch (kind) {
+          'manager' => Icons.swap_horiz_rounded,
+          'pressure' => Icons.local_fire_department_rounded,
+          'takeover' => Icons.handshake_rounded,
+          'transfer' => Icons.euro_rounded,
+          'wonderkid' => Icons.auto_awesome_rounded,
+          'leader' => Icons.emoji_events_outlined,
+          'bottom' => Icons.trending_down_rounded,
+          _ => Icons.public_rounded,
+        };
+    return Container(
+      key: const ValueKey('hub-world-feed'),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceHigh,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.public_rounded, size: 15, color: AppColors.info),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  ArbStrings.hubWorldFeedTitle,
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900),
+                ),
+              ),
+            ],
+          ),
+          for (final item in items) ...[
+            const SizedBox(height: 5),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(iconFor(item.kind), size: 13, color: AppColors.info),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    item.text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      height: 1.25,
+                      fontWeight: item.importance >= 3 ? FontWeight.w800 : FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget? _buildAutoAdvanceStatus(CareerState state) {
     if (_controller.autoRunning) {
       return Container(
@@ -1883,6 +2122,11 @@ class _HubScreenState extends State<HubScreen> with WidgetsBindingObserver {
         text = ArbStrings.ui_977((state.unreadInboxCount));
         actionLabel = ArbStrings.ui_244;
         action = _openInbox;
+        break;
+      case AutoAdvanceStopReason.moment:
+        color = AppColors.accent;
+        icon = Icons.movie_filter_rounded;
+        text = ArbStrings.hubMomentPending;
         break;
       case AutoAdvanceStopReason.matchDay:
         color = AppColors.accent;

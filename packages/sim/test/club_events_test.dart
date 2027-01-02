@@ -504,7 +504,7 @@ void main() {
     }
   });
 
-  test('soak одного сезона: 8–12 выборных событий, 25+ новостных, без нарушений кулдаунов', () {
+  test('soak одного сезона: 18+ выборных событий, 25+ новостных, без нарушений кулдаунов', () {
     final data = baseData.cloneForCareer();
     final state = newCareer(data, seed: 101);
     var guard = 0;
@@ -520,7 +520,8 @@ void main() {
     final choices = history.where((r) => r.delivery == ClubEventDelivery.inboxChoice).toList();
     final resolved = choices.where((r) => r.choiceId.isNotEmpty && r.choiceId != 'expired').toList();
     final news = history.where((r) => r.delivery == ClubEventDelivery.news).toList();
-    expect(resolved.length, inInclusiveRange(8, 12));
+    // «Стандарт»: 3 свободных решения в месяц плюс биты арок и цепочек.
+    expect(resolved.length, inInclusiveRange(18, 60));
     expect(news.length, greaterThanOrEqualTo(25));
     expect(state.fanMood, inInclusiveRange(0, 100));
 
@@ -540,13 +541,25 @@ void main() {
         expect(gap, greaterThanOrEqualTo(template.cooldownDays), reason: entry.key);
       }
     }
-    final choiceDates = choices
+    // Старые шаблоны по-прежнему соблюдают глобальную паузу в 7 дней между собой.
+    final legacyDates = choices
+        .where((r) => ClubEventEngine.templateById(r.templateId) != null)
         .map((r) => DateTime.tryParse(r.date))
         .whereType<DateTime>()
         .toList()
       ..sort();
-    for (var i = 1; i < choiceDates.length; i++) {
-      expect(choiceDates[i].difference(choiceDates[i - 1]).inDays, greaterThanOrEqualTo(7));
+    for (var i = 1; i < legacyDates.length; i++) {
+      expect(legacyDates[i].difference(legacyDates[i - 1]).inDays, greaterThanOrEqualTo(7));
+    }
+    // Бюджет внимания: не больше 8 решений в месяц (3 свободных решения,
+    // старые шаблоны, биты арок и шаги цепочек).
+    final perMonth = <String, int>{};
+    for (final record in choices) {
+      final month = record.date.length >= 7 ? record.date.substring(0, 7) : record.date;
+      perMonth[month] = (perMonth[month] ?? 0) + 1;
+    }
+    for (final entry in perMonth.entries) {
+      expect(entry.value, lessThanOrEqualTo(8), reason: entry.key);
     }
   });
 }

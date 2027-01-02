@@ -198,7 +198,7 @@ def scan_tokens(text: str):
 
 
 def main():
-    arb = json.loads(ARB.read_text(encoding='utf-8'))
+    arb = json.loads(ARB.read_text(encoding='utf-8-sig'))
     existing_simple = {}
     for k, v in arb.items():
         if k.startswith('@') or not isinstance(v, str):
