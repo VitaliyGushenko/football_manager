@@ -317,6 +317,116 @@ void main() {
     expect(result.status, UpdateCheckStatus.upToDate);
   });
 
+  test('split-per-abi versionCode установленного APK не мешает увидеть новую версию', () {
+    // Реальный APK 0.56.0 arm64 имеет versionCode 7600 (база 5600 + ABI-офсет
+    // 2000 от Flutter --split-per-abi), а в update.json — базовый код 5600.
+    const current = AppVersion(name: '0.56.0', code: 7600);
+    final next = UpdateInfo.fromManifest(
+      _manifest(version: '0.57.0', code: 5700),
+      fallbackApkUrl: _apkUrl,
+    );
+    expect(next.isNewerThan(current), isTrue);
+    expect(next.isForcedFor(current), isFalse);
+
+    final same = UpdateInfo.fromManifest(
+      _manifest(version: '0.56.0', code: 9600),
+      fallbackApkUrl: _apkUrl,
+    );
+    expect(same.isNewerThan(current), isFalse);
+
+    final forced = UpdateInfo.fromManifest(
+      {
+        ..._manifest(version: '0.57.0', code: 5700),
+        'minSupportedVersionCode': 5700,
+      },
+      fallbackApkUrl: _apkUrl,
+    );
+    expect(forced.isForcedFor(current), isTrue);
+  });
+
+  test('проверка через GitHub API видит обновление при ABI-смещении versionCode', () async {
+    messenger.setMockMethodCallHandler(updaterChannel, (call) async {
+      switch (call.method) {
+        case 'getVersion':
+          return {'versionName': '0.56.0', 'versionCode': 7600};
+        case 'getLastUpdateCheck':
+          return 0;
+        default:
+          return null;
+      }
+    });
+    const nextManifestUrl =
+        'https://github.com/VitaliyGushenko/football_manager/releases/download/game-v0.57.0/update.json';
+    const nextApkUrl =
+        'https://github.com/VitaliyGushenko/football_manager/releases/download/game-v0.57.0/coach-career-0.57.0-arm64-v8a.apk';
+    final client = MockClient((request) async {
+      final url = request.url.toString();
+      if (request.url.host == _apiHost) {
+        return http.Response(
+          jsonEncode([
+            {
+              'tag_name': 'game-v0.57.0',
+              'draft': false,
+              'assets': [
+                {'name': 'update.json', 'browser_download_url': nextManifestUrl},
+                {'name': 'coach-career-0.57.0-arm64-v8a.apk', 'browser_download_url': nextApkUrl},
+              ],
+            },
+          ]),
+          200,
+        );
+      }
+      if (url.startsWith(nextManifestUrl)) {
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(_manifest(version: '0.57.0', code: 5700))),
+          200,
+        );
+      }
+      return http.Response('not found', 404);
+    });
+    final service = UpdateService(client: client, retryDelay: Duration.zero);
+    addTearDown(service.dispose);
+
+    final result = await service.check(force: true);
+    expect(result.status, UpdateCheckStatus.available, reason: result.message ?? '');
+    expect(result.update?.versionName, '0.57.0');
+  });
+
+  test('Atom-фолбэк видит обновление при ABI-смещении versionCode', () async {
+    messenger.setMockMethodCallHandler(updaterChannel, (call) async {
+      switch (call.method) {
+        case 'getVersion':
+          return {'versionName': '0.56.0', 'versionCode': 7600};
+        case 'getLastUpdateCheck':
+          return 0;
+        default:
+          return null;
+      }
+    });
+    final client = MockClient((request) async {
+      final url = request.url.toString();
+      if (request.url.host == _apiHost) {
+        return http.Response(_staleApiReleases(), 200);
+      }
+      if (url.contains('releases.atom')) {
+        return http.Response(_atomFeed('0.57.0'), 200);
+      }
+      if (url.contains('game-v0.57.0/update.json')) {
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(_manifest(version: '0.57.0', code: 5700))),
+          200,
+        );
+      }
+      return http.Response('not found', 404);
+    });
+    final service = UpdateService(client: client, retryDelay: Duration.zero);
+    addTearDown(service.dispose);
+
+    final result = await service.check(force: true);
+    expect(result.status, UpdateCheckStatus.available, reason: result.message ?? '');
+    expect(result.update?.versionName, '0.57.0');
+  });
+
   testWidgets('открытие раздела обновлений сразу показывает доступный релиз',
       (tester) async {
     final client = MockClient((request) async {

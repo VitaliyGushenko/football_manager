@@ -20,6 +20,7 @@ import '../player/player_hub_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../saves/save_slots_screen.dart';
 import '../settings/settings_screen.dart';
+import '../updates/update_screen.dart';
 import 'new_game_screen.dart';
 import '../../l10n/arb_consts.dart';
 import '../../services/update/update_models.dart';
@@ -53,6 +54,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   Timer? _featureTimer;
   int _featurePage = 0;
   SaveSlotInfo? _latestSave;
+  UpdateInfo? _availableUpdate;
   bool _continuing = false;
 
   static const List<_FeatureSlide> _featureSlides = [
@@ -126,10 +128,14 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   Future<void> _maybeCheckForcedUpdate() async {
     final service = UpdateService();
     try {
-      final result = await service.check(force: false);
+      final result = await service.check(force: true);
       if (!mounted) return;
       final update = result.status == UpdateCheckStatus.available ? result.update : null;
-      if (update == null || !update.isForcedFor(result.current)) return;
+      if (update == null) return;
+      if (!update.isForcedFor(result.current)) {
+        setState(() => _availableUpdate = update);
+        return;
+      }
       await showDialog<void>(
         context: context,
         barrierDismissible: false,
@@ -152,7 +158,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                 onPressed: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => SettingsScreen(
+                      builder: (_) => UpdateScreen(
                         datasetVersion: widget.data.datasetVersion,
                         season: widget.data.season,
                       ),
@@ -170,6 +176,17 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
     } finally {
       service.dispose();
     }
+  }
+
+  Future<void> _openUpdates() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => UpdateScreen(
+          datasetVersion: widget.data.datasetVersion,
+          season: widget.data.season,
+        ),
+      ),
+    );
   }
 
   Future<void> _openHelp() async {
@@ -622,6 +639,15 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
             ],
           ),
           SizedBox(height: compact ? 6 : 14),
+          if (_availableUpdate != null) ...[
+            _UpdateBanner(
+              update: _availableUpdate!,
+              compact: compact,
+              onOpen: _openUpdates,
+              onDismiss: () => setState(() => _availableUpdate = null),
+            ),
+            SizedBox(height: gap),
+          ],
           _MenuButton(
             key: const ValueKey('main-menu-continue'),
             icon: Icons.play_circle_fill_rounded,
@@ -754,6 +780,81 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   String _formatSavedAt(DateTime time) {
     String two(int value) => value.toString().padLeft(2, '0');
     return '${two(time.day)}.${two(time.month)} ${two(time.hour)}:${two(time.minute)}';
+  }
+}
+
+class _UpdateBanner extends StatelessWidget {
+  const _UpdateBanner({
+    required this.update,
+    required this.compact,
+    required this.onOpen,
+    required this.onDismiss,
+  });
+
+  final UpdateInfo update;
+  final bool compact;
+  final VoidCallback onOpen;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Container(
+      key: const ValueKey('main-menu-update-banner'),
+      padding: EdgeInsets.fromLTRB(compact ? 8 : 10, compact ? 6 : 8, compact ? 6 : 8, compact ? 6 : 8),
+      decoration: BoxDecoration(
+        color: AppColors.accent.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.accent.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.system_update_alt_rounded, size: compact ? 16 : 18, color: AppColors.accent),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              l10n.updateAvailable(update.versionName),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: compact ? 10.5 : 11.5,
+                fontWeight: FontWeight.w800,
+                color: AppColors.text,
+                height: 1.2,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          TextButton(
+            key: const ValueKey('main-menu-update-dismiss'),
+            onPressed: onDismiss,
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.textMuted,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              minimumSize: const Size(0, 28),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(
+              l10n.later,
+              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+            ),
+          ),
+          FilledButton(
+            key: const ValueKey('main-menu-update-open'),
+            onPressed: onOpen,
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 9),
+              minimumSize: const Size(0, 28),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(
+              l10n.downloadUpdate,
+              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

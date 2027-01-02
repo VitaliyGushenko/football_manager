@@ -25,6 +25,13 @@ VARIANTS = (
     ('x86_64', 'X64'),
 )
 
+# Flutter при --split-per-abi добавляет к versionCode APK смещение архитектуры
+# (+1000 armeabi-v7a, +2000 arm64-v8a, +4000 x86_64). В манифесте храним код
+# с максимальным запасом +4000, чтобы обновление видели и старые версии
+# приложения, которые сравнивали versionCode манифеста с кодом APK напрямую.
+# Новые версии сравнивают versionName и базовый код из имени версии.
+LEGACY_ABI_OFFSET = 4000
+
 
 def required(name: str) -> str:
     value = os.environ.get(name, "").strip()
@@ -74,7 +81,7 @@ def main() -> None:
         size_bytes = int(required("SIZE"))
 
     manifest = {
-        "versionCode": version_code,
+        "versionCode": version_code + LEGACY_ABI_OFFSET,
         "versionName": version,
         "channel": channel,
         "apkAsset": apk_asset,

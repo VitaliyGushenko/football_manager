@@ -35,6 +35,20 @@ class AppVersion {
   final String name;
   final int code;
 
+  /// Базовый versionCode без ABI-смещения split-per-abi.
+  ///
+  /// Flutter при `--split-per-abi` добавляет к versionCode APK смещение
+  /// архитектуры (`+1000` armeabi-v7a, `+2000` arm64-v8a, `+4000` x86_64),
+  /// поэтому [code] установленного APK нельзя напрямую сравнивать с базовым
+  /// кодом версии (например, для forced/minSupported). Считаем базовый код
+  /// из versionName.
+  int get baseVersionCode {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return code;
+    final parsed = versionCodeFromName(trimmed);
+    return parsed > 0 ? parsed : code;
+  }
+
   factory AppVersion.fromChannel(dynamic value) {
     if (value is Map) {
       final name = value['versionName']?.toString() ?? '0.0.0';
@@ -163,9 +177,14 @@ class UpdateInfo {
 
   bool get isBeta => channel == 'beta';
 
-  bool isNewerThan(AppVersion current) => versionCode > current.code;
+  /// Сравнение по versionName: versionCode установленного APK из
+  /// --split-per-abi содержит ABI-смещение, а versionCode манифеста может
+  /// дополнительно включать запас для старых клиентов.
+  bool isNewerThan(AppVersion current) =>
+      compareVersions(versionName, current.name) > 0;
 
-  bool isForcedFor(AppVersion current) => force || current.code < minSupportedVersionCode;
+  bool isForcedFor(AppVersion current) =>
+      force || current.baseVersionCode < minSupportedVersionCode;
 
   /// Детерминированное попадание устройства в поэтапный rollout (0–100%).
   bool isIncludedInRollout(String seed) {

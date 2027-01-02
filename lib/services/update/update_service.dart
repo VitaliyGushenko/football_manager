@@ -116,7 +116,10 @@ class UpdateService {
       }
       if (update.isNewerThan(current)) {
         final forced = update.isForcedFor(current);
-        final included = forced || update.isIncludedInRollout(rolloutSeed ?? '${current.name}:${current.code}');
+        final included = forced ||
+            update.isIncludedInRollout(
+              rolloutSeed ?? '${current.name}:${current.baseVersionCode}',
+            );
         if (!included) {
           return UpdateCheckResult(
             status: UpdateCheckStatus.upToDate,
@@ -226,6 +229,7 @@ class UpdateService {
       final info = UpdateInfo.tryParse(
         manifest,
         fallbackApkUrl: candidate.apkUrl,
+        fallbackVersion: candidate.version,
         extraHosts: extraAllowedHosts,
       );
       if (info == null || info.versionName.isEmpty) {
@@ -266,9 +270,9 @@ class UpdateService {
       // Лента GitHub отдаёт и теги, для которых релиз ещё не опубликован
       // (например, workflow сборки упал или ещё идёт). Такие записи не новее
       // установленной версии и без update.json — их нужно пропускать.
-      final notNewer = versionCodeFromName(version) <= current.code &&
-          compareVersions(version, current.name) <= 0;
-      if (notNewer) continue;
+      // Сравниваем именно versionName: versionCode установленного APK из
+      // --split-per-abi смещён на ABI-офсет и не сопоставим с базовым кодом.
+      if (compareVersions(version, current.name) <= 0) continue;
       final tag = '$tagPrefix$version';
       final base = 'https://github.com/$owner/$repo/releases/download/$tag';
       final String manifest;
